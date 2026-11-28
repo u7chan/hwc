@@ -570,6 +570,59 @@ test("local command echoes are not part of the conversation", async () => {
   });
 });
 
+test("a task notification is its own row, kept apart from what the user said", async () => {
+  await withRoot(async (root) => {
+    const first = user("u1", null, "ビルドを裏で回してください。");
+    const started = assistant("a1", "u1", "msg_1", [text("回しています。")]);
+    const done = user(
+      "n1",
+      "a1",
+      [
+        "<task-notification>",
+        "<task-id>b1c2d3e4f</task-id>",
+        "<tool-use-id>toolu_example</tool-use-id>",
+        "<output-file>/tmp/example/tasks/b1c2d3e4f.output</output-file>",
+        "<status>completed</status>",
+        '<summary>Background command "Build the docs" completed (exit code 0)</summary>',
+        "</task-notification>",
+      ].join("\n"),
+      { origin: { kind: "task-notification" } },
+    );
+    const seen = assistant("a2", "n1", "msg_2", [text("ビルドは成功しました。")]);
+    await writeTranscript(root, [first, started, done, seen]);
+
+    const snapshot = await createClaudeChatClient().snapshot(SESSION);
+
+    expect(snapshot.messages.map((message) => message.role)).toEqual([
+      "user",
+      "agent",
+      "task",
+      "agent",
+    ]);
+    expect(snapshot.messages[2]).toEqual({
+      id: "n1",
+      role: "task",
+      text: 'Background command "Build the docs" completed (exit code 0)',
+      at: Date.parse(done.timestamp),
+      taskStatus: "completed",
+    });
+    // 画面へ渡さない。id と出力ファイルのパスは、行のどこにも残らない。
+    expect(JSON.stringify(snapshot.messages)).not.toContain("/tmp/example");
+    expect(JSON.stringify(snapshot.messages)).not.toContain("b1c2d3e4f");
+  });
+});
+
+test("a notification whose shape cannot be read stays as what it says", async () => {
+  await withRoot(async (root) => {
+    const raw = "<task-notification>\n<status>completed</status>\n</task-notification>";
+    await writeTranscript(root, [user("n1", null, raw)]);
+
+    const snapshot = await createClaudeChatClient().snapshot(SESSION);
+
+    expect(snapshot.messages).toMatchObject([{ role: "user", text: raw }]);
+  });
+});
+
 test("local command output is readable for the commands sent after a given time", async () => {
   await withRoot(async (root) => {
     const stdout = (uuid: string, parent: string | null, body: string) =>

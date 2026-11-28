@@ -370,6 +370,21 @@ export function compactionLabel(compaction: ChatCompaction): string {
   return `${compaction.tokensBefore.toLocaleString("en-US")} tokens から圧縮`;
 }
 
+// 通知が運ぶ状態は CLI の文字列。知っている 3 つだけ読み替え、それ以外はそのまま見せる。
+const TASK_STATUS: Record<string, { label: string; tone: "success" | "attention" | "neutral" }> = {
+  completed: { label: "完了", tone: "success" },
+  failed: { label: "失敗", tone: "attention" },
+  stopped: { label: "停止", tone: "neutral" },
+};
+
+export function taskStatusView(status: string | undefined): {
+  label: string;
+  tone: "success" | "attention" | "neutral";
+} {
+  if (status === undefined) return { label: "通知", tone: "neutral" };
+  return TASK_STATUS[status] ?? { label: status, tone: "neutral" };
+}
+
 export function contextPercent(context: ChatContext): number | null {
   const { tokens, window } = context;
   if (tokens === null || window === null || window <= 0) return null;

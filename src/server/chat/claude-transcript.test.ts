@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   activeBranch,
   conversationBranch,
+  parseTaskNotification,
   parseTranscript,
   readTranscript,
 } from "./claude-transcript";
@@ -135,6 +136,64 @@ test("a logical parent on another entry is not followed", () => {
   const { entries } = parseTranscript(raw, false);
 
   expect(conversationBranch(entries).map((entry) => entry.uuid)).toEqual(["u2"]);
+});
+
+const notification = (...fields: string[]) =>
+  ["<task-notification>", ...fields, "</task-notification>"].join("\n");
+
+test("a task notification gives its summary and status, not its ids or output path", () => {
+  const parsed = parseTaskNotification(
+    notification(
+      "<task-id>b1c2d3e4f</task-id>",
+      "<tool-use-id>toolu_example</tool-use-id>",
+      "<output-file>/tmp/example/tasks/b1c2d3e4f.output</output-file>",
+      "<status>completed</status>",
+      '<summary>Background command "Build the docs" completed (exit code 0)</summary>',
+    ),
+  );
+
+  expect(parsed).toEqual({
+    summary: 'Background command "Build the docs" completed (exit code 0)',
+    status: "completed",
+    detail: null,
+  });
+});
+
+test("a monitor event and a note are carried as the detail, in that order", () => {
+  const parsed = parseTaskNotification(
+    notification(
+      "<status>stopped</status>",
+      '<summary>Monitor "watch" stream ended</summary>',
+      "<event>line 1\nline 2</event>",
+      "<note>It may have been stopped.</note>",
+    ),
+  );
+
+  expect(parsed).toEqual({
+    summary: 'Monitor "watch" stream ended',
+    status: "stopped",
+    detail: "line 1\nline 2\n\nIt may have been stopped.",
+  });
+});
+
+test("a notification without a status still reads", () => {
+  expect(parseTaskNotification(notification("<summary>Agent finished</summary>"))).toEqual({
+    summary: "Agent finished",
+    status: null,
+    detail: null,
+  });
+});
+
+test("text that is not a notification, or whose shape cannot be read, is not one", () => {
+  // summary が無い版は読めない。本文として出すほうが、行ごと隠すより害が小さい。
+  expect(parseTaskNotification(notification("<status>completed</status>"))).toBeNull();
+  expect(parseTaskNotification(notification("<summary>  </summary>"))).toBeNull();
+  expect(parseTaskNotification("<task-notification><summary>x</summary>")).toBeNull();
+  // 発話の途中に引用された通知は、利用者の発話のまま。
+  expect(
+    parseTaskNotification(`これは何ですか？\n${notification("<summary>x</summary>")}`),
+  ).toBeNull();
+  expect(parseTaskNotification("普通の発話")).toBeNull();
 });
 
 test("a path that is not a file is unavailable", async () => {

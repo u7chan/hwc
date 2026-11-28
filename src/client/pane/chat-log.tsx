@@ -12,7 +12,14 @@ import {
 import { CopyGlyph, PencilIcon } from "../icons";
 import { type MessageReveal } from "../reveal";
 import { ChatEmpty } from "./empty";
-import { AgentMessage, CommandEcho, Compaction, ErrorMessage, UserMessage } from "./message";
+import {
+  AgentMessage,
+  CommandEcho,
+  Compaction,
+  ErrorMessage,
+  TaskNotice,
+  UserMessage,
+} from "./message";
 import { PendingCard } from "./pending";
 
 // 会話として読むための並び。ユーザーは右、エージェントは左。
@@ -146,6 +153,8 @@ export function ChatLog(props: {
                   />
                 ) : row.message.role === "error" ? (
                   <ErrorMessage message={row.message} copyButton={copyButton(row.message)} />
+                ) : row.message.role === "task" ? (
+                  <TaskNotice message={row.message} />
                 ) : (
                   <UserMessage
                     paneId={props.paneId}

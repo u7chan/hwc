@@ -15,6 +15,7 @@ import {
   conversationBranch,
   INTERRUPT_MARKERS,
   isLocalCommandEcho,
+  parseTaskNotification,
   stripPastedContent,
   SYNTHETIC_MODEL,
   userText,
@@ -357,6 +358,18 @@ function projectUser(entry: TranscriptEntry): ChatMessage | null {
   const body = stripPastedContent(raw);
   if (isLocalCommandEcho(body)) return null;
   if (INTERRUPT_MARKERS.has(body.trim())) return null;
+
+  const task = parseTaskNotification(body);
+  if (task !== null) {
+    return {
+      id: entry.uuid ?? "",
+      role: "task",
+      text: task.summary,
+      at: entry.at,
+      ...(task.status === null ? {} : { taskStatus: task.status }),
+      ...(task.detail === null ? {} : { taskDetail: task.detail }),
+    };
+  }
 
   const { text, attachments } = projectUserText(body);
   if (text === "" && attachments.length === 0) return null;

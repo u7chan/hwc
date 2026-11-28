@@ -185,6 +185,27 @@ test("a failed turn is read as an error row", () => {
   });
 });
 
+test("a task notification keeps its status and detail", () => {
+  const task = {
+    id: "t1",
+    role: "task" as const,
+    text: 'Monitor "build" stream ended',
+    at: 1_000,
+    taskStatus: "completed",
+    taskDetail: "exit=0",
+  };
+  expect(toChatSnapshot({ ...chatBody, messages: [task] })?.messages).toEqual([task]);
+  // 飾りの値が壊れても、通知の行は捨てない。他の role は持たない値なので読まない。
+  expect(
+    toChatSnapshot({ ...chatBody, messages: [{ ...task, taskStatus: 3, taskDetail: "" }] })
+      ?.messages,
+  ).toEqual([{ id: "t1", role: "task", text: task.text, at: 1_000 }]);
+  const user = { id: "u1", role: "user" as const, text: "hi", at: 1_000 };
+  expect(
+    toChatSnapshot({ ...chatBody, messages: [{ ...user, taskStatus: "completed" }] })?.messages,
+  ).toEqual([user]);
+});
+
 test("a retry count is kept only when it is a real count", () => {
   const error = { id: "e1", role: "error" as const, text: "429: busy", at: 1_000 };
   expect(toChatSnapshot({ ...chatBody, messages: [{ ...error, count: 4 }] })?.messages).toEqual([

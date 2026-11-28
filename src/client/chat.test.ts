@@ -35,6 +35,7 @@ import {
   PENDING_TURN_GRACE_MS,
   pollOnStatusChange,
   splitInlineImages,
+  taskStatusView,
 } from "./chat";
 
 const snapshot: ChatSnapshot = {
@@ -420,6 +421,15 @@ test("the compaction line says how much was compressed", () => {
   expect(compactionLabel({ at: 1_000, tokensBefore: null, summary: "so far", index: 0 })).toBe(
     "圧縮",
   );
+});
+
+test("a task notification reads its status as a label and a tone", () => {
+  expect(taskStatusView("completed")).toEqual({ label: "完了", tone: "success" });
+  expect(taskStatusView("failed")).toEqual({ label: "失敗", tone: "attention" });
+  expect(taskStatusView("stopped")).toEqual({ label: "停止", tone: "neutral" });
+  // 知らない状態は、読み替えずに CLI の文字列を見せる。状態が無い通知は通知とだけ言う。
+  expect(taskStatusView("killed")).toEqual({ label: "killed", tone: "neutral" });
+  expect(taskStatusView(undefined)).toEqual({ label: "通知", tone: "neutral" });
 });
 
 const pending: PendingMessage = {
