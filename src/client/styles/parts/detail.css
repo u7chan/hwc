@@ -204,12 +204,6 @@
   background: var(--color-content);
 }
 
-/* ドラッグを始めた瞬間から iframe を不活性にする。iframe に入ると pointermove /
-   pointerup が別文書へ渡り、ドラッグを終えられないため。 */
-html[data-pane-press="true"] .hwc-preview-frame {
-  pointer-events: none;
-}
-
 /* 半分の幅になるので、入力欄の左右は詰める。見出しは中身の側で詰める。 */
 .hwc-split-cell .hwc-input {
   padding-right: var(--space-4);

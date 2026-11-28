@@ -38,10 +38,29 @@ export function usePaneDrag(options: PaneDragOptions): UsePaneDrag {
     listStart: boolean;
   } | null>(null);
   const dropTarget = useRef<DropTarget | null>(null);
+  const disabledFrames = useRef<{ element: HTMLElement; previous: string }[]>([]);
   const [dragging, setDragging] = useState<PaneDrag | null>(null);
   const draggedSincePress = useRef(false);
   const dropLatest = useRef(onDrop);
   dropLatest.current = onDrop;
+
+  const disablePreviewFrames = () => {
+    for (const frame of document.querySelectorAll<HTMLElement>(".hwc-preview-frame")) {
+      const previous = frame.style.pointerEvents;
+      if (previous === "none") continue;
+      frame.style.pointerEvents = "none";
+      disabledFrames.current.push({ element: frame, previous });
+      // 次のポインタ操作の hit test が古いスタイルを見ないよう、ここで反映させる。
+      void frame.offsetWidth;
+    }
+  };
+
+  const restorePreviewFrames = () => {
+    for (const { element, previous } of disabledFrames.current) {
+      element.style.pointerEvents = previous;
+    }
+    disabledFrames.current = [];
+  };
 
   const startPaneDrag = (event: PointerEvent, paneId: string, listStart = false) => {
     // 幅の変更でドラッグが始まらない画面でも、抑止は押下のたびに解除する。
@@ -49,10 +68,9 @@ export function usePaneDrag(options: PaneDragOptions): UsePaneDrag {
     draggedSincePress.current = false;
     if (!wide || event.button !== 0) return;
     // プレビューの iframe は別文書なので、ポインタが iframe に入ると
-    // pointermove / pointerup が親に届かない。押した時点で iframe を不活性にし、
-    // ドラッグ中のイベントを親の文書へ留める。ポインタ捕捉だけでは iframe 越しの
-    // イベントは親に戻らないため、見た目ではなく hit test を変える。
-    document.documentElement.dataset.panePress = "true";
+    // pointermove / pointerup が親に届かない。押した時点で iframe の hit test を
+    // 外し、ドラッグ中のイベントを親の文書へ留める。
+    disablePreviewFrames();
     const capture = event.currentTarget;
     if (capture instanceof Element) {
       try {
@@ -102,7 +120,7 @@ export function usePaneDrag(options: PaneDragOptions): UsePaneDrag {
       setDragging({ paneId: dragState.paneId, target: dropTarget.current });
     };
     const clearPress = () => {
-      delete document.documentElement.dataset.panePress;
+      restorePreviewFrames();
       press.current = null;
       dropTarget.current = null;
       clearDragGhostPoint();
@@ -131,7 +149,7 @@ export function usePaneDrag(options: PaneDragOptions): UsePaneDrag {
       window.removeEventListener("pointerup", onEnd);
       window.removeEventListener("pointercancel", onCancel);
       window.removeEventListener("blur", onCancel);
-      delete document.documentElement.dataset.panePress;
+      restorePreviewFrames();
       clearDragGhostPoint();
     };
   }, []);
