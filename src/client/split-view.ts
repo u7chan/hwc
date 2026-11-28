@@ -396,6 +396,13 @@ export function removePreviewTab(view: SplitView): SplitView {
   };
 }
 
+// 狭い画面は 1 セルだけを投影する。プレビューが別の葉にあるとき、対象ペインの
+// 葉へプレビューのタブを足した投影を作る。分割の木そのものは変えない。
+export function projectPreviewTab(leaf: SplitLeaf, paneId: string, shown: boolean): SplitLeaf {
+  if (leaf.tabs.includes(PREVIEW_TAB) || !leaf.tabs.includes(paneId)) return leaf;
+  return makeLeaf([...leaf.tabs, PREVIEW_TAB], shown ? PREVIEW_TAB : leaf.active, leaf.id);
+}
+
 // 一覧・タブからペインを開く。すでにどこかの葉にあればその葉を active にする。
 // 無ければフォーカス中の葉（無ければ最初の葉）の末尾へ足す。
 export function openPane(view: SplitView, paneId: string): SplitView {
@@ -527,7 +534,12 @@ export function removeTab(view: SplitView, paneId: string, successor?: string | 
   // 閉じる確認で決めた同じ葉の後継があれば、それを使う。並びが変わっていても
   // 実在するタブだけを採る。プレビューはペインの後継にしない。
   const preferred =
-    successor != null && successor !== paneId && tabs.includes(successor) ? successor : null;
+    successor != null &&
+    successor !== paneId &&
+    !isPreviewTab(successor) &&
+    tabs.includes(successor)
+      ? successor
+      : null;
   const nextPane =
     leaf.tabs.slice(at + 1).find((id) => id !== paneId && !isPreviewTab(id)) ??
     leaf.tabs
@@ -535,7 +547,10 @@ export function removeTab(view: SplitView, paneId: string, successor?: string | 
       .reverse()
       .find((id) => id !== paneId && !isPreviewTab(id)) ??
     null;
-  const active = leaf.active === paneId ? (preferred ?? nextPane ?? tabs[0] ?? "") : leaf.active;
+  // プレビューを選んでいても、外したペインが current なら同じ葉の実ペインを後継にする。
+  const selecting =
+    leaf.active === paneId || (view.current === paneId && isPreviewTab(leaf.active));
+  const active = selecting ? (preferred ?? nextPane ?? tabs[0] ?? "") : leaf.active;
   const layout =
     tabs.length === 0
       ? removeLeaf(view.layout as SplitNode, leaf)

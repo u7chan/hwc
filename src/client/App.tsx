@@ -105,6 +105,7 @@ import {
   moveTab,
   openPane,
   openPreviewTab,
+  projectPreviewTab,
   readingOrder,
   removePreviewTab,
   removeTab,
@@ -146,6 +147,9 @@ export function App() {
   const [connection, setConnection] = useState<ConnectionStatus>(INITIAL_CONNECTION);
   // 利用者が選んだ・開いた結果だけを持つ。まだ触っていない間はスナップショットから導く。
   const [view, setView] = useState<View | null>(null);
+  // 狭い画面で、別の葉にあるプレビューを対象ペインのセルへ投影している間だけ、
+  // プレビューのタブを選ぶかどうかを持つ。広い画面の分割状態は変えない。
+  const [narrowPreviewShown, setNarrowPreviewShown] = useState(false);
   const initialView = useRef<View | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dismissedConfirmations, setDismissedConfirmations] = useState<Record<string, string>>({});
@@ -451,7 +455,27 @@ export function App() {
   // 1 セルとして投影する。他の葉は状態に残し、広い画面に戻ったときに復元する。
   const leaves = readingOrder(split.layout);
   const focused = leafOfPane(split.layout, split.current ?? "");
-  const projected = focused ?? leaves[0] ?? null;
+  const projectedBase = focused ?? leaves[0] ?? null;
+
+  // プレビューの中身だけを hook が持つ。葉のどこに出すかは分割ビューの PREVIEW_TAB。
+  const { preview, open: openPreviewFile, close: closePreviewFile } = usePreview({ state });
+  const previewLeaf = leafOfPane(split.layout, PREVIEW_TAB);
+  const previewInTree = previewLeaf !== null;
+  const previewShown = previewLeaf?.active === PREVIEW_TAB;
+  const previewPaneOpen = preview !== null && leafOfPane(split.layout, preview.paneId) !== null;
+
+  // 狭い画面へ縮んだときは、広い画面で選んでいたプレビューの表示を引き継ぐ。
+  useLayoutEffect(() => {
+    if (wide) return;
+    setNarrowPreviewShown(previewShown);
+  }, [wide, previewShown]);
+
+  // プレビューが別の葉にある狭い画面では、対象ペインの葉へプレビューのタブを投影する。
+  // 分割の木は変えないので、広い画面に戻れば元の位置に戻る。
+  const projected =
+    !wide && preview !== null && projectedBase !== null
+      ? projectPreviewTab(projectedBase, preview.paneId, narrowPreviewShown)
+      : projectedBase;
   const shownLeaves = wide ? leaves : projected === null ? [] : [projected];
   const splitCells = wide && leaves.length > 1;
   const compact = splitCells;
@@ -459,11 +483,7 @@ export function App() {
   // 分岐で部品を変えると、画面幅をまたいだ再描画でセルが作り直され、入力中の本文・
   // フォーカス・スクロール位置が消える。
   const cellRoot = wide ? split.layout : projected;
-
-  // プレビューの中身だけを hook が持つ。葉のどこに出すかは分割ビューの PREVIEW_TAB。
-  const { preview, open: openPreviewFile, close: closePreviewFile } = usePreview({ state });
-  const previewInTree = leafOfPane(split.layout, PREVIEW_TAB) !== null;
-  const previewPaneOpen = preview !== null && leafOfPane(split.layout, preview.paneId) !== null;
+  const displayFocused = wide ? focused : projected;
 
   // プレビューだけが残ったときは、中身とタブの両方を片付ける。対象のペインが
   // 閉じた（スナップショットから消えた）ときと、タブから外したときの両方を通る。
@@ -481,14 +501,17 @@ export function App() {
   // 広い画面は利用者が置いた葉を保ち、狭い画面は対象ペインの葉へ寄せる。
   const openPreview = (paneId: string, file: ChatFile) => {
     openPreviewFile(paneId, file);
+    setNarrowPreviewShown(true);
     setView({ split: openPreviewTab(split, paneId, !wide), expanded });
   };
   const showPreview = () => {
     if (preview === null) return;
+    setNarrowPreviewShown(true);
     setView({ split: activatePreviewTab(split), expanded });
   };
   const closePreview = () => {
     closePreviewFile();
+    setNarrowPreviewShown(false);
     setView({ split: removePreviewTab(split), expanded });
   };
 
@@ -534,6 +557,8 @@ export function App() {
     }
     pendingRead.current = pendingReadAfter(pending, paneId, opened);
     setPendingSelect(null);
+    // 狭い画面で別のペインを選んだら、投影していたプレビューではなくそのペインを出す。
+    if (!wide) setNarrowPreviewShown(false);
     if (paneId === null) {
       setView({ split: clearCurrent(split), expanded: explicitExpanded ?? expanded });
       setSettingsOpen(false);
@@ -1018,7 +1043,7 @@ export function App() {
     state,
     compact,
     wide,
-    focused,
+    focused: displayFocused,
     parentPaneIds,
     menu,
     menuPaneId: menuItems.paneId,
@@ -1048,7 +1073,11 @@ export function App() {
     selectFromTab,
     removeFromTabs,
     finishTabLeave,
-    showPreview,
+    // タブのドラッグ後に出る click で、プレビューを選び直さない。
+    showPreview: () => {
+      if (consumeDraggedClick()) return;
+      showPreview();
+    },
     closePreview,
     back,
     startPaneDrag,

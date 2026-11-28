@@ -48,6 +48,17 @@ export function usePaneDrag(options: PaneDragOptions): UsePaneDrag {
     // 前のドラッグの抑止が残ると、一覧へ戻った最初の選択が 1 回無視される。
     draggedSincePress.current = false;
     if (!wide || event.button !== 0) return;
+    // プレビューの iframe は別文書なので、ポインタが iframe に入ると
+    // pointermove / pointerup が親に届かない。押した要素へ捕捉し、iframe 上でも
+    // 同じドラッグの終了を受け取る。
+    const capture = event.currentTarget;
+    if (capture instanceof Element) {
+      try {
+        capture.setPointerCapture(event.pointerId);
+      } catch {
+        // 捕捉できない環境でも、従来のイベント経路で続ける。
+      }
+    }
     press.current = {
       paneId,
       x: event.clientX,

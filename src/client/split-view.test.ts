@@ -18,6 +18,7 @@ import {
   openPane,
   openPreviewTab,
   openTabs,
+  projectPreviewTab,
   parseSplitView,
   readingOrder,
   removePreviewTab,
@@ -691,6 +692,38 @@ test("the close confirmation successor skips the preview", () => {
 
 test("removing the current pane does not make the preview current", () => {
   const next = removeTab(view("a", leaf(["a", PREVIEW_TAB], "a")), "a");
+  expect(plainNode(next.layout)).toEqual(plainNode(leaf([PREVIEW_TAB], PREVIEW_TAB)));
+  expect(next.current).toBeNull();
+});
+
+test("a detached preview is projected into the target pane's leaf", () => {
+  const host = leaf(["a", "b"], "b");
+  const projected = projectPreviewTab(host, "a", true);
+  expect(projected.id).toBe(host.id);
+  expect(plainNode(projected)).toEqual(plainNode(leaf(["a", "b", PREVIEW_TAB], PREVIEW_TAB)));
+  expect(projectPreviewTab(host, "a", false).active).toBe("b");
+  // 対象ペインが別の葉にあるときと、その葉に既にプレビューがあるときは投影しない。
+  expect(projectPreviewTab(host, "c", true)).toBe(host);
+  expect(projectPreviewTab(leaf(["a", PREVIEW_TAB], "a"), "a", true).active).toBe("a");
+});
+
+test("removing the current pane with a preview selected picks the same-leaf pane", () => {
+  const shown = view("a", leaf(["a", "b", PREVIEW_TAB], PREVIEW_TAB));
+  const next = removeTab(shown, "a");
+  expect(plainNode(next.layout)).toEqual(plainNode(leaf(["b", PREVIEW_TAB], "b")));
+  expect(next.current).toBe("b");
+});
+
+test("a close-confirmation successor wins over the next pane when preview is selected", () => {
+  const shown = view("a", leaf(["a", "b", "c", PREVIEW_TAB], PREVIEW_TAB));
+  const next = removeTab(shown, "a", "c");
+  expect(plainNode(next.layout)).toEqual(plainNode(leaf(["b", "c", PREVIEW_TAB], "c")));
+  expect(next.current).toBe("c");
+});
+
+test("removing the current pane with a preview selected and only the preview left", () => {
+  const shown = view("a", leaf(["a", PREVIEW_TAB], PREVIEW_TAB));
+  const next = removeTab(shown, "a");
   expect(plainNode(next.layout)).toEqual(plainNode(leaf([PREVIEW_TAB], PREVIEW_TAB)));
   expect(next.current).toBeNull();
 });

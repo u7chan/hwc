@@ -336,7 +336,6 @@ function Cell(props: CellProps) {
             actions={actions}
           />
         ) : null}
-        {dragging === null ? null : <div class="hwc-cell-drag" aria-hidden="true" />}
       </div>
       {target === null ? null : (
         <div class="hwc-drop" data-zone={target.zone} aria-hidden="true">
