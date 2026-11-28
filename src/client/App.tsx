@@ -462,6 +462,8 @@ export function App() {
   const previewLeaf = leafOfPane(split.layout, PREVIEW_TAB);
   const previewInTree = previewLeaf !== null;
   const previewShown = previewLeaf?.active === PREVIEW_TAB;
+  const previewDetached =
+    previewLeaf !== null && projectedBase !== null && previewLeaf.id !== projectedBase.id;
   const previewPaneOpen = preview !== null && leafOfPane(split.layout, preview.paneId) !== null;
 
   // 狭い画面へ縮んだときは、広い画面で選んでいたプレビューの表示を引き継ぐ。
@@ -473,7 +475,7 @@ export function App() {
   // プレビューが別の葉にある狭い画面では、対象ペインの葉へプレビューのタブを投影する。
   // 分割の木は変えないので、広い画面に戻れば元の位置に戻る。
   const projected =
-    !wide && preview !== null && projectedBase !== null
+    !wide && preview !== null && projectedBase !== null && previewDetached
       ? projectPreviewTab(projectedBase, preview.paneId, narrowPreviewShown)
       : projectedBase;
   const shownLeaves = wide ? leaves : projected === null ? [] : [projected];
@@ -507,6 +509,9 @@ export function App() {
   const showPreview = () => {
     if (preview === null) return;
     setNarrowPreviewShown(true);
+    // 狭い画面で別の葉のプレビューを投影しているときは、投影側の表示だけを切り替える。
+    // 広い画面の current を動かすと、対象ペインのセルから別のセルへ移ってしまう。
+    if (!wide && previewDetached) return;
     setView({ split: activatePreviewTab(split), expanded });
   };
   const closePreview = () => {

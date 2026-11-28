@@ -49,14 +49,16 @@ export function usePaneDrag(options: PaneDragOptions): UsePaneDrag {
     draggedSincePress.current = false;
     if (!wide || event.button !== 0) return;
     // プレビューの iframe は別文書なので、ポインタが iframe に入ると
-    // pointermove / pointerup が親に届かない。押した要素へ捕捉し、iframe 上でも
-    // 同じドラッグの終了を受け取る。
+    // pointermove / pointerup が親に届かない。押した時点で iframe を不活性にし、
+    // ドラッグ中のイベントを親の文書へ留める。ポインタ捕捉だけでは iframe 越しの
+    // イベントは親に戻らないため、見た目ではなく hit test を変える。
+    document.documentElement.dataset.panePress = "true";
     const capture = event.currentTarget;
     if (capture instanceof Element) {
       try {
         capture.setPointerCapture(event.pointerId);
       } catch {
-        // 捕捉できない環境でも、従来のイベント経路で続ける。
+        // 捕捉できない環境でも、iframe を不活性にした経路で続ける。
       }
     }
     press.current = {
@@ -99,23 +101,37 @@ export function usePaneDrag(options: PaneDragOptions): UsePaneDrag {
       );
       setDragging({ paneId: dragState.paneId, target: dropTarget.current });
     };
-    const onEnd = () => {
-      const dragState = press.current;
+    const clearPress = () => {
+      delete document.documentElement.dataset.panePress;
       press.current = null;
-      if (dragState === null || !dragState.active) return;
-      const target = dropTarget.current;
       dropTarget.current = null;
       clearDragGhostPoint();
       setDragging(null);
-      if (target !== null) dropLatest.current(dragState.paneId, target);
+    };
+    const onEnd = () => {
+      const dragState = press.current;
+      const target = dropTarget.current;
+      const active = dragState !== null && dragState.active;
+      clearPress();
+      if (!active || dragState === null || target === null) return;
+      dropLatest.current(dragState.paneId, target);
+    };
+    // 画面外で離したときやタッチのスクロール開始では、ドロップせず押下状態だけを戻す。
+    // クリック自体は起きないので、次のクリックを抑止する目印も戻す。
+    const onCancel = () => {
+      draggedSincePress.current = false;
+      clearPress();
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onEnd);
-    window.addEventListener("pointercancel", onEnd);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("blur", onCancel);
     return () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onEnd);
-      window.removeEventListener("pointercancel", onEnd);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("blur", onCancel);
+      delete document.documentElement.dataset.panePress;
       clearDragGhostPoint();
     };
   }, []);
