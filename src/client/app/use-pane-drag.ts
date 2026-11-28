@@ -38,16 +38,47 @@ export function usePaneDrag(options: PaneDragOptions): UsePaneDrag {
     listStart: boolean;
   } | null>(null);
   const dropTarget = useRef<DropTarget | null>(null);
+  const disabledFrames = useRef<{ element: HTMLElement; previous: string }[]>([]);
   const [dragging, setDragging] = useState<PaneDrag | null>(null);
   const draggedSincePress = useRef(false);
   const dropLatest = useRef(onDrop);
   dropLatest.current = onDrop;
+
+  const disablePreviewFrames = () => {
+    for (const frame of document.querySelectorAll<HTMLElement>(".hwc-preview-frame")) {
+      const previous = frame.style.pointerEvents;
+      if (previous === "none") continue;
+      frame.style.pointerEvents = "none";
+      disabledFrames.current.push({ element: frame, previous });
+      // 次のポインタ操作の hit test が古いスタイルを見ないよう、ここで反映させる。
+      void frame.offsetWidth;
+    }
+  };
+
+  const restorePreviewFrames = () => {
+    for (const { element, previous } of disabledFrames.current) {
+      element.style.pointerEvents = previous;
+    }
+    disabledFrames.current = [];
+  };
 
   const startPaneDrag = (event: PointerEvent, paneId: string, listStart = false) => {
     // 幅の変更でドラッグが始まらない画面でも、抑止は押下のたびに解除する。
     // 前のドラッグの抑止が残ると、一覧へ戻った最初の選択が 1 回無視される。
     draggedSincePress.current = false;
     if (!wide || event.button !== 0) return;
+    // プレビューの iframe は別文書なので、ポインタが iframe に入ると
+    // pointermove / pointerup が親に届かない。押した時点で iframe の hit test を
+    // 外し、ドラッグ中のイベントを親の文書へ留める。
+    disablePreviewFrames();
+    const capture = event.currentTarget;
+    if (capture instanceof Element) {
+      try {
+        capture.setPointerCapture(event.pointerId);
+      } catch {
+        // 捕捉できない環境でも、iframe を不活性にした経路で続ける。
+      }
+    }
     press.current = {
       paneId,
       x: event.clientX,
@@ -88,23 +119,37 @@ export function usePaneDrag(options: PaneDragOptions): UsePaneDrag {
       );
       setDragging({ paneId: dragState.paneId, target: dropTarget.current });
     };
-    const onEnd = () => {
-      const dragState = press.current;
+    const clearPress = () => {
+      restorePreviewFrames();
       press.current = null;
-      if (dragState === null || !dragState.active) return;
-      const target = dropTarget.current;
       dropTarget.current = null;
       clearDragGhostPoint();
       setDragging(null);
-      if (target !== null) dropLatest.current(dragState.paneId, target);
+    };
+    const onEnd = () => {
+      const dragState = press.current;
+      const target = dropTarget.current;
+      const active = dragState !== null && dragState.active;
+      clearPress();
+      if (!active || dragState === null || target === null) return;
+      dropLatest.current(dragState.paneId, target);
+    };
+    // 画面外で離したときやタッチのスクロール開始では、ドロップせず押下状態だけを戻す。
+    // クリック自体は起きないので、次のクリックを抑止する目印も戻す。
+    const onCancel = () => {
+      draggedSincePress.current = false;
+      clearPress();
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onEnd);
-    window.addEventListener("pointercancel", onEnd);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("blur", onCancel);
     return () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onEnd);
-      window.removeEventListener("pointercancel", onEnd);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("blur", onCancel);
+      restorePreviewFrames();
       clearDragGhostPoint();
     };
   }, []);

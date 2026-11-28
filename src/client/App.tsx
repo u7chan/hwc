@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "preact/hooks";
+import type { ChatFile } from "../server/chat/contract";
 import type { AppState } from "../server/herdr/state";
+import { messageFileLabel } from "../shared/message-files";
 import { attachmentStore } from "./attachment-store";
 import { codeFontSize } from "./code-font-size";
 import { fileTreeFontSize } from "./file-tree-display";
@@ -25,7 +27,7 @@ import { defaultView } from "./app/default-view";
 import { toTimes } from "./app/times";
 import { FooterBrand, ListPlaceholder, Placeholder } from "./app/Placeholders";
 import { AppOverlays, type AppOverlaysProps } from "./app/AppOverlays";
-import { CellTree, PreviewCell, type CellActions, type CellContext } from "./app/cells";
+import { CellTree, type CellActions, type CellContext } from "./app/cells";
 import { menuView } from "./app/menu";
 import { tabRows } from "./app/tab-rows";
 import { useConfirmFlow } from "./app/hooks/use-confirm-flow";
@@ -92,15 +94,20 @@ import {
 } from "./selection";
 import {
   EMPTY_SPLIT_VIEW,
+  PREVIEW_TAB,
+  activatePreviewTab,
   activePanes,
   clearCurrent,
   dropOnPane,
+  isPreviewTab,
   layoutKey,
   leafOfPane,
   moveTab,
   openPane,
-  openTabs,
+  openPreviewTab,
+  projectPreviewTab,
   readingOrder,
+  removePreviewTab,
   removeTab,
   successorTab,
   syncSplitView,
@@ -140,6 +147,9 @@ export function App() {
   const [connection, setConnection] = useState<ConnectionStatus>(INITIAL_CONNECTION);
   // 利用者が選んだ・開いた結果だけを持つ。まだ触っていない間はスナップショットから導く。
   const [view, setView] = useState<View | null>(null);
+  // 狭い画面で、別の葉にあるプレビューを対象ペインのセルへ投影している間だけ、
+  // プレビューのタブを選ぶかどうかを持つ。広い画面の分割状態は変えない。
+  const [narrowPreviewShown, setNarrowPreviewShown] = useState(false);
   const initialView = useRef<View | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dismissedConfirmations, setDismissedConfirmations] = useState<Record<string, string>>({});
@@ -415,7 +425,8 @@ export function App() {
   const rememberedView =
     view ??
     (state === null ? null : (initialView.current ??= defaultView(state, openGroups.current)));
-  const exists = (paneId: string) => state !== null && findPane(state, paneId) !== null;
+  const exists = (paneId: string) =>
+    isPreviewTab(paneId) || (state !== null && findPane(state, paneId) !== null);
   const split: SplitView =
     state === null || rememberedView === null
       ? (rememberedView?.split ?? EMPTY_SPLIT_VIEW)
@@ -444,7 +455,29 @@ export function App() {
   // 1 セルとして投影する。他の葉は状態に残し、広い画面に戻ったときに復元する。
   const leaves = readingOrder(split.layout);
   const focused = leafOfPane(split.layout, split.current ?? "");
-  const projected = focused ?? leaves[0] ?? null;
+  const projectedBase = focused ?? leaves[0] ?? null;
+
+  // プレビューの中身だけを hook が持つ。葉のどこに出すかは分割ビューの PREVIEW_TAB。
+  const { preview, open: openPreviewFile, close: closePreviewFile } = usePreview({ state });
+  const previewLeaf = leafOfPane(split.layout, PREVIEW_TAB);
+  const previewInTree = previewLeaf !== null;
+  const previewShown = previewLeaf?.active === PREVIEW_TAB;
+  const previewDetached =
+    previewLeaf !== null && projectedBase !== null && previewLeaf.id !== projectedBase.id;
+  const previewPaneOpen = preview !== null && leafOfPane(split.layout, preview.paneId) !== null;
+
+  // 狭い画面へ縮んだときは、広い画面で選んでいたプレビューの表示を引き継ぐ。
+  useLayoutEffect(() => {
+    if (wide) return;
+    setNarrowPreviewShown(previewShown);
+  }, [wide, previewShown]);
+
+  // プレビューが別の葉にある狭い画面では、対象ペインの葉へプレビューのタブを投影する。
+  // 分割の木は変えないので、広い画面に戻れば元の位置に戻る。
+  const projected =
+    !wide && preview !== null && projectedBase !== null && previewDetached
+      ? projectPreviewTab(projectedBase, preview.paneId, narrowPreviewShown)
+      : projectedBase;
   const shownLeaves = wide ? leaves : projected === null ? [] : [projected];
   const splitCells = wide && leaves.length > 1;
   const compact = splitCells;
@@ -452,18 +485,40 @@ export function App() {
   // 分岐で部品を変えると、画面幅をまたいだ再描画でセルが作り直され、入力中の本文・
   // フォーカス・スクロール位置が消える。
   const cellRoot = wide ? split.layout : projected;
+  const displayFocused = wide ? focused : projected;
 
-  // プレビューは一時タブのまま。対象のペインがどこかの葉にある間だけ、タブと本文に出せる。
-  const {
-    preview,
-    previewInTab,
-    previewing,
-    open: openPreview,
-    show: showPreview,
-    hide: hidePreview,
-    close: closePreview,
-  } = usePreview({ state, openTabs: openTabs(split) });
-  const previewLeaf = preview === null ? null : leafOfPane(split.layout, preview.paneId);
+  // プレビューだけが残ったときは、中身とタブの両方を片付ける。対象のペインが
+  // 閉じた（スナップショットから消えた）ときと、タブから外したときの両方を通る。
+  useEffect(() => {
+    if (preview === null) {
+      if (!previewInTree) return;
+      setView({ split: removePreviewTab(splitRef.current), expanded: expandedRef.current });
+      return;
+    }
+    if (previewPaneOpen) return;
+    closePreviewFile();
+    setView({ split: removePreviewTab(splitRef.current), expanded: expandedRef.current });
+  }, [preview, previewInTree, previewPaneOpen]);
+
+  // 広い画面は利用者が置いた葉を保ち、狭い画面は対象ペインの葉へ寄せる。
+  const openPreview = (paneId: string, file: ChatFile) => {
+    openPreviewFile(paneId, file);
+    setNarrowPreviewShown(true);
+    setView({ split: openPreviewTab(split, paneId, !wide), expanded });
+  };
+  const showPreview = () => {
+    if (preview === null) return;
+    setNarrowPreviewShown(true);
+    // 狭い画面で別の葉のプレビューを投影しているときは、投影側の表示だけを切り替える。
+    // 広い画面の current を動かすと、対象ペインのセルから別のセルへ移ってしまう。
+    if (!wide && previewDetached) return;
+    setView({ split: activatePreviewTab(split), expanded });
+  };
+  const closePreview = () => {
+    closePreviewFile();
+    setNarrowPreviewShown(false);
+    setView({ split: removePreviewTab(split), expanded });
+  };
 
   // ペインがスナップショットから消えたら、その添付と進行中のアップロードを捨てる。
   // ペインを切り替えただけでは捨てない（戻ってから送れるようにする）。
@@ -507,7 +562,8 @@ export function App() {
     }
     pendingRead.current = pendingReadAfter(pending, paneId, opened);
     setPendingSelect(null);
-    hidePreview();
+    // 狭い画面で別のペインを選んだら、投影していたプレビューではなくそのペインを出す。
+    if (!wide) setNarrowPreviewShown(false);
     if (paneId === null) {
       setView({ split: clearCurrent(split), expanded: explicitExpanded ?? expanded });
       setSettingsOpen(false);
@@ -939,8 +995,10 @@ export function App() {
         ? moveTab(split, paneId, target.pane, target.side, target.gap)
         : dropOnPane(split, paneId, target.pane, target.zone);
     if (next === split) return;
+    // current はペインの ID。プレビューを動かしたときは、選んでいたペインを保つ。
+    const current = isPreviewTab(paneId) ? split.current : next.current;
     captureFlip();
-    setView({ split: next, expanded });
+    setView({ split: { ...next, current }, expanded });
   };
   const { dragging, startPaneDrag, startListPaneDrag, consumeDraggedClick } = usePaneDrag({
     wide,
@@ -956,8 +1014,12 @@ export function App() {
     draggedRow === null || state === null ? null : leafOfPane(split.layout, draggedRow.pane.id);
   const draggedMultiSpace =
     draggedLeaf === null || state === null ? false : tabRows(state, draggedLeaf.tabs).multiSpace;
-  const draggingLabel =
-    draggedRow === null
+  const draggingPreview = dragging?.paneId === PREVIEW_TAB;
+  const draggingLabel = draggingPreview
+    ? preview === null
+      ? ""
+      : messageFileLabel(preview.file.name)
+    : draggedRow === null
       ? ""
       : tabLabelText(
           tabLabel(
@@ -986,7 +1048,7 @@ export function App() {
     state,
     compact,
     wide,
-    focused,
+    focused: displayFocused,
     parentPaneIds,
     menu,
     menuPaneId: menuItems.paneId,
@@ -1009,14 +1071,18 @@ export function App() {
     inputsInFlight: inputsInFlight.current,
     dismissedConfirmations,
     confirmationAttempts: confirmationAttempts.current,
-    preview: { target: preview, inTab: previewInTab, previewing, leaf: previewLeaf },
+    preview,
   };
   const cellActions: CellActions = {
     select,
     selectFromTab,
     removeFromTabs,
     finishTabLeave,
-    showPreview,
+    // タブのドラッグ後に出る click で、プレビューを選び直さない。
+    showPreview: () => {
+      if (consumeDraggedClick()) return;
+      showPreview();
+    },
     closePreview,
     back,
     startPaneDrag,
@@ -1244,20 +1310,16 @@ export function App() {
             <Placeholder connection={connection} />
           ) : split.layout !== null && shownLeaves.length > 0 ? (
             <div class="hwc-detail-inner">
-              {previewing ? (
-                <PreviewCell context={cellContext} actions={cellActions} />
-              ) : (
-                <div class="hwc-detail-grid" data-single={shownLeaves.length === 1}>
-                  {cellRoot === null ? null : (
-                    <CellTree
-                      node={cellRoot}
-                      parentDir={null}
-                      context={cellContext}
-                      actions={cellActions}
-                    />
-                  )}
-                </div>
-              )}
+              <div class="hwc-detail-grid" data-single={shownLeaves.length === 1}>
+                {cellRoot === null ? null : (
+                  <CellTree
+                    node={cellRoot}
+                    parentDir={null}
+                    context={cellContext}
+                    actions={cellActions}
+                  />
+                )}
+              </div>
             </div>
           ) : (
             <div class="hwc-empty hwc-empty--detail">

@@ -154,9 +154,10 @@
   display: flex;
 }
 
-/* プレビューはタブの 1 つ。分割は止め、detail の残りをそのまま iframe に渡す。 */
+/* プレビューはセルのタブの 1 つ。分割のセルと同じく、その葉の残りを iframe に渡す。 */
 .hwc-preview {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
