@@ -165,7 +165,12 @@ function toChatMessage(value: unknown): ChatMessage | null {
   if (typeof value !== "object" || value === null) return null;
   const message = value as Partial<ChatMessage>;
   if (typeof message.id !== "string") return null;
-  if (message.role !== "user" && message.role !== "agent" && message.role !== "error") {
+  if (
+    message.role !== "user" &&
+    message.role !== "agent" &&
+    message.role !== "error" &&
+    message.role !== "task"
+  ) {
     return null;
   }
   if (typeof message.text !== "string") return null;
@@ -175,6 +180,8 @@ function toChatMessage(value: unknown): ChatMessage | null {
   const links = toChatLinks(message.links);
   const outsideFile = toOutsideFile(message.outsideFile);
   const count = message.role === "error" ? toRetryCount(message.count) : undefined;
+  const taskStatus = message.role === "task" ? toNonEmptyString(message.taskStatus) : undefined;
+  const taskDetail = message.role === "task" ? toNonEmptyString(message.taskDetail) : undefined;
   const synthetic = message.synthetic === true ? true : undefined;
   const askId =
     typeof message.askId === "string" && message.askId !== "" ? message.askId : undefined;
@@ -189,6 +196,8 @@ function toChatMessage(value: unknown): ChatMessage | null {
     text: message.text,
     at: message.at,
     ...(count === undefined ? {} : { count }),
+    ...(taskStatus === undefined ? {} : { taskStatus }),
+    ...(taskDetail === undefined ? {} : { taskDetail }),
     ...(attachments === undefined ? {} : { attachments }),
     ...(files === undefined ? {} : { files }),
     ...(links === undefined ? {} : { links }),
@@ -226,6 +235,10 @@ function toOutsideFile(value: unknown): string | undefined {
   if (typeof value !== "string" || value === "") return undefined;
   if (value.includes("/") || value.includes("\\")) return undefined;
   return value;
+}
+
+function toNonEmptyString(value: unknown): string | undefined {
+  return typeof value === "string" && value !== "" ? value : undefined;
 }
 
 // 1 回だけの失敗は count を持たない。飾りの値が壊れても失敗の行は捨てない。

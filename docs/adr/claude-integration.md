@@ -31,6 +31,7 @@ transcript だけでは足りないものがある。
 - 会話は transcript の JSONL を読み取り専用で射影する。`projects/*/<session uuid>.jsonl` を id で探し、cwd からプロジェクト名を組み立てない（エンコードは CLI の内部形式）。同じ id が複数のプロジェクトにあれば、どれが会話か決められないので `chat_unavailable` にする
 - 会話の枝は、最後の entry から `parentUuid` を辿り、圧縮の境界（`compact_boundary`）で `logicalParentUuid` へ乗り換えて作る。境界は `parentUuid` を持たず、圧縮前の葉を `logicalParentUuid` にだけ残すので、乗り換えなければ圧縮で会話が消える。待ち・段階・キャッシュは乗り換えない枝（圧縮後）だけで判定する（圧縮前の未解決の `tool_use` を今の待ちと取り違えないため）
 - assistant は `message.id` ごとに束ねて text block を連結し、`thinking` と `tool_use` は捨てる（回答済みの AskUserQuestion だけは下の項で Q&A にする）。サブエージェント（`isSidechain`）、`isMeta`、TUI のローカルコマンドの記録は行にしない。圧縮の要約も行にしない（下の「圧縮」）
+- 背景タスク（`run_in_background` の Bash や Monitor）が終わると、CLI は完了通知を user の行に `<task-notification>` として書く。利用者の発話ではないので、`summary` を本文にし、`status` と `event`・`note` を持つ `task` の行にして、user の行と区別する。`task-id`・`tool-use-id`・`output-file`（絶対パス）は読まず、クライアントへ渡さない。`summary` が読めない版では、今までどおり user の本文として出す（隠すより、出るほうが害が小さい）
 - `model` は会話の枝の最後の assistant の `message.model`、`effort` は最後の非 null の `perTurnEffort`
 - transcript が見つからない・読めないときは端末出力へフォールバックする。pi と違い、ENOENT を空の会話にしない（セッション参照はあるのにファイルが無い状態と取り違えない）。見つからなかった結果は短い期限（4 秒）だけ覚え、ENTER 付きの送信を通したら捨てる。最初の送信まで transcript は存在しないため
 - ファイルは全読みし、16MB を超えるときは末尾 16MB だけ読んで `truncated` を立てる

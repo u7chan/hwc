@@ -310,6 +310,34 @@ export function isLocalCommandEcho(text: string): boolean {
   return LOCAL_COMMAND_TAGS.some((tag) => head.startsWith(tag));
 }
 
+// 背景コマンドや Monitor が終わると、CLI が完了の通知を user の行として書く。利用者の発話では
+// ないので、会話の行にするときは発話と区別する。id と出力ファイルのパスは画面に要らないので読まない。
+// 形が読めない版では null を返し、今までどおり本文として出す（隠すより、出るほうが害が小さい）。
+export type TaskNotification = { summary: string; status: string | null; detail: string | null };
+
+const TASK_NOTIFICATION = /^\s*<task-notification>([\s\S]*)<\/task-notification>\s*$/;
+
+export function parseTaskNotification(text: string): TaskNotification | null {
+  const body = TASK_NOTIFICATION.exec(text)?.[1];
+  if (body === undefined) return null;
+  const summary = taskField(body, "summary");
+  if (summary === null) return null;
+  // event は Monitor が拾った行、note は CLI が添える注記。どちらも本文として読ませる。
+  const detail = [taskField(body, "event"), taskField(body, "note")]
+    .filter((part) => part !== null)
+    .join("\n\n");
+  return {
+    summary,
+    status: taskField(body, "status"),
+    detail: detail === "" ? null : detail,
+  };
+}
+
+function taskField(body: string, tag: string): string | null {
+  const value = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(body)?.[1]?.trim();
+  return value === undefined || value === "" ? null : value;
+}
+
 // user の本文は文字列のことが多い。配列のときは text ブロックだけを拾い、tool_result だけの
 // entry はメッセージにしない。画像は v1 では出さないので、画像だけの entry も空になる。
 export function userText(content: TranscriptContent | undefined): string {

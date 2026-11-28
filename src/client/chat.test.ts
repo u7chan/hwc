@@ -23,6 +23,7 @@ import {
   formatTokens,
   idleEchoExpired,
   isPendingConfirmed,
+  latestReplyAt,
   latestUserAt,
   messageFileDisplayName,
   messageLinks,
@@ -35,6 +36,7 @@ import {
   PENDING_TURN_GRACE_MS,
   pollOnStatusChange,
   splitInlineImages,
+  taskStatusView,
 } from "./chat";
 
 const snapshot: ChatSnapshot = {
@@ -420,6 +422,32 @@ test("the compaction line says how much was compressed", () => {
   expect(compactionLabel({ at: 1_000, tokensBefore: null, summary: "so far", index: 0 })).toBe(
     "圧縮",
   );
+});
+
+test("the latest reply is the last agent-side message, not a user turn or a task notification", () => {
+  const message = (id: string, role: ChatMessage["role"], at: number): ChatMessage => ({
+    id,
+    role,
+    text: id,
+    at,
+  });
+  expect(latestReplyAt([])).toBeNull();
+  expect(latestReplyAt([message("u1", "user", 1_000)])).toBeNull();
+  expect(latestReplyAt([message("a1", "agent", 1_000), message("u1", "user", 2_000)])).toBe(1_000);
+  // 失敗したターンも、エージェントから返ってきた結果として数える。
+  expect(latestReplyAt([message("a1", "agent", 1_000), message("e1", "error", 3_000)])).toBe(3_000);
+  // 背景タスクの完了通知は応答ではない。プレビュー中に届いても新着にしない。
+  expect(latestReplyAt([message("a1", "agent", 1_000), message("t1", "task", 4_000)])).toBe(1_000);
+  expect(latestReplyAt([message("t1", "task", 4_000)])).toBeNull();
+});
+
+test("a task notification reads its status as a label and a tone", () => {
+  expect(taskStatusView("completed")).toEqual({ label: "完了", tone: "success" });
+  expect(taskStatusView("failed")).toEqual({ label: "失敗", tone: "attention" });
+  expect(taskStatusView("stopped")).toEqual({ label: "停止", tone: "neutral" });
+  // 知らない状態は、読み替えずに CLI の文字列を見せる。状態が無い通知は通知とだけ言う。
+  expect(taskStatusView("killed")).toEqual({ label: "killed", tone: "neutral" });
+  expect(taskStatusView(undefined)).toEqual({ label: "通知", tone: "neutral" });
 });
 
 const pending: PendingMessage = {

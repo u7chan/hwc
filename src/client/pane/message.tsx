@@ -10,7 +10,13 @@ import type {
 import { attachmentExtFromName, formatFileSize } from "../../shared/attachments";
 import { messageFileLabel } from "../../shared/message-files";
 import { attachmentUrl, chatFileUrl } from "../requests/panes";
-import { compactionLabel, messageFileKindLabel, messageLinks, splitInlineImages } from "../chat";
+import {
+  compactionLabel,
+  messageFileKindLabel,
+  messageLinks,
+  splitInlineImages,
+  taskStatusView,
+} from "../chat";
 import { CheckIcon, ChevronRightIcon, EyeIcon, StatusMark } from "../icons";
 import { Markdown } from "../Markdown";
 import { formatClock, formatElapsed } from "../time";
@@ -321,6 +327,45 @@ export function Compaction(props: {
       </summary>
       <div class="hwc-compaction-body">{props.compaction.summary}</div>
     </details>
+  );
+}
+
+// 背景タスクの完了通知。CLI が user の行として書くが、利用者の発話でもエージェントの発話でもない。
+// 吹き出しにせず、状態と要約の 1 行に畳む。開くと要約の全文と、通知が運んだ本文を出す。
+export function TaskNotice(props: { message: ChatMessage }) {
+  const [open, setOpen] = useState(false);
+  const { message } = props;
+  const { label, tone } = taskStatusView(message.taskStatus);
+  const bodyId = `hwc-task-body-${message.id}`;
+  return (
+    <div class="hwc-task" data-tone={tone} data-open={open ? "true" : undefined}>
+      <button
+        type="button"
+        class="hwc-task-head"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <StatusMark tone={tone} size={14} />
+        <span class="hwc-task-status">{label}</span>
+        <span class="hwc-task-summary">{message.text}</span>
+        <span class="hwc-task-icon">
+          <ChevronRightIcon size={16} />
+        </span>
+      </button>
+      {/* 閉じている間は中身を読み上げ・Tab 移動・選択から外す。高さだけ 0 にしても残るため。 */}
+      <div class="hwc-task-fold" id={bodyId} inert={!open}>
+        <div class="hwc-task-clip">
+          <div class="hwc-task-body">
+            <p class="hwc-task-text">{message.text}</p>
+            {message.taskDetail === undefined ? null : (
+              <pre class="hwc-task-detail">{message.taskDetail}</pre>
+            )}
+            <span class="hwc-msg-time">{formatClock(message.at)}</span>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 

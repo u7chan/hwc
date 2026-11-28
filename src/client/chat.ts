@@ -212,6 +212,18 @@ export function newSessionSnapshot(snapshot: ChatSnapshot | null): ChatSnapshot 
   };
 }
 
+// 最後のエージェント側のメッセージ時刻。自分の送信ではバッジを出さない。背景タスクの完了通知は
+// 応答ではないので数えない（role を否定で判定すると、通知が増えるたびに新着になる）。
+export function latestReplyAt(messages: readonly ChatMessage[]): number | null {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message !== undefined && (message.role === "agent" || message.role === "error")) {
+      return message.at;
+    }
+  }
+  return null;
+}
+
 export function latestUserAt(messages: ChatMessage[]): number {
   return messages.reduce(
     (latest, message) => (message.role === "user" ? Math.max(latest, message.at) : latest),
@@ -368,6 +380,21 @@ export function formatTokens(count: number): string {
 export function compactionLabel(compaction: ChatCompaction): string {
   if (compaction.tokensBefore === null) return "圧縮";
   return `${compaction.tokensBefore.toLocaleString("en-US")} tokens から圧縮`;
+}
+
+// 通知が運ぶ状態は CLI の文字列。知っている 3 つだけ読み替え、それ以外はそのまま見せる。
+const TASK_STATUS: Record<string, { label: string; tone: "success" | "attention" | "neutral" }> = {
+  completed: { label: "完了", tone: "success" },
+  failed: { label: "失敗", tone: "attention" },
+  stopped: { label: "停止", tone: "neutral" },
+};
+
+export function taskStatusView(status: string | undefined): {
+  label: string;
+  tone: "success" | "attention" | "neutral";
+} {
+  if (status === undefined) return { label: "通知", tone: "neutral" };
+  return TASK_STATUS[status] ?? { label: status, tone: "neutral" };
 }
 
 export function contextPercent(context: ChatContext): number | null {

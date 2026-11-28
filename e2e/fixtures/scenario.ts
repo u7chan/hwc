@@ -243,6 +243,33 @@ function claudeChatTranscript(): ClaudeEntry[] {
     assistant("msg-review-3", [
       { type: "text", text: "2 点を反映しました。手順の差分は次のとおりです。" },
     ]);
+    // 背景タスクの完了通知。CLI が user の行として書くが、発話ではなく畳んだ通知の行になる。
+    // id と出力ファイルのパスは画面へ出さない（docs/adr/claude-integration.md）。
+    user(
+      [
+        "<task-notification>",
+        "<task-id>b3k9x2m1q</task-id>",
+        "<tool-use-id>toolu_01ExampleToolUseId</tool-use-id>",
+        "<output-file>/tmp/hwc-e2e/tasks/b3k9x2m1q.output</output-file>",
+        "<status>completed</status>",
+        '<summary>Background command "Build the docs site" completed (exit code 0)</summary>',
+        "</task-notification>",
+      ].join("\n"),
+      { origin: { kind: "task-notification" } },
+    );
+    user(
+      [
+        "<task-notification>",
+        "<task-id>m7p4w8n2c</task-id>",
+        "<tool-use-id>toolu_01ExampleMonitorId</tool-use-id>",
+        "<output-file>/tmp/hwc-e2e/tasks/m7p4w8n2c.output</output-file>",
+        "<status>failed</status>",
+        '<summary>Monitor "Watch the docs build" stream ended</summary>',
+        "<event>build started\nwarn: 2 links could not be checked\nexit=1</event>",
+        "</task-notification>",
+      ].join("\n"),
+      { origin: { kind: "task-notification" } },
+    );
     // ここで 1 回圧縮している。区切りの後ろは、キャッシュを確かめる最後の 1 往復だけになる。
     // 要約の前置きは実物と同じ形にして、hwc が落とすことを目で確かめられるようにする。
     compact(

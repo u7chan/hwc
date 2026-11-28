@@ -312,6 +312,116 @@ p.hwc-compaction,
   overflow-wrap: anywhere;
 }
 
+/* 背景タスクの完了通知。吹き出しにも失敗の線にもせず、枠だけの畳んだ 1 行にして、
+   発話と別物だと分かるようにする。状態は色だけに頼らず、記号と文言も添える。 */
+.hwc-task {
+  --hwc-task-tone: var(--color-secondary);
+  min-width: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+  color: var(--color-secondary);
+  font-size: var(--text-secondary);
+}
+
+.hwc-task[data-tone="success"] {
+  --hwc-task-tone: var(--color-success);
+}
+
+.hwc-task[data-tone="attention"] {
+  --hwc-task-tone: var(--color-attention);
+}
+
+.hwc-task-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hwc-task-head:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.hwc-task-head > svg,
+.hwc-task-status {
+  flex: none;
+  color: var(--hwc-task-tone);
+}
+
+.hwc-task-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hwc-task-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  transition: transform 220ms ease;
+}
+
+.hwc-task[data-open="true"] .hwc-task-icon {
+  transform: rotate(90deg);
+}
+
+/* 開閉の高さは grid の 0fr / 1fr で動かす。余白は内側の本文に持たせる。clip に余白を
+   置くと、0fr でも余白の分だけ残る。 */
+.hwc-task-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 220ms ease;
+}
+
+.hwc-task[data-open="true"] .hwc-task-fold {
+  grid-template-rows: 1fr;
+}
+
+.hwc-task-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.hwc-task-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+
+.hwc-task-text,
+.hwc-task-detail {
+  margin: 0;
+  color: var(--color-text);
+  line-height: var(--line-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hwc-task-detail {
+  font: 400 var(--text-secondary) / var(--line-body) var(--font-mono);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hwc-task-icon,
+  .hwc-task-fold {
+    transition: none;
+  }
+}
+
 .hwc-msg[data-role="user"] .hwc-msg-bubble {
   display: flex;
   flex-direction: column;
