@@ -212,6 +212,18 @@ export function newSessionSnapshot(snapshot: ChatSnapshot | null): ChatSnapshot 
   };
 }
 
+// 最後のエージェント側のメッセージ時刻。自分の送信ではバッジを出さない。背景タスクの完了通知は
+// 応答ではないので数えない（role を否定で判定すると、通知が増えるたびに新着になる）。
+export function latestReplyAt(messages: readonly ChatMessage[]): number | null {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message !== undefined && (message.role === "agent" || message.role === "error")) {
+      return message.at;
+    }
+  }
+  return null;
+}
+
 export function latestUserAt(messages: ChatMessage[]): number {
   return messages.reduce(
     (latest, message) => (message.role === "user" ? Math.max(latest, message.at) : latest),

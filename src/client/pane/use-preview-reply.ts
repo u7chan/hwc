@@ -1,14 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ChatMessage } from "../../server/chat/contract";
-
-// 最後のエージェント側のメッセージ時刻。自分の送信ではバッジを出さない。
-function latestReplyAt(messages: readonly ChatMessage[]): number | null {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (message !== undefined && message.role !== "user") return message.at;
-  }
-  return null;
-}
+import { latestReplyAt } from "../chat";
 
 // プレビュー中に届いた返答を、会話に戻るボタンのバッジで知らせる。
 export function usePreviewReplyBadge(
