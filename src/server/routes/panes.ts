@@ -8,6 +8,7 @@ import {
   isOpencodeCommand,
   parseInputBody,
   parseOutputQuery,
+  parseRenameBody,
   parseSplitBody,
   parseStartBody,
 } from "./panes-request";
@@ -271,6 +272,25 @@ export function createPanesHandlers(ctx: AppContext) {
       } catch (error) {
         return paneFailure(c, error);
       }
+    },
+    rename: async (c: IdContext) => {
+      const body = await c.req.json().catch(() => null);
+      const request = parseRenameBody(body);
+      if (!request.ok) return c.json({ error: request.error }, request.status);
+
+      const resolved = await resolvePane(c);
+      if (!resolved.ok) return resolved.response;
+      const { paneId } = resolved;
+
+      try {
+        await panes.rename({ paneId, label: request.value.name });
+      } catch (error) {
+        return paneFailure(c, error);
+      }
+      // イベント（pane.updated）を待たず、応答の時点で状態を新しい名前にしておく。
+      // 名前は付いているので、取り直しの失敗を rename の失敗にしない。
+      await store.refresh().catch(() => {});
+      return c.json({ ok: true });
     },
     close: (c: IdContext) => requestClose(c, "close"),
     exit: (c: IdContext) => requestClose(c, "exit"),

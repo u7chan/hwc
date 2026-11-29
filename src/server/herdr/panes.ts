@@ -63,7 +63,8 @@ export type AgentStartOptions = {
   waitForShell?: boolean;
 };
 
-export type RenameOptions = { paneId: string; label: string };
+// label が null なら名前を外し、Herdr の既定の表示名に戻す。
+export type RenameOptions = { paneId: string; label: string | null };
 
 // Herdr のエージェント名は小文字英数字・-・_ の 1〜32 文字。ペイン名は日本語や空白を
 // 許すので、エージェント名はペイン id から別に作る。表示名は pane.rename の label に置く。
@@ -331,7 +332,7 @@ export function createPaneClient(options: { path?: string; call?: Caller } = {})
       }
     },
     async rename({ paneId, label }) {
-      // 起動後に付ける。表示名はユーザーが入れたものを優先する。
+      // 作成直後の名付けと、メニューからの付け直しの両方で使う。
       await call("pane.rename", { pane_id: paneId, label }, { path });
     },
   };

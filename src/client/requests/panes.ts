@@ -414,6 +414,22 @@ export async function focusAgent(paneId: string, signal?: AbortSignal): Promise<
   if (!response.ok) throw new Error(`focus: ${response.status}`);
 }
 
+// Herdr への 1 往復だけ。BFF に届かない場合にダイアログが待ち続けないよう期限を置く。
+export const RENAME_PANE_TIMEOUT_MS = 8_000;
+
+export type RenamePaneResult = PostStatusResult;
+
+// name が null なら名前を外す。表示は Herdr の既定（エージェント名など）に戻る。
+export function renamePane(paneId: string, name: string | null): Promise<RenamePaneResult> {
+  return postStatus(
+    (signal) =>
+      client.api.panes[":id"].rename.$post(withJson(paneParam(paneId), { name }), {
+        init: { signal },
+      }),
+    RENAME_PANE_TIMEOUT_MS,
+  );
+}
+
 // 失敗も戻り値で返す。呼び出し側は結果の反映を 1 回だけ行えばよい。
 export async function closePane(paneId: string, action: PaneCloseAction): Promise<CloseOutcome> {
   try {

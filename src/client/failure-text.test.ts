@@ -7,6 +7,7 @@ import {
   PANE_NOT_FOUND_NOTICE,
   REMOVE_WORKTREE_FAILED_NOTICE,
   closeFailureNotice,
+  renameFailureNotice,
 } from "./failure-text";
 import { saveNotificationText } from "./notifications";
 import { spaceFailureNotice } from "./space-create";
@@ -46,4 +47,16 @@ test("a failed close or removal names what stays and where to look", () => {
   expect(REMOVE_WORKTREE_FAILED_NOTICE).toBe(
     "削除できませんでした。Herdr 側の状態を確認してください。",
   );
+});
+
+test("a failed rename reuses the shared wording for a gone pane and a bad input", () => {
+  expect(renameFailureNotice(404)).toBe(PANE_NOT_FOUND_NOTICE);
+  expect(renameFailureNotice(400)).toBe(INVALID_REQUEST_NOTICE);
+});
+
+test("a failed rename tells the user to retry for any other failure", () => {
+  const retry = "名前を変更できませんでした。もう一度お試しください。";
+  expect(renameFailureNotice(502)).toBe(retry);
+  // 0 は通信の失敗と打ち切り。
+  expect(renameFailureNotice(0)).toBe(retry);
 });

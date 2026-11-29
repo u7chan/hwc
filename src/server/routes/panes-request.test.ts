@@ -3,6 +3,7 @@ import {
   isOpencodeCommand,
   parseInputBody,
   parseOutputQuery,
+  parseRenameBody,
   parseSplitBody,
   parseStartBody,
 } from "./panes-request";
@@ -165,6 +166,24 @@ test("parseSplitBody trims the name and keeps a known agent", () => {
     ok: true,
     value: { name: null, agent: null, model: null, effort: null },
   });
+});
+
+test("parseRenameBody trims the name and treats a blank one as clearing it", () => {
+  expect(parseRenameBody({ name: "  実装  " })).toEqual({ ok: true, value: { name: "実装" } });
+  expect(parseRenameBody({ name: "   " })).toEqual({ ok: true, value: { name: null } });
+  expect(parseRenameBody({ name: null })).toEqual({ ok: true, value: { name: null } });
+});
+
+test("parseRenameBody requires the name, so a missing one never clears it", () => {
+  expect(parseRenameBody({})).toEqual({ ok: false, status: 400, error: "name is required" });
+  expect(parseRenameBody(null).ok).toBe(false);
+  expect(parseRenameBody([]).ok).toBe(false);
+});
+
+test("parseRenameBody rejects a non-string name and one over 80 characters", () => {
+  expect(parseRenameBody({ name: 42 }).ok).toBe(false);
+  expect(parseRenameBody({ name: "あ".repeat(80) }).ok).toBe(true);
+  expect(parseRenameBody({ name: "あ".repeat(81) }).ok).toBe(false);
 });
 
 test("parseSplitBody rejects an unknown agent, a non-string name, or an overlong name", () => {

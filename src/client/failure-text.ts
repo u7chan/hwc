@@ -25,3 +25,16 @@ export const REMOVE_WORKTREE_FAILED_NOTICE =
 export function closeFailureNotice(action: PaneCloseAction): string {
   return action === "exit" ? EXIT_FAILED_NOTICE : CLOSE_FAILED_NOTICE;
 }
+
+// 名前を付け直せなかった。ペインの名前は変わっていないので、同じ操作をもう一度試せる。
+// status は postStatus の値。0 は通信の失敗と打ち切り。
+export function renameFailureNotice(status: number): string {
+  switch (status) {
+    case 404:
+      return PANE_NOT_FOUND_NOTICE;
+    case 400:
+      return INVALID_REQUEST_NOTICE;
+    default:
+      return "名前を変更できませんでした。もう一度お試しください。";
+  }
+}

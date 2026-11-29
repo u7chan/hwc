@@ -76,6 +76,18 @@ export function parseSplitBody(body: unknown): Parsed<SplitRequest> {
   };
 }
 
+// 付け直し。作成と違い name を省略できない。省略を「名前を外す」と読むと、body の
+// 取り違えで名前が消える。外すときは null か空文字を明示してもらう。
+export function parseRenameBody(body: unknown): Parsed<{ name: string | null }> {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return { ok: false, status: 400, error: "body must be an object" };
+  }
+  const record = body as Record<string, unknown>;
+  if (!("name" in record)) return { ok: false, status: 400, error: "name is required" };
+  const name = parsePaneName(record);
+  return name.ok ? { ok: true, value: { name: name.value } } : name;
+}
+
 // ワークツリーの作成は root ペインに名前を付けるだけ。起動するエージェントは
 // ペインができた後に /agent で指定する（docs/adr/agent-launch.md）。
 export function parseWorktreeBody(body: unknown): Parsed<{ name: string | null }> {
