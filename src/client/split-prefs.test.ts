@@ -19,24 +19,26 @@ function memory(initial: string | null) {
   };
 }
 
-test("an empty value starts with auto split on and the normal speed", () => {
+test("an empty value starts with auto split and toast on, at the normal speed", () => {
   expect(parseSplitPrefs(null)).toEqual(DEFAULT_SPLIT_PREFS);
-  expect(DEFAULT_SPLIT_PREFS).toEqual({ autoSplit: true, motion: "normal" });
+  expect(DEFAULT_SPLIT_PREFS).toEqual({ autoSplit: true, motion: "normal", toast: true });
 });
 
-test("both choices survive a round trip", () => {
-  const prefs = { autoSplit: false, motion: "slow" as const };
+test("every choice survives a round trip", () => {
+  const prefs = { autoSplit: false, motion: "slow" as const, toast: false };
   expect(parseSplitPrefs(serializeSplitPrefs(prefs))).toEqual(prefs);
 });
 
-test("a broken record falls back per field instead of dropping both", () => {
+test("a broken record falls back per field instead of dropping them all", () => {
   expect(parseSplitPrefs('{"autoSplit":false,"motion":"instant"}')).toEqual({
     autoSplit: false,
     motion: "normal",
+    toast: true,
   });
-  expect(parseSplitPrefs('{"autoSplit":"no","motion":"fast"}')).toEqual({
+  expect(parseSplitPrefs('{"autoSplit":"no","motion":"fast","toast":"no"}')).toEqual({
     autoSplit: true,
     motion: "fast",
+    toast: true,
   });
 });
 
@@ -69,7 +71,7 @@ test("an unreadable store keeps the default", () => {
 
 test("a saved value is read back from the store", () => {
   const store = memory(null);
-  saveSplitPrefs(store, { autoSplit: false, motion: "fast" });
-  expect(store.current()).toBe('{"autoSplit":false,"motion":"fast"}');
-  expect(loadSplitPrefs(store)).toEqual({ autoSplit: false, motion: "fast" });
+  saveSplitPrefs(store, { autoSplit: false, motion: "fast", toast: false });
+  expect(store.current()).toBe('{"autoSplit":false,"motion":"fast","toast":false}');
+  expect(loadSplitPrefs(store)).toEqual({ autoSplit: false, motion: "fast", toast: false });
 });

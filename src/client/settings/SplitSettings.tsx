@@ -9,7 +9,7 @@ type SplitSettingsProps = {
 // 端末ごとの見え方なので、選ぶとその場で保存する（docs/adr/state-storage.md）。読み直しも無い。
 export function SplitSettings(props: SplitSettingsProps) {
   const set = (patch: Partial<SplitPrefs>) => props.onChange({ ...props.prefs, ...patch });
-  const { autoSplit, motion } = props.prefs;
+  const { autoSplit, motion, toast } = props.prefs;
 
   return (
     <section>
@@ -28,10 +28,27 @@ export function SplitSettings(props: SplitSettingsProps) {
             <span class="hwc-switch-knob" />
           </button>
         </div>
+        <div class="hwc-setting-row">
+          <span class="hwc-setting-label">新しいエージェントをトーストで知らせる</span>
+          <button
+            type="button"
+            role="switch"
+            class="hwc-switch"
+            aria-checked={toast}
+            aria-label="新しいエージェントをトーストで知らせる"
+            data-on={toast}
+            onClick={() => set({ toast: !toast })}
+          >
+            <span class="hwc-switch-knob" />
+          </button>
+        </div>
       </div>
       <p class="hwc-section-note">
-        別ペインのエージェントが増えたとき、いま見ているペインの隣に表示します。4
-        枚を超えた分はタブに追加します。PC だけで働きます。
+        エージェントが増えたとき、そのグループを表示しているセルの隣に表示します。4
+        枚を超えた分はタブに追加します。自動で表示しなかったときは画面を動かさず、トーストで知らせます。
+      </p>
+      <p class="hwc-section-note">
+        トーストは押すとそのペインを開きます。自動分割もトーストも、PC だけで働きます。
       </p>
 
       <p class="hwc-subtitle">分割の動き</p>

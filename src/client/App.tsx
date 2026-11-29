@@ -66,6 +66,8 @@ import {
 import { INITIAL_CONNECTION, connectionAfter, type ConnectionStatus } from "./connection";
 import { liveUpdateMs } from "./live-update";
 import { allAgentPaneIds, allPaneIds, applyDelegation, newAgentPanes } from "./delegation";
+import type { DelegationOutside } from "./delegation";
+import { DelegationToast } from "./DelegationToast";
 import { splitMotionDuration } from "./split-prefs";
 import { ConnectionChip } from "./ConnectionChip";
 import { ChevronRightIcon, HwcMark, SettingsIcon } from "./icons";
@@ -411,6 +413,8 @@ export function App() {
   const selfCreated = useRef(new Set<string>());
   // 分割で入ったセル。次の描画で分割線から広げる。
   const [entering, setEntering] = useState<string | null>(null);
+  // 自動分割しなかった新しいペインの知らせ。1 枚だけ出し、次が来たら差し替える。
+  const [toast, setToast] = useState<DelegationOutside | null>(null);
 
   // 時刻は BFF が持つ。描画のたびに一度だけ Map へ引き直し、表示側の型は変えない。
   const workingSince = toTimes(state?.times.workingSince);
@@ -624,7 +628,8 @@ export function App() {
     setScrollTo({ paneId: createdPane, scope, token: ++scrollToSeq.current });
   }, [createdPane, state, wide, pane, settingsOpen, pendingSelect, scope]);
 
-  // 委譲でエージェントが増えたら、表示中のセルの隣へ差し込む。
+  // 委譲でエージェントが増えたら、同じグループを表示しているセルの隣へ差し込む。
+  // 差し込み先が無いときは画面を動かさず、トーストで知らせる。
   // Herdr に委譲のイベントは無いので、前回のスナップショットとの差分で見る。
   useEffect(() => {
     if (state === null) return;
@@ -639,8 +644,8 @@ export function App() {
       seenAgents.current = agents;
       return;
     }
-    // 見ない間の増加は開かない。設定を切っている間に増えた分も同じ扱いにする。
-    if (!wide || !splitPrefs.autoSplit) {
+    // 見ない間の増加は開かない。狭い画面は 1 枚しか見せないので、分割も知らせもしない。
+    if (!wide) {
       seenAgents.current = agents;
       return;
     }
@@ -658,9 +663,20 @@ export function App() {
     // 木は毎回作り直されるので依存に入れず、イベント時点の最新を ref から読む。
     const result = applyDelegation(state, splitRef.current, candidates);
     if (result === null) return;
-    setEntering(result.entering);
-    setView({ split: result.split, expanded: expandedRef.current });
-  }, [state, wide, splitPrefs.autoSplit, pendingSelect]);
+    if (splitPrefs.autoSplit && result.split !== splitRef.current) {
+      setEntering(result.entering);
+      setView({ split: result.split, expanded: expandedRef.current });
+    }
+    // 自動分割を切っていても、グループ外で起動したことは知らせる。開くかどうかは
+    // 利用者の操作に任せる。
+    const notice = result.outside[0];
+    if (splitPrefs.toast && notice !== undefined) setToast(notice);
+  }, [state, wide, splitPrefs.autoSplit, splitPrefs.toast, pendingSelect]);
+
+  // トーストを切ったら、表示中のものも消す。設定を戻したときに古い知らせが戻らない。
+  useEffect(() => {
+    if (!splitPrefs.toast) setToast(null);
+  }, [splitPrefs.toast]);
 
   // 新しいセルは分割線から広げる。最初の描画では幅 0 にしておき、次のフレームで
   // flex-grow を戻すと、既存セルが縮みながら分割線が走る。
@@ -1334,6 +1350,19 @@ export function App() {
       </div>
 
       <AppOverlays {...overlays} />
+
+      {/* 知らせは詳細の右上に出す。狭い画面は 1 枚しか見えないので出さない。 */}
+      {wide && toast !== null ? (
+        <DelegationToast
+          notice={toast}
+          onOpen={() => {
+            const paneId = toast.pane.id;
+            setToast(null);
+            if (state !== null && findPane(state, paneId) !== null) moveTo(paneId);
+          }}
+          onDismiss={() => setToast(null)}
+        />
+      ) : null}
     </div>
   );
 }

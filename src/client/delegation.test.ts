@@ -47,28 +47,34 @@ function pane(id: string, agent: string | null): PaneState {
 }
 
 function stateWith(tabs: readonly (readonly PaneState[])[]): AppState {
+  return workspacesState([{ id: "w1", tabs }]);
+}
+
+function workspacesState(
+  workspaces: readonly { id: string; tabs: readonly (readonly PaneState[])[] }[],
+): AppState {
+  const layers = workspaces.map((workspace, at) => ({
+    id: workspace.id,
+    label: workspace.id,
+    agentStatus: "idle" as const,
+    focused: at === 0,
+    worktree: null,
+    path: null,
+    tabs: workspace.tabs.map((panes, index) => ({
+      id: `${workspace.id}:t${index + 1}`,
+      label: `t${index + 1}`,
+      agentStatus: "idle" as const,
+      focused: index === 0,
+      panes: [...panes],
+    })),
+  }));
+  const first = workspaces[0];
   return {
-    focusedWorkspaceId: "w1",
-    focusedTabId: "w1:t1",
-    focusedPaneId: tabs[0]?.[0]?.id ?? null,
+    focusedWorkspaceId: first?.id ?? null,
+    focusedTabId: first === undefined ? null : `${first.id}:t1`,
+    focusedPaneId: first?.tabs[0]?.[0]?.id ?? null,
     activeOrder: [],
-    workspaces: [
-      {
-        id: "w1",
-        label: "w1",
-        agentStatus: "idle",
-        focused: true,
-        worktree: null,
-        path: null,
-        tabs: tabs.map((panes, index) => ({
-          id: `w1:t${index + 1}`,
-          label: `t${index + 1}`,
-          agentStatus: "idle",
-          focused: index === 0,
-          panes: [...panes],
-        })),
-      },
-    ],
+    workspaces: layers,
     times: { workingSince: {}, finishedAt: {} },
   };
 }
@@ -122,8 +128,63 @@ test("a pane found in another Herdr tab is not opened", () => {
   const before = stateWith([[pane("w1:p1", "pi")]]);
   const after = stateWith([[pane("w1:p1", "pi")], [pane("w1:p9", "pi")]]);
   const split = view(leaf(["w1:p1"]));
-  expect(applyDelegation(after, split, newAgentPanes(after, allAgentPaneIds(before)))).toBeNull();
+  const result = applyDelegation(after, split, newAgentPanes(after, allAgentPaneIds(before)));
+  expect(result?.split).toBe(split);
+  expect(result?.outside.map((item) => item.pane.id)).toEqual(["w1:p9"]);
   expect(tabOfPane(after, "w1:p9")?.id).toBe("w1:t2");
+});
+
+test("a pane in another group does not split the cell that shows a different group", () => {
+  const before = workspacesState([
+    { id: "w1", tabs: [[pane("w1:p1", "pi")]] },
+    { id: "w2", tabs: [[pane("w2:p1", "claude")]] },
+  ]);
+  const after = workspacesState([
+    { id: "w1", tabs: [[pane("w1:p1", "pi")]] },
+    { id: "w2", tabs: [[pane("w2:p1", "claude"), pane("w2:p2", "codex")]] },
+  ]);
+  // w2 のタブは同じセルに背景タブとして残っているが、いま見ているのは w1 のペイン。
+  const shown = view(leaf(["w2:p1", "w1:p1"], "w1:p1"));
+  const result = applyDelegation(after, shown, newAgentPanes(after, allAgentPaneIds(before)));
+  expect(result?.split).toBe(shown);
+  expect(result?.entering).toBeNull();
+  expect(result?.outside.map((item) => item.pane.id)).toEqual(["w2:p2"]);
+});
+
+test("a pane in another group opens beside that group's visible pane", () => {
+  const before = workspacesState([
+    { id: "w1", tabs: [[pane("w1:p1", "pi")]] },
+    { id: "w2", tabs: [[pane("w2:p1", "claude")]] },
+  ]);
+  const after = workspacesState([
+    { id: "w1", tabs: [[pane("w1:p1", "pi")]] },
+    { id: "w2", tabs: [[pane("w2:p1", "claude"), pane("w2:p2", "codex")]] },
+  ]);
+  const shown = view(row(leaf(["w1:p1"], "w1:p1"), leaf(["w2:p1"], "w2:p1")), "w1:p1");
+  const result = applyDelegation(after, shown, newAgentPanes(after, allAgentPaneIds(before)));
+  expect(result?.outside).toEqual([]);
+  expect(result?.entering).toBe("w2:p2");
+  expect(readingOrder(result?.split.layout ?? null).map((item) => item.tabs)).toEqual([
+    ["w1:p1"],
+    ["w2:p1"],
+    ["w2:p2"],
+  ]);
+});
+
+test("an agent that starts in a tab that is already open does not notify", () => {
+  const shell = workspacesState([
+    { id: "w1", tabs: [[pane("w1:p1", "pi")]] },
+    { id: "w2", tabs: [[pane("w2:p1", "claude"), pane("w2:p2", null)]] },
+  ]);
+  const started = workspacesState([
+    { id: "w1", tabs: [[pane("w1:p1", "pi")]] },
+    { id: "w2", tabs: [[pane("w2:p1", "claude"), pane("w2:p2", "codex")]] },
+  ]);
+  // w2 のタブは同じセルに背景タブとして残っている。エージェントが付いても画面は変えない。
+  const shown = view(leaf(["w2:p2", "w1:p1"], "w1:p1"));
+  expect(
+    applyDelegation(started, shown, newAgentPanes(started, allAgentPaneIds(shell))),
+  ).toBeNull();
 });
 
 test("the second pane grows to the right and keeps the selection", () => {

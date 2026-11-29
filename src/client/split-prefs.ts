@@ -6,11 +6,13 @@ export type SplitMotion = "off" | "slow" | "normal" | "fast";
 export type SplitPrefs = {
   autoSplit: boolean;
   motion: SplitMotion;
+  // 自動分割しなかった新しいエージェントを、画面の端で知らせるか。
+  toast: boolean;
 };
 
 export const SPLIT_PREFS_STORAGE_KEY = "hwc-split-prefs";
 
-export const DEFAULT_SPLIT_PREFS: SplitPrefs = { autoSplit: true, motion: "normal" };
+export const DEFAULT_SPLIT_PREFS: SplitPrefs = { autoSplit: true, motion: "normal", toast: true };
 
 // 分割線が動く時間。なしは 0 にして、セルをその場で入れ替える。
 export const SPLIT_MOTIONS: readonly { id: SplitMotion; label: string; duration: number }[] = [
@@ -38,6 +40,7 @@ export function parseSplitPrefs(value: string | null): SplitPrefs {
     return {
       autoSplit: typeof record.autoSplit === "boolean" ? record.autoSplit : true,
       motion: isMotion(record.motion) ? record.motion : "normal",
+      toast: typeof record.toast === "boolean" ? record.toast : true,
     };
   } catch {
     return DEFAULT_SPLIT_PREFS;
@@ -45,7 +48,11 @@ export function parseSplitPrefs(value: string | null): SplitPrefs {
 }
 
 export function serializeSplitPrefs(prefs: SplitPrefs): string {
-  return JSON.stringify({ autoSplit: prefs.autoSplit, motion: prefs.motion });
+  return JSON.stringify({
+    autoSplit: prefs.autoSplit,
+    motion: prefs.motion,
+    toast: prefs.toast,
+  });
 }
 
 type StorageLike = { getItem: (key: string) => string | null };
