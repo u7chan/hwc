@@ -13,6 +13,11 @@ export function confirmationView(props: {
   pending: boolean;
 }): "confirm" | "terminal" | "normal" {
   if (!supportsFolderTrust(props.pane.agent)) return "normal";
+  // agy の質問カード。BFF が端末のダイアログと重ねて確かめた待ちだけが pending になり、Herdr の
+  // 状態とは独立に出る。カードから「端末出力を見る」で切り替えたとき、端末出力の読み取りは
+  // ダイアログを terminal と返すが、ここで normal にしないと会話へ戻る導線（waiting）まで消える。
+  // 入力は composerDisabled と BFF の confirmation_pending が止める。
+  if (props.pane.agent === "agy" && props.pending) return "normal";
   if (props.interaction?.kind === "terminal") return "terminal";
   if (props.interaction?.kind === "folder-trust") {
     // 読めなかった信頼確認は端末へ倒す。
@@ -20,12 +25,10 @@ export function confirmationView(props: {
     return props.interaction.id === props.dismissedId ? "terminal" : "confirm";
   }
   // 質問カードは会話から読める。端末出力の取得に失敗しても、カードがあるなら会話を出す。
-  // 信頼確認（confirm）と interaction: terminal は上の判定を変えない。agy の質問は BFF が
-  // 端末のダイアログと重ねて確かめた待ちだけが pending になり、Herdr の状態とは独立に出る。
+  // 信頼確認（confirm）と interaction: terminal は上の判定を変えない。
   if (props.pane.agent === "pi" && props.pane.agentStatus === "blocked" && props.pending) {
     return "normal";
   }
-  if (props.pane.agent === "agy" && props.pending) return "normal";
   if (props.failed) return "terminal";
   if (props.pane.agentStatus !== "blocked") return "normal";
   return "terminal";
