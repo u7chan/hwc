@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { AgentStatus, PaneState } from "../server/herdr/state";
 import {
+  canUseComposerTools,
   composerDisabled,
   enterInsertsNewline,
   enterSubmits,
@@ -77,4 +78,27 @@ test("readOnly closes the composer for every agent", () => {
   for (const agent of ["pi", "claude", "codex", "opencode", null]) {
     expect(composerDisabled(pane(agent, "idle"), true)).toBe(true);
   }
+});
+
+test("composer tools stay available for an agent pane before it reports a session", () => {
+  const active = { launchBlocked: false, inputDisabled: false, editing: false };
+  // Antigravity と Codex は最初のプロンプトまで pane.chat が false のまま。
+  for (const agent of ["agy", "codex", "pi", "claude", "opencode"]) {
+    expect(canUseComposerTools({ ...pane(agent), chat: false }, active)).toBe(true);
+    expect(canUseComposerTools({ ...pane(agent), chat: true }, active)).toBe(true);
+  }
+  expect(canUseComposerTools(pane(null), active)).toBe(false);
+});
+
+test("composer tools close while launching, disabled, or editing", () => {
+  const agy = { ...pane("agy"), chat: false };
+  expect(
+    canUseComposerTools(agy, { launchBlocked: true, inputDisabled: false, editing: false }),
+  ).toBe(false);
+  expect(
+    canUseComposerTools(agy, { launchBlocked: false, inputDisabled: true, editing: false }),
+  ).toBe(false);
+  expect(
+    canUseComposerTools(agy, { launchBlocked: false, inputDisabled: false, editing: true }),
+  ).toBe(false);
 });

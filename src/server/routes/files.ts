@@ -68,7 +68,9 @@ export function createFilesHandlers(ctx: AppContext) {
     const resolved = await resolvePane(c);
     if (!resolved.ok) return resolved.response;
     const { paneId, pane } = resolved;
-    if (!pane.chat) return c.json({ error: "no_chat" }, 404);
+    // Antigravity と Codex は最初のターンまで pane.chat が false のまま。
+    // エージェントのペインなら会話 ID が付く前でも添付を受ける（シェルには注記を送らない）。
+    if (pane.agent === null) return c.json({ error: "no_agent" }, 404);
 
     // 宣言された長さで先に落とし、読み終えた実バイト数でも見る。
     const declared = Number(c.req.header("content-length"));
@@ -91,7 +93,7 @@ export function createFilesHandlers(ctx: AppContext) {
     const resolved = await resolvePane(c);
     if (!resolved.ok) return resolved.response;
     const { paneId, pane } = resolved;
-    if (!pane.chat) return c.json({ error: "no_chat" }, 404);
+    if (pane.agent === null) return c.json({ error: "no_agent" }, 404);
 
     const name = c.req.param("name") ?? "";
     if (!isImageAttachmentName(name)) return c.json({ error: "invalid_request" }, 400);
