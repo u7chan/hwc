@@ -34,7 +34,7 @@ import {
   pendingCard,
   usePaneChat,
 } from "./chat";
-import { composerDisabled } from "./input";
+import { composerDisabled, waitingAgentName } from "./input";
 import { useMessageReveal } from "./reveal";
 import {
   type CommandId,
@@ -224,7 +224,7 @@ export function PaneDetail(props: PaneDetailProps) {
   const templates = useTemplates(pane.chat);
 
   // 要対応の間は端末を見たいので、会話の取得も止める。戻ったらその場で取り直す。
-  // ただし Claude と pi の要対応は質問の待ちで、内容は transcript か ask ファイルにある。
+  // ただし Claude・pi・agy の要対応は質問の待ちで、内容は transcript か ask ファイルにある。
   // 応答待ちを出すために、blocked の間も 5 秒間隔（chatPollDelay の idle と同じ）で
   // 読み続ける。
   const blocked = pane.agentStatus === "blocked";
@@ -235,7 +235,8 @@ export function PaneDetail(props: PaneDetailProps) {
   } = usePaneChat(
     pane.id,
     pane.chat,
-    pane.chat && (!blocked || pane.agent === "claude" || pane.agent === "pi"),
+    pane.chat &&
+      (!blocked || pane.agent === "claude" || pane.agent === "pi" || pane.agent === "agy"),
     pane.agentStatus,
   );
   // 実行中の段階は pi 拡張の sidecar、Claude は transcript の進行行から取る（docs/adr/pi-integration.md / docs/adr/claude-integration.md）。
@@ -332,7 +333,11 @@ export function PaneDetail(props: PaneDetailProps) {
   // 入力欄を閉じるか。folder trust の readOnly と、Claude の blocked（質問・権限確認の
   // 待ち）を同じ扱いにする。readOnly と違い、Claude の blocked は本文を端末出力のまま
   // にして、ダイアログへの入力漏れだけを塞ぐ。
-  const inputDisabled = composerDisabled(pane, readOnly);
+  const inputDisabled = composerDisabled(
+    pane,
+    readOnly,
+    pendingView?.kind === "question" && pendingView.tool === "ask_question",
+  );
   const body = readOnly ? { kind: "output" as const } : normalBody;
   const previewHasNewReply = usePreviewReplyBadge(
     previewOpen,
@@ -1091,12 +1096,12 @@ export function PaneDetail(props: PaneDetailProps) {
             // （docs/adr/claude-integration.md / docs/adr/pi-integration.md）。
             <p class="hwc-terminal-note" role="status">
               {pendingView?.kind === "question" && !showTerminal
-                ? pane.agent === "pi"
-                  ? "pi の質問です。カードから答えると、入力欄が戻ります。"
-                  : "Claude の質問です。カードから答えると、入力欄が戻ります。"
+                ? `${waitingAgentName(pane.agent)} の質問です。カードから答えると、入力欄が戻ります。`
                 : pane.agent === "pi"
                   ? "pi の応答待ちです。回答は Herdr のターミナルで行ってください。"
-                  : "Claude の応答待ちです。承認と、カードに出ない質問への回答は Herdr のターミナルで行ってください。"}
+                  : pane.agent === "agy"
+                    ? "Antigravity の質問です。回答は Herdr のターミナルで行ってください。"
+                    : "Claude の応答待ちです。承認と、カードに出ない質問への回答は Herdr のターミナルで行ってください。"}
             </p>
           ) : (
             <PaneComposer

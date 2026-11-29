@@ -165,6 +165,49 @@ test("a blocked pane keeps the conversation only while a pending prompt is reada
   });
 });
 
+const agyQuestion: ChatSnapshot = {
+  ...snapshot,
+  pending: {
+    kind: "question",
+    toolUseId: "agy:1",
+    tool: "ask_question",
+    questions: [
+      {
+        question: "好きな色は？",
+        header: null,
+        multiSelect: false,
+        options: [{ label: "赤", description: null }],
+      },
+    ],
+  },
+};
+
+test("an Antigravity question card is shown whatever Herdr's status is", () => {
+  // Herdr は 2 ページ目以降や Write-in の入力中を blocked にしない。BFF が端末の
+  // ダイアログと重ねて確かめた待ちだけが pending になる。
+  expect(pendingCard(agyQuestion, false)).toEqual(agyQuestion.pending ?? null);
+  expect(pendingCard(agyQuestion, true)).toEqual(agyQuestion.pending ?? null);
+  expect(
+    paneBody({
+      chat: true,
+      blocked: false,
+      failed: false,
+      snapshot: agyQuestion,
+      showTerminal: false,
+    }),
+  ).toEqual({ kind: "chat", snapshot: agyQuestion });
+  // カードから端末へ切り替えた間は、blocked でなくても端末出力。
+  expect(
+    paneBody({
+      chat: true,
+      blocked: false,
+      failed: false,
+      snapshot: agyQuestion,
+      showTerminal: true,
+    }),
+  ).toEqual({ kind: "output" });
+});
+
 test("the pending card is shown only while Herdr reports blocked", () => {
   const waiting: ChatSnapshot = {
     ...snapshot,

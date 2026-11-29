@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { AgentStatus, PaneState } from "../server/herdr/state";
 import {
   composerDisabled,
+  waitingAgentName,
   enterInsertsNewline,
   enterSubmits,
   projectMentionAllowed,
@@ -58,6 +59,21 @@ test("a blocked Claude pane closes the composer", () => {
 test("a blocked Pi pane closes the composer", () => {
   // ask_user の質問待ち。この間の Enter は TUI のダイアログへ流れる。
   expect(composerDisabled(pane("pi", "blocked"), false)).toBe(true);
+});
+
+test("a waiting Antigravity question closes the composer whatever Herdr reports", () => {
+  // Herdr は 2 ページ目以降を blocked にしないが、ダイアログはキーを受け取っている。
+  for (const agentStatus of ["idle", "working", "done", "blocked"] as const) {
+    expect(composerDisabled(pane("agy", agentStatus), false, true)).toBe(true);
+  }
+  expect(composerDisabled(pane("agy", "blocked"), false)).toBe(false);
+  expect(composerDisabled(pane("agy", "done"), false, false)).toBe(false);
+});
+
+test("a waiting prompt names the agent that asked", () => {
+  expect(waitingAgentName("pi")).toBe("pi");
+  expect(waitingAgentName("claude")).toBe("Claude");
+  expect(waitingAgentName("agy")).toBe("Antigravity");
 });
 
 test("other agents keep the composer while they are blocked", () => {

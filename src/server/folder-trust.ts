@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { supportsFolderTrust, type FolderTrustAgent } from "../shared/agents";
 import type { PaneInteraction } from "../shared/confirmation";
+import { parseAgyQuestionDialog } from "./agy-dialog";
 import type { PaneClient } from "./herdr/panes";
 import type { PaneState } from "./herdr/state";
 
@@ -145,8 +146,11 @@ const PI_DIALOG_HINT = /↑↓ navigate/;
 function looksLikeFolderTrust(agent: FolderTrustAgent, text: string, chat: boolean): boolean {
   if (agent === "codex") return CODEX_HINTS.test(text);
   if (agent === "agy") {
-    // agy の信頼確認はセッション開始前だけ。会話中の同じ文言で入力欄を閉じない。
-    return !chat && (oneLine(text).includes(AGY_TITLE) || AGY_OPTION_HINT.test(text));
+    // agy の信頼確認はセッション開始前だけ。会話中の同じ文言で入力欄を閉じない。会話中に
+    // 出るのは ask_question のダイアログで、送った本文の Enter がその確定になってしまう。
+    // Herdr は 2 ページ目以降や Write-in の入力中を blocked にしないので、画面で見つける。
+    if (chat) return parseAgyQuestionDialog(text) !== null;
+    return oneLine(text).includes(AGY_TITLE) || AGY_OPTION_HINT.test(text);
   }
   if (PI_TITLE_HINT.test(text) && PI_OPTION_HINT.test(text)) return true;
   return !chat && PI_DIALOG_HINT.test(text);

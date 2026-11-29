@@ -115,6 +115,21 @@ test("agents without a known trust prompt keep their existing view behavior", ()
   }
 });
 
+test("an Antigravity question card keeps the conversation in any Herdr status", () => {
+  const base = { interaction: null, dismissedId: null, failed: false };
+  for (const agentStatus of ["done", "idle", "working", "blocked"] as const) {
+    const agyPane = { ...pane, agent: "agy", chat: true, agentStatus };
+    expect(confirmationView({ ...base, pane: agyPane, pending: true })).toBe("normal");
+  }
+  // カードが無ければ、これまでどおり blocked の間だけ端末へ倒す。
+  const blocked = { ...pane, agent: "agy", chat: true, agentStatus: "blocked" as const };
+  expect(confirmationView({ ...base, pane: blocked, pending: false })).toBe("terminal");
+  // 端末出力から読んだ terminal は、カードより先に判定する。
+  expect(
+    confirmationView({ ...base, pane: blocked, pending: true, interaction: { kind: "terminal" } }),
+  ).toBe("terminal");
+});
+
 test("Antigravity shows the confirmation while its blocked trust prompt is on screen", () => {
   const agyPane = { ...pane, agent: "agy", chat: false, agentStatus: "blocked" as const };
   const agy: PaneInteraction = { ...interaction, agent: "agy" };

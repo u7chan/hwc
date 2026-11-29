@@ -20,10 +20,12 @@ export function confirmationView(props: {
     return props.interaction.id === props.dismissedId ? "terminal" : "confirm";
   }
   // 質問カードは会話から読める。端末出力の取得に失敗しても、カードがあるなら会話を出す。
-  // 信頼確認（confirm）と interaction: terminal は上の判定を変えない。
+  // 信頼確認（confirm）と interaction: terminal は上の判定を変えない。agy の質問は BFF が
+  // 端末のダイアログと重ねて確かめた待ちだけが pending になり、Herdr の状態とは独立に出る。
   if (props.pane.agent === "pi" && props.pane.agentStatus === "blocked" && props.pending) {
     return "normal";
   }
+  if (props.pane.agent === "agy" && props.pending) return "normal";
   if (props.failed) return "terminal";
   if (props.pane.agentStatus !== "blocked") return "normal";
   return "terminal";

@@ -2,6 +2,7 @@ import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HerdrSnapshot } from "../../src/server/herdr/contract";
+import { AGY_ASK_QUESTIONS, AGY_ASK_START, renderAgyAsk } from "./agy-question";
 import { AGY_TRUST_SCREEN, FOLDER_TRUST_SCREEN, PI_TRUST_SCREEN } from "./folder-trust";
 
 export type Scenario = {
@@ -80,6 +81,50 @@ export async function writeAgyTranscript(root: string, id = AGY_CHAT_SESSION) {
     join(directory, "transcript.jsonl"),
     rows.map((row) => `${JSON.stringify(row)}\n`).join(""),
   );
+}
+
+// 質問を出して答えを待っている Antigravity。transcript の末尾は ask_question の呼び出しで、
+// 答えると架空 Herdr が結果の行を追記する（e2e/fake-herdr/agy.ts）。
+export const AGY_ASK_SESSION = "9b4d2f61-5a3c-4e87-b1d0-6c8e7f2a4d35";
+// 答えたときに追記する行の step_index。質問は 1 なので、結果はその次。
+export const AGY_ASK_RESULT_STEP = 2;
+
+export function agyAskTranscriptPath(root: string): string {
+  return join(
+    root,
+    "agy",
+    "brain",
+    AGY_ASK_SESSION,
+    ".system_generated",
+    "logs",
+    "transcript.jsonl",
+  );
+}
+
+export async function writeAgyAskTranscript(root: string) {
+  const path = agyAskTranscriptPath(root);
+  await mkdir(dirname(path), { recursive: true });
+  const base = { status: "DONE", created_at: "2026-01-01T00:00:00Z" } as const;
+  const rows = [
+    {
+      ...base,
+      step_index: 0,
+      source: "USER_EXPLICIT",
+      type: "USER_INPUT",
+      content: agyRequest("方針と確認したい観点を、質問して決めてください。"),
+    },
+    {
+      ...base,
+      step_index: 1,
+      source: "MODEL",
+      type: "PLANNER_RESPONSE",
+      model: "beam-small-high",
+      tool_calls: [
+        { name: "ask_question", args: { questions: JSON.stringify(AGY_ASK_QUESTIONS) } },
+      ],
+    },
+  ];
+  await writeFile(path, rows.map((row) => `${JSON.stringify(row)}\n`).join(""));
 }
 
 // Claude の transcript は、架空の CLAUDE_CONFIG_DIR 配下の projects/<cwd のエンコード>/
@@ -672,6 +717,7 @@ export async function createScenario(root: string): Promise<Scenario> {
     writeClaudeTranscript(root, CLAUDE_PENDING_SESSION, claudePendingTranscript()),
     writeClaudePendingSidecar(root),
     writeAgyTranscript(root),
+    writeAgyAskTranscript(root),
     writeClaudeLive(root),
     writeFile(join(attachmentDir, "empty-state-reference.zip"), Buffer.alloc(2 * 1024 * 1024)),
     writeFile(join(agentDir, "models-store.json"), JSON.stringify(modelStore)),
@@ -1139,6 +1185,22 @@ export async function createScenario(root: string): Promise<Scenario> {
         agent_session: null,
       },
       {
+        pane_id: "w3:p8",
+        workspace_id: "w3",
+        tab_id: "w3:t1",
+        cwd: scratch,
+        label: "agy-ask",
+        // 1 問目は単一選択のページ。実 Herdr はこのページだけを blocked と検出する。
+        agent_status: "blocked",
+        focused: false,
+        agent_session: {
+          agent: "agy",
+          source: "herdr:antigravity_cli",
+          kind: "id",
+          value: AGY_ASK_SESSION,
+        },
+      },
+      {
         pane_id: "w5:p1",
         workspace_id: "w5",
         tab_id: "w5:t1",
@@ -1264,6 +1326,13 @@ export async function createScenario(root: string): Promise<Scenario> {
         agent: "agy",
         terminal_title_stripped: "scratch",
       },
+      {
+        pane_id: "w3:p8",
+        workspace_id: "w3",
+        cwd: scratch,
+        agent: "agy",
+        terminal_title_stripped: "scratch",
+      },
     ],
   };
 
@@ -1286,6 +1355,7 @@ export async function createScenario(root: string): Promise<Scenario> {
       "w3:p5": PI_TRUST_SCREEN,
       "w3:p6": "> \n",
       "w3:p7": AGY_TRUST_SCREEN,
+      "w3:p8": renderAgyAsk(AGY_ASK_START),
       "w5:p1": "$ git status\nOn branch feat/plain\nnothing to commit\n$",
       "w5:p2": "› Ask pi to do anything\n",
       "w6:p1": "$ ",

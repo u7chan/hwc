@@ -5,7 +5,20 @@ import { isAbsolute, join } from "node:path";
 import { stripAttachedFiles } from "../../shared/attachments";
 import { asRecord, nonEmptyText } from "../../shared/json";
 import { splitAgyModelId } from "../agy-model-id";
-import type { ChatMessage, ChatSnapshot, SessionChatClient } from "./contract";
+import { answersFromToolResult, askMessages } from "./claude-ask";
+import {
+  normalizeQuestionText,
+  PENDING_MAX_OPTIONS,
+  PENDING_MAX_QUESTIONS,
+  questionPending,
+} from "./claude-pending";
+import type {
+  ChatMessage,
+  ChatPending,
+  ChatPendingQuestion,
+  ChatSnapshot,
+  SessionChatClient,
+} from "./contract";
 import { ChatUnavailableError } from "./errors";
 import { limitMessages } from "./limit";
 
@@ -22,21 +35,33 @@ const MAX_PROJECTIONS = 8;
 const REQUEST_OPEN = "<USER_REQUEST>";
 const REQUEST_CLOSE = "</USER_REQUEST>";
 
+const ASK_QUESTION = "ask_question";
+// ダイアログの回答済みの結果。質問ごとに `A<番号>: <答え>` が並び、複数選択の答えは `, ` でつなぐ。
+// スキップしたときの答えは、この固定の文言になる（agy 1.5.20 で確認）。
+const ANSWER_LINE = /^A(\d+): (.*)$/;
+const COMPLETED_AT = /^Completed At: (\S+)$/m;
+const SKIPPED = "User Skipped";
+
+// 質問を出したステップ。人間の答えを待つ間は、このステップが transcript の末尾になる。
+type AskCall = { toolUseId: string; questions: ChatPendingQuestion[]; at: number };
+
 type Projection = { size: number; mtimeMs: number; inode: number; snapshot: ChatSnapshot };
 
 // `transcript.jsonl` は 1 行 1 ステップで、ステップが終わってから書かれる（docs/adr/antigravity-integration.md）。
 // 読むのは利用者の入力（USER_INPUT）とモデルの応答本文（PLANNER_RESPONSE の content）だけ。
-// ツールの呼び出しと結果、thinking、system の行は会話に出さない。
+// ツールの呼び出しと結果、thinking、system の行は会話に出さない。例外は ask_question で、
+// 答えを待つ間は pending に、答えが出た後は質問と回答の組として会話へ合成する。
 export function parseAgyTranscript(
   text: string,
   clipped: boolean,
-): { messages: ChatMessage[]; model: string | null } {
+): { messages: ChatMessage[]; model: string | null; pending?: ChatPending } {
   const lines = text.split("\n");
   // 末尾だけを読んだときの先頭の行は、途中から始まっている。
   if (clipped) lines.shift();
 
   const messages: ChatMessage[] = [];
   let model: string | null = null;
+  let ask: AskCall | null = null;
   for (const line of lines) {
     if (line === "") continue;
     let row: unknown;
@@ -51,6 +76,9 @@ export function parseAgyTranscript(
     const id = String(record.step_index);
     const at = typeof record.created_at === "string" ? Date.parse(record.created_at) : Number.NaN;
     const time = Number.isFinite(at) ? at : 0;
+    // 質問の直後の行だけが、その結果になる。それ以外の行が続いたら、答えは読めない。
+    const waiting = ask;
+    ask = null;
 
     if (record.type === "USER_INPUT" && typeof record.content === "string") {
       const request = userRequest(record.content);
@@ -70,10 +98,92 @@ export function parseAgyTranscript(
       model = nonEmptyText(record.model) ?? model;
       const content = nonEmptyText(record.content);
       if (content !== null) messages.push({ id, role: "agent", text: content, at: time });
+      ask = askCall(record, id, time);
+    } else if (
+      record.type === "GENERIC" &&
+      waiting !== null &&
+      typeof record.content === "string"
+    ) {
+      messages.push(...answeredMessages(waiting, record.content, time));
     }
   }
 
-  return { messages, model };
+  // 末尾が質問のままなら、人間の答えを待っている。ダイアログが画面に残っているかは、
+  // transcript からは分からない（BFF が画面と重ねて確かめる）。
+  const pending: ChatPending | undefined =
+    ask === null
+      ? undefined
+      : {
+          kind: "question",
+          toolUseId: ask.toolUseId,
+          tool: "ask_question",
+          questions: ask.questions,
+        };
+  return { messages, model, ...(pending === undefined ? {} : { pending }) };
+}
+
+// 質問は ask_question の呼び出し 1 つだけのステップで読む。ほかのツールと同じステップに
+// あると、どの結果が質問のものか決められない。質問数と選択肢数は、切り詰めずに上限内の
+// ものだけを読む。切ると、末尾の Write-in の位置が画面とずれて、別の項目を押してしまう。
+function askCall(record: Record<string, unknown>, id: string, at: number): AskCall | null {
+  const calls = record.tool_calls;
+  if (!Array.isArray(calls) || calls.length !== 1) return null;
+  const call = asRecord(calls[0]);
+  const args = asRecord(call?.args);
+  if (call?.name !== ASK_QUESTION || typeof args?.questions !== "string") return null;
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(args.questions);
+  } catch {
+    // 長い引数は切り詰められる（truncated_fields）。壊れた JSON は質問として読まない。
+    return null;
+  }
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > PENDING_MAX_QUESTIONS) return null;
+
+  const questions: unknown[] = [];
+  for (const item of raw) {
+    const question = asRecord(item);
+    const options = question?.options;
+    if (question === null || !Array.isArray(options)) return null;
+    if (options.length === 0 || options.length > PENDING_MAX_OPTIONS) return null;
+    if (!options.every((option) => typeof option === "string")) return null;
+    questions.push({
+      question: question.question,
+      multiSelect: question.is_multi_select === true,
+      options: options.map((label) => ({ label })),
+    });
+  }
+
+  const toolUseId = `agy:${id}`;
+  const pending = questionPending(toolUseId, { questions });
+  if (pending?.kind !== "question") return null;
+  return { toolUseId, questions: pending.questions, at };
+}
+
+// 結果の行から答えを読み戻し、質問と回答の組として会話へ合成する。スキップや、答えの
+// 欠けた結果は回答として扱わない。
+function answeredMessages(ask: AskCall, content: string, rowAt: number): ChatMessage[] {
+  const byQuestion: Record<string, string> = {};
+  for (const line of content.split("\n")) {
+    const match = ANSWER_LINE.exec(line);
+    const question = match === null ? undefined : ask.questions[Number(match[1]) - 1];
+    if (match === null || question === undefined) continue;
+    byQuestion[normalizeQuestionText(question.question)] = match[2]!;
+  }
+  if (Object.values(byQuestion).includes(SKIPPED)) return [];
+
+  const answers = answersFromToolResult(ask.questions, byQuestion);
+  if (answers === null) return [];
+  const completed = COMPLETED_AT.exec(content)?.[1];
+  const completedAt = completed === undefined ? Number.NaN : Date.parse(completed);
+  return askMessages({
+    toolUseId: ask.toolUseId,
+    questions: ask.questions,
+    answers,
+    questionAt: ask.at,
+    answerAt: Number.isFinite(completedAt) ? completedAt : rowAt,
+  });
 }
 
 // 利用者の入力は `<USER_REQUEST>` で包まれ、その後ろに時刻や設定変更の注記が続く。
@@ -166,6 +276,7 @@ export function createAgyChatClient(
       // 応答の入力 tokens は読めるが、コンテキストの窓は transcript に無い。推測しない。
       context: null,
       compaction: null,
+      ...(parsed.pending === undefined ? {} : { pending: parsed.pending }),
     };
     const etag = createHash("sha256").update(sessionId).update(JSON.stringify(body)).digest("hex");
     const snapshot: ChatSnapshot = { ...body, etag };

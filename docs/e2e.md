@@ -227,6 +227,16 @@ Antigravity の会話は、`scratch` の `agy-chat`（`w3:p6`、待機）で確�
 4. 起動ログの `hwc e2e fixture: <root>` が示す `<root>/agy/brain/<会話 ID>/.system_generated/logs/transcript.jsonl` を消すと、次の取得が 502 になり、本文が端末出力に切り替わる。ファイルを戻すと会話に戻る。
 5. シェルペインの「新しいペイン」で Antigravity を選ぶ。モデルは `beam-small`、`beam-long-name-for-mobile-layout`、`@demo/beam-small`、`@demo/start-fails`（起動に失敗するモデル）で、effort は `beam-small` が `low` / `high`、長い名前のモデルが `high` / `xhigh`、`@demo/beam-small` と `@demo/start-fails` は「このモデルはエフォート指定に対応していません。」になる。`beam-small` と `high` を選んで作ると、会話 ID は無いので本文は端末出力（`$ agy --model beam-small-high`）のまま、3 秒ほどで起動待ちが解け、10 秒を過ぎても「起動できたか確認できませんでした」は出ない。入力欄は打てて、送信できる。
 
+## Antigravity の質問
+
+Antigravity の `ask_question` は、`scratch` の `agy-ask`（`w3:p8`、要対応）で確かめる（[Antigravity 連携](adr/antigravity-integration.md)）。fixture は transcript の末尾に、質問 2 問（「どの方針で進めますか？」単一選択、「確認したい観点はどれですか？」複数選択）を呼ぶ行を置く。架空 Herdr は実機（agy 1.5.20 / Herdr 0.9.5、2026-11-29）のダイアログを再現する。`pane.send_keys` の `down` `up` `space` `enter` `esc` でカーソルと選択を動かし、`pane.send_input` の本文を `Write-in` の入力欄へ打つ。確定すると、結果の行（`A1: …`、`A2: …`）と、モデルの次の応答を transcript へ追記する。Herdr の状態は実機と同じく、単一選択のページだけ `blocked`、複数選択のページと `Write-in` の入力中は `done` にする。
+
+1. `すべて` から `scratch` を開き、`agy-ask` を開く。会話の末尾に「回答待ち / Antigravity からの質問」のカードが出て、「質問 1」「質問 2」「確認」のタブがある。入力欄は閉じ、「Antigravity の質問です。カードから答えると、入力欄が戻ります。」が出る。
+2. 1 問目の「全体を見直す」を押すと、2 問目へ自動で進む。2 問目で「表示」と「文言」を押し、「確認へ」を押すと、確認ページに「全体を見直す」「表示、文言」が並ぶ。
+3. 「この内容で答える」を押す。カードが消え、質問と回答の組（選択済みの印が付いた選択肢と、「全体を見直す」「表示, 文言」の回答）と、「回答を受け取りました。その内容で進めます。」が会話に出て、入力欄が戻る。
+4. 「その他（自由入力）」で答えると、本文が `Write-in` の入力欄へ打たれ、回答は自由入力として履歴に出る。
+5. 端末側でカーソルやページを先に動かした後（実機では、端末で 1 問目を答えて複数選択の 2 ページ目へ進んだ状態）は、カードから答えると失敗の表示になり、ダイアログは動かない。このとき Herdr の状態は `done` だが、カードは残り、入力欄は閉じたままで、通常の送信は 409 `confirmation_pending` で拒否される。ブラウザからは再現できないので、架空 Herdr のソケット（起動ログの `hwc e2e socket: <path>`）へ `pane.send_keys` で `down` `enter` を送って確かめる。
+
 ## Claude の実行中の段階
 
 Claude の帯は transcript の進行行から導く（[Claude 連携](adr/claude-integration.md)）。`quickstart`（`w2:p2`、待機）で確かめる。フィクスチャ専用の入力 `/activity` は実 Herdr には無い。送るとペインを `working` にし、架空の transcript へ 2 秒後に prompt と `api-request`、16 秒後に assistant の本文と `tool_use`、20 秒後に `tool_result` を追記する。prompt の 6 秒後から 500ms ごとに mod と同じ形の速度（`68.4`）を `<root>/claude/live/<session id>.json` へ上書きし、16 秒後に消す（[Claude 連携](adr/claude-integration.md)）。実在の `~/.claude` は読まない。

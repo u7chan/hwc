@@ -12,6 +12,16 @@ Herdr は Antigravity CLI を kind `agy` として知っている。`herdr agent
 
 信頼していないフォルダで起動すると、`Do you trust the contents of this project?` で止まり、`agent.start` は `agent_not_ready`（`blocked`）を返す。画面は `Accessing workspace:` の次に信頼対象の完全なパス、タイトル、`Antigravity CLI requires permission to read, edit, and execute files here.`、`> Yes, I trust this folder` / `No, exit`、`↑/↓ Navigate · enter Confirm` を出し、その下に右寄せで status line（`auto · Gemini 4 Neon · high` など）を出す。既定は `Yes` で、Enter で確定する。
 
+モデルが `ask_question` を呼ぶと、TUI は質問ごとに 1 ページのダイアログ（`Question N/M:`）を開いて答えを待つ（agy 1.5.20 で確認）。呼び出しは `PLANNER_RESPONSE` の `tool_calls` に入り、ダイアログが開いている間にもう transcript に書かれている。引数 `questions` は、`question`・`options`（文字列の配列）・`is_multi_select` を持つ要素の配列を JSON 文字列にしたもの。答えは後続の `GENERIC` 行に `A<番号>: <答え>` として並び、複数選択の答えは `, `でつなぐ。
+
+- 各ページのカーソルは先頭の項目から始まり、選択肢の次に `Write-in...` の項目がある。`↓` `↑` で動かす
+- 単一選択は Enter で選んで次のページへ進む。複数選択は space で切り替え、Enter でそのページを確定して次へ進む。どちらも最後のページの Enter は全体の確定になる。`→` `←` はページを移るだけで、答えは確定しない
+- `Write-in...` で Enter を押すと `Your answer:` の入力欄が開き、本文を打って Enter で確定する。答えは打った本文になる。複数選択でも、切り替えではなく本文だけが答えになる
+- Esc は質問の取り消しではなく「スキップ」で、結果は `A1: User Skipped` になり、モデルは次のターンを続ける
+- 1 回のキー送信に、ページをまたいだキー列を続けて入れても、順に処理される
+
+Herdr（0.9.5）が `blocked` と検出するのは、選択肢を 1 つ選ぶページ（フッターが `enter Select`）だけ。複数選択のページと `Write-in` の入力中は `done` のままで、そのとき通常の入力を送ると、Enter がダイアログの確定になり、空の答えで確定する。
+
 ## Decision
 
 - kind は Herdr と同じ `agy`、表示名は Antigravity。変換表を持たない
@@ -24,11 +34,15 @@ Herdr は Antigravity CLI を kind `agy` として知っている。`herdr agent
 - 会話 ID は最初のプロンプトの後にしか報告されない。起動の完了は会話 ID を待たず、エージェントが検出されれば開く。会話が読めるまでは端末出力のまま、最初の送信の後に会話ビューへ切り替わる
 - 入力・停止・添付は共通の経路を使う（[入力](agent-input.md)、[添付](attachments.md)）。停止の Esc は、実行中の agy を中断して `done` に戻すことを確かめた。添付は本文の注記のパスで渡り、agy が注記のファイルを読めることを確かめた
 - フォルダ信頼確認の既定の `Yes, I trust this folder` だけを Web から答える。判定は `pane.read` の `detection` で、最後に現れた `Accessing workspace:` の次の行に完全なパスがあり、タイトル・注意文・`> Yes, I trust this folder`・`No, exit`・`↑/↓ Navigate · enter Confirm` が揃い、`> Yes` が選択中のときだけ答える。タイトルと注意文は端末幅で折り返されるので空白を畳んで照合する。フッターの下の status line は 0 または 1 行だけ許す。パスが折り返されて完全なパスを 1 行で読めないときは答えない。答え方は [入力](agent-input.md) に従い、Enter を 1 回だけ送る。`agent_not_ready` は [起動](agent-launch.md) に従い成功として扱う
+- `ask_question` の待ちは、transcript の末尾が `ask_question` 1 つだけを呼ぶ `PLANNER_RESPONSE` のときに pending にする。`toolUseId` はステップ番号から作る（`agy:<step_index>`）。同じステップの他のツールの結果と区別できないものや、引数が切り詰められて読めないもの、質問が 4 問・選択肢が 10 を超えるものは読まない。切ると、末尾の `Write-in` の位置が画面とずれて別の項目を押す。BFF は会話を返すとき、`pane.read` の `detection` にダイアログ（`Question N/M:` と `↑/↓ Navigate`、または `enter Submit · esc Back`）があり、`M` が質問数と合うときだけ pending を返す。agy を終了した・再開したなどで transcript の末尾だけが質問のまま残っても、待ちにしない。Herdr の `agent_status` は条件にしない
+- 質問にはダイアログをキーで操作して答える。BFF が pending を読み直し、画面が 1 ページ目で、先頭の項目にカーソルがあり、質問数が合うときだけ、答えをキー列にして送る（単一選択は選ぶ項目まで `down` と `enter`、複数選択は項目ごとに `down` と `space` を押して `enter`、自由入力は選択肢の数だけ `down` を押して `enter`、本文、`enter`）。本文はキーとして解釈させず、1 行に揃えて `pane.send_input` で打つ。送ったあと、結果の行が書かれて pending が消えるまで待つ。キーの途中で失敗しても再送しない。答えられるのは、選択肢のラベルか自由入力のどちらか一方で、質問ごとに揃っているときだけ
+- 質問のダイアログが画面にある間は、通常の入力を `confirmation_pending` で拒否する。Herdr の状態が `done` でも、送った本文の Enter が空の答えで確定させるため。画面の判定は、フォルダ信頼確認と同じ読み取りで行う（[入力](agent-input.md)）。Web の入力欄は、カードが出ている間は閉じる
+- 答えが出た質問は、質問と回答の組として会話へ出す（Claude の AskUserQuestion と同じ形）。結果の行の答えが選択肢のラベルなら選択肢の回答、それ以外なら自由入力として読む。スキップと、答えの欠けた結果は出さない
 - 設定画面のグローバルスキル一覧は出さない（[スキル](agent-skills.md)）
 
 ## Consequences
 
-- 入力欄にモデルと effort は出るが、使用量・コンテキストは出ない。コマンド候補、モデルの切り替え、過去の発言の編集、実行中の段階（activity）、応答待ちの表示は使えない
+- 入力欄にモデルと effort は出るが、使用量・コンテキストは出ない。コマンド候補、モデルの切り替え、過去の発言の編集、実行中の段階（activity）、`ask_question` 以外の応答待ち（承認など）の表示は使えない
 - 応答は 1 ステップが終わってから書かれるので、長い応答は終わるまで会話に出ない。送った発言は、応答より先に会話へ出る
 - 読めない構成（保存先が違う、ファイルが無い）では、端末出力のままになる
 - 候補を読むたびに `agy` を起動する。未ログインやネットワーク断では候補が出ず、再取得になる
@@ -36,6 +50,8 @@ Herdr は Antigravity CLI を kind `agy` として知っている。`herdr agent
 - `agy models` の出力形式が変わると、候補は読めなくなる。推測では補わない
 - id の末尾が段階を表すという命名に頼る。命名が変わっても、組み直した id が一覧に無ければ起動を拒むので、一覧にない id が CLI へ渡ることはない。段階の語彙が増えたときは、分けない model として出るだけで、起動はできる
 - effort の一覧を読むたびに `agy` を起動する（2〜3 秒）。モデルを選んでから effort が出るまで待つ
+- 質問に答えるには、ダイアログの操作（`↓` / space / Enter の意味、Write-in の項目の位置）に頼る。操作が変わると結果の行が書かれず、答えが届いたと確かめられないので 502 を返す。ダイアログが先頭にないとき（端末で先に動かした・折り返しで読めない）は 409 で、端末で答える
+- 質問のたびに、会話を返す前に画面を 1 回読む（ダイアログが無いときの待ちを落とすため）。読めないときは待ちにしない
 
 ## Alternatives
 
@@ -44,4 +60,6 @@ Herdr は Antigravity CLI を kind `agy` として知っている。`herdr agent
 - **CLI の既定モデルで起動する**: 選ぶ手間は無いが、[起動](agent-launch.md) の「モデルを明示する」に反する
 - **`conversations/<id>.db` を読む**: protobuf の内部形式に依存する。会話を読むなら `transcript.jsonl` を使う
 - **`transcript_full.jsonl` を読む**: ツールの結果なども切り詰めずに持つが、hwc が出す本文は `transcript.jsonl` と同じ。大きいファイルを毎回読むだけになる
+- **Esc でダイアログを閉じて、選んだ内容を通常の発言として送る（Claude と同じ）**: Esc は `User Skipped` という結果になり、モデルが次のターンを走らせる。答えを送る前に、スキップに対する応答が始まり、同じ質問をもう一度開くことがある
+- **Herdr の `blocked` の間だけ待ちとして扱う**: 複数選択のページと `Write-in` の入力中は `blocked` にならない。その間は入力欄が開き、送った本文が空の答えでダイアログを確定する
 - **`agy` を `--print` / `acp` で動かして会話を取る**: 実行中の TUI とは別のプロセスになり、TUI の会話を読めない
