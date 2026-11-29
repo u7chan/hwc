@@ -30,6 +30,8 @@ const OPENCODE_START_TIMEOUT_MS = 15_000;
 
 // 候補の元は shared の `CLAUDE_MODEL_ALIASES`。表示側と同じ一覧を見る。
 const CLAUDE_PROVIDER = "claude";
+// `agy models` は提供元を返さない。候補の識別に使うだけの固定値で、表示には出さない。
+const AGY_PROVIDER = "agy";
 // `claude --help` の `--effort` が示す段階。first-party のエイリアス解決先はすべて対応するが、
 // 3P では解決先が変わり、対応しない段階がある（解決は CLI に任せる）。
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -67,6 +69,24 @@ export function parsePiModels(text: string): AgentModel[] {
   return uniqueModels(models);
 }
 
+// `agy models` は 1 行 1 モデルの `<id>\t<表示名>` を標準出力へ返す（1.5.19）。進捗の
+// `Fetching available models...` は標準エラー出力なので混ざらない。effort は id の末尾
+// （`-low` など）に含まれ、別の段階としては返らない。
+export function parseAgyModels(text: string): AgentModel[] {
+  const models: AgentModel[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (line.trim() === "") continue;
+    const [id, label, extra] = line.split("\t");
+    const model = { provider: AGY_PROVIDER, id };
+    if (!label || extra !== undefined || !isAgentModel(model)) {
+      throw new Error("Antigravity model list is invalid");
+    }
+    models.push(model);
+  }
+  if (models.length === 0) throw new Error("Antigravity model list is not available");
+  return uniqueModels(models);
+}
+
 export function parseOpencodeModels(raw: unknown): AgentModel[] {
   const data = (raw as { data?: unknown } | null)?.data;
   if (!Array.isArray(data)) throw new Error("OpenCode model list is not available");
@@ -99,6 +119,20 @@ async function listPiModels(directory: string): Promise<string> {
   return text;
 }
 
+async function listAgyModels(directory: string): Promise<string> {
+  const child = Bun.spawn(["agy", "models"], {
+    cwd: directory,
+    env: childEnv({ set: { NO_COLOR: "1" } }),
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "ignore",
+    timeout: MODEL_LIST_TIMEOUT_MS,
+  });
+  const [text, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+  if (code !== 0) throw new Error("Antigravity model list failed");
+  return text;
+}
+
 // サービスは自分で setsid して常駐し、起動した側の環境を継ぐ。hwc の作業ディレクトリや
 // ペインの HERDR_ を持ち込まないよう、ホームで起動する。
 async function startOpencodeService(): Promise<void> {
@@ -117,6 +151,7 @@ export function createAgentModelsClient(
   options: {
     servicePath?: string;
     piModels?: (directory: string) => Promise<string>;
+    agyModels?: (directory: string) => Promise<string>;
     piEfforts?: typeof loadPiEfforts;
     request?: typeof requestJson;
     loadService?: typeof readServiceFile;
@@ -125,6 +160,7 @@ export function createAgentModelsClient(
   } = {},
 ): AgentModelsClient {
   const piModels = options.piModels ?? listPiModels;
+  const agyModels = options.agyModels ?? listAgyModels;
   const request = options.request ?? requestJson;
   const loadService = () => (options.loadService ?? readServiceFile)(options.servicePath);
   const codex = options.codex ?? withCodex;
@@ -151,6 +187,7 @@ export function createAgentModelsClient(
   const list: AgentModelsClient["list"] = async (agent, directory) => {
     if (agent === "claude") return claudeModels();
     if (agent === "pi") return parsePiModels(await piModels(directory));
+    if (agent === "agy") return parseAgyModels(await agyModels(directory));
     if (agent === "codex")
       return (await listCodexModels(codex, directory)).map(({ provider, id }) => ({
         provider,
@@ -168,6 +205,9 @@ export function createAgentModelsClient(
       return [...CLAUDE_EFFORTS];
     }
     if (agent === "pi") return piEfforts(directory, model);
+    // effort はモデル id に含まれる。`--effort` は別に渡せるが、候補の値を変換しない方針
+    // （docs/adr/agent-launch.md）に従い、段階としては出さない。
+    if (agent === "agy") return [];
     if (agent === "codex") {
       const available = await listCodexModels(codex, directory);
       const selected = available.find((candidate) => modelKey(candidate) === modelKey(model));
@@ -204,6 +244,7 @@ export function createAgentModelsClient(
         return ["--model", model.id, ...(effort === null ? [] : ["--effort", effort])];
       if (agent === "pi")
         return ["--model", modelKey(model), ...(effort === null ? [] : ["--thinking", effort])];
+      if (agent === "agy") return ["--model", model.id];
       if (agent === "codex")
         return [
           "--model",

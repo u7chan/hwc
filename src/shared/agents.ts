@@ -1,15 +1,20 @@
 // 作成ダイアログの並び順と、BFF が受け付ける kind を 1 か所で決める。
 // エージェントの追加はこの配列に足し、クライアントのアイコンだけ対応させる。
-export const AGENT_KINDS = ["pi", "claude", "codex", "opencode"] as const;
+// kind は Herdr の `agent.start` の kind と同じ綴りにし、変換表を持たない（`agy` は Antigravity CLI）。
+export const AGENT_KINDS = ["pi", "claude", "codex", "opencode", "agy"] as const;
 
 export type AgentKind = (typeof AGENT_KINDS)[number];
 
 // hwc が会話を読めるエージェント。
 export type ChatAgentKind = "pi" | "claude" | "codex" | "opencode";
 
-// 起動時にモデルと effort を選べるエージェント。4 つの CLI はどれも `--model` / `--effort`
-// 相当を受け取れる（docs/adr/claude-integration.md）。
-export type ModelAgentKind = ChatAgentKind;
+// 起動時にモデルを選べるエージェント。会話を読めない `agy` も `--model` を受け取れるので含む
+// （docs/adr/antigravity-integration.md）。
+export type ModelAgentKind = ChatAgentKind | "agy";
+
+// 設定画面にグローバルスキルを出せるエージェント。`agy` の探索先は未対応
+// （docs/adr/agent-skills.md）。
+export type SkillAgentKind = Exclude<ModelAgentKind, "agy">;
 
 export type AgentModel = { provider: string; id: string };
 
@@ -26,7 +31,11 @@ export function isAgentEffort(value: unknown): value is string {
 }
 
 export function supportsModelSelection(agent: unknown): agent is ModelAgentKind {
-  return agent === "pi" || agent === "claude" || agent === "codex" || agent === "opencode";
+  return supportsChat(agent) || agent === "agy";
+}
+
+export function supportsAgentSkills(agent: unknown): agent is SkillAgentKind {
+  return supportsChat(agent);
 }
 
 // hwc が起動したときに会話を読める見込みがあるエージェント。起動直後はセッションが
@@ -99,6 +108,7 @@ export const AGENT_LABELS: Record<AgentKind, string> = {
   claude: "Claude",
   codex: "Codex",
   opencode: "OpenCode",
+  agy: "Antigravity",
 };
 
 export function isAgentKind(value: unknown): value is AgentKind {

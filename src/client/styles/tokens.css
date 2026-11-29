@@ -46,7 +46,8 @@
   --color-agent-claude: #c15f3c;
   /* エージェントのマークだけに使うブランド色。地の色や文字色には使わない。
      Claude はテーマごとの `--color-agent-claude` を使う。Pi の 3 色は明暗で
-     共通、本家がモノクロの Codex と OpenCode だけダークで濃さを反転する。 */
+     共通、本家がモノクロの Codex と OpenCode だけダークで濃さを反転する。
+     Antigravity は本家のフルカラーをアイコンの中で描くので、ここに色を持たない。 */
   --color-agent-pi-coral: #f09082;
   --color-agent-pi-blue: #4d9abf;
   --color-agent-pi-yellow: #f1be58;

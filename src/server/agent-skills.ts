@@ -1,7 +1,7 @@
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { AgentSkills } from "../shared/agent-skills";
-import type { ModelAgentKind } from "../shared/agents";
+import type { SkillAgentKind } from "../shared/agents";
 import { asRecord } from "../shared/json";
 
 // 一覧の上限。超えたら切ったことを返し、黙って一部だけ見せない。
@@ -383,7 +383,7 @@ async function opencodeSkills(roots: Roots): Promise<Candidate[]> {
   return out;
 }
 
-const READERS: Record<ModelAgentKind, (roots: Roots) => Promise<Candidate[]>> = {
+const READERS: Record<SkillAgentKind, (roots: Roots) => Promise<Candidate[]>> = {
   pi: piSkills,
   claude: claudeSkills,
   codex: codexSkills,
@@ -419,7 +419,7 @@ function lastBy(candidates: Candidate[], key: (skill: Candidate) => string): Can
 }
 
 export async function loadAgentSkills(
-  agent: ModelAgentKind,
+  agent: SkillAgentKind,
   home: string,
   env: Record<string, string | undefined> = process.env,
 ): Promise<AgentSkills> {

@@ -4,7 +4,7 @@ import type { ConnectionStatus } from "../connection";
 import type { CodeFontSize } from "../code-font-size";
 import type { FileTreeIcons, FileTreeSize } from "../file-tree-display";
 import type { FileTreeSide } from "../file-tree-side";
-import type { ModelLabels } from "../../shared/agents";
+import { type ModelLabels, supportsAgentSkills } from "../../shared/agents";
 import { useModelLabels } from "../launch-candidates";
 import { ChevronLeftIcon, CloseIcon } from "../icons";
 import type { LiveUpdateInterval } from "../live-update";
@@ -92,7 +92,7 @@ function section(
         <>
           <AgentSettings agent={agent} labels={labels} onSaved={callbacks.onSaved} />
           {/* エージェントを移ったら、開いていた一覧も閉じた状態に戻す。 */}
-          <AgentSkills key={agent} agent={agent} />
+          {supportsAgentSkills(agent) ? <AgentSkills key={agent} agent={agent} /> : null}
         </>
       );
     }

@@ -463,7 +463,7 @@ export function groupIds(state: AppState): Set<string> {
   return ids;
 }
 
-export type AgentGlyph = "pi" | "claude" | "codex" | "opencode" | "generic";
+export type AgentGlyph = "pi" | "claude" | "codex" | "opencode" | "agy" | "generic";
 
 // Herdr は端末だけのペインにエージェントを割り当てない。入力の形を選ぶのに使う。
 export function isShellPane(pane: PaneState): boolean {
@@ -474,6 +474,8 @@ export function isShellPane(pane: PaneState): boolean {
 export function agentGlyph(agent: string | null): AgentGlyph {
   const name = (agent ?? "").toLowerCase();
   if (name.includes("opencode")) return "opencode";
+  // Herdr の kind は `agy`。短い名前は部分一致にせず、他の名前に紛れないようにする。
+  if (name === "agy" || name.includes("antigravity")) return "agy";
   if (name.includes("claude") || name.includes("anthropic")) return "claude";
   if (name.includes("codex") || name.includes("openai") || name.includes("gpt")) return "codex";
   if (

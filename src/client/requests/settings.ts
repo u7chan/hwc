@@ -3,6 +3,7 @@ import {
   type AgentModel,
   type ModelAgentKind,
   type ModelLabels,
+  type SkillAgentKind,
   isAgentEffort,
   isAgentModel,
 } from "../../shared/agents";
@@ -138,7 +139,7 @@ export type LaunchDefaultSaveResult = { ok: true; defaults: LaunchDefaults } | {
 
 // その CLI がグローバルに認識するスキル。読めなかったときは null（保存値ではなく、毎回読む）。
 export async function readAgentSkills(
-  agent: ModelAgentKind,
+  agent: SkillAgentKind,
   signal: AbortSignal,
 ): Promise<AgentSkills | null> {
   try {

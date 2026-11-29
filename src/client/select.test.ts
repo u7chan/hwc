@@ -519,11 +519,15 @@ test("agentGlyph picks the icon for a known agent", () => {
   expect(agentGlyph("claude")).toBe("claude");
   expect(agentGlyph("codex")).toBe("codex");
   expect(agentGlyph("opencode")).toBe("opencode");
+  expect(agentGlyph("agy")).toBe("agy");
 });
 
 test("agentGlyph matches the agent name loosely", () => {
   expect(agentGlyph("Claude Code")).toBe("claude");
   expect(agentGlyph("openai-codex")).toBe("codex");
+  expect(agentGlyph("Antigravity CLI")).toBe("agy");
+  // 短い名前は部分一致にしない。
+  expect(agentGlyph("magyar")).toBe("generic");
   expect(agentGlyph(null)).toBe("generic");
   expect(agentGlyph("vim")).toBe("generic");
 });

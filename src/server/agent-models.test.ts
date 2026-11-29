@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { createAgentModelsClient, parseOpencodeModels, parsePiModels } from "./agent-models";
+import {
+  createAgentModelsClient,
+  parseAgyModels,
+  parseOpencodeModels,
+  parsePiModels,
+} from "./agent-models";
 import { ChatUnavailableError } from "./chat/errors";
 import { OpencodeServiceNotRunningError } from "./chat/opencode";
 import type { CodexReader } from "./codex";
@@ -644,3 +649,59 @@ test.each(["codex", "opencode"] as const)(
     await expect(client.startArgs(agent, model, "/project", "high")).rejects.toThrow("effort");
   },
 );
+
+const agyOutput = `gemini-4-neon-high\tGemini 4 Neon (High)
+gemini-4-neon-low\tGemini 4 Neon (Low)
+claude-opus-5-5-low\tClaude Opus 5.5 (Low)
+gemini-4-neon-high\tGemini 4 Neon (High)
+`;
+
+describe("Antigravity", () => {
+  test("candidates keep the CLI order, collapse duplicates and use one fixed provider", () => {
+    expect(parseAgyModels(agyOutput)).toEqual([
+      { provider: "agy", id: "gemini-4-neon-high" },
+      { provider: "agy", id: "gemini-4-neon-low" },
+      { provider: "agy", id: "claude-opus-5-5-low" },
+    ]);
+  });
+
+  test("an empty or malformed list is unavailable, not a fabricated model", () => {
+    expect(() => parseAgyModels("")).toThrow();
+    expect(() => parseAgyModels("Fetching available models...\n")).toThrow();
+    expect(() => parseAgyModels("gemini-4-neon-high\tA\tB\n")).toThrow();
+    expect(() => parseAgyModels("not a model id\tLabel\n")).toThrow();
+  });
+
+  test("startup passes only the selected model and reads candidates in the new pane's directory", async () => {
+    const directories: string[] = [];
+    const client = createAgentModelsClient({
+      agyModels: async (directory) => {
+        directories.push(directory);
+        return agyOutput;
+      },
+    });
+
+    expect(
+      await client.startArgs("agy", { provider: "agy", id: "gemini-4-neon-low" }, "/work/app"),
+    ).toEqual(["--model", "gemini-4-neon-low"]);
+    expect(directories).toEqual(["/work/app"]);
+  });
+
+  test("a model the CLI does not list is rejected instead of being passed through", async () => {
+    const client = createAgentModelsClient({ agyModels: async () => agyOutput });
+
+    await expect(
+      client.startArgs("agy", { provider: "agy", id: "gemini-9-unknown" }, "/work/app"),
+    ).rejects.toThrow("The selected model is not available");
+  });
+
+  test("effort lives in the model id, so there are no separate levels to pick", async () => {
+    const client = createAgentModelsClient({ agyModels: async () => agyOutput });
+    const selected = { provider: "agy", id: "gemini-4-neon-high" };
+
+    expect(await client.efforts("agy", selected, "/work/app")).toEqual([]);
+    await expect(client.startArgs("agy", selected, "/work/app", "high")).rejects.toThrow(
+      "The selected effort is not available",
+    );
+  });
+});
