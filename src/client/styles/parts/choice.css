@@ -74,6 +74,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--text-secondary);
+  /* 切る範囲は行ボックスの高さ。行ボックスがフォントの内容領域より低いと、g や y の
+     下が数 px だけ欠ける。13px の Noto Sans JP の内容領域は 19px なので、行間は 1.5 取る。 */
+  line-height: var(--line-body);
 }
 
 /* 狭い画面では面と余白を詰めて、長い名前が入る幅を残す。 */
@@ -86,7 +89,6 @@
   /* 入り切らない長い名前は 2 行にして、省略記号で切らない。 */
   .hwc-choice-grid:not(.hwc-choice-grid--modes) .hwc-choice-label {
     white-space: normal;
-    line-height: 1.25;
   }
 }
 
