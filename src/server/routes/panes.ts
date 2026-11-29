@@ -97,9 +97,13 @@ export function createPanesHandlers(ctx: AppContext) {
         folderTrust.retain(paneIds);
         permissionPrompts.retain(paneIds);
         const output = await panes.read({ paneId, ...query.value });
-        // 信頼確認と承認は排他。どちらも画面から読めたときだけ interaction になる。
+        // 会話中の agy に出るのは承認と `ask_question` だけで、信頼確認は会話前にしか出ない。
+        // 信頼確認の読み取りは空の画面を terminal と返すので、会話中に走らせると会話が一瞬
+        // 端末表示に落ちる。他のエージェントは信頼確認を先に読む。
         const interaction =
-          (await folderTrust.inspect(pane)) ?? (await permissionPrompts.inspect(pane));
+          pane.agent === "agy" && pane.chat
+            ? await permissionPrompts.inspect(pane)
+            : ((await folderTrust.inspect(pane)) ?? (await permissionPrompts.inspect(pane)));
         return c.json({ ...output, interaction });
       } catch (error) {
         return paneFailure(c, error);
@@ -293,14 +297,17 @@ export function createPanesHandlers(ctx: AppContext) {
         }
       }
 
-      // 確認のダイアログが出ている間は、止める操作も確認への回答にしてしまう。状態が
-      // working でなくても、画面を見て 409 を返す（docs/adr/agent-input.md）。
-      try {
-        if (await dialogShown(pane)) {
-          return c.json({ error: "confirmation_pending" }, 409);
+      // 確認のダイアログは working と blocked の間に出る。その間だけ画面を読み、止める操作が
+      // 確認への回答になってしまう経路を塞ぐ（docs/adr/agent-input.md）。それ以外の状態では
+      // 画面を読まないので、読めないペインでも従来どおりの no-op を返す。
+      if (pane.agentStatus === "working" || pane.agentStatus === "blocked") {
+        try {
+          if (await dialogShown(pane)) {
+            return c.json({ error: "confirmation_pending" }, 409);
+          }
+        } catch (error) {
+          return paneFailure(c, error);
         }
-      } catch (error) {
-        return paneFailure(c, error);
       }
 
       // 止まっているペインに Esc を送ると、入力欄やダイアログを閉じてしまう。

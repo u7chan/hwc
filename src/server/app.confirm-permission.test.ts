@@ -7,14 +7,25 @@ import {
 import type { AppState } from "./herdr/state";
 import { createFakeStore, createTestApp, pane, state } from "./app.test-helpers";
 
-function permissionApp(options: { dialogAfterFirstRead?: boolean } = {}) {
+function permissionApp(
+  options: {
+    dialogAfterFirstRead?: boolean;
+    status?: "blocked" | "idle";
+    readThrows?: boolean;
+  } = {},
+) {
   let screen: string = AGY_PERMISSION_SCREEN;
   let reads = 0;
   let keys = 0;
   let inputs = 0;
   let stops = 0;
   // 会話を持つ agy。Herdr の状態は承認待ちなので blocked。
-  const agentPane = { ...pane, agent: "agy", chat: true, agentStatus: "blocked" as const };
+  const agentPane = {
+    ...pane,
+    agent: "agy",
+    chat: true,
+    agentStatus: options.status ?? ("blocked" as const),
+  };
   const agentState: AppState = {
     ...state,
     workspaces: [
@@ -26,6 +37,7 @@ function permissionApp(options: { dialogAfterFirstRead?: boolean } = {}) {
     store,
     panes: {
       read: async ({ paneId, source }) => {
+        if (options.readThrows) throw new Error("herdr down");
         // 最初の確認ではまだダイアログが無く、送信直前の読み直しで現れる競合を再現する。
         if (source === "detection" && options.dialogAfterFirstRead && reads++ === 0) {
           return { paneId, text: "> \n", truncated: false, revision: 0 };
@@ -186,4 +198,23 @@ test("a pane that reports a permission prompt is not answered when the agent cha
   );
   expect((await fixture.confirm(interaction!.id)).status).toBe(409);
   expect(fixture.counts().keys).toBe(0);
+});
+
+test("stop on an idle pane does not read the screen, so a read failure keeps the old no-op", async () => {
+  const fixture = permissionApp({ status: "idle", readThrows: true });
+  const stop = await fixture.app.request("/api/panes/w1:p1/stop", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  });
+  expect(stop.status).toBe(200);
+  expect(await stop.json()).toEqual({ ok: true });
+  expect(fixture.counts()).toEqual({ keys: 0, inputs: 0, stops: 0 });
+});
+
+test("an empty screen on an agy chat pane is not reported as a terminal interaction", async () => {
+  const fixture = permissionApp();
+  fixture.setScreen("");
+  // 空の detection を folder-trust が terminal と読むと、会話が一瞬端末表示に落ちる。
+  expect((await fixture.inspect()).interaction).toBeNull();
 });

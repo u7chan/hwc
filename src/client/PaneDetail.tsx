@@ -333,7 +333,7 @@ export function PaneDetail(props: PaneDetailProps) {
     pane,
     interaction,
     dismissedId: dismissedConfirmation,
-    failed: failed && normalBody.kind !== "chat",
+    failed: failed && !(pane.agent === "agy" && normalBody.kind === "chat"),
     pending: snapshot?.pending !== undefined,
   });
   const readOnly = view !== "normal";

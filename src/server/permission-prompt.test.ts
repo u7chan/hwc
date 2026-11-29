@@ -231,3 +231,13 @@ test("a different approval appearing right after the answer counts as closed", a
   expect(await client.answer(pane, prompt!.id, "approve")).toBe("done");
   expect(keys).toEqual([["enter"]]);
 });
+
+test("an empty screen while settling never counts as a closed dialog", async () => {
+  const { client, setScreen } = setup({
+    sendKeys: async () => {
+      setScreen("");
+    },
+  });
+  const prompt = await client.inspect(pane);
+  expect(await client.answer(pane, prompt!.id, "approve")).toBe("unconfirmed");
+});

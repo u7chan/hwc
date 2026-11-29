@@ -145,7 +145,8 @@ export function createPermissionPrompts(
     for (;;) {
       try {
         const read = await panes.read({ paneId, source: "detection" });
-        if (!read.truncated) {
+        // 空の画面は再描画の途中で、ダイアログが消えたとは限らない。inspect と同じ扱いにする。
+        if (!read.truncated && read.text.trim() !== "") {
           const parsed = parseAgyPermissionPrompt(read.text);
           // ダイアログが消えたか、別の承認に変わった（答えた方のダイアログは閉じている）。
           if (parsed === null || withoutBreaks(parsed.command) !== answered) return true;
