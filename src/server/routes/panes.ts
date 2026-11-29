@@ -147,7 +147,9 @@ export function createPanesHandlers(ctx: AppContext) {
         const resolved = await resolvePane(c);
         if (!resolved.ok) return resolved.response;
         const { pane } = resolved;
-        if (!pane.chat) return c.json({ error: "no_chat" }, 404);
+        // Antigravity と Codex は最初のターンまで pane.chat が false のまま。
+        // エージェントのペインなら会話 ID が付く前でも添付を添えて送れる。
+        if (pane.agent === null) return c.json({ error: "no_agent" }, 404);
 
         // 書式は parseInputBody が見ている。ここではこのペインの保存先の実在を確かめる。
         for (const name of input.value.attachments) {
@@ -174,6 +176,10 @@ export function createPanesHandlers(ctx: AppContext) {
         const fresh = await freshPane(paneId);
         if (fresh === null) return c.json({ error: "pane_not_found" }, 404);
         agent = fresh.agent;
+        // 送信直前にエージェントが終わってシェルへ戻っていれば、添付注記を送らない。
+        if (paths.length > 0 && fresh.agent === null) {
+          return c.json({ error: "no_agent" }, 404);
+        }
         if (fresh.agent === "pi" && fresh.agentStatus === "blocked") {
           return c.json({ error: "not_waiting" }, 409);
         }

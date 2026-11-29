@@ -225,7 +225,7 @@ Antigravity の会話は、`scratch` の `agy-chat`（`w3:p6`、待機）で確�
 2. 入力欄の右に、Antigravity のアイコンとモデル `beam-small`、effort `high` が出る（transcript の応答は `beam-small-high`）。使用量・コンテキストは出ない。+ を押すと、「定型文を引用」「ファイルを追加」「プロジェクトを選ぶ」だけが出て、`/new` `/compact` の候補は出ない。
 3. 「もう一度、短く要約して」を送る。「送信中」の行が出て、エラーは出ない（架空 Herdr は transcript に追記しないので、行は残る）。
 4. 起動ログの `hwc e2e fixture: <root>` が示す `<root>/agy/brain/<会話 ID>/.system_generated/logs/transcript.jsonl` を消すと、次の取得が 502 になり、本文が端末出力に切り替わる。ファイルを戻すと会話に戻る。
-5. シェルペインの「新しいペイン」で Antigravity を選ぶ。モデルは `beam-small`、`beam-long-name-for-mobile-layout`、`@demo/beam-small`、`@demo/start-fails`（起動に失敗するモデル）で、effort は `beam-small` が `low` / `high`、長い名前のモデルが `high` / `xhigh`、`@demo/beam-small` と `@demo/start-fails` は「このモデルはエフォート指定に対応していません。」になる。`beam-small` と `high` を選んで作ると、会話 ID は無いので本文は端末出力（`$ agy --model beam-small-high`）のまま、3 秒ほどで起動待ちが解け、10 秒を過ぎても「起動できたか確認できませんでした」は出ない。入力欄は打てて、送信できる。
+5. シェルペインの「新しいペイン」で Antigravity を選ぶ。モデルは `beam-small`、`beam-long-name-for-mobile-layout`、`@demo/beam-small`、`@demo/start-fails`（起動に失敗するモデル）で、effort は `beam-small` が `low` / `high`、長い名前のモデルが `high` / `xhigh`、`@demo/beam-small` と `@demo/start-fails` は「このモデルはエフォート指定に対応していません。」になる。`beam-small` と `high` を選んで作ると、会話 ID は無いので本文は端末出力（`$ agy --model beam-small-high`）のまま、3 秒ほどで起動待ちが解け、10 秒を過ぎても「起動できたか確認できませんでした」は出ない。入力欄は打てて、会話 ID が付く前でも + メニューや貼り付け・ドロップから画像を添付して送信できる。
 
 ## Antigravity の質問
 

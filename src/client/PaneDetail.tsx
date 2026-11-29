@@ -221,7 +221,7 @@ export function PaneDetail(props: PaneDetailProps) {
   // 入力欄の状態と遷移は useComposer が持つ。ここは添付と定型文の取得だけを残す。
   const attachments = useAttachments(pane.id);
   // + メニューの「定型文を引用」を押せるかだけに使う。読めなければ押せる側に倒す。
-  const templates = useTemplates(pane.chat);
+  const templates = useTemplates(!isShellPane(pane));
 
   // 要対応の間は端末を見たいので、会話の取得も止める。戻ったらその場で取り直す。
   // ただし Claude・pi・agy の要対応は質問の待ちで、内容は transcript か ask ファイルにある。

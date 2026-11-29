@@ -341,7 +341,8 @@ export function createChatHandlers(ctx: AppContext) {
       const resolved = await resolvePane(c);
       if (!resolved.ok) return resolved.response;
       const { paneId, pane } = resolved;
-      if (!pane.chat) return c.json({ error: "no_chat" }, 404);
+      // + メニューと `@` 候補は会話 ID が付く前のエージェントでも使う。シェルには出さない。
+      if (pane.agent === null) return c.json({ error: "no_agent" }, 404);
 
       let cwd: string;
       try {

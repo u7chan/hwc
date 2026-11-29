@@ -43,6 +43,18 @@ export function waitingAgentName(agent: PaneState["agent"]): string {
   return agent === "agy" ? AGENT_LABELS.agy : AGENT_LABELS.claude;
 }
 
+// + メニュー・添付（貼り付け・ドロップ）・`@` のプロジェクト候補を使えるか。
+// Antigravity と Codex は最初のターンまで会話 ID が付かず pane.chat が false のままなので、
+// 会話の有無ではなくエージェントの有無で判定する（シェルには添付やプロジェクト候補を出さない）。
+export function canUseComposerTools(
+  pane: PaneState,
+  options: { launchBlocked: boolean; inputDisabled: boolean; editing: boolean },
+): boolean {
+  return (
+    pane.agent !== null && !options.launchBlocked && !options.inputDisabled && !options.editing
+  );
+}
+
 export type Insertion = {
   text: string;
   caret: number;

@@ -16,7 +16,7 @@ import {
 import { type CommandId, chipOnInput } from "../commands";
 import { type EditSession, newRequestId } from "../edit";
 import { FILE_REFERENCE_TYPE, insertFileReference } from "../file-reference";
-import { projectMentionAllowed } from "../input";
+import { canUseComposerTools, projectMentionAllowed } from "../input";
 import { insertProjectPath, projectMention, type ProjectMention } from "../projects";
 import { appendQuote } from "../reply";
 import type { SelectionToolbarState } from "../SelectionToolbar";
@@ -173,13 +173,16 @@ export function useComposer(options: ComposerOptions): Composer {
     setChipState(chipOnInput(activeChip));
   };
 
+  const toolsAvailable = canUseComposerTools(pane, {
+    launchBlocked,
+    inputDisabled,
+    editing: edit !== null,
+  });
+
   const mention =
     caret !== null &&
     !shell &&
-    pane.chat &&
-    edit === null &&
-    !launchBlocked &&
-    !inputDisabled &&
+    toolsAvailable &&
     projectMentionAllowed((query) => window.matchMedia(query).matches)
       ? projectMention(draft, caret)
       : null;
@@ -284,7 +287,7 @@ export function useComposer(options: ComposerOptions): Composer {
   // 貼ったファイルを見たらコマンドではなく本文を書く。書きかけの draft は捨てない。
   // 上限を超えるものは送る前に弾く。
   const addFiles = (files: File[]) => {
-    if (launchBlocked || inputDisabled || edit !== null) return;
+    if (!toolsAvailable) return;
     const room = MAX_ATTACHMENTS - attachments.length;
     if (room <= 0) {
       setNotice(ATTACHMENT_LIMIT_NOTICE);
@@ -327,8 +330,8 @@ export function useComposer(options: ComposerOptions): Composer {
       input.fit(field, input.expanded);
       return;
     }
-    // 添付を受け付けるのは会話を持つペインだけ。起動中はテキストだけ。
-    if (edit !== null || !pane.chat || launchBlocked || inputDisabled) return;
+    // 添付を受け付けるのはエージェントのペインだけ。起動中と編集中はテキストだけ。
+    if (!toolsAvailable) return;
     const action = pasteActionFrom(event.clipboardData?.items);
     // テキストだけの貼り付けは入力欄の既定動作のままにする。
     if (action.kind === "default") return;
@@ -338,7 +341,7 @@ export function useComposer(options: ComposerOptions): Composer {
   const drag = {
     enter: (event: TargetedEvent<HTMLFormElement, DragEvent>) => {
       const transfer = event.dataTransfer;
-      if (launchBlocked || inputDisabled || edit !== null || !pane.chat) return;
+      if (!toolsAvailable) return;
       if (transfer === null || dropKind(transfer) === null) return;
       dragDepth.current += 1;
       setDropping(true);
@@ -349,8 +352,7 @@ export function useComposer(options: ComposerOptions): Composer {
       // 添付を受け付けないペインでもファイルを開かせない。ただし落とせる場所では
       // ないので、copy のカーソルは出さない。
       event.preventDefault();
-      transfer.dropEffect =
-        pane.chat && !launchBlocked && !inputDisabled && edit === null ? "copy" : "none";
+      transfer.dropEffect = toolsAvailable ? "copy" : "none";
     },
     leave: () => {
       if (dragDepth.current === 0) return;
@@ -365,7 +367,7 @@ export function useComposer(options: ComposerOptions): Composer {
       event.preventDefault();
       dragDepth.current = 0;
       setDropping(false);
-      if (edit !== null || !pane.chat || launchBlocked || inputDisabled) return;
+      if (!toolsAvailable) return;
       if (kind === "files") {
         takeFiles(dropActionFrom(transfer.files));
         return;
