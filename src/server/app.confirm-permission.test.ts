@@ -12,6 +12,7 @@ function permissionApp(
     dialogAfterFirstRead?: boolean;
     status?: "blocked" | "idle";
     readThrows?: boolean;
+    truncated?: boolean;
   } = {},
 ) {
   let screen: string = AGY_PERMISSION_SCREEN;
@@ -45,7 +46,7 @@ function permissionApp(
         return {
           paneId,
           text: source === "detection" ? screen : "terminal output",
-          truncated: false,
+          truncated: options.truncated === true,
           revision: 0,
         };
       },
@@ -64,7 +65,13 @@ function permissionApp(
   });
   const inspect = async () =>
     (await (await app.request("/api/panes/w1:p1/output")).json()) as {
-      interaction: { id: string; kind: string; submitted: boolean; command?: string } | null;
+      interaction: {
+        id?: string;
+        kind: string;
+        submitted?: boolean;
+        command?: string;
+        directory?: string;
+      } | null;
     };
   const confirm = (id: unknown, decision: unknown = "approve") =>
     app.request("/api/panes/w1:p1/confirm-permission", {
@@ -217,4 +224,17 @@ test("an empty screen on an agy chat pane is not reported as a terminal interact
   fixture.setScreen("");
   // 空の detection を folder-trust が terminal と読むと、会話が一瞬端末表示に落ちる。
   expect((await fixture.inspect()).interaction).toBeNull();
+});
+
+test("an unreadable screen falls back to the terminal and still refuses input", async () => {
+  const fixture = permissionApp({ truncated: true });
+  // ダイアログが無いとは言えないので、会話ではなく端末表示に倒す。
+  expect((await fixture.inspect()).interaction).toEqual({ kind: "terminal" });
+  const input = await fixture.app.request("/api/panes/w1:p1/input", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: "hello", submit: true }),
+  });
+  expect(input.status).toBe(409);
+  expect(fixture.counts()).toEqual({ keys: 0, inputs: 0, stops: 0 });
 });

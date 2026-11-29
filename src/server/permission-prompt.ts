@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
-import type { PermissionDecision, PermissionInteraction } from "../shared/confirmation";
+import type {
+  PaneInteraction,
+  PermissionDecision,
+  PermissionInteraction,
+} from "../shared/confirmation";
 import { flatText } from "../shared/flat-text";
 import type { PaneClient } from "./herdr/panes";
 import type { PaneState } from "./herdr/state";
@@ -100,15 +104,17 @@ export function createPermissionPrompts(
 
   // 画面に承認のダイアログが出ているときだけ、承認待ちとして返す。読めない・読め切れない
   // ときは返さない。入力欄は Herdr の `blocked` が閉じるので、ここで端末へ倒す必要はない。
-  const inspect = async (pane: PaneState): Promise<PermissionInteraction | null> => {
+  const inspect = async (
+    pane: PaneState,
+  ): Promise<PermissionInteraction | PaneInteraction | null> => {
     if (pane.agent !== "agy") {
       observations.delete(pane.id);
       return null;
     }
     const read = await panes.read({ paneId: pane.id, source: "detection" });
-    // 読み切れない画面は判定しない。ダイアログが出ているかもしれないので記録は残す。
-    // ここで消すと、次の読み取りで新しい id と submitted: false が振られ、二度目を送れてしまう。
-    if (read.truncated) return null;
+    // 読み切れない画面は、ダイアログが無いとは言えない。信頼確認と同じく端末へ倒し、
+    // 送信も止める（記録は残す。消すと次の読み取りで新しい id と submitted: false が振られる）。
+    if (read.truncated) return { kind: "terminal" };
     const parsed = parseAgyPermissionPrompt(read.text);
     if (parsed === null) {
       // 空の画面は再描画の途中。はっきり別の画面に変わったときだけ記録を捨てる。

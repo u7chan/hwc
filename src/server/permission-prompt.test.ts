@@ -67,6 +67,13 @@ test("a screen that lost the request header or command is not read", () => {
   expect(parseAgyPermissionPrompt(AGY_PERMISSION_CLEARED)).toBeNull();
 });
 
+async function promptOf(client: ReturnType<typeof createPermissionPrompts>, target: PaneState) {
+  const found = await client.inspect(target);
+  if (found?.kind !== "permission")
+    throw new Error(`missing permission prompt: ${found?.kind ?? "null"}`);
+  return found;
+}
+
 function setup(
   overrides: Partial<Pick<PaneClient, "read" | "sendKeys">> = {},
   initial: string = AGY_PERMISSION_SCREEN,
@@ -100,14 +107,14 @@ function setup(
 
 test("inspection issues a stable id while the same prompt stays on screen", async () => {
   const { client, reads } = setup();
-  const first = await client.inspect(pane);
+  const first = await promptOf(client, pane);
   expect(first).toMatchObject({
     kind: "permission",
     agent: "agy",
     command: AGY_PERMISSION_COMMAND,
     submitted: false,
   });
-  expect((await client.inspect(pane))?.id).toBe(first?.id);
+  expect((await promptOf(client, pane)).id).toBe(first.id);
   expect(reads).toEqual([
     { paneId: pane.id, source: "detection" },
     { paneId: pane.id, source: "detection" },
@@ -128,8 +135,8 @@ test("approving sends Enter once and clears the prompt", async () => {
       setScreen(AGY_PERMISSION_CLEARED);
     },
   });
-  const prompt = await client.inspect(pane);
-  expect(await client.answer(pane, prompt!.id, "approve")).toBe("done");
+  const prompt = await promptOf(client, pane);
+  expect(await client.answer(pane, prompt.id, "approve")).toBe("done");
   expect(keys).toEqual([["enter"]]);
   expect(await client.inspect(pane)).toBeNull();
 });
@@ -141,17 +148,17 @@ test("rejecting sends Escape, and a second answer for the same prompt is refused
       setScreen(AGY_PERMISSION_CLEARED);
     },
   });
-  const prompt = await client.inspect(pane);
-  expect(await client.answer(pane, prompt!.id, "reject")).toBe("done");
+  const prompt = await promptOf(client, pane);
+  expect(await client.answer(pane, prompt.id, "reject")).toBe("done");
   expect(keys).toEqual([["esc"]]);
-  expect(await client.answer(pane, prompt!.id, "reject")).toBe("changed");
+  expect(await client.answer(pane, prompt.id, "reject")).toBe("changed");
 });
 
 test("a prompt that does not close is reported as unconfirmed and never resent", async () => {
   const { client, keys } = setup();
-  const prompt = await client.inspect(pane);
-  expect(await client.answer(pane, prompt!.id, "approve")).toBe("unconfirmed");
-  expect(await client.answer(pane, prompt!.id, "approve")).toBe("changed");
+  const prompt = await promptOf(client, pane);
+  expect(await client.answer(pane, prompt.id, "approve")).toBe("unconfirmed");
+  expect(await client.answer(pane, prompt.id, "approve")).toBe("changed");
   expect(keys).toEqual([["enter"]]);
 });
 
@@ -162,18 +169,18 @@ test("a failed key send is not retried, and the same prompt cannot be answered a
       throw new Error("unknown outcome");
     },
   });
-  const prompt = await client.inspect(pane);
-  expect(await client.answer(pane, prompt!.id, "approve")).toBe("send_failed");
-  expect(await client.answer(pane, prompt!.id, "approve")).toBe("changed");
+  const prompt = await promptOf(client, pane);
+  expect(await client.answer(pane, prompt.id, "approve")).toBe("send_failed");
+  expect(await client.answer(pane, prompt.id, "approve")).toBe("changed");
   expect(keys).toEqual([["enter"]]);
 });
 
 test("a forged id and a prompt that changed on screen are refused without sending keys", async () => {
   const { client, keys, setScreen } = setup();
-  const prompt = await client.inspect(pane);
+  const prompt = await promptOf(client, pane);
   expect(await client.answer(pane, "forged", "approve")).toBe("changed");
   setScreen(AGY_PERMISSION_SCREEN.replace("pr-create.json", "other.json"));
-  expect(await client.answer(pane, prompt!.id, "approve")).toBe("changed");
+  expect(await client.answer(pane, prompt.id, "approve")).toBe("changed");
   expect(keys).toEqual([]);
 });
 
@@ -184,8 +191,8 @@ test("a reflowed screen keeps the same id and refuses a second answer", async ()
       throw new Error("unknown outcome");
     },
   });
-  const prompt = await client.inspect(pane);
-  expect(await client.answer(pane, prompt!.id, "approve")).toBe("send_failed");
+  const prompt = await promptOf(client, pane);
+  expect(await client.answer(pane, prompt.id, "approve")).toBe("send_failed");
   // 端末幅が変わって、コマンドの折り返し位置だけが変わる。
   setScreen(
     AGY_PERMISSION_SCREEN.replace(
@@ -194,8 +201,8 @@ test("a reflowed screen keeps the same id and refuses a second answer", async ()
     ),
   );
   const reflowed = await client.inspect(pane);
-  expect(reflowed).toMatchObject({ id: prompt!.id, submitted: true });
-  expect(await client.answer(pane, prompt!.id, "approve")).toBe("changed");
+  expect(reflowed).toMatchObject({ id: prompt.id, submitted: true });
+  expect(await client.answer(pane, prompt.id, "approve")).toBe("changed");
   expect(keys).toEqual([["enter"]]);
 });
 
@@ -215,8 +222,8 @@ test("an unreadable screen while settling never counts as a closed dialog", asyn
     },
     { sleep: async () => {}, now: () => 0, settleTimeoutMs: 0 },
   );
-  const prompt = await client.inspect(pane);
-  expect(await client.answer(pane, prompt!.id, "approve")).toBe("unconfirmed");
+  const prompt = await promptOf(client, pane);
+  expect(await client.answer(pane, prompt.id, "approve")).toBe("unconfirmed");
 });
 
 test("a different approval appearing right after the answer counts as closed", async () => {
@@ -227,8 +234,8 @@ test("a different approval appearing right after the answer counts as closed", a
       setScreen(next);
     },
   });
-  const prompt = await client.inspect(pane);
-  expect(await client.answer(pane, prompt!.id, "approve")).toBe("done");
+  const prompt = await promptOf(client, pane);
+  expect(await client.answer(pane, prompt.id, "approve")).toBe("done");
   expect(keys).toEqual([["enter"]]);
 });
 
@@ -238,6 +245,19 @@ test("an empty screen while settling never counts as a closed dialog", async () 
       setScreen("");
     },
   });
-  const prompt = await client.inspect(pane);
-  expect(await client.answer(pane, prompt!.id, "approve")).toBe("unconfirmed");
+  const prompt = await promptOf(client, pane);
+  expect(await client.answer(pane, prompt.id, "approve")).toBe("unconfirmed");
+});
+
+test("an unreadable screen falls back to the terminal instead of claiming there is no dialog", async () => {
+  const client = createPermissionPrompts({
+    read: async (options) => ({
+      paneId: options.paneId,
+      text: AGY_PERMISSION_SCREEN,
+      truncated: true,
+      revision: 0,
+    }),
+    sendKeys: async () => {},
+  });
+  expect(await client.inspect(pane)).toEqual({ kind: "terminal" });
 });
