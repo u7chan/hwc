@@ -8,7 +8,7 @@ import {
   modelKey,
 } from "../shared/agents";
 import { asRecord } from "../shared/json";
-import { joinAgyModelId, splitAgyModelId } from "./agy-model-id";
+import { AGY_EFFORTS, joinAgyModelId, splitAgyModelId } from "./agy-model-id";
 import { OpencodeServiceNotRunningError, readServiceFile, requestJson } from "./chat/opencode";
 import { childEnv } from "./child-process";
 import { type CodexReader, nextCursor, withCodex } from "./codex";
@@ -70,13 +70,13 @@ export function parsePiModels(text: string): AgentModel[] {
   return uniqueModels(models);
 }
 
-// 段階を分けた候補。`efforts` は CLI が返した順で、段階を持たないモデルは空。
+// 段階を分けた候補。`efforts` は弱い順で、段階を持たないモデルは空。
 export type AgyModel = { model: AgentModel; efforts: string[] };
 
 // `agy models` は 1 行 1 モデルの `<id>\t<表示名>` を標準出力へ返す（1.5.20）。進捗の
 // `Fetching available models...` は標準エラー出力なので混ざらない。段階は id の末尾
 // （`-low` など）に含まれるので、同じ model の行を 1 つにまとめる（docs/adr/antigravity-integration.md）。
-// 並びは CLI が返した順を保つ。
+// model の並びは CLI が返した順を保ち、effort の並びは段階の強さ順に直す。
 export function parseAgyModels(text: string): AgyModel[] {
   const grouped = new Map<string, AgyModel>();
   for (const line of text.split(/\r?\n/)) {
@@ -96,7 +96,11 @@ export function parseAgyModels(text: string): AgyModel[] {
     grouped.set(split.model, entry);
   }
   if (grouped.size === 0) throw new Error("Antigravity model list is not available");
-  return [...grouped.values()];
+  const strength = (effort: string) => AGY_EFFORTS.findIndex((known) => known === effort);
+  return [...grouped.values()].map((entry) => ({
+    ...entry,
+    efforts: entry.efforts.sort((a, b) => strength(a) - strength(b)),
+  }));
 }
 
 export function parseOpencodeModels(raw: unknown): AgentModel[] {

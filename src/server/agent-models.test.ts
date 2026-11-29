@@ -652,6 +652,7 @@ test.each(["codex", "opencode"] as const)(
 
 const agyOutput = `gemini-4-neon-high\tGemini 4 Neon (High)
 gemini-4-neon-xhigh\tGemini 4 Neon (XHigh)
+gemini-4-neon-medium\tGemini 4 Neon (Medium)
 gemini-4-neon-low\tGemini 4 Neon (Low)
 claude-opus-5-5-low\tClaude Opus 5.5 (Low)
 gemini-pro-orchestrator\tOrchestrator (Carbon)
@@ -660,9 +661,12 @@ gemini-4-neon-high\tGemini 4 Neon (High)
 `;
 
 describe("Antigravity", () => {
-  test("rows of one model become one candidate whose efforts keep the CLI order, with one fixed provider", () => {
+  test("rows of one model become one candidate whose efforts run from weakest to strongest whatever order the CLI listed them in, with one fixed provider", () => {
     expect(parseAgyModels(agyOutput)).toEqual([
-      { model: { provider: "agy", id: "gemini-4-neon" }, efforts: ["high", "xhigh", "low"] },
+      {
+        model: { provider: "agy", id: "gemini-4-neon" },
+        efforts: ["low", "medium", "high", "xhigh"],
+      },
       { model: { provider: "agy", id: "claude-opus-5-5" }, efforts: ["low"] },
       { model: { provider: "agy", id: "gemini-pro-orchestrator" }, efforts: [] },
       { model: { provider: "agy", id: "gemini-pro-orchestrator-neon" }, efforts: [] },
@@ -686,7 +690,12 @@ describe("Antigravity", () => {
       "gemini-pro-orchestrator",
       "gemini-pro-orchestrator-neon",
     ]);
-    expect(await client.efforts("agy", neon, "/work/app")).toEqual(["high", "xhigh", "low"]);
+    expect(await client.efforts("agy", neon, "/work/app")).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+    ]);
     expect(
       await client.efforts("agy", { provider: "agy", id: "gemini-pro-orchestrator" }, "/work/app"),
     ).toEqual([]);

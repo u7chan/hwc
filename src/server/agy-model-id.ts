@@ -5,7 +5,12 @@
 // 組み直した id なら、候補に載っている値をそのまま `--model` に渡すだけで済む。
 // 段階の語彙は `agy --help` の `--effort`（1.5.20）。接尾辞が語彙に無い id（`-neon` などの
 // コードネーム）は分けない。
-const AGY_EFFORT_SUFFIX = /^(.+)-(low|medium|high|xhigh|max)$/;
+//
+// 語彙の並びは弱い順。`agy models` の行は段階の強さ順に並ばない（`high` `xhigh` `medium` `low`）
+// ので、effort の候補はこの並びに直して出す。
+export const AGY_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+
+const AGY_EFFORT_SUFFIX = new RegExp(`^(.+)-(${AGY_EFFORTS.join("|")})$`);
 
 export function splitAgyModelId(id: string): { model: string; effort: string | null } {
   const [, model, effort] = AGY_EFFORT_SUFFIX.exec(id) ?? [];
