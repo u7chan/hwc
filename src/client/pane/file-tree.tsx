@@ -391,21 +391,21 @@ function RowMenuCard(props: {
   return (
     <>
       <div class="hwc-menu-head hwc-menu-space-head">
-        <span class="hwc-menu-space-text">
-          <span class="hwc-menu-space-name">{props.name}</span>
+        <span class="hwc-menu-space-name">{props.name}</span>
+        <div class="hwc-menu-space-copy">
           <span class="hwc-menu-space-path" title={props.copyTarget}>
             {shortenPath(props.copyTarget)}
           </span>
-        </span>
-        <button
-          type="button"
-          role="menuitem"
-          class="hwc-menu-copy"
-          aria-label={copied ? "コピーしました" : "パスをコピー"}
-          onClick={() => copy("tree-path", props.copyTarget)}
-        >
-          <CopyGlyph copied={copied} />
-        </button>
+          <button
+            type="button"
+            role="menuitem"
+            class="hwc-menu-copy"
+            aria-label={copied ? "コピーしました" : "パスをコピー"}
+            onClick={() => copy("tree-path", props.copyTarget)}
+          >
+            <CopyGlyph copied={copied} />
+          </button>
+        </div>
       </div>
       {props.newSpace ? (
         <button type="button" role="menuitem" class="hwc-menu-item" onClick={props.onNewSpace}>

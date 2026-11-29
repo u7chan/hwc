@@ -105,20 +105,18 @@
 
 .hwc-menu-space-head {
   display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* パスとコピーを 1 行に束ねる。ボタンは枠の右端へ寄せるので、見出しの右の余白を打ち消す。
+   パスの省略は shortenPath が行い、ここでは枠から溢れないようにするだけにする。 */
+.hwc-menu-space-copy {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding-right: 0;
-}
-
-/* パスは末尾で場所を見分ける。省略は shortenPath が行い、ここでは枠から溢れない
-   ようにするだけにする。 */
-.hwc-menu-space-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  margin-right: calc(var(--space-2) * -1);
 }
 
 .hwc-menu-space-name {
@@ -142,6 +140,8 @@
 }
 
 .hwc-menu-space-path {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   color: var(--color-secondary);
   font-family: var(--font-mono);
