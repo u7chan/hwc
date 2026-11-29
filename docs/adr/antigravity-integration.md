@@ -10,7 +10,7 @@ Herdr は Antigravity CLI を kind `agy` として知っている。`herdr agent
 
 会話は `~/.gemini/antigravity-cli/conversations/<id>.db`（SQLite の protobuf blob）と、`brain/<id>/.system_generated/logs/transcript.jsonl` に残る。前者は内部形式で、後者は 1 行 1 ステップの JSONL。`transcript.jsonl` はステップが終わってから追記され、応答の途中や中断したターンの assistant は書かれない。行の種類は `USER_INPUT`、`PLANNER_RESPONSE`（モデルの応答。本文の `content`、`model`、tokens、ツール呼び出し）、`GENERIC`（ツールの結果）、`SYSTEM_MESSAGE`。利用者の入力は `<USER_REQUEST>` で包まれ、後ろに時刻や設定変更の注記が付く。ツールの結果・thinking・ツール呼び出しの引数は、長いと `truncated_fields` を付けて切り詰められるが、利用者の入力と応答本文は切り詰められない（agy 1.5.19 で確認）。`/new`（`/clear`）は新しい会話 ID を作り、Herdr の `agent_session` は次のプロンプトで切り替わる。
 
-信頼していないフォルダで起動すると、`Do you trust the contents of this project?` で止まり、`agent.start` は `agent_not_ready`（`blocked`）を返す。
+信頼していないフォルダで起動すると、`Do you trust the contents of this project?` で止まり、`agent.start` は `agent_not_ready`（`blocked`）を返す。画面は `Accessing workspace:` の次に信頼対象の完全なパス、タイトル、`Antigravity CLI requires permission to read, edit, and execute files here.`、`> Yes, I trust this folder` / `No, exit`、`↑/↓ Navigate · enter Confirm` を出し、その下に右寄せで status line（`auto · Gemini 4 Neon · high` など）を出す。既定は `Yes` で、Enter で確定する。
 
 ## Decision
 
@@ -22,7 +22,7 @@ Herdr は Antigravity CLI を kind `agy` として知っている。`herdr agent
 - 出すのは `USER_INPUT` の `<USER_REQUEST>` の中身と、`PLANNER_RESPONSE` の本文だけ。ツールの呼び出しと結果、thinking、system の行は出さない。モデルは最新の応答の `model`（id のまま）。effort は id に含まれるので `null`、コンテキストは窓が無いので推測せず `null`、圧縮の区切りも持たない
 - 会話 ID は最初のプロンプトの後にしか報告されない。起動の完了は会話 ID を待たず、エージェントが検出されれば開く。会話が読めるまでは端末出力のまま、最初の送信の後に会話ビューへ切り替わる
 - 入力・停止・添付は共通の経路を使う（[入力](agent-input.md)、[添付](attachments.md)）。停止の Esc は、実行中の agy を中断して `done` に戻すことを確かめた。添付は本文の注記のパスで渡り、agy が注記のファイルを読めることを確かめた
-- 信頼確認には答えない。`agent_not_ready` は [起動](agent-launch.md) に従い成功として扱い、端末で答える
+- フォルダ信頼確認の既定の `Yes, I trust this folder` だけを Web から答える。判定は `pane.read` の `detection` で、最後に現れた `Accessing workspace:` の次の行に完全なパスがあり、タイトル・注意文・`> Yes, I trust this folder`・`No, exit`・`↑/↓ Navigate · enter Confirm` が揃い、`> Yes` が選択中のときだけ答える。タイトルと注意文は端末幅で折り返されるので空白を畳んで照合する。フッターの下の status line は 0 または 1 行だけ許す。パスが折り返されて完全なパスを 1 行で読めないときは答えない。答え方は [入力](agent-input.md) に従い、Enter を 1 回だけ送る。`agent_not_ready` は [起動](agent-launch.md) に従い成功として扱う
 - 設定画面のグローバルスキル一覧は出さない（[スキル](agent-skills.md)）
 
 ## Consequences
@@ -31,7 +31,7 @@ Herdr は Antigravity CLI を kind `agy` として知っている。`herdr agent
 - 応答は 1 ステップが終わってから書かれるので、長い応答は終わるまで会話に出ない。送った発言は、応答より先に会話へ出る
 - 読めない構成（保存先が違う、ファイルが無い）では、端末出力のままになる
 - 候補を読むたびに `agy` を起動する。未ログインやネットワーク断では候補が出ず、再取得になる
-- 起動時の信頼確認は端末で行う。信頼済みでないフォルダでは、起動が確認画面で止まる
+- 信頼確認の既定の Yes は Web から答えられる。信頼済みでないフォルダでは、確認画面を読めれば Web から続行でき、文言や折り返しで読めないときだけ端末で答える
 - `agy models` の出力形式が変わると、候補は読めなくなる。推測では補わない
 
 ## Alternatives

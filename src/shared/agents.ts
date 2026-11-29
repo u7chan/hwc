@@ -54,10 +54,10 @@ export function reportsSessionOnStart(agent: unknown): agent is ChatAgentKind {
 }
 
 // 起動時に、既知のフォルダ信頼確認で止まるエージェント。
-export type FolderTrustAgent = "pi" | "codex";
+export type FolderTrustAgent = "pi" | "codex" | "agy";
 
 export function supportsFolderTrust(agent: unknown): agent is FolderTrustAgent {
-  return agent === "pi" || agent === "codex";
+  return agent === "pi" || agent === "codex" || agent === "agy";
 }
 
 export function isAgentModel(value: unknown): value is AgentModel {

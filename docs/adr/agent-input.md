@@ -16,7 +16,7 @@ Herdr は最後のタブの最後のペインを閉じると、スペースご�
 - 任意のキーを送る機能は持たない。hwc が送るキーは次に限り、いずれも BFF が直前の状態を確かめてから送る
   - 停止: エージェントには Esc を、`agentStatus === "working"` のときだけ送る。OpenCode は 1 回目の Esc で「esc again to interrupt」の中断確認になるため、2 回送る。シェルには C-c を、前景プロセスがシェルと別のときだけ送る。条件を満たさない要求はキーを送らずに成功として返す
   - OpenCode の `/new` `/compact` の確定: 文字列と Enter を送り、TUI が候補メニューを描くのを待ってから Enter を 1 回だけ送る。候補が開かなかった場合に本文を二重に送らないよう、確定の Enter は候補が出るコマンドにだけ送る
-  - 既知のフォルダ信頼確認への回答: Enter を 1 回だけ送る。BFF が `pane.read` の `detection` から確認画面を照合して識別子を発行し、回答 API は識別子だけを受ける。照合の条件はエージェントごとの ADR（[Codex](codex-integration.md)、[pi](pi-integration.md)）が定める。同じペインの判定と回答は直列化し、送信結果が不明でも再送しない
+  - 既知のフォルダ信頼確認への回答: Enter を 1 回だけ送る。BFF が `pane.read` の `detection` から確認画面を照合して識別子を発行し、回答 API は識別子だけを受ける。照合の条件はエージェントごとの ADR（[Codex](codex-integration.md)、[pi](pi-integration.md)、[Antigravity](antigravity-integration.md)）が定める。同じペインの判定と回答は直列化し、送信結果が不明でも再送しない
   - Claude の AskUserQuestion への回答: Esc でダイアログを閉じ、閉じたことを transcript で確かめてから本文を送る（[Claude](claude-integration.md)）
   - pi の `ask_user` への回答: キーも本文も送らず、`<session path>.ask.answer.json` だけを書く。`blocked` の pi への通常入力と過去発言の編集は 409 で拒否する（[pi](pi-integration.md)）
   - Claude のモデルと effort の切り替えで、確かめられなかったときに、開いたままの確認ダイアログを閉じる: Esc を、`agentStatus === "blocked"` で、頼んでから新しい発言も応答待ち（pending）も現れていないときだけ送る。`blocked` には権限確認や質問の待ちも含まれ、待つ間に別のクライアントが発言していれば、その待ちを拒否してしまうため。会話を読めないときも送らない。ダイアログの確認に Enter は送らない。hwc の確認を通った切り替えだけを、hook が許可する（[Claude](claude-integration.md)）

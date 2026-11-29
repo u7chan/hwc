@@ -2,7 +2,7 @@
 
 hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 ページで把握するための表。仕様の正は実装と ADR で、この表は俯瞰用。実装や ADR を変えたら、同じ変更でこの表も更新する。
 
-最終確認: 2026-11-23（Herdr 0.9.5、`bun run e2e:serve` の架空 Herdr）。Codex は 2026-11-27 に実 Herdr + Codex CLI 0.172.0（gpt-6-luna）、OpenCode は 2026-11-27 に実 Herdr + OpenCode 2.4.2 で、Antigravity は 2026-11-29 に実 Herdr + agy 1.5.19（起動・停止・会話の読み取り・添付）で確認
+最終確認: 2026-11-23（Herdr 0.9.5、`bun run e2e:serve` の架空 Herdr）。Codex は 2026-11-27 に実 Herdr + Codex CLI 0.172.0（gpt-6-luna）、OpenCode は 2026-11-27 に実 Herdr + OpenCode 2.4.2 で、Antigravity は 2026-11-29 に実 Herdr + agy 1.5.19（起動・停止・会話の読み取り・添付・信頼確認）で確認
 
 凡例:
 
@@ -28,14 +28,14 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 | 引用返信                                 | ○                        | ○                       | ○             | ○               | ○               |
 | 過去の発言の編集                         | ○（mypi 拡張）           | ×                       | ×             | ×               | ×               |
 | `/new` `/compact` の候補                 | ○                        | △                       | △             | △               | ×               |
-| 起動時の信頼確認                         | ○                        | ×                       | ○             | –               | ×               |
+| 起動時の信頼確認                         | ○                        | ×                       | ○             | –               | ○               |
 | 応答待ち（質問・承認）の表示             | △（mypi 拡張、質問のみ） | ○（hwc 起動）           | ×             | ×               | ×               |
 | 質問への回答                             | ○（mypi 拡張）           | ○（hwc 起動）           | ×             | ×               | ×               |
 | ライブ activity                          | △（pi 拡張）             | △（hwc 起動は速度付き） | ×             | ×               | ×               |
 
 - 添付ファイルの UI 自体は会話を持つペインで使えるが、hwc は実体を CLI へ渡さず、本文に `<attached_files>` のパス注記を足すだけ。Pi はこの経路を前提にしている（[添付](adr/attachments.md)）。Codex と OpenCode は、それぞれの CLI がそのパスを読めるか次第（[OpenCode 連携](adr/opencode-integration.md)、[Codex 連携](adr/codex-integration.md)）。Claude の注記は `$HWC_STATE_DIR/attachments/<pane-id>/` を指し、チェックアウトの外なので、CLI が読むときに権限確認が出たら端末で承認する（[添付](adr/attachments.md)）。
-- Pi と Codex のフォルダ信頼確認は、専用ビューで「信頼して続行」だけを回答できる（[Codex 連携](adr/codex-integration.md)、[pi 連携](adr/pi-integration.md)）。それ以外の選択肢は端末で行う。
-- Claude の `blocked` 中（起動時の信頼確認・質問・権限確認の待ち）は、hwc の入力欄を閉じる。待ちが読めないとき（起動時の信頼確認、hwc 外で起動した Claude など）は、本文は端末出力のままで、応答は Herdr のターミナルで行う。hwc から起動した Claude の質問は、待ちが読めればカードから答えられ（下）、権限確認（承認）は端末で行う。入力欄が戻れば `blocked` は解けている。Pi と Codex の信頼確認は、これまでどおり専用ビューで「信頼して続行」を答える。
+- Pi と Codex、Antigravity のフォルダ信頼確認は、専用ビューで「信頼して続行」だけを回答できる（[Codex 連携](adr/codex-integration.md)、[pi 連携](adr/pi-integration.md)、[Antigravity 連携](adr/antigravity-integration.md)）。それ以外の選択肢は端末で行う。
+- Claude の `blocked` 中（起動時の信頼確認・質問・権限確認の待ち）は、hwc の入力欄を閉じる。待ちが読めないとき（起動時の信頼確認、hwc 外で起動した Claude など）は、本文は端末出力のままで、応答は Herdr のターミナルで行う。hwc から起動した Claude の質問は、待ちが読めればカードから答えられ（下）、権限確認（承認）は端末で行う。入力欄が戻れば `blocked` は解けている。Pi と Codex、Antigravity の信頼確認は、これまでどおり専用ビューで「信頼して続行」を答える。
 - Claude の質問・承認の応答待ちは、hwc から起動したペインだけ、`blocked` の間に会話の末尾へカードを出す（[Claude 連携](adr/claude-integration.md)）。hwc が起動時に渡す hook が待ちを状態ディレクトリへ書き、会話を読むときに重ねる。待ちが読めれば会話を維持し、入力欄・引用・添付・コマンドを閉じる。質問は、カードの選択肢か「その他（自由入力）」で全問に答えて「この内容で答える」を押す。質問が 2 つ以上のときは 1 問ずつのページ（タブ）に分かれ、最後の「確認」ページで答えを見直してから押す。単一選択は選ぶと次のページへ自動で進み、確認から直したときは確認へ戻る。hwc は Esc でダイアログを閉じ、transcript に tool_result が現れてから、選んだ内容を通常の発言として送る（[Claude 連携](adr/claude-integration.md)）。閉じたと確かめられなければ本文は送らず、「端末で答えてください」を出す。承認は hwc からは送らない。カードの「端末出力を見る」で端末の画面を見て、「会話に戻る」で戻る。待ちが読めないとき（hwc 外で起動した Claude など）は今までどおり端末出力になり、応答は端末で行う。回答後は、Web でも TUI でも、質問と回答が会話のバブルとして残る。質問には選択肢と選択済みが付き、回答には選択肢か自由入力かの種別が付く。
 - pi の `ask_user` は、mypi 拡張があるペインで、セッションの隣の pending ファイル（`<session path>.ask.json`）を会話の末尾のカードにする（[pi 連携](adr/pi-integration.md)）。Herdr が `blocked` の間だけカードを出し、入力欄・引用・添付・コマンド・過去発言の編集を閉じる。選択肢は推奨を先頭に並べ、その説明に `推奨💡` を付ける。選択肢がある質問は 1 つ選ぶか、`freeText` が true なら「その他（自由入力）」から textarea に答え、自由入力だけの質問は最初から textarea に答える。「この内容で答える」を押すと、押した間だけスピナーを出し、pending が消えるまでカードを無効のまま残す。hwc はキーも本文も送らず、answer ファイル（`<session path>.ask.answer.json`）を書く。pending が消えるとカードが閉じる。`blocked` が解けると入力欄が戻る。pending が消えても `blocked` のままなら端末出力になり、入力欄は戻らない。回答を書けなかったときはカードに失敗を出し、端末で答える。mypi の無いペインは pending が無いので、このカードは出ない。回答後は、セッションの ask_user の tool call / tool result から、質問と回答が会話のバブルとして残る。質問には選択肢・選択済み・推奨が付き、回答には選択肢か自由入力かの種別が付く。
 - Claude のモデルと effort は、入力欄の + メニューの「モデルとエフォートを変更」から、会話を読める待機中のペインで切り替えられる。確認ダイアログを許可する hook を持つのは hwc 起動のペインだけで、hwc 外で起動した Claude は、キャッシュが温かいと確認ダイアログで止まり、8 秒待って失敗する。選んだ値を BFF が `/model` と `/effort` にして送り、確認ダイアログは hwc の確認を通ったものだけ hook が許可する（[Claude 連携](adr/claude-integration.md)）。モデルを変えるときは「次の応答は会話全体を読み直すため、遅く、使用量も増える」を出す。Claude は選んだ値を自分の既定にも保存するので、端末から起動する `claude` の既定も変わる（hwc から起動するペインは起動時に指定するので影響を受けない）。`PreModelSwitch` の hook を足す前に起動したペインも同じで、作り直すまで失敗し得る。
@@ -82,7 +82,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 
 - 起動してモデルを選び、会話を Web で読んで送れる（[Antigravity 連携](adr/antigravity-integration.md)）
 - Herdr の kind は `agy`。モデル候補は `agy models` の id をそのまま使い、effort は id に含まれるので選ばない。選ぶと `--model <id>` だけを渡して起動する
-- 停止は Esc で、実行中の agy を中断する。信頼していないフォルダでは、起動が `Do you trust the contents of this project?` で止まる（`agent_not_ready` は成功として扱う）。答えは端末で行う
+- 停止は Esc で、実行中の agy を中断する。信頼していないフォルダでは、起動が `Do you trust the contents of this project?` で止まる（`agent_not_ready` は成功として扱う）。既定の `Yes, I trust this folder` だけを専用ビューで答え、パスが折り返されて読めないときなどは端末で答える
 - 会話は Herdr が報告する会話 ID から `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl` を読む。出すのは利用者の入力とモデルの応答本文だけで、ツール・thinking・system の行は出さない。会話 ID は最初のプロンプトの後に報告されるので、それまでは端末出力で、最初の送信の後に会話ビューへ切り替わる。`/new`（`/clear`）の後も、次のプロンプトで新しい会話 ID に追従する
 - モデルは最新の応答の `model`（`gemini-3.8-flash-low` のような id）を入力欄に出す。effort は id に含まれ、使用量とコンテキスト（窓が分からない）、圧縮の区切りは出さない。応答は 1 ステップが終わってから書かれるので、長い応答は終わるまで会話に出ない
 - 添付は本文の注記のパスで渡り、agy が読めることを確かめた。`/new` `/compact` の候補、モデルの切り替え、過去の発言の編集、実行中の段階、応答待ちの表示は無い

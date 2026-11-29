@@ -2,7 +2,7 @@ import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HerdrSnapshot } from "../../src/server/herdr/contract";
-import { FOLDER_TRUST_SCREEN, PI_TRUST_SCREEN } from "./folder-trust";
+import { AGY_TRUST_SCREEN, FOLDER_TRUST_SCREEN, PI_TRUST_SCREEN } from "./folder-trust";
 
 export type Scenario = {
   snapshot: HerdrSnapshot;
@@ -1122,6 +1122,16 @@ export async function createScenario(root: string): Promise<Scenario> {
         },
       },
       {
+        pane_id: "w3:p7",
+        workspace_id: "w3",
+        tab_id: "w3:t1",
+        cwd: scratch,
+        label: "agy-trust",
+        agent_status: "blocked",
+        focused: false,
+        agent_session: null,
+      },
+      {
         pane_id: "w5:p1",
         workspace_id: "w5",
         tab_id: "w5:t1",
@@ -1240,6 +1250,13 @@ export async function createScenario(root: string): Promise<Scenario> {
         agent: "agy",
         terminal_title_stripped: "scratch",
       },
+      {
+        pane_id: "w3:p7",
+        workspace_id: "w3",
+        cwd: scratch,
+        agent: "agy",
+        terminal_title_stripped: "scratch",
+      },
     ],
   };
 
@@ -1261,6 +1278,7 @@ export async function createScenario(root: string): Promise<Scenario> {
       "w3:p4": "› Ask Codex to do anything\n",
       "w3:p5": PI_TRUST_SCREEN,
       "w3:p6": "> \n",
+      "w3:p7": AGY_TRUST_SCREEN,
       "w5:p1": "$ git status\nOn branch feat/plain\nnothing to commit\n$",
       "w5:p2": "› Ask pi to do anything\n",
       "w6:p1": "$ ",
