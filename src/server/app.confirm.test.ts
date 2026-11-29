@@ -1,10 +1,15 @@
 import { expect, test } from "bun:test";
 import type { AppState } from "./herdr/state";
-import { FOLDER_TRUST_SCREEN, PI_TRUST_SCREEN } from "../../e2e/fixtures/folder-trust";
+import {
+  AGY_TRUST_SCREEN,
+  FOLDER_TRUST_SCREEN,
+  PI_TRUST_SCREEN,
+} from "../../e2e/fixtures/folder-trust";
 import { pane, state, createFakeStore, createTestApp } from "./app.test-helpers";
 
-function folderTrustApp(sendFailure?: Error, agent: "codex" | "pi" = "codex") {
-  let screen = agent === "pi" ? PI_TRUST_SCREEN : FOLDER_TRUST_SCREEN;
+function folderTrustApp(sendFailure?: Error, agent: "codex" | "pi" | "agy" = "codex") {
+  let screen =
+    agent === "pi" ? PI_TRUST_SCREEN : agent === "agy" ? AGY_TRUST_SCREEN : FOLDER_TRUST_SCREEN;
   let sends = 0;
   let inputs = 0;
   let stops = 0;
@@ -213,3 +218,27 @@ test.each(["application/json", "Application/JSON; Charset=utf-8"])(
     expect(response.status).toBe(200);
   },
 );
+
+test("an Antigravity project trust prompt is reported, guarded and answered like Codex", async () => {
+  const fixture = folderTrustApp(undefined, "agy");
+  const first = await fixture.inspect();
+  expect(first.interaction).toMatchObject({
+    kind: "folder-trust",
+    agent: "agy",
+    directory: "/workspace/acme-dashboard",
+    submitted: false,
+  });
+  for (const action of ["input", "stop"]) {
+    const response = await fixture.app.request(`/api/panes/w1:p1/${action}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: "hello", submit: true }),
+    });
+    expect(response.status).toBe(409);
+  }
+  expect((await fixture.confirm(first.interaction!.id)).status).toBe(200);
+  expect((await fixture.inspect()).interaction).toMatchObject({ submitted: true });
+  fixture.setScreen("> \n");
+  expect((await fixture.inspect()).interaction).toBeNull();
+  expect(fixture.counts()).toEqual({ sends: 1, inputs: 0, stops: 0 });
+});
