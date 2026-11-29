@@ -9,6 +9,7 @@ import {
   START_FAILS_MODEL_ID,
   STARTUP_MODELS,
 } from "../fixtures/scenario";
+import type { Agy } from "./agy";
 import type { Claude } from "./claude";
 import type { FakeContext } from "./context";
 import type { Layout } from "./layout";
@@ -26,6 +27,7 @@ export function createHandle(
   workspaces: Workspaces,
   paneLayouts: Layout,
   claude: Claude,
+  agy: Agy,
 ) {
   const {
     root,
@@ -185,6 +187,14 @@ export function createHandle(
           return;
         }
         const text = typeof params.text === "string" ? params.text : "";
+        // 質問のダイアログを開いている agy は、本文を画面に足さず、入力欄へ打つ。
+        const typedKeys = Array.isArray(params.keys)
+          ? params.keys.filter((key): key is string => typeof key === "string")
+          : [];
+        if (await agy.input(paneId, text, typedKeys)) {
+          send(socket, { id, result: { type: "ok" } });
+          return;
+        }
         outputs.set(paneId, `${outputs.get(paneId) ?? ""}${text}\n`);
         revisions.set(paneId, (revisions.get(paneId) ?? 0) + 1);
         // フィクスチャ専用。実 Herdr と同じく、シェルの cd はスナップショットの cwd を
@@ -337,6 +347,10 @@ export function createHandle(
         const keys = Array.isArray(params.keys)
           ? params.keys.filter((key): key is string => typeof key === "string")
           : [];
+        if (await agy.keys(paneId, keys)) {
+          send(socket, { id, result: { type: "ok" } });
+          return;
+        }
         if (
           keys.length === 1 &&
           keys[0] === "enter" &&

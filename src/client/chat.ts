@@ -92,19 +92,25 @@ export function paneBody(props: {
   showTerminal: boolean;
 }): PaneBody {
   if (!props.chat || props.failed) return { kind: "output" };
+  // カードから切り替えた間は、Herdr の状態によらず端末出力。agy の質問は blocked にならない
+  // ページがあるので、blocked を条件にしない。
+  if (props.showTerminal) return { kind: "output" };
   // 応答待ちが読めないときは端末出力へ倒す。誤検知で操作不能にしない。
-  if (props.blocked && (props.showTerminal || props.snapshot?.pending === undefined)) {
-    return { kind: "output" };
-  }
+  if (props.blocked && props.snapshot?.pending === undefined) return { kind: "output" };
   if (props.snapshot === null) return { kind: "skeleton" };
   return { kind: "chat", snapshot: props.snapshot };
 }
 
 // 応答待ちのカードは Herdr が blocked の間だけ出す。ツールが実行中の間も transcript の末尾は
-// tool_use なので、pending だけでは人間待ちと決められない。
+// tool_use なので、pending だけでは人間待ちと決められない。例外は agy の質問で、BFF が端末の
+// ダイアログと重ねて確かめた待ちだけを返す。Herdr は 2 ページ目以降や Write-in の入力中を
+// blocked にしない（docs/adr/antigravity-integration.md）。
 export function pendingCard(snapshot: ChatSnapshot | null, blocked: boolean): ChatPending | null {
-  if (!blocked || snapshot === null) return null;
-  return snapshot.pending ?? null;
+  if (snapshot === null) return null;
+  const { pending } = snapshot;
+  if (pending?.kind === "question" && pending.tool === "ask_question") return pending;
+  if (!blocked) return null;
+  return pending ?? null;
 }
 
 export type MessageImageSource = { url: string; label: string };

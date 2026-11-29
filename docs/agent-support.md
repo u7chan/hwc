@@ -2,7 +2,7 @@
 
 hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 ページで把握するための表。仕様の正は実装と ADR で、この表は俯瞰用。実装や ADR を変えたら、同じ変更でこの表も更新する。
 
-最終確認: 2026-11-23（Herdr 0.9.5、`bun run e2e:serve` の架空 Herdr）。Codex は 2026-11-27 に実 Herdr + Codex CLI 0.172.0（gpt-6-luna）、OpenCode は 2026-11-27 に実 Herdr + OpenCode 2.4.2 で、Antigravity は 2026-11-29 に実 Herdr + agy 1.5.19（起動・停止・会話の読み取り・添付・信頼確認）で確認
+最終確認: 2026-11-23（Herdr 0.9.5、`bun run e2e:serve` の架空 Herdr）。Codex は 2026-11-27 に実 Herdr + Codex CLI 0.172.0（gpt-6-luna）、OpenCode は 2026-11-27 に実 Herdr + OpenCode 2.4.2 で、Antigravity は 2026-11-29 に実 Herdr + agy 1.5.19（起動・停止・会話の読み取り・添付・信頼確認）、質問への回答は agy 1.5.20 で確認
 
 凡例:
 
@@ -11,27 +11,27 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 - ×: 非対応（端末出力で操作する）
 - –: そのエージェントに概念がない
 
-| 機能                                     | Pi                       | Claude                  | Codex         | OpenCode        | Antigravity |
-| ---------------------------------------- | ------------------------ | ----------------------- | ------------- | --------------- | ----------- |
-| 起動（新規ペイン / ワークツリー / 名前） | ○                        | ○                       | ○             | ○               | ○           |
-| 起動時のモデル指定                       | ○                        | ○                       | ○             | ○（hwc が起動） | ○           |
-| 起動時の effort 指定                     | ○                        | ○                       | ○             | ○（hwc が起動） | ○           |
-| Web での会話表示                         | ○                        | ○                       | ○（hwc 起動） | ○               | ○           |
-| 送信・停止                               | ○                        | ○                       | ○             | ○               | ○           |
-| モデル・effort の表示                    | ○                        | ○                       | ○             | ○               | ○           |
-| 実行中のモデル・effort の切り替え        | ×                        | ○（hwc 起動）           | ×             | ×               | ×           |
-| コンテキスト使用量・usage                | ○                        | △（hwc 起動）           | ×             | ○               | ×           |
-| 1h プロンプトキャッシュの残り時間        | –                        | △（transcript）         | –             | –               | –           |
-| 圧縮の区切り                             | ○                        | ○（要約あり）           | ○（要約なし） | ○               | ×           |
-| 添付ファイル（画像以外も可）             | ○                        | △                       | △             | △               | △           |
-| メッセージ内の画像プレビュー             | ○                        | ○                       | ○             | ○               | ○           |
-| 引用返信                                 | ○                        | ○                       | ○             | ○               | ○           |
-| 過去の発言の編集                         | ○（mypi 拡張）           | ×                       | ×             | ×               | ×           |
-| `/new` `/compact` の候補                 | ○                        | △                       | △             | △               | ×           |
-| 起動時の信頼確認                         | ○                        | ×                       | ○             | –               | ○           |
-| 応答待ち（質問・承認）の表示             | △（mypi 拡張、質問のみ） | ○（hwc 起動）           | ×             | ×               | ×           |
-| 質問への回答                             | ○（mypi 拡張）           | ○（hwc 起動）           | ×             | ×               | ×           |
-| ライブ activity                          | △（pi 拡張）             | △（hwc 起動は速度付き） | ×             | ×               | ×           |
+| 機能                                     | Pi                       | Claude                  | Codex         | OpenCode        | Antigravity   |
+| ---------------------------------------- | ------------------------ | ----------------------- | ------------- | --------------- | ------------- |
+| 起動（新規ペイン / ワークツリー / 名前） | ○                        | ○                       | ○             | ○               | ○             |
+| 起動時のモデル指定                       | ○                        | ○                       | ○             | ○（hwc が起動） | ○             |
+| 起動時の effort 指定                     | ○                        | ○                       | ○             | ○（hwc が起動） | ○             |
+| Web での会話表示                         | ○                        | ○                       | ○（hwc 起動） | ○               | ○             |
+| 送信・停止                               | ○                        | ○                       | ○             | ○               | ○             |
+| モデル・effort の表示                    | ○                        | ○                       | ○             | ○               | ○             |
+| 実行中のモデル・effort の切り替え        | ×                        | ○（hwc 起動）           | ×             | ×               | ×             |
+| コンテキスト使用量・usage                | ○                        | △（hwc 起動）           | ×             | ○               | ×             |
+| 1h プロンプトキャッシュの残り時間        | –                        | △（transcript）         | –             | –               | –             |
+| 圧縮の区切り                             | ○                        | ○（要約あり）           | ○（要約なし） | ○               | ×             |
+| 添付ファイル（画像以外も可）             | ○                        | △                       | △             | △               | △             |
+| メッセージ内の画像プレビュー             | ○                        | ○                       | ○             | ○               | ○             |
+| 引用返信                                 | ○                        | ○                       | ○             | ○               | ○             |
+| 過去の発言の編集                         | ○（mypi 拡張）           | ×                       | ×             | ×               | ×             |
+| `/new` `/compact` の候補                 | ○                        | △                       | △             | △               | ×             |
+| 起動時の信頼確認                         | ○                        | ×                       | ○             | –               | ○             |
+| 応答待ち（質問・承認）の表示             | △（mypi 拡張、質問のみ） | ○（hwc 起動）           | ×             | ×               | ○（質問のみ） |
+| 質問への回答                             | ○（mypi 拡張）           | ○（hwc 起動）           | ×             | ×               | ○（質問のみ） |
+| ライブ activity                          | △（pi 拡張）             | △（hwc 起動は速度付き） | ×             | ×               | ×             |
 
 - 添付ファイルの UI 自体はエージェントのペインで使える（最初のプロンプトまで会話 ID が付かない Antigravity や Codex でも最初の送信から添付できる）が、hwc は実体を CLI へ渡さず、本文に `<attached_files>` のパス注記を足すだけ。Pi はこの経路を前提にしている（[添付](adr/attachments.md)）。Codex と OpenCode は、それぞれの CLI がそのパスを読めるか次第（[OpenCode 連携](adr/opencode-integration.md)、[Codex 連携](adr/codex-integration.md)）。Claude の注記は `$HWC_STATE_DIR/attachments/<pane-id>/` を指し、チェックアウトの外なので、CLI が読むときに権限確認が出たら端末で承認する（[添付](adr/attachments.md)）。
 - Pi と Codex、Antigravity のフォルダ信頼確認は、専用ビューで「信頼して続行」だけを回答できる（[Codex 連携](adr/codex-integration.md)、[pi 連携](adr/pi-integration.md)、[Antigravity 連携](adr/antigravity-integration.md)）。それ以外の選択肢は端末で行う。
@@ -85,7 +85,8 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 - 停止は Esc で、実行中の agy を中断する。信頼していないフォルダでは、起動が `Do you trust the contents of this project?` で止まる（`agent_not_ready` は成功として扱う）。既定の `Yes, I trust this folder` だけを専用ビューで答え、パスが折り返されて読めないときなどは端末で答える
 - 会話は Herdr が報告する会話 ID から `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl` を読む。出すのは利用者の入力とモデルの応答本文だけで、ツール・thinking・system の行は出さない。会話 ID は最初のプロンプトの後に報告されるので、それまでは端末出力で、最初の送信の後に会話ビューへ切り替わる。`/new`（`/clear`）の後も、次のプロンプトで新しい会話 ID に追従する
 - モデルと effort は最新の応答の `model`（`gemini-3.8-flash-low`）を同じ規則で分けて、入力欄に `gemini-3.8-flash` と `low` で出す。使用量とコンテキスト（窓が分からない）、圧縮の区切りは出さない。応答は 1 ステップが終わってから書かれるので、長い応答は終わるまで会話に出ない
-- 添付は本文の注記のパスで渡り、agy が読めることを確かめた。`/new` `/compact` の候補、モデルの切り替え、過去の発言の編集、実行中の段階、応答待ちの表示は無い
+- 添付は本文の注記のパスで渡り、agy が読めることを確かめた。`/new` `/compact` の候補、モデルの切り替え、過去の発言の編集、実行中の段階、承認など `ask_question` 以外の応答待ちの表示は無い
+- モデルが `ask_question` で質問すると、ダイアログが画面にある間だけ会話の末尾にカードを出し、入力欄・引用・添付・コマンドを閉じる。質問は 1 問ずつのページで、選択肢（複数選択も）か「その他（自由入力）」で答える。待ちは transcript の末尾の呼び出しと、端末のダイアログを重ねて読む。Herdr は 2 ページ目以降の複数選択や `Write-in` の入力中を `blocked` にしないので、状態は見ない。回答はダイアログを `↓` / space / Enter で操作して行い（Esc は「スキップ」という結果になるので使わない）、結果が transcript に書かれて質問が消えるまで待つ。端末で先にカーソルやページを動かした後は答えられない（409）。そのときも、ダイアログが画面にある間は通常の送信を拒否する。答えた質問は、質問と回答の組として履歴に残る。質問が 4 問、または選択肢が 10 を超える質問、ほかのツールと同じステップで呼ばれる質問、引数が切り詰められた質問はカードにせず、端末で答える（[Antigravity 連携](adr/antigravity-integration.md)）
 - 設定画面のグローバルスキルは出さない
 
 ### Pi
@@ -108,6 +109,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 | 質問への回答（Esc → 本文）              | `src/server/answer-question.ts`、`src/shared/answer.ts`、`src/client/answer.ts`                                                                                                                        |
 | pi の `ask_user` のカードと回答         | `src/server/chat/pi-ask.ts`、`src/server/answer-ask.ts`、`src/shared/ask-user.ts`、`src/client/pane/pending.tsx`                                                                                       |
 | モデル・effort の切り替え               | `src/server/model-switch.ts`、`src/server/chat/claude-switch.ts`、`src/shared/model-switch.ts`、`src/client/ModelSwitchDialog.tsx`                                                                     |
+| agy の `ask_question` のカードと回答    | `src/server/chat/agy.ts`、`src/server/agy-dialog.ts`、`src/server/answer-agy.ts`、`src/client/pane/pending.tsx`                                                                                        |
 | 応答待ちの hook・sidecar・カード        | `src/server/claude-hook.ts`、`src/server/claude-settings.ts`、`src/server/chat/claude-sidecar.ts`、`src/server/chat/claude-pending.ts`、`src/server/chat/claude-ask.ts`、`src/client/pane/pending.tsx` |
 | 各 CLI の会話 reader                    | `src/server/chat/pi.ts`、`claude.ts`、`codex.ts`、`opencode.ts`                                                                                                                                        |
 | 起動引数と部分成功                      | `src/server/create-pane.ts`、`src/server/agent-models.ts`                                                                                                                                              |

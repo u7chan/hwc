@@ -1,4 +1,6 @@
 import { attachAttachmentSizes } from "../attachments";
+import { keepLiveQuestion } from "../agy-dialog";
+import { createAgyAnswerer } from "../answer-agy";
 import { createAskAnswerer } from "../answer-ask";
 import { createQuestionAnswerer } from "../answer-question";
 import { readActivity } from "../chat/activity";
@@ -42,6 +44,8 @@ export function createChatHandlers(ctx: AppContext) {
     claude === undefined ? null : createQuestionAnswerer({ panes, chat: claude });
   // pi の ask_user は answer ファイルだけを書く。キーも本文も送らない。
   const askAnswerer = createAskAnswerer();
+  // agy の ask_question は、ダイアログをキーで操作して答える（docs/adr/antigravity-integration.md）。
+  const agyAnswerer = agy === undefined ? null : createAgyAnswerer({ panes, chat: agy });
 
   // If-None-Match は弱比較。W/ と引用符を落として比べ、複数値と * も受ける。
   const matchesEtag = (header: string | undefined, etag: string): boolean => {
@@ -144,7 +148,12 @@ export function createChatHandlers(ctx: AppContext) {
       if (client === undefined) return c.json({ error: "chat_unavailable" }, 502);
 
       try {
-        const live = await client.snapshot(source.agent === "pi" ? source.path : source.sessionId);
+        const raw = await client.snapshot(source.agent === "pi" ? source.path : source.sessionId);
+        // agy の質問は、ダイアログが端末に出ている間だけ待ちとして返す。
+        const live =
+          source.agent === "agy"
+            ? await keepLiveQuestion(raw, () => panes.read({ paneId, source: "detection" }))
+            : raw;
         // 解決済みの既定は捨てる。預かりは残すので、/new の後は読み直せる（docs/adr/agent-launch.md）。
         piDefaults.dropResolved(paneId, live.model);
         const launched = launchModels.apply(paneId, source.agent, live);
@@ -194,6 +203,20 @@ export function createChatHandlers(ctx: AppContext) {
           paneId,
           sessionPath: source.path,
           blocked: pane.agentStatus === "blocked",
+          request,
+        });
+        return outcome.ok ? c.json({ ok: true }) : c.json({ error: outcome.error }, outcome.status);
+      }
+
+      if (pane.agent === "agy") {
+        const source = store.chatSource(paneId);
+        if (!pane.chat || source?.agent !== "agy" || agyAnswerer === null) {
+          return c.json({ error: "not_waiting" }, 409);
+        }
+        // Herdr の blocked は見ない。2 ページ目以降や Write-in の入力中は blocked にならない。
+        const outcome = await agyAnswerer.answer({
+          paneId,
+          sessionId: source.sessionId,
           request,
         });
         return outcome.ok ? c.json({ ok: true }) : c.json({ error: outcome.error }, outcome.status);

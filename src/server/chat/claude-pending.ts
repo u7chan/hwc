@@ -4,8 +4,8 @@ import type { ChatPending, ChatPendingQuestion } from "./contract";
 
 // 応答待ちのカードは 1 問ずつ画面に収める。モデルが書いた文字列の上限はここで決め、
 // 超えた分は切り、制御文字を落として改行を空白にする。
-const PENDING_MAX_QUESTIONS = 4;
-const PENDING_MAX_OPTIONS = 10;
+export const PENDING_MAX_QUESTIONS = 4;
+export const PENDING_MAX_OPTIONS = 10;
 const PENDING_QUESTION_MAX = 2_000;
 const PENDING_HEADER_MAX = 100;
 const PENDING_LABEL_MAX = 500;

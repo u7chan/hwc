@@ -38,6 +38,145 @@ const plannerRow = (step: number, fields: Record<string, unknown>, at = "2026-01
 
 const lines = (...rows: string[]) => `${rows.join("\n")}\n`;
 
+// ask_question の引数は、質問の配列を JSON 文字列にして持つ。
+const askArgs = (questions: unknown) => ({ questions: JSON.stringify(questions) });
+const askStep = (step: number, questions: unknown, at = "2026-01-01T00:00:01Z") =>
+  plannerRow(step, { tool_calls: [{ name: "ask_question", args: askArgs(questions) }] }, at);
+const COLOR = { question: "好きな色は？", options: ["赤", "青", "緑"], is_multi_select: false };
+const ANIMAL = { question: "好きな動物は？", options: ["犬", "猫", "鳥"], is_multi_select: true };
+const answerRow = (step: number, answers: string[], completed = "2026-01-01T09:00:05+09:00") =>
+  JSON.stringify({
+    step_index: step,
+    source: "MODEL",
+    type: "GENERIC",
+    created_at: "2026-01-01T00:00:03Z",
+    content: [
+      "Created At: 2026-01-01T09:00:02+09:00",
+      `Completed At: ${completed}`,
+      ...answers.map((answer, index) => `A${index + 1}: ${answer}`),
+    ].join("\n"),
+  });
+
+test("a trailing ask_question step is a pending question that waits for a person", () => {
+  const parsed = parseAgyTranscript(
+    lines(userRow(0, request("ask me")), askStep(1, [COLOR, ANIMAL])),
+    false,
+  );
+
+  expect(parsed.pending).toEqual({
+    kind: "question",
+    toolUseId: "agy:1",
+    tool: "ask_question",
+    questions: [
+      {
+        question: "好きな色は？",
+        header: null,
+        multiSelect: false,
+        options: [
+          { label: "赤", description: null },
+          { label: "青", description: null },
+          { label: "緑", description: null },
+        ],
+      },
+      {
+        question: "好きな動物は？",
+        header: null,
+        multiSelect: true,
+        options: [
+          { label: "犬", description: null },
+          { label: "猫", description: null },
+          { label: "鳥", description: null },
+        ],
+      },
+    ],
+  });
+  expect(parsed.messages.map((message) => message.role)).toEqual(["user"]);
+});
+
+test("an answered ask_question becomes a question and answer pair in the chat", () => {
+  const parsed = parseAgyTranscript(
+    lines(
+      userRow(0, request("ask me")),
+      askStep(1, [COLOR, ANIMAL]),
+      answerRow(2, ["青", "犬, 鳥"]),
+      plannerRow(3, { content: "thanks" }, "2026-01-01T00:00:10Z"),
+    ),
+    false,
+  );
+
+  expect(parsed.pending).toBeUndefined();
+  expect(parsed.messages.map(({ role, text, answerKind }) => ({ role, text, answerKind }))).toEqual(
+    [
+      { role: "user", text: "ask me", answerKind: undefined },
+      { role: "agent", text: "好きな色は？", answerKind: undefined },
+      { role: "user", text: "青", answerKind: "option" },
+      { role: "agent", text: "好きな動物は？", answerKind: undefined },
+      { role: "user", text: "犬, 鳥", answerKind: "option" },
+      { role: "agent", text: "thanks", answerKind: undefined },
+    ],
+  );
+  const color = parsed.messages[1];
+  expect(color?.askOptions?.map((option) => [option.label, option.selected])).toEqual([
+    ["赤", false],
+    ["青", true],
+    ["緑", false],
+  ]);
+  // 答えた時刻は結果の Completed At。ステップの created_at ではない。
+  expect(parsed.messages[2]?.at).toBe(Date.parse("2026-01-01T09:00:05+09:00"));
+});
+
+test("a Write-in answer that is not an option is kept as free text", () => {
+  const parsed = parseAgyTranscript(
+    lines(userRow(0, request("ask me")), askStep(1, [COLOR]), answerRow(2, ["紫"])),
+    false,
+  );
+
+  const answer = parsed.messages.at(-1);
+  expect(answer).toMatchObject({ role: "user", text: "紫", answerKind: "text" });
+});
+
+test("a skipped question leaves no pending and no question and answer pair", () => {
+  const parsed = parseAgyTranscript(
+    lines(userRow(0, request("ask me")), askStep(1, [COLOR]), answerRow(2, ["User Skipped"])),
+    false,
+  );
+
+  expect(parsed.pending).toBeUndefined();
+  expect(parsed.messages.map((message) => message.role)).toEqual(["user"]);
+});
+
+test("a question that is no longer the last step stops waiting", () => {
+  const parsed = parseAgyTranscript(
+    lines(
+      userRow(0, request("ask me")),
+      askStep(1, [COLOR]),
+      userRow(2, request("never mind"), "2026-01-01T00:00:09Z"),
+    ),
+    false,
+  );
+
+  expect(parsed.pending).toBeUndefined();
+});
+
+test("a question is only read when it is the only call of its step and fits the dialog", () => {
+  const other = { name: "read_file", args: { Path: "/x" } };
+  const ask = { name: "ask_question", args: askArgs([COLOR]) };
+  const pendingOf = (calls: unknown[]) =>
+    parseAgyTranscript(lines(plannerRow(1, { tool_calls: calls })), false).pending;
+
+  expect(pendingOf([ask])).toBeDefined();
+  // 同じステップの結果のうち、どれが質問のものか決められない。
+  expect(pendingOf([other, ask])).toBeUndefined();
+  // 切り詰めると Write-in の位置が画面とずれる。
+  const many = { ...COLOR, options: Array.from({ length: 11 }, (_, index) => `選択肢 ${index}`) };
+  expect(pendingOf([{ ...ask, args: askArgs([many]) }])).toBeUndefined();
+  const questions = Array.from({ length: 5 }, () => COLOR);
+  expect(pendingOf([{ ...ask, args: askArgs(questions) }])).toBeUndefined();
+  // 長い引数は切り詰められて JSON として読めない。
+  expect(pendingOf([{ ...ask, args: { questions: '[{"question":"好きな' } }])).toBeUndefined();
+  expect(pendingOf([{ ...ask, args: askArgs([{ ...COLOR, options: [] }]) }])).toBeUndefined();
+});
+
 test("USER_INPUT keeps only the request and PLANNER_RESPONSE keeps only its text", () => {
   const parsed = parseAgyTranscript(
     lines(

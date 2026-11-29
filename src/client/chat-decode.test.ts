@@ -129,6 +129,29 @@ test("a pi ask_user prompt is kept with the freeText the BFF sends", () => {
   expect(toChatSnapshot({ ...chatBody, pending: two })).toEqual(chatBody);
 });
 
+test("an Antigravity question is kept with its tool name", () => {
+  const question = {
+    kind: "question" as const,
+    toolUseId: "agy:7",
+    tool: "ask_question" as const,
+    questions: [
+      {
+        question: "好きな色は？",
+        header: null,
+        multiSelect: false,
+        options: [
+          { label: "赤", description: null },
+          { label: "青", description: null },
+        ],
+      },
+    ],
+  };
+  expect(toChatSnapshot({ ...chatBody, pending: question })?.pending).toEqual(question);
+  // 選択肢の無い質問は Write-in だけになり、キー列を組めない。カードにしない。
+  const empty = { ...question, questions: [{ ...question.questions[0], options: [] }] };
+  expect(toChatSnapshot({ ...chatBody, pending: empty })?.pending).toBeUndefined();
+});
+
 test("a pending prompt that breaks the contract costs the card, not the conversation", () => {
   const questions = [
     { question: "好きな色は？", header: "色", multiSelect: false, options: [{ label: "赤" }] },

@@ -115,6 +115,34 @@ test("agents without a known trust prompt keep their existing view behavior", ()
   }
 });
 
+test("an Antigravity question card keeps the conversation in any Herdr status", () => {
+  const base = { interaction: null, dismissedId: null, failed: false };
+  for (const agentStatus of ["done", "idle", "working", "blocked"] as const) {
+    const agyPane = { ...pane, agent: "agy", chat: true, agentStatus };
+    expect(confirmationView({ ...base, pane: agyPane, pending: true })).toBe("normal");
+  }
+  // カードが無ければ、これまでどおり blocked の間だけ端末へ倒す。
+  const blocked = { ...pane, agent: "agy", chat: true, agentStatus: "blocked" as const };
+  expect(confirmationView({ ...base, pane: blocked, pending: false })).toBe("terminal");
+  // 「端末出力を見る」で端末出力を読むと、ダイアログは terminal と返る。それでもカードがある
+  // 間は normal のまま。terminal にすると、会話に戻る導線まで消える。
+  for (const failed of [false, true]) {
+    expect(
+      confirmationView({
+        ...base,
+        failed,
+        pane: blocked,
+        pending: true,
+        interaction: { kind: "terminal" },
+      }),
+    ).toBe("normal");
+  }
+  // カードが無ければ、ダイアログが画面にある間は端末のまま（入力欄を閉じる）。
+  expect(
+    confirmationView({ ...base, pane: blocked, pending: false, interaction: { kind: "terminal" } }),
+  ).toBe("terminal");
+});
+
 test("Antigravity shows the confirmation while its blocked trust prompt is on screen", () => {
   const agyPane = { ...pane, agent: "agy", chat: false, agentStatus: "blocked" as const };
   const agy: PaneInteraction = { ...interaction, agent: "agy" };

@@ -21,7 +21,7 @@ import {
   unansweredIndexes,
 } from "../answer";
 import { CheckIcon, ChevronRightIcon, StatusMark, TerminalIcon } from "../icons";
-import { enterInsertsNewline, enterSubmits } from "../input";
+import { enterInsertsNewline, enterSubmits, waitingAgentName } from "../input";
 import { Spinner } from "../Spinner";
 
 type Question = Extract<ChatPending, { kind: "question" }>;
@@ -91,6 +91,7 @@ function QuestionForm(props: {
   const { pending } = props;
   const { questions } = pending;
   const askUser = pending.tool === "ask_user";
+  const asker = askUser ? "pi" : pending.tool === "ask_question" ? "agy" : "claude";
   // Claude は常に「その他」を出せる。pi は pending の freeText に従う。
   const freeText = pending.tool === "ask_user" ? pending.freeText : true;
   const first = questions[0];
@@ -172,7 +173,7 @@ function QuestionForm(props: {
     <>
       <PendingHead
         state="回答待ち"
-        who={askUser ? "pi からの質問" : "Claude からの質問"}
+        who={`${waitingAgentName(asker)} からの質問`}
         count={askUser || paged ? undefined : questions.length}
       />
       {paged ? (

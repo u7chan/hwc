@@ -128,6 +128,14 @@ export type ChatPending =
       tool: "AskUserQuestion";
       questions: ChatPendingQuestion[];
     }
+  | {
+      kind: "question";
+      // transcript にツールの呼び出し ID は無いので、ステップ番号から作る（`agy:<step_index>`）。
+      toolUseId: string;
+      // agy の ask_question。ダイアログをキーで操作して答える（docs/adr/antigravity-integration.md）。
+      tool: "ask_question";
+      questions: ChatPendingQuestion[];
+    }
   | { kind: "tool"; toolUseId: string; tool: string; summary: string | null };
 
 export type ChatSnapshot = {

@@ -266,7 +266,11 @@ function toChatPending(value: unknown): ChatPending | undefined {
   // pi の ask_user は 1 問だけで、options が空なら自由入力だけになる。Claude の
   // AskUserQuestion は空の options を捨てる。
   const askUser = pending.tool === "ask_user";
-  if (pending.tool !== "AskUserQuestion" && !askUser) return undefined;
+  // agy の ask_question は Claude の AskUserQuestion と同じ形で、空の options を持たない
+  // （Write-in は選択肢とは別の項目）。
+  if (pending.tool !== "AskUserQuestion" && pending.tool !== "ask_question" && !askUser) {
+    return undefined;
+  }
   if (!Array.isArray(pending.questions)) return undefined;
   if (askUser && pending.questions.length !== 1) return undefined;
   const questions: ChatPendingQuestion[] = [];
@@ -295,6 +299,9 @@ function toChatPending(value: unknown): ChatPending | undefined {
     });
   }
   if (questions.length === 0) return undefined;
+  if (pending.tool === "ask_question") {
+    return { kind: "question", toolUseId: pending.toolUseId, tool: "ask_question", questions };
+  }
   if (!askUser) {
     return { kind: "question", toolUseId: pending.toolUseId, tool: "AskUserQuestion", questions };
   }
