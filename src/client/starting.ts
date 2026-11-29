@@ -46,6 +46,12 @@ export const STARTING_SETTLE_MS = 3_000;
 // 再試行するかシェルとして使うかを選ばせる。
 export const STARTING_LIMIT_MS = 10_000;
 
+// エージェントが端末を持ったか。agy は会話 ID を最初のプロンプトまで報告しないので、
+// 会話が読めなくても起動済みとして扱う（docs/adr/antigravity-integration.md）。
+export function agentStarted(pane: PaneState): boolean {
+  return pane.agent !== null && (!reportsSessionOnStart(pane.agent) || pane.chat);
+}
+
 export function launchPhase(
   launch: PaneLaunch | null,
   pane: PaneState,
@@ -56,8 +62,7 @@ export function launchPhase(
   const elapsed = now - launch.at;
   // 起動要求の結果よりスナップショットを優先する。timeout の後に実は起動していた、
   // 別の経路で起動済みだった、を拾う。
-  const ready = pane.agent !== null && (!reportsSessionOnStart(pane.agent) || pane.chat);
-  if (ready) {
+  if (agentStarted(pane)) {
     // 応答の時点でエージェントは検出済みでも、hwc が読んでいる画面は起動前のことがある。
     // 本文と入力の形が入れ替わるまで待つ。
     if (launch.request === "started" && elapsed < STARTING_SETTLE_MS) return "launching";

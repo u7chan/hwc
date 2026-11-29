@@ -320,7 +320,12 @@ export function createPanesHandlers(ctx: AppContext) {
         // 名前の付け直しに失敗してもエージェントは起動している。起動できた場合だけ、
         // 選んだモデルを会話に載るまでの表示に使う。
         if (result.ok || result.error === "pane_rename_failed") {
-          launchModels.select(result.paneId, request.value.model, request.value.effort ?? null);
+          launchModels.select(
+            result.paneId,
+            request.value.agent,
+            request.value.model,
+            request.value.effort ?? null,
+          );
         }
         if (!result.ok) {
           if (result.error === "pane_limit") return c.json({ error: result.error }, 409);
@@ -356,7 +361,12 @@ export function createPanesHandlers(ctx: AppContext) {
         );
         if (failure !== null) return c.json({ error: failure }, 502);
         // 分割 API と同じく、最初のメッセージを送るまでのモデル表示に使う。
-        launchModels.select(paneId, request.value.model, request.value.effort ?? null);
+        launchModels.select(
+          paneId,
+          request.value.agent,
+          request.value.model,
+          request.value.effort ?? null,
+        );
         // 取り直しは pane.updated に任せる。
         return c.json({ ok: true });
       } catch (error) {
