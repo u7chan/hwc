@@ -24,6 +24,7 @@ import type {
   RemovingPhase,
 } from "./types";
 import type { ConfirmFlow } from "./hooks/use-confirm-flow";
+import type { GitActionName } from "../requests/workspaces";
 
 // メニューの中身と、その項目が呼ぶ操作。開いていなければ operation が null。
 export type MenuOverlay = MenuView & {
@@ -40,7 +41,7 @@ export type MenuOverlay = MenuView & {
   openRemoveWorktree: () => void;
   openCloseSpace: () => void;
   moveToTop: () => void;
-  runGitSync: (workspaceId: string, action: "fetch" | "pull") => Promise<void>;
+  runGitAction: (workspaceId: string, action: GitActionName) => Promise<void>;
 };
 
 // 確認はどれも、フロー（送信中・失敗の表示）と対象の表示名だけを渡す。
@@ -159,9 +160,11 @@ export function AppOverlays(props: AppOverlaysProps) {
               )}
               <WorkspaceGitActions
                 sync={menuWorkspace.sync ?? null}
+                detached={menu.detached}
+                canSwitch={menu.canSwitchBranch}
                 busy={menu.gitBusy}
                 failed={menu.gitFailed}
-                onRun={(action) => void menu.runGitSync(menuWorkspace.id, action)}
+                onRun={(action) => void menu.runGitAction(menuWorkspace.id, action)}
               />
               {menu.canMoveToTop ? (
                 <>

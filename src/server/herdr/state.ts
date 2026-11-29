@@ -147,7 +147,8 @@ export type StateStore = {
   workspaceRoot: (paneId: string) => string | null;
   // スペースのチェックアウト。ブランチと同じ場所を、PR の問い合わせ先にも使う。
   workspacePath: (workspaceId: string) => string | null;
-  // fetch / pull の後、次に状態を公開するときに読み直す。
+  // fetch / pull / ブランチの切り替えの後、次に状態を公開するときに読み直す。ブランチの
+  // 読みも捨てる。捨てないと、直後の refresh が 1 秒以内の古い値を引く。
   invalidateGit: (workspaceId: string) => void;
   // 実行中の段階に使うターンの起点を確かめる。観測済みのターンなら true を返し、同じ
   // prompt のままなら false を返す（docs/adr/claude-integration.md）。クライアントには渡さない。
@@ -429,7 +430,9 @@ export function createStateStore(options: {
     workspacePath: (workspaceId) => workspacePaths.get(workspaceId) ?? null,
     invalidateGit: (workspaceId) => {
       const path = workspacePaths.get(workspaceId);
-      if (path !== undefined) options.git?.invalidate(path);
+      if (path === undefined) return;
+      options.git?.invalidate(path);
+      options.branch?.invalidate?.(path);
     },
     claimTurn: (paneId, promptId) => claimPaneTurn(turns, paneId, promptId),
     onChange: (listener) => {

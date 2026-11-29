@@ -4,6 +4,7 @@ import { createSpace } from "../create-space";
 import { createWorktree } from "../create-worktree";
 import { resolveTreeDirectory } from "../message-files";
 import type { MoveWorkspacesRequest } from "../herdr/workspaces";
+import type { SwitchFailure } from "../git";
 import { HerdrError } from "../herdr/socket";
 import type { AppState } from "../herdr/state";
 import { pullRequestBranches } from "../pull-request";
@@ -20,6 +21,14 @@ const WORKTREE_FAILURE_STATUS: Record<string, FailureStatus> = {
   worktree_operation_in_progress: 409,
   linked_worktree_source: 409,
   not_git_worktree: 409,
+};
+
+// 切り替えの前に止めた理由は 409、git を動かせなかった・git が拒否したものは 502。
+const SWITCH_FAILURE_STATUS: Record<SwitchFailure, FailureStatus> = {
+  not_detached: 409,
+  no_branch_contains_head: 409,
+  git_unavailable: 502,
+  git_switch_failed: 502,
 };
 
 // スペースを閉じる操作は、フォルダを消さない。linked worktree の削除とは
@@ -146,7 +155,7 @@ export function createWorkspacesHandlers(ctx: AppContext) {
         typeof body === "object" && body !== null
           ? (body as { action?: unknown }).action
           : undefined;
-      if (action !== "fetch" && action !== "pull") {
+      if (action !== "fetch" && action !== "pull" && action !== "switch") {
         return c.json({ error: "invalid_request" }, 400);
       }
 
@@ -160,6 +169,23 @@ export function createWorkspacesHandlers(ctx: AppContext) {
 
       const checkoutPath = store.workspacePath(workspace.id);
       if (checkoutPath === null) return c.json({ error: "not_git_worktree" }, 409);
+
+      if (action === "switch") {
+        // 状態に branch が無いのが detached の目印だが、状態は古いことがある。
+        // メイン checkout かどうかだけ状態から見て、detached は git 側が HEAD を読み直して確かめる。
+        if (workspace.worktree === null) return c.json({ error: "not_git_worktree" }, 409);
+        if (workspace.worktree.isLinkedWorktree) return c.json({ error: "linked_worktree" }, 409);
+        if (git === undefined) return c.json({ error: "git_unavailable" }, 502);
+        const result = await git.switchToDefaultBranch(checkoutPath);
+        if (!result.ok) {
+          return c.json({ error: result.error }, SWITCH_FAILURE_STATUS[result.error]);
+        }
+        // 再起動コマンドは動かさない。プルの成功後だけに限っている（docs/adr/restart-command.md）。
+        store.invalidateGit(workspace.id);
+        await store.refresh().catch(() => {});
+        return c.json({ ok: true });
+      }
+
       // ブランチが読めない場所は git のワークツリーではない。detached HEAD もここに入る。
       if (workspace.branch == null) return c.json({ error: "not_git_worktree" }, 409);
       if (git === undefined) return c.json({ error: "git_unavailable" }, 502);

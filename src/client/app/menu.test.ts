@@ -175,6 +175,76 @@ test("a failed git action shows only for the workspace it ran on", () => {
   expect(menuView(input({ menu: workspaceMenu("w2"), gitAction: failed })).gitFailed).toBeNull();
 });
 
+// ブランチ上のスペースには、HEAD が外れた注記も切り替えも出さない。
+test("a workspace on a branch is not detached", () => {
+  const view = menuView(input({ menu: workspaceMenu("w1") }));
+  expect(view.detached).toBe(false);
+  expect(view.canSwitchBranch).toBe(false);
+});
+
+// git 管理下でブランチが読めないスペースは detached。メイン checkout にだけ切り替えを出す。
+test("a detached main checkout can be switched to the default branch", () => {
+  const view = menuView(input({ menu: workspaceMenu("w3") }));
+  expect(view.detached).toBe(true);
+  expect(view.canSwitchBranch).toBe(true);
+});
+
+// linked worktree は対象外。理由の注記だけを出し、切り替えは出さない。
+test("a detached linked worktree only explains why", () => {
+  const view = menuView(input({ menu: workspaceMenu("w2") }));
+  expect(view.detached).toBe(true);
+  expect(view.canSwitchBranch).toBe(false);
+});
+
+// 非 git のスペースはブランチが無くて当たり前。注記を出さない。
+test("a space outside git is not detached", () => {
+  const plain: AppState = {
+    ...state,
+    workspaces: [workspace("w4", [tab("w4:t1", ["w4:p1"])])],
+  };
+  const view = menuView(input({ state: plain, menu: workspaceMenu("w4") }));
+  expect(view.detached).toBe(false);
+  expect(view.canSwitchBranch).toBe(false);
+});
+
+// まだブランチを読んでいない（branch が無い）スペースを、外れているとは言わない。
+test("a branch that was never read is not reported as detached", () => {
+  const unread: AppState = {
+    ...state,
+    workspaces: [
+      {
+        ...workspace("w5", [tab("w5:t1", ["w5:p1"])], { worktree: worktree(false) }),
+        branch: undefined,
+      },
+    ],
+  };
+  expect(menuView(input({ state: unread, menu: workspaceMenu("w5") })).detached).toBe(false);
+});
+
+// 切り替えも fetch / pull と同じ流れで、実行中と失敗を出す。
+test("a switch shows as busy and as failed like the other git actions", () => {
+  const busy = menuView(
+    input({
+      menu: workspaceMenu("w3"),
+      gitAction: { workspaceId: "w3", action: "switch", phase: "busy" },
+    }),
+  );
+  expect(busy.gitBusy).toBe("switch");
+
+  const failed = menuView(
+    input({
+      menu: workspaceMenu("w3"),
+      gitAction: {
+        workspaceId: "w3",
+        action: "switch",
+        phase: "failed",
+        error: "no_branch_contains_head",
+      },
+    }),
+  );
+  expect(failed.gitFailed).toEqual({ action: "switch", error: "no_branch_contains_head" });
+});
+
 // linked worktree は Herdr が作ったものだけ削除でき、閉じる項目は出さない。
 // 並びの束はリポジトリごとなので、本体と同じ束にいる間は先頭への移動も出さない。
 test("a linked worktree can be removed instead of closed", () => {
