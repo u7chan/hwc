@@ -49,7 +49,11 @@ export async function readBranch(checkoutPath: string): Promise<string | null> {
   return null;
 }
 
-export type BranchReader = (checkoutPath: string) => Promise<string | null>;
+export type BranchReader = {
+  (checkoutPath: string): Promise<string | null>;
+  // 切り替えの直後は、1 秒以内の古い読みを捨てる。差し替えのテスト用の関数には無い。
+  invalidate?: (checkoutPath: string) => void;
+};
 
 export type GitRepo = {
   repoName: string;
@@ -85,7 +89,7 @@ export function createBranchReader(
   const now = options.now ?? Date.now;
   const cache = new Map<string, { branch: string | null; at: number }>();
 
-  return async (checkoutPath) => {
+  const read: BranchReader = async (checkoutPath) => {
     const at = now();
     const hit = cache.get(checkoutPath);
     if (hit !== undefined && at - hit.at < ttlMs) return hit.branch;
@@ -93,6 +97,10 @@ export function createBranchReader(
     cache.set(checkoutPath, { branch, at });
     return branch;
   };
+  read.invalidate = (checkoutPath) => {
+    cache.delete(checkoutPath);
+  };
+  return read;
 }
 
 // `git remote -v` の "<name>\t<url> (fetch|push)" を読む。同じリモートに fetch と push が
@@ -121,6 +129,18 @@ export function pickGitHubRepoUrl(remotes: ReadonlyMap<string, string>): string 
   return null;
 }
 
+export type SwitchFailure =
+  // すでにブランチ上にある。状態が古いまま押された。
+  | "not_detached"
+  // HEAD のコミットがどのブランチにも無い。離れると reflog にしか残らない。
+  | "no_branch_contains_head"
+  // 切り替えの前提を読めなかった。「ブランチが無い」とは区別する。
+  | "git_unavailable"
+  // git が切り替えを拒否した。stderr は読まないので、原因は区別しない。
+  | "git_switch_failed";
+
+export type SwitchResult = { ok: true } | { ok: false; error: SwitchFailure };
+
 export type GitClient = {
   read: (options: { checkoutPath: string; branch: string }) => Promise<GitSync | null>;
   // Herdr が worktree を持たないスペースでも、チェックアウトが git 管理下かを読む。
@@ -128,6 +148,8 @@ export type GitClient = {
   invalidate: (checkoutPath: string) => void;
   fetch: (checkoutPath: string) => Promise<void>;
   pull: (checkoutPath: string) => Promise<void>;
+  // detached HEAD のチェックアウトを、デフォルトブランチへ戻す。
+  switchToDefaultBranch: (checkoutPath: string) => Promise<SwitchResult>;
 };
 
 export const GIT_READ_TIMEOUT_MS = 5_000;
@@ -141,12 +163,15 @@ export function createGitClient(
     now?: () => number;
     runRead?: (checkoutPath: string, args: string[]) => Promise<string>;
     runAction?: (checkoutPath: string, args: string[]) => Promise<void>;
+    // 切り替えの直前に HEAD を読み直す。キャッシュを通さない。
+    readHead?: (checkoutPath: string) => Promise<string | null>;
   } = {},
 ): GitClient {
   const ttlMs = options.ttlMs ?? GIT_SYNC_TTL_MS;
   const now = options.now ?? Date.now;
   const runRead = options.runRead ?? readGit;
   const runAction = options.runAction ?? runGitAction;
+  const readHead = options.readHead ?? readBranch;
   const cache = new Map<string, { sync: GitSync | null; at: number }>();
   const repoCache = new Map<string, { repo: GitRepo | null; at: number }>();
   // 読み取りの途中で invalidate された結果をキャッシュへ戻さないための世代。
@@ -224,13 +249,60 @@ export function createGitClient(
     }
   };
 
+  const switchToDefaultBranch: GitClient["switchToDefaultBranch"] = async (checkoutPath) => {
+    // 状態は古いことがある。ブランチ上のスペースから離れてしまわないよう、実行の直前に確かめる。
+    if ((await readHead(checkoutPath)) !== null) {
+      return { ok: false, error: "not_detached" };
+    }
+    // 差分は git に任せる。ここで読むのは、離れるとコミットを取り残すかどうかだけ。
+    let contained: string;
+    try {
+      contained = await runRead(checkoutPath, [
+        "for-each-ref",
+        "--contains=HEAD",
+        "--count=1",
+        "--format=%(refname)",
+        "refs/heads",
+        "refs/remotes",
+      ]);
+    } catch {
+      return { ok: false, error: "git_unavailable" };
+    }
+    if (contained.trim() === "") return { ok: false, error: "no_branch_contains_head" };
+
+    const target = await runRead(checkoutPath, ["symbolic-ref", ORIGIN_HEAD])
+      .then(parseDefaultBranch)
+      .catch(() => null);
+    try {
+      await runAction(checkoutPath, ["switch", target ?? FALLBACK_DEFAULT_BRANCH]);
+    } catch {
+      return { ok: false, error: "git_switch_failed" };
+    }
+    return { ok: true };
+  };
+
   return {
     read,
     readRepo,
     invalidate,
     fetch: (checkoutPath) => runAction(checkoutPath, ["fetch"]),
     pull: (checkoutPath) => runAction(checkoutPath, ["pull", "--ff-only"]),
+    switchToDefaultBranch,
   };
+}
+
+const ORIGIN_HEAD = "refs/remotes/origin/HEAD";
+// origin/HEAD が無い（clone 以外で作った・設定していない）ときの戻し先。
+const FALLBACK_DEFAULT_BRANCH = "main";
+
+// `git symbolic-ref refs/remotes/origin/HEAD` は "refs/remotes/origin/<branch>" を返す。
+// `git switch` に渡すので、オプションに読まれる "-" 始まりは使わない。
+export function parseDefaultBranch(output: string): string | null {
+  const line = output.trim();
+  const prefix = "refs/remotes/origin/";
+  if (!line.startsWith(prefix)) return null;
+  const name = line.slice(prefix.length);
+  return name === "" || name.startsWith("-") ? null : name;
 }
 
 function gitEnv(): Record<string, string | undefined> {

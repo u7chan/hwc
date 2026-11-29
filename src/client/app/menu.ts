@@ -3,7 +3,7 @@ import { MAX_PANES_PER_TAB } from "../../shared/panes";
 import { paneCloseAction } from "../../shared/pane-close";
 import type { PullRequest } from "../../shared/pull-request";
 import { moveToTopPlan, orderUnits } from "../order";
-import type { GitSyncFailure } from "../requests/workspaces";
+import type { GitActionFailure, GitActionName } from "../requests/workspaces";
 import { canCloseSpace, findPaneRow, groupWorkspaces, type PaneRow } from "../select";
 import type { GitAction, OperationMenu } from "./types";
 
@@ -20,8 +20,13 @@ export type MenuView = {
   workspace: WorkspaceState | null;
   pullRequest: PullRequest | null;
   repoUrl: string | null;
-  gitBusy: "fetch" | "pull" | null;
-  gitFailed: { action: "fetch" | "pull"; error: GitSyncFailure } | null;
+  gitBusy: GitActionName | null;
+  gitFailed: { action: GitActionName; error: GitActionFailure } | null;
+  // git 管理下のスペースで、HEAD がブランチから外れている。sync が null になるので、
+  // 同期の項目とは別に理由を出す。
+  detached: boolean;
+  // 切り替えはメイン checkout だけ。linked worktree は対象外。
+  canSwitchBranch: boolean;
   // worktree.create で開くスペースだけを例外にする。一般のスペース作成はメニューに無い。
   canCreateWorktree: boolean;
   canCloseSpace: boolean;
@@ -49,6 +54,8 @@ const NO_MENU: MenuView = {
   repoUrl: null,
   gitBusy: null,
   gitFailed: null,
+  detached: false,
+  canSwitchBranch: false,
   canCreateWorktree: false,
   canCloseSpace: false,
   canMoveToTop: false,
@@ -69,6 +76,8 @@ export function menuView(input: MenuViewInput): MenuView {
     workspace !== null && gitAction !== null && gitAction.workspaceId === workspace.id
       ? gitAction
       : null;
+  // 読めなかった（null）と読んでいない（undefined）は別。読んでいないものを外れとは言わない。
+  const detached = worktree !== null && workspace?.branch === null;
   return {
     paneId,
     row,
@@ -80,6 +89,8 @@ export function menuView(input: MenuViewInput): MenuView {
     repoUrl: workspace?.sync?.repoUrl ?? null,
     gitBusy: git?.phase === "busy" ? git.action : null,
     gitFailed: git?.phase === "failed" ? { action: git.action, error: git.error } : null,
+    detached,
+    canSwitchBranch: detached && !worktree.isLinkedWorktree,
     canCreateWorktree: worktree !== null && !worktree.isLinkedWorktree,
     canCloseSpace: workspace !== null && canCloseSpace(state, workspace.id),
     canMoveToTop:

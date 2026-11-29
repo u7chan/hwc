@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentStatus, HerdrSnapshot } from "./contract";
-import type { GitClient } from "../git";
+import { createBranchReader, type GitClient } from "../git";
 import { type PaneTimesFile, createPaneTimesFile, paneTimesPath } from "./pane-times";
 import { type AppState, checkoutPaths, createStateStore, toAppState } from "./state";
 
@@ -555,6 +555,7 @@ function fakeGit(overrides: Partial<GitClient> = {}): GitClient {
     invalidate: () => {},
     fetch: async () => {},
     pull: async () => {},
+    switchToDefaultBranch: async () => ({ ok: true }),
     ...overrides,
   };
 }
@@ -728,6 +729,7 @@ test("a readable upstream ends up on the workspace", async () => {
       readRepo: async () => null,
       fetch: async () => {},
       pull: async () => {},
+      switchToDefaultBranch: async () => ({ ok: true }),
     },
   });
 
@@ -756,6 +758,7 @@ test("a git failure leaves the sync empty without stopping the state", async () 
       readRepo: async () => null,
       fetch: async () => {},
       pull: async () => {},
+      switchToDefaultBranch: async () => ({ ok: true }),
     },
   });
 
@@ -774,6 +777,7 @@ test("invalidateGit clears the checkout of the workspace", async () => {
       invalidate: (path) => invalidated.push(path),
       fetch: async () => {},
       pull: async () => {},
+      switchToDefaultBranch: async () => ({ ok: true }),
     },
   });
 
@@ -781,6 +785,30 @@ test("invalidateGit clears the checkout of the workspace", async () => {
   store.invalidateGit("w1");
 
   expect(invalidated).toEqual(["/repo"]);
+});
+
+test("invalidateGit drops the cached branch so the next state shows the switched branch", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hwc-state-"));
+  try {
+    await mkdir(join(root, ".git"));
+    await writeFile(join(root, ".git", "HEAD"), "0123456789abcdef\n");
+    const snapshot = repoSnapshot();
+    snapshot.workspaces![0]!.worktree!.checkout_path = root;
+    const store = createStateStore({
+      load: async () => snapshot,
+      // TTL の内に切り替わる。捨てないと、直後の refresh は古い null を引く。
+      branch: createBranchReader({ ttlMs: 60_000 }),
+      git: fakeGit(),
+    });
+
+    expect((await store.refresh()).workspaces[0]?.branch).toBeNull();
+    await writeFile(join(root, ".git", "HEAD"), "ref: refs/heads/main\n");
+    store.invalidateGit("w1");
+
+    expect((await store.refresh()).workspaces[0]?.branch).toBe("main");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 // ペインは w1:p1 から順に振る。状態だけを変えて publish を重ねる。

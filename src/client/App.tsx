@@ -50,11 +50,12 @@ import { useThemePreference } from "./app/hooks/use-theme-preference";
 import {
   fetchState,
   closeWorkspace,
+  type GitActionName,
   moveWorkspaceBlock,
   parseAppState,
   removeWorktree,
   saveActiveOrder,
-  syncWorkspace,
+  runWorkspaceGit,
 } from "./requests/workspaces";
 import {
   focusAgent,
@@ -735,7 +736,7 @@ export function App() {
   // 閉じるアニメーションが終わったメニューを落とす。開き直していたら残す。
   const dropClosedMenu = () => setMenu((current) => (current?.open === false ? null : current));
 
-  // fetch / pull の実行中は、背景のタップや Esc でメニューを閉じない。閉じても操作は
+  // fetch / pull / 切り替えの実行中は、背景のタップや Esc でメニューを閉じない。閉じても操作は
   // 続くが、結果の表示先が無くなる。明示的な項目（PR リンクなど）はそのまま閉じられる。
   const dismissMenu = () => {
     if (
@@ -750,11 +751,11 @@ export function App() {
     closeMenu();
   };
 
-  const runGitSync = async (workspaceId: string, action: "fetch" | "pull") => {
+  const runGitAction = async (workspaceId: string, action: GitActionName) => {
     if (gitActionInFlight.current) return;
     gitActionInFlight.current = true;
     setGitAction({ workspaceId, action, phase: "busy" });
-    const outcome = await syncWorkspace(workspaceId, action);
+    const outcome = await runWorkspaceGit(workspaceId, action);
     gitActionInFlight.current = false;
     if (outcome.ok) {
       setGitAction(null);
@@ -1147,7 +1148,7 @@ export function App() {
       openRemoveWorktree: openRemoveWorktreeConfirm,
       openCloseSpace: openCloseSpaceConfirm,
       moveToTop: moveWorkspaceToTop,
-      runGitSync,
+      runGitAction,
     },
     closing: { flow: closing, pane: closingPane },
     removing: { flow: removing, workspace: removingWorkspace },

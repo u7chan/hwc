@@ -18,6 +18,9 @@ import type { Workspaces } from "./workspaces";
 
 type WireRequest = { id?: string; method?: string; params?: unknown };
 
+// detached HEAD の `.git/HEAD` は、ブランチの参照ではなくコミットの sha になる。
+const DETACHED_HEAD = "0123456789abcdef0123456789abcdef01234567";
+
 export function createHandle(
   ctx: FakeContext,
   pi: Pi,
@@ -202,11 +205,14 @@ export function createHandle(
           }
           const checkout = /^git checkout (\S+)$/.exec(shellLine);
           if (checkout !== null) {
+            // --detach は実 git と同じく HEAD にコミットを書き、ブランチから外す。
+            const head =
+              checkout[1] === "--detach" ? DETACHED_HEAD : `ref: refs/heads/${checkout[1]}`;
             const cwd = findPane(paneId)?.cwd;
             const target = typeof cwd === "string" ? withinRoot(cwd) : null;
             if (target !== null) {
               try {
-                await writeFile(join(target, ".git", "HEAD"), `ref: refs/heads/${checkout[1]}\n`);
+                await writeFile(join(target, ".git", "HEAD"), `${head}\n`);
               } catch {
                 // git 管理外の場所では何も起きない。架空のシェルも同じく黙って戻る。
               }

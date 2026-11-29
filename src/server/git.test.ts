@@ -6,6 +6,7 @@ import {
   createBranchReader,
   createGitClient,
   parseBranchHead,
+  parseDefaultBranch,
   parseGitDirFile,
   parseGitRepo,
   parseIgnoredPaths,
@@ -134,6 +135,19 @@ test("the reader keeps the branch for a moment instead of reading every time", a
   expect(await read(root)).toBe("main");
   at = 1_500;
   expect(await read(root)).toBe("other");
+});
+
+test("the reader drops a cached branch when the checkout is invalidated", async () => {
+  const root = await dir();
+  await mkdir(join(root, ".git"));
+  await writeFile(join(root, ".git", "HEAD"), "0123456789abcdef\n");
+  const read = createBranchReader({ ttlMs: 1_000, now: () => 0 });
+
+  expect(await read(root)).toBeNull();
+  await writeFile(join(root, ".git", "HEAD"), "ref: refs/heads/main\n");
+  expect(await read(root)).toBeNull();
+  read.invalidate?.(root);
+  expect(await read(root)).toBe("main");
 });
 
 test("the repo reader fills the checkout from git and caches it", async () => {
@@ -472,6 +486,142 @@ test("fetch and pull use the expected git commands", async () => {
   await client.pull("/repo");
 
   expect(actions).toEqual([["fetch"], ["pull", "--ff-only"]]);
+});
+
+test("the default branch is the one origin/HEAD points to", () => {
+  expect(parseDefaultBranch("refs/remotes/origin/main\n")).toBe("main");
+  // ブランチ名の "/" は残す。
+  expect(parseDefaultBranch("refs/remotes/origin/release/1.0\n")).toBe("release/1.0");
+  expect(parseDefaultBranch("refs/remotes/upstream/main\n")).toBeNull();
+  expect(parseDefaultBranch("refs/remotes/origin/\n")).toBeNull();
+  // git switch がオプションとして読んでしまう名前は渡さない。
+  expect(parseDefaultBranch("refs/remotes/origin/--detach\n")).toBeNull();
+  expect(parseDefaultBranch("")).toBeNull();
+});
+
+// 切り替えの前提を読む git を差し替える。読みの引数ごとに答えを返す。
+function switchClient(options: {
+  head?: string | null;
+  contains?: string | Error;
+  originHead?: string | Error;
+  switchError?: Error;
+}) {
+  const reads: string[][] = [];
+  const actions: string[][] = [];
+  const client = createGitClient({
+    readHead: async () => options.head ?? null,
+    runRead: async (_path, args) => {
+      reads.push(args);
+      const answer =
+        args[0] === "for-each-ref" ? (options.contains ?? "refs/heads/main\n") : options.originHead;
+      if (answer === undefined || answer instanceof Error) throw answer ?? new Error("not set");
+      return answer;
+    },
+    runAction: async (_path, args) => {
+      actions.push(args);
+      if (options.switchError !== undefined) throw options.switchError;
+    },
+  });
+  return { client, reads, actions };
+}
+
+test("a detached checkout switches to the branch origin/HEAD points to", async () => {
+  const { client, actions } = switchClient({ originHead: "refs/remotes/origin/develop\n" });
+
+  expect(await client.switchToDefaultBranch("/repo")).toEqual({ ok: true });
+  // 差分を捨てる・持ち越す指定はしない。衝突するかどうかは git が決める。
+  expect(actions).toEqual([["switch", "develop"]]);
+});
+
+test("the default branch falls back to main without origin/HEAD", async () => {
+  const { client, actions } = switchClient({ originHead: new Error("not a symbolic ref") });
+
+  expect(await client.switchToDefaultBranch("/repo")).toEqual({ ok: true });
+  expect(actions).toEqual([["switch", "main"]]);
+});
+
+test("a checkout already on a branch is not switched", async () => {
+  const { client, reads, actions } = switchClient({ head: "feat/x" });
+
+  expect(await client.switchToDefaultBranch("/repo")).toEqual({
+    ok: false,
+    error: "not_detached",
+  });
+  expect(reads).toEqual([]);
+  expect(actions).toEqual([]);
+});
+
+test("a commit that no branch holds is not left behind", async () => {
+  const { client, actions } = switchClient({ contains: "" });
+
+  expect(await client.switchToDefaultBranch("/repo")).toEqual({
+    ok: false,
+    error: "no_branch_contains_head",
+  });
+  expect(actions).toEqual([]);
+});
+
+test("a failed read of the containing branches is not reported as having none", async () => {
+  const { client, actions } = switchClient({ contains: new Error("timed out") });
+
+  expect(await client.switchToDefaultBranch("/repo")).toEqual({
+    ok: false,
+    error: "git_unavailable",
+  });
+  expect(actions).toEqual([]);
+});
+
+test("a switch that git refuses fails", async () => {
+  const { client } = switchClient({ switchError: new Error("conflict") });
+
+  expect(await client.switchToDefaultBranch("/repo")).toEqual({
+    ok: false,
+    error: "git_switch_failed",
+  });
+});
+
+// 引数の組み立てが実際の git で通ることを確かめる。差し替えでは見えない。
+async function git(cwd: string, ...args: string[]): Promise<string> {
+  const child = Bun.spawn(
+    [
+      "git",
+      "-c",
+      "user.email=hwc@example.com",
+      "-c",
+      "user.name=hwc",
+      "-c",
+      "commit.gpgsign=false",
+      ...args,
+    ],
+    { cwd, stdout: "pipe", stderr: "ignore" },
+  );
+  const [out, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+  if (code !== 0) throw new Error(`git ${args.join(" ")} failed`);
+  return out.trim();
+}
+
+test("a real detached checkout returns to the default branch", async () => {
+  const root = await dir();
+  await git(root, "init", "-q", "-b", "main");
+  await git(root, "commit", "-q", "--allow-empty", "-m", "first");
+  await git(root, "checkout", "-q", "--detach");
+
+  expect(await createGitClient().switchToDefaultBranch(root)).toEqual({ ok: true });
+  expect(await git(root, "branch", "--show-current")).toBe("main");
+});
+
+test("a real detached checkout on a commit no branch holds stays put", async () => {
+  const root = await dir();
+  await git(root, "init", "-q", "-b", "main");
+  await git(root, "commit", "-q", "--allow-empty", "-m", "first");
+  await git(root, "checkout", "-q", "--detach");
+  await git(root, "commit", "-q", "--allow-empty", "-m", "orphan");
+
+  expect(await createGitClient().switchToDefaultBranch(root)).toEqual({
+    ok: false,
+    error: "no_branch_contains_head",
+  });
+  expect(await git(root, "branch", "--show-current")).toBe("");
 });
 
 // check-ignore の出力は NUL 区切り。末尾の区切りだけが残る。

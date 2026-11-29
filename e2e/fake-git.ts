@@ -1,9 +1,9 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-// 実リポジトリ・実リモートには触れない。BFF が読む `remote -v` / `for-each-ref` と、
-// メニューから呼ぶ `fetch` / `pull --ff-only`、プロジェクト候補の `ls-files` だけを、
-// fixture の状態に対して返す。
+// 実リポジトリ・実リモートには触れない。BFF が読む `remote -v` / `for-each-ref` /
+// `symbolic-ref` と、メニューから呼ぶ `fetch` / `pull --ff-only` / `switch`、
+// プロジェクト候補の `ls-files` だけを、fixture の状態に対して返す。
 type Entry = {
   upstream: string | null;
   ahead: number;
@@ -13,6 +13,8 @@ type Entry = {
   remoteUrl?: string | null;
   // .gitignore が無視するパス。実物の git と同じく、その配下も無視する。
   ignored?: string[];
+  // true なら、HEAD のコミットをどのブランチも含まない。detached からの切り替えの拒否を試す。
+  orphanHead?: boolean;
 };
 
 type State = Record<string, Entry>;
@@ -68,6 +70,12 @@ switch (args[0]) {
     }
     process.exit(0);
   case "for-each-ref":
+    // 切り替えの前に BFF が読む、HEAD を含むブランチ。1 件だけ返す。
+    if (args.includes("--contains=HEAD")) {
+      if (entry === undefined) process.exit(2);
+      if (entry.orphanHead !== true) process.stdout.write("refs/heads/main\n");
+      process.exit(0);
+    }
     if (entry?.upstream != null) {
       // BFF は upstream の短縮名・ahead/behind・フル ref・リモート名を 1 行で読む。
       // ローカル名と push 先の名前が違う fixture でも、PR はこの名前で引かれる。
@@ -78,6 +86,16 @@ switch (args[0]) {
         remote === "" || branch === "" ? "" : `\trefs/remotes/${remote}/${branch}\t${remote}`;
       process.stdout.write(`${entry.upstream}\t${track(entry)}${fields}\n`);
     }
+    process.exit(0);
+  case "symbolic-ref":
+    // デフォルトブランチ。登録したリポジトリはどれも origin/HEAD が main を指す。
+    if (entry === undefined || args[1] !== "refs/remotes/origin/HEAD") process.exit(2);
+    process.stdout.write("refs/remotes/origin/main\n");
+    process.exit(0);
+  case "switch":
+    // ブランチへ戻したことにする。HEAD を書き換えると、BFF が次の読みで新しいブランチを返す。
+    if (entry === undefined || args.length !== 2) process.exit(2);
+    writeFileSync(join(cwd, ".git", "HEAD"), `ref: refs/heads/${args[1]}\n`);
     process.exit(0);
   case "fetch":
     process.exit(entry === undefined ? 2 : 0);

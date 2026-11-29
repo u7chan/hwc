@@ -4,6 +4,8 @@ import type { GitClient } from "./git";
 import type { AppState } from "./herdr/state";
 import {
   state,
+  hostWorktreeState,
+  worktreeState,
   threeWorkspaces,
   checkoutPath,
   createFakeRestart,
@@ -165,6 +167,7 @@ function createFakeGit(overrides: Partial<GitClient> = {}): GitClient {
     invalidate: () => {},
     fetch: async () => {},
     pull: async () => {},
+    switchToDefaultBranch: async () => ({ ok: true }),
     ...overrides,
   };
 }
@@ -429,6 +432,106 @@ test("POST /api/workspaces/:id/git returns 502 when Herdr cannot be read", async
   expect(response.status).toBe(502);
   expect(await response.json()).toEqual({ error: "herdr_unavailable" });
 });
+
+test("POST /api/workspaces/:id/git switches a detached main checkout to the default branch", async () => {
+  const calls: string[] = [];
+  const invalidated: string[] = [];
+  const store = createFakeStore(hostWorktreeState);
+  store.invalidateGit = (workspaceId) => invalidated.push(workspaceId);
+  const { app, store: tracked } = createTestApp({
+    state: hostWorktreeState,
+    store,
+    git: createFakeGit({
+      switchToDefaultBranch: async (path) => {
+        calls.push(path);
+        return { ok: true };
+      },
+    }),
+  });
+
+  const response = await app.request("/api/workspaces/w1/git", postGit("switch"));
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ ok: true });
+  expect(calls).toEqual([checkoutPath]);
+  // 切り替えでブランチが変わる。次の状態でそれを読み直させる。
+  expect(invalidated).toEqual(["w1"]);
+  expect(tracked.refreshCount()).toBe(1);
+});
+
+test("POST /api/workspaces/:id/git does not run the restart command after a switch", async () => {
+  const { restartSettings, restart, runs } = createFakeRestart({
+    command: "/opt/hwc/restart",
+    afterPull: true,
+  });
+  const { app } = createTestApp({
+    state: hostWorktreeState,
+    git: createFakeGit(),
+    restartSettings,
+    restart,
+    restartDelayMs: 0,
+  });
+
+  expect((await app.request("/api/workspaces/w1/git", postGit("switch"))).status).toBe(200);
+  await Bun.sleep(20);
+  expect(runs).toEqual([]);
+});
+
+test("POST /api/workspaces/:id/git refuses to switch a linked worktree", async () => {
+  let called = false;
+  const { app } = createTestApp({
+    state: worktreeState,
+    git: createFakeGit({
+      switchToDefaultBranch: async () => {
+        called = true;
+        return { ok: true };
+      },
+    }),
+  });
+
+  const response = await app.request("/api/workspaces/w1/git", postGit("switch"));
+
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ error: "linked_worktree" });
+  expect(called).toBe(false);
+});
+
+test("POST /api/workspaces/:id/git refuses to switch a space outside git", async () => {
+  const { app } = createTestApp({ state, git: createFakeGit() });
+
+  const response = await app.request("/api/workspaces/w1/git", postGit("switch"));
+
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ error: "not_git_worktree" });
+});
+
+test.each([
+  ["not_detached", 409],
+  ["no_branch_contains_head", 409],
+  ["git_unavailable", 502],
+  ["git_switch_failed", 502],
+] as const)(
+  "POST /api/workspaces/:id/git reports a switch that fails with %s",
+  async (error, status) => {
+    let refreshed = false;
+    const store = createFakeStore(hostWorktreeState);
+    store.invalidateGit = () => {
+      refreshed = true;
+    };
+    const { app } = createTestApp({
+      state: hostWorktreeState,
+      store,
+      git: createFakeGit({ switchToDefaultBranch: async () => ({ ok: false, error }) }),
+    });
+
+    const response = await app.request("/api/workspaces/w1/git", postGit("switch"));
+
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ error });
+    // 切り替わっていない。状態を読み直させない。
+    expect(refreshed).toBe(false);
+  },
+);
 
 function postMove(body: unknown): RequestInit {
   return {

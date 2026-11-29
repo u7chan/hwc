@@ -88,6 +88,10 @@ BFF は実 Herdr と同じようにイベントで状態を取り直す。
 `<root>/git-state.json` の架空の remote URL / upstream / ahead / behind を返し、`fetch` は何も変えない。
 `rev-parse` は fixture に登録した cwd をリポジトリとして返す。Herdr が worktree を持たない
 `plain-checkout` の git 種別を BFF が補うために使う。
+`for-each-ref --contains=HEAD` は、HEAD を含むブランチとして `refs/heads/main` を 1 件返す。
+`git-state.json` の項目に `"orphanHead": true` を足すと何も返さず、HEAD がどのブランチにも無い状態になる。
+`symbolic-ref refs/remotes/origin/HEAD` は `refs/remotes/origin/main` を返す。
+`switch <ブランチ>` は、cwd の `.git/HEAD` を `ref: refs/heads/<ブランチ>` に書き換える。
 remote URL は GitHub の予約済みでない架空のパス（`example/acme-dashboard`）にする。
 `pull --ff-only` は behind を 0 にして状態ファイルを書き換えるので、BFF が状態を取り直すと
 見出しの `↓N` が消える。`check-ignore` は、`git-state.json` の `ignored` に書いたパス
@@ -135,7 +139,7 @@ Codex のモデル一覧と会話は架空 App Server の JSON-RPC を通す。�
 
 `pane.send_input` は送信 text を端末出力へ追記し、`agent_session`（`kind: "path"`）を持つペインでは架空セッションの JSONL にも追記する。`frontend` の架空セッションには末尾に `hwc-capabilities` を置き、`/hwc-rewind <entryId> <requestId>` は user メッセージではなく、対象メッセージの親を `leafId` にした `hwc-rewind` の marker を追記する。その後に送る編集後の本文は marker の子になる。追記するのは user メッセージ 1 行だけで、それまでの葉を `parentId` にする。確定後の送信カードを画面で確かめるために要る。セッションがまだ無いペインでは、この追記の前にヘッダと `model_change` / `thinking_level_change` を書く。
 
-シェルのペイン（エージェントがいないペイン）で `cd <絶対パス>` を送ると、スナップショットの `cwd` を変える。`git checkout <ブランチ>` を送ると、その cwd の `.git/HEAD` を書き換える。どちらも実 Herdr と同じくイベントは流さない。ライブ更新（[Herdr 連携](adr/herdr-socket.md)）を確かめるための入力で、実 Herdr には無い。`cd` が受け付けるのは fixture の根の下にある実在のディレクトリだけで、外や存在しないパスは無視する。HEAD の書き換えも根の下だけに限る。
+シェルのペイン（エージェントがいないペイン）で `cd <絶対パス>` を送ると、スナップショットの `cwd` を変える。`git checkout <ブランチ>` を送ると、その cwd の `.git/HEAD` を書き換える。`git checkout --detach` は HEAD にコミットの sha を書いて、ブランチから外す。どちらも実 Herdr と同じくイベントは流さない。ライブ更新（[Herdr 連携](adr/herdr-socket.md)）を確かめるための入力で、実 Herdr には無い。`cd` が受け付けるのは fixture の根の下にある実在のディレクトリだけで、外や存在しないパスは無視する。HEAD の書き換えも根の下だけに限る。
 
 `frontend` の架空セッションは、最後のターンが失敗した状態（`stopReason: "error"` と `errorMessage`、本文は空）で終わる。同じ失敗をリトライの回数だけ並べてあり、Web では 1 行に畳まれて「3 回」と出る。その行が圧縮後の usage を変えないことも確かめる。
 
@@ -624,6 +628,15 @@ Herdr がイベントを出さない cwd とブランチを、可視中だけ取
 3. 設定の「ライブ更新」を開き、「オフ」を選ぶ。設定の一覧に戻ると行の値が「オフ」になっている。`shell` で `git checkout feat/off-test` を送っても、5 秒待ってブランチは `feat/live` のまま。
 4. 「3 秒」に戻すと、その場で取り直してブランチが `feat/off-test` に変わる。設定の行の値も「3 秒」に戻る。
 5. 設定を閉じて再読み込みしても、選んだ間隔が残る（`localStorage` の `hwc-live-update`）。
+
+## detached HEAD からの復帰
+
+メイン checkout が detached HEAD になると、ブランチが読めず、フェッチ・プル・GitHub リンク・PR のリンクが消える。メニューで理由を出し、デフォルトブランチへ戻せることを確かめる（[git と GitHub](adr/git-github.md)）。既存のスペースはどれもブランチを前提にしているので、手順の中で `plain-checkout` を detached にする。
+
+1. `plain-checkout` の `shell` を開き、`git checkout --detach` を送る。4 秒ほどで、一覧の行のブランチが消える。`plain-checkout` のスペースメニューを開くと、`HEAD がブランチから外れています` の注記と `デフォルトブランチに切り替え` が出る。
+2. `acme-dashboard (checks)`（linked worktree）のメニューにはブランチがあるので、注記も切り替えも出ない。
+3. `plain-checkout` のメニューで `デフォルトブランチに切り替え` を押す。実行中は `切り替えています…` になり、成功するとメニューが閉じる。次の状態でブランチが `main` に戻り、注記と切り替えは消える。再起動コマンドは動かない。
+4. `<root>/git-state.json` の `plain-checkout` の項目に `"orphanHead": true` を足し、`shell` に `git checkout --detach` を送って再び detached にする。メニューの `デフォルトブランチに切り替え` を押すと、切り替えずに `HEAD のコミットがどのブランチにもありません。切り替えると取り残されます。` が出て、ブランチは外れたまま。
 
 ## 一覧の開閉
 

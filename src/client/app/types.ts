@@ -2,7 +2,7 @@ import type { ChatFile } from "../../server/chat/contract";
 import type { ListScope } from "../scope";
 import type { PaneCloseAction } from "../../shared/pane-close";
 import type { ConfirmPhase } from "./confirm";
-import type { GitSyncFailure } from "../requests/workspaces";
+import type { GitActionFailure, GitActionName } from "../requests/workspaces";
 import type { DropZone, SplitView, TabSide } from "../split-view";
 import type { CreateTarget } from "../CreatePane";
 
@@ -38,12 +38,12 @@ export type DropTarget =
 
 // メニューを閉じても続く操作。busy はメニューの外に置き、開き直しても実行中を出す。
 export type GitAction =
-  | { workspaceId: string; action: "fetch" | "pull"; phase: "busy" }
+  | { workspaceId: string; action: GitActionName; phase: "busy" }
   | {
       workspaceId: string;
-      action: "fetch" | "pull";
+      action: GitActionName;
       phase: "failed";
-      error: GitSyncFailure;
+      error: GitActionFailure;
     };
 
 // 削除の確認。対象の名前とパスは開いた時点のスナップショットから取る。SSE が

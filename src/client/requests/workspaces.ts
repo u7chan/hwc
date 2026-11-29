@@ -80,37 +80,45 @@ export async function readPullRequest(
   return parsePullRequest(body.pullRequest);
 }
 
-export type GitSyncFailure =
+export type GitActionName = "fetch" | "pull" | "switch";
+
+export type GitActionFailure =
   | "no_remote"
   | "no_upstream"
   | "not_git_worktree"
   | "git_unavailable"
+  | "linked_worktree"
+  | "not_detached"
+  | "no_branch_contains_head"
   | "failed";
 
-const GIT_SYNC_FAILURES: readonly GitSyncFailure[] = [
+const GIT_ACTION_FAILURES: readonly GitActionFailure[] = [
   "no_remote",
   "no_upstream",
   "not_git_worktree",
   "git_unavailable",
+  "linked_worktree",
+  "not_detached",
+  "no_branch_contains_head",
 ];
 
-export type GitSyncOutcome = { ok: true } | { ok: false; error: GitSyncFailure };
+export type GitActionOutcome = { ok: true } | { ok: false; error: GitActionFailure };
 
 // fetch / pull はネットワークと git の走査を伴う。
-export const GIT_SYNC_TIMEOUT_MS = 70_000;
+export const GIT_ACTION_TIMEOUT_MS = 70_000;
 
-export async function syncWorkspace(
+export async function runWorkspaceGit(
   workspaceId: string,
-  action: "fetch" | "pull",
-): Promise<GitSyncOutcome> {
+  action: GitActionName,
+): Promise<GitActionOutcome> {
   try {
     const input = { ...workspaceParam(workspaceId), json: { action } };
     const response = await client.api.workspaces[":id"].git.$post(input, {
-      init: { signal: AbortSignal.timeout(GIT_SYNC_TIMEOUT_MS) },
+      init: { signal: AbortSignal.timeout(GIT_ACTION_TIMEOUT_MS) },
     });
     if (response.ok) return { ok: true };
     const body: unknown = await response.json().catch(() => null);
-    return { ok: false, error: toKnownError(body, GIT_SYNC_FAILURES) };
+    return { ok: false, error: toKnownError(body, GIT_ACTION_FAILURES) };
   } catch {
     return { ok: false, error: "failed" };
   }

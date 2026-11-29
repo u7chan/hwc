@@ -118,6 +118,19 @@ export function PullIcon({ size = 16 }: IconProps) {
   );
 }
 
+// ブランチの切り替え。縦の幹から枝が分かれる形で、マージ済みの PR（MergeIcon）と区別する。
+export function BranchIcon({ size = 16 }: IconProps) {
+  return (
+    <Svg size={size}>
+      <circle cx="6" cy="5.5" r="2.2" />
+      <circle cx="6" cy="18.5" r="2.2" />
+      <circle cx="18" cy="8.5" r="2.2" />
+      <path d="M6 7.7v8.6" />
+      <path d="M18 10.7c0 3.6-3 4.6-6 5.2-2.5.5-4.8 1-6 2.6" />
+    </Svg>
+  );
+}
+
 // マージ済みの PR。左の 2 つの点を束ねる枝で、開いている PR の番号だけのチップと形で区別する。
 export function MergeIcon({ size = 16 }: IconProps) {
   return (
