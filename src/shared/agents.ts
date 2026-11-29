@@ -46,11 +46,15 @@ export function supportsChat(agent: unknown): agent is ChatAgentKind {
   );
 }
 
-// 起動した時点で会話の在り処を Herdr が報告するエージェント。`agy` は最初のプロンプトを
-// 送るまで報告しないので、会話が読めなくても起動済みとして扱う
-// （docs/adr/antigravity-integration.md）。
-export function reportsSessionOnStart(agent: unknown): agent is ChatAgentKind {
-  return supportsChat(agent) && agent !== "agy";
+// 会話 ID を最初のターンまで報告しないエージェント。agy は最初のプロンプト、codex は最初の
+// ターンでセッションができるまで報告しない（docs/adr/antigravity-integration.md、
+// docs/adr/codex-integration.md）。
+const LATE_SESSION_AGENTS: readonly ChatAgentKind[] = ["agy", "codex"];
+
+// 起動した時点で会話の在り処を Herdr が報告するエージェント。報告しないエージェントは、
+// 会話が読めなくても起動済みとして扱う。
+export function reportsSessionOnStart(agent: unknown): boolean {
+  return supportsChat(agent) && !LATE_SESSION_AGENTS.includes(agent);
 }
 
 // 起動時に、既知のフォルダ信頼確認で止まるエージェント。

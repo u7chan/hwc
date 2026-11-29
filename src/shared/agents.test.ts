@@ -70,11 +70,13 @@ test("Antigravity はモデルを選んで起動でき、会話を読めるが�
   expect(supportsAgentSkills("claude")).toBe(true);
 });
 
-test("会話の在り処を起動時に報告しないのは Antigravity だけ", () => {
-  for (const agent of ["pi", "claude", "codex", "opencode"]) {
+test("会話の在り処を起動時に報告しないのは Antigravity と Codex", () => {
+  for (const agent of ["pi", "claude", "opencode"]) {
     expect(reportsSessionOnStart(agent)).toBe(true);
   }
+  // agy は最初のプロンプト、codex は最初のターンが終わるまで報告しない。
   expect(reportsSessionOnStart("agy")).toBe(false);
+  expect(reportsSessionOnStart("codex")).toBe(false);
   expect(reportsSessionOnStart("vim")).toBe(false);
 });
 
