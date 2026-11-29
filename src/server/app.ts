@@ -101,6 +101,7 @@ export function createApp(options: CreateAppOptions) {
       .get("/api/panes/:id/process", panesHandlers.process)
       .post("/api/panes/:id/stop", requireJson, panesHandlers.stop)
       .post("/api/panes/:id/focus", requireJson, panesHandlers.focus)
+      .post("/api/panes/:id/rename", requireJson, panesHandlers.rename)
       .post("/api/panes/:id/close", requireJson, panesHandlers.close)
       .post("/api/panes/:id/exit", requireJson, panesHandlers.exit)
       .post("/api/panes/:id/split", requireJson, panesHandlers.split)

@@ -7,6 +7,7 @@ import { ArrowUpIcon, ChevronRightIcon, GitHubIcon, TrashIcon, WorktreeIcon } fr
 import { ImageViewer } from "../ImageViewer";
 import { Menu } from "../Menu";
 import { PaneMenu } from "../PaneMenu";
+import { RenamePane } from "../RenamePane";
 import { RemoveWorktreeConfirm } from "../RemoveWorktreeConfirm";
 import type { LaunchIntent } from "../starting";
 import { WorkspaceGitActions } from "../WorkspaceGitActions";
@@ -19,6 +20,7 @@ import type {
   DropTarget,
   OperationMenu,
   Removing,
+  RenamingPane,
   RemovingPhase,
 } from "./types";
 import type { ConfirmFlow } from "./hooks/use-confirm-flow";
@@ -31,6 +33,7 @@ export type MenuOverlay = MenuView & {
   // 閉じるアニメーションが終わったメニューを落とす。
   exited: () => void;
   openCreate: (paneId: string) => void;
+  openRename: (pane: PaneState) => void;
   clearOutput: (paneId: string) => Promise<boolean>;
   openCloseConfirm: () => void;
   openCreateWorktree: () => void;
@@ -59,6 +62,8 @@ export type AppOverlaysProps = {
   closingSpace: ClosingSpaceOverlay;
   creating: CreatingPane | null;
   setCreating: (value: CreatingPane | null) => void;
+  renaming: RenamingPane | null;
+  setRenaming: (value: RenamingPane | null) => void;
   setPendingSelect: (value: string | null) => void;
   beginLaunch: (paneId: string, intent: LaunchIntent | null) => void;
   viewer: { url: string; name: string } | null;
@@ -75,6 +80,8 @@ export function AppOverlays(props: AppOverlaysProps) {
     closingSpace,
     creating,
     setCreating,
+    renaming,
+    setRenaming,
     setPendingSelect,
     beginLaunch,
     viewer,
@@ -106,6 +113,7 @@ export function AppOverlays(props: AppOverlaysProps) {
               full={menu.full}
               closeAction={menu.closeAction}
               onCreate={() => menu.openCreate(menuPane.id)}
+              onRename={() => menu.openRename(menuPane)}
               onClearOutput={() => menu.clearOutput(menuPane.id)}
               onClosePane={menu.openCloseConfirm}
               onDismiss={menu.close}
@@ -264,6 +272,15 @@ export function AppOverlays(props: AppOverlaysProps) {
             beginLaunch(paneId, launch);
           }}
           onClose={() => setCreating(null)}
+        />
+      )}
+
+      {renaming === null ? null : (
+        <RenamePane
+          key={renaming.paneId}
+          paneId={renaming.paneId}
+          label={renaming.label}
+          onClose={() => setRenaming(null)}
         />
       )}
 

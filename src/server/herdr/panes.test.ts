@@ -557,6 +557,21 @@ test("rename sets the pane label", async () => {
   ]);
 });
 
+test("rename with a null label removes the pane label", async () => {
+  const { calls, call } = recordingCaller({ "pane.rename": { type: "ok" } });
+  const client = createPaneClient({ path: "/tmp/test.sock", call });
+
+  await client.rename({ paneId: "w1:p3", label: null });
+
+  expect(calls).toEqual([
+    {
+      method: "pane.rename",
+      params: { pane_id: "w1:p3", label: null },
+      options: { path: "/tmp/test.sock" },
+    },
+  ]);
+});
+
 test("interrupt sends Ctrl+C to the foreground process", async () => {
   const { calls, call } = recordingCaller();
   await createPaneClient({ path: "/tmp/test.sock", call }).interrupt({ paneId: "w1:p2" });

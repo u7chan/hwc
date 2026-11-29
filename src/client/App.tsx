@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "preact/hooks";
 import type { ChatFile } from "../server/chat/contract";
-import type { AppState } from "../server/herdr/state";
+import type { AppState, PaneState } from "../server/herdr/state";
 import { messageFileLabel } from "../shared/message-files";
 import { attachmentStore } from "./attachment-store";
 import { codeFontSize } from "./code-font-size";
@@ -17,6 +17,7 @@ import type {
   LeavingTab,
   OperationMenu,
   Removing,
+  RenamingPane,
   View,
 } from "./app/types";
 import { useFlipLayout } from "./app/use-flip-layout";
@@ -193,6 +194,7 @@ export function App() {
   const [, confirmationChanged] = useReducer((revision: number) => revision + 1, 0);
   const [leavingTab, setLeavingTab] = useState<LeavingTab | null>(null);
   const [creating, setCreating] = useState<CreatingPane | null>(null);
+  const [renaming, setRenaming] = useState<RenamingPane | null>(null);
   // 拡大中の画像。ダイアログは App 直下。
   const [viewer, setViewer] = useState<{ url: string; name: string } | null>(null);
   // 応答で受け取った新ペインは、スナップショットに現れてから開く。先に選ぶと一覧が一瞬出る。
@@ -752,6 +754,12 @@ export function App() {
     closeMenu();
   };
 
+  // 名前の入力はダイアログで行う。メニューは入口だけ。
+  const openRenameDialog = (pane: PaneState) => {
+    setRenaming({ paneId: pane.id, label: pane.label ?? "" });
+    closeMenu();
+  };
+
   // シェルペインの入力欄から起動する。ペインは作らないので、名前も追加先も持たない。
   const openStartAgentDialog = (paneId: string) => {
     setCreating({ paneId, target: { kind: "start" } });
@@ -1116,6 +1124,7 @@ export function App() {
       close: closeMenu,
       exited: dropClosedMenu,
       openCreate: openCreateDialog,
+      openRename: openRenameDialog,
       clearOutput: clearOutputForMenu,
       openCloseConfirm,
       openCreateWorktree: openCreateWorktreeDialog,
@@ -1129,6 +1138,8 @@ export function App() {
     closingSpace: { flow: closingSpace },
     creating,
     setCreating,
+    renaming,
+    setRenaming,
     // hwc から作ったペインは、自動分割の対象にしない。
     setPendingSelect: (paneId) => {
       if (paneId !== null) {

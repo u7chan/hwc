@@ -104,6 +104,14 @@ const paneActionCases = [
   },
   { action: "focus", method: "POST", call: "focus", state, body: {}, guardsPane: true },
   {
+    action: "rename",
+    method: "POST",
+    call: "rename",
+    state,
+    body: { name: "実装" },
+    guardsPane: true,
+  },
+  {
     action: "close",
     method: "POST",
     call: "close",
@@ -214,6 +222,7 @@ const jsonPaneActions = [
   "input",
   "stop",
   "focus",
+  "rename",
   "close",
   "exit",
   "split",
@@ -267,7 +276,8 @@ test.each(jsonPaneActions.filter((action) => action !== "confirm-folder-trust"))
       const response = await app.request(`/api/panes/w1:p1/${action}`, {
         method: "POST",
         headers: { "content-type": contentType },
-        body: JSON.stringify({ text: "hello" }),
+        // 全ルート共通の本文。input は text、rename と split は name を読む。
+        body: JSON.stringify({ text: "hello", name: "実装" }),
       });
       expect(response.status).toBe(200);
     }
@@ -314,6 +324,99 @@ test.each(["stop", "clear-output", "focus", "split"])(
     expect(refreshes).toBe(0);
   },
 );
+
+async function postRename(app: ReturnType<typeof createApp>, body: unknown) {
+  return app.request("/api/panes/w1:p1/rename", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+test("POST /api/panes/:id/rename sets the trimmed name as the pane label", async () => {
+  const seen: unknown[] = [];
+  const { app } = createTestApp({
+    panes: {
+      rename: async (options) => {
+        seen.push(options);
+      },
+    },
+  });
+
+  const response = await postRename(app, { name: "  実装  " });
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ ok: true });
+  expect(seen).toEqual([{ paneId: "w1:p1", label: "実装" }]);
+});
+
+test.each(["", "   ", null])("POST /api/panes/:id/rename clears the label for %j", async (name) => {
+  const seen: unknown[] = [];
+  const { app } = createTestApp({
+    panes: {
+      rename: async (options) => {
+        seen.push(options);
+      },
+    },
+  });
+
+  const response = await postRename(app, { name });
+
+  expect(response.status).toBe(200);
+  expect(seen).toEqual([{ paneId: "w1:p1", label: null }]);
+});
+
+// name の取りこぼしを「名前を外す」と読まない。
+test.each([{}, { name: 42 }, { name: "x".repeat(81) }, [], "name"])(
+  "POST /api/panes/:id/rename rejects %j without asking Herdr",
+  async (body) => {
+    const calls: string[] = [];
+    const { app } = createTestApp({
+      panes: failingPanes("rename", new Error("Herdr must not be called"), calls),
+    });
+
+    const response = await postRename(app, body);
+
+    expect(response.status).toBe(400);
+    expect(calls).toEqual([]);
+  },
+);
+
+// 名前が戻るのはダイアログが閉じる時。イベントを待たず、応答の前に状態を取り直す。
+test("POST /api/panes/:id/rename refreshes the snapshot before answering", async () => {
+  const store = createFakeStore(state);
+  const { app } = createTestApp({ store });
+  const before = store.refreshCount();
+
+  const response = await postRename(app, { name: "実装" });
+
+  expect(response.status).toBe(200);
+  expect(store.refreshCount()).toBeGreaterThan(before);
+});
+
+test("POST /api/panes/:id/rename still succeeds when the refresh afterwards fails", async () => {
+  let failing = false;
+  const base = createFakeStore(state);
+  const { app } = createTestApp({
+    store: {
+      ...base,
+      refresh: async () => {
+        if (failing) throw new Error("socket closed");
+        return base.refresh();
+      },
+    },
+    panes: {
+      rename: async () => {
+        failing = true;
+      },
+    },
+  });
+
+  const response = await postRename(app, { name: "実装" });
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ ok: true });
+});
 
 test("POST /api/panes/:id/input does not send when the state cannot be read", async () => {
   const seen: unknown[] = [];

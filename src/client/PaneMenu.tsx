@@ -2,7 +2,7 @@ import { useState } from "preact/hooks";
 import type { PaneState } from "../server/herdr/state";
 import type { paneCloseAction } from "../shared/pane-close";
 import { useCopy } from "./copy";
-import { CloseIcon, CopyGlyph, EraserIcon, PlusIcon } from "./icons";
+import { CloseIcon, CopyGlyph, EraserIcon, PencilIcon, PlusIcon } from "./icons";
 import { isShellPane } from "./select";
 
 const CLEAR_FAILED_NOTICE = "出力をクリアできませんでした。もう一度お試しください。";
@@ -13,6 +13,7 @@ type PaneMenuProps = {
   full: boolean;
   closeAction: ReturnType<typeof paneCloseAction>;
   onCreate: () => void;
+  onRename: () => void;
   onClearOutput: () => Promise<boolean>;
   onClosePane: () => void;
   onDismiss: () => void;
@@ -64,6 +65,10 @@ export function PaneMenu(props: PaneMenuProps) {
           スペースのパスをコピー
         </button>
       )}
+      <button type="button" role="menuitem" class="hwc-menu-item" onClick={props.onRename}>
+        <PencilIcon size={14} />
+        ペイン名を変更
+      </button>
       {isShellPane(pane) ? (
         <>
           <button

@@ -73,3 +73,10 @@ export type CreatingPane = {
   paneId: string;
   target: CreateTarget;
 };
+
+// 名前の変更ダイアログ。入力の初期値は開いた時点の名前を取る。名前の正は Herdr で、
+// 結果はダイアログを閉じた後に SSE の状態で反映される。
+export type RenamingPane = {
+  paneId: string;
+  label: string;
+};
