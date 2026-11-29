@@ -11,6 +11,11 @@ export type PendingPiSession = {
   effort: string;
 };
 
+export type PendingCodexThread = {
+  model: string;
+  effort: string;
+};
+
 export type FakeContext = {
   root: string;
   snapshot: HerdrSnapshot;
@@ -19,6 +24,7 @@ export type FakeContext = {
   listeners: Map<string, { child: Bun.Subprocess; port: number }>;
   revisions: Map<string, number>;
   pendingPiSessions: Map<string, PendingPiSession>;
+  pendingCodexThreads: Map<string, PendingCodexThread>;
   sockets: Set<net.Socket>;
   subscribers: Set<net.Socket>;
   timers: Set<ReturnType<typeof setTimeout>>;
@@ -47,6 +53,9 @@ export function createContext(options: { root: string; scenario: Scenario }): Fa
     string,
     { path: string; cwd: string | null; provider: string; modelId: string; effort: string }
   >();
+  // 実 Codex は最初のターンで thread を作る（SessionStart フックもその時点で走る）。
+  // 起動直後に会話 ID が無い状態を E2E でも再現する。
+  const pendingCodexThreads = new Map<string, PendingCodexThread>();
   const sockets = new Set<net.Socket>();
   const subscribers = new Set<net.Socket>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -129,6 +138,7 @@ export function createContext(options: { root: string; scenario: Scenario }): Fa
     listeners,
     revisions,
     pendingPiSessions,
+    pendingCodexThreads,
     sockets,
     subscribers,
     timers,
