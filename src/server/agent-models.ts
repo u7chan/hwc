@@ -8,6 +8,7 @@ import {
   modelKey,
 } from "../shared/agents";
 import { asRecord } from "../shared/json";
+import { joinAgyModelId, splitAgyModelId } from "./agy-model-id";
 import { OpencodeServiceNotRunningError, readServiceFile, requestJson } from "./chat/opencode";
 import { childEnv } from "./child-process";
 import { type CodexReader, nextCursor, withCodex } from "./codex";
@@ -69,22 +70,33 @@ export function parsePiModels(text: string): AgentModel[] {
   return uniqueModels(models);
 }
 
-// `agy models` は 1 行 1 モデルの `<id>\t<表示名>` を標準出力へ返す（1.5.19）。進捗の
-// `Fetching available models...` は標準エラー出力なので混ざらない。effort は id の末尾
-// （`-low` など）に含まれ、別の段階としては返らない。
-export function parseAgyModels(text: string): AgentModel[] {
-  const models: AgentModel[] = [];
+// 段階を分けた候補。`efforts` は CLI が返した順で、段階を持たないモデルは空。
+export type AgyModel = { model: AgentModel; efforts: string[] };
+
+// `agy models` は 1 行 1 モデルの `<id>\t<表示名>` を標準出力へ返す（1.5.20）。進捗の
+// `Fetching available models...` は標準エラー出力なので混ざらない。段階は id の末尾
+// （`-low` など）に含まれるので、同じ model の行を 1 つにまとめる（docs/adr/antigravity-integration.md）。
+// 並びは CLI が返した順を保つ。
+export function parseAgyModels(text: string): AgyModel[] {
+  const grouped = new Map<string, AgyModel>();
   for (const line of text.split(/\r?\n/)) {
     if (line.trim() === "") continue;
     const [id, label, extra] = line.split("\t");
-    const model = { provider: AGY_PROVIDER, id };
-    if (!label || extra !== undefined || !isAgentModel(model)) {
+    if (!label || extra !== undefined || !isAgentModel({ provider: AGY_PROVIDER, id })) {
       throw new Error("Antigravity model list is invalid");
     }
-    models.push(model);
+    const split = splitAgyModelId(id);
+    const entry = grouped.get(split.model) ?? {
+      model: { provider: AGY_PROVIDER, id: split.model },
+      efforts: [],
+    };
+    if (split.effort !== null && !entry.efforts.includes(split.effort)) {
+      entry.efforts.push(split.effort);
+    }
+    grouped.set(split.model, entry);
   }
-  if (models.length === 0) throw new Error("Antigravity model list is not available");
-  return uniqueModels(models);
+  if (grouped.size === 0) throw new Error("Antigravity model list is not available");
+  return [...grouped.values()];
 }
 
 export function parseOpencodeModels(raw: unknown): AgentModel[] {
@@ -187,7 +199,8 @@ export function createAgentModelsClient(
   const list: AgentModelsClient["list"] = async (agent, directory) => {
     if (agent === "claude") return claudeModels();
     if (agent === "pi") return parsePiModels(await piModels(directory));
-    if (agent === "agy") return parseAgyModels(await agyModels(directory));
+    if (agent === "agy")
+      return parseAgyModels(await agyModels(directory)).map(({ model }) => model);
     if (agent === "codex")
       return (await listCodexModels(codex, directory)).map(({ provider, id }) => ({
         provider,
@@ -205,9 +218,7 @@ export function createAgentModelsClient(
       return [...CLAUDE_EFFORTS];
     }
     if (agent === "pi") return piEfforts(directory, model);
-    // effort はモデル id に含まれる。`--effort` は別に渡せるが、候補の値を変換しない方針
-    // （docs/adr/agent-launch.md）に従い、段階としては出さない。
-    if (agent === "agy") return [];
+    if (agent === "agy") return findAgyModel(await agyModels(directory), model).efforts;
     if (agent === "codex") {
       const available = await listCodexModels(codex, directory);
       const selected = available.find((candidate) => modelKey(candidate) === modelKey(model));
@@ -234,6 +245,15 @@ export function createAgentModelsClient(
     list,
     efforts,
     async startArgs(agent, model, directory, effort = null) {
+      // 一覧と段階を別々に取ると `agy models` を 2 回起動する（各 2〜3 秒）。1 回の出力で確かめる。
+      if (agent === "agy") {
+        const selected = findAgyModel(await agyModels(directory), model);
+        if (effort === null && selected.efforts.length > 0)
+          throw new Error("The selected model requires an effort");
+        if (effort !== null && !selected.efforts.includes(effort))
+          throw new Error("The selected effort is not available");
+        return ["--model", joinAgyModelId(model.id, effort)];
+      }
       const available = await list(agent, directory);
       if (!available.some((candidate) => modelKey(candidate) === modelKey(model))) {
         throw new Error("The selected model is not available");
@@ -244,7 +264,6 @@ export function createAgentModelsClient(
         return ["--model", model.id, ...(effort === null ? [] : ["--effort", effort])];
       if (agent === "pi")
         return ["--model", modelKey(model), ...(effort === null ? [] : ["--thinking", effort])];
-      if (agent === "agy") return ["--model", model.id];
       if (agent === "codex")
         return [
           "--model",
@@ -271,6 +290,14 @@ export function createAgentModelsClient(
       return ["--session", id];
     },
   };
+}
+
+function findAgyModel(text: string, model: AgentModel): AgyModel {
+  const found = parseAgyModels(text).find(
+    (candidate) => modelKey(candidate.model) === modelKey(model),
+  );
+  if (found === undefined) throw new Error("The selected model is not available");
+  return found;
 }
 
 function effortValues(values: unknown[]): string[] {

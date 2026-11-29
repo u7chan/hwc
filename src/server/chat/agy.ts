@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { stripAttachedFiles } from "../../shared/attachments";
 import { asRecord, nonEmptyText } from "../../shared/json";
+import { splitAgyModelId } from "../agy-model-id";
 import type { ChatMessage, ChatSnapshot, SessionChatClient } from "./contract";
 import { ChatUnavailableError } from "./errors";
 import { limitMessages } from "./limit";
@@ -154,11 +155,13 @@ export function createAgyChatClient(
 
     const parsed = parseAgyTranscript(tail.text, tail.clipped);
     const limited = limitMessages(parsed.messages);
+    // reasoning の段階は応答の model に含まれる（`gemini-3.8-flash-low`）。起動時の選択と
+    // 同じ形で出すため、ここで分ける。
+    const model = parsed.model === null ? null : splitAgyModelId(parsed.model);
     const body: Omit<ChatSnapshot, "etag"> = {
       messages: limited.messages,
-      model: parsed.model,
-      // reasoning の段階はモデルの id に含まれる（`gemini-3.8-flash-low`）。別には返らない。
-      effort: null,
+      model: model?.model ?? null,
+      effort: model?.effort ?? null,
       truncated: tail.clipped || limited.truncated,
       // 応答の入力 tokens は読めるが、コンテキストの窓は transcript に無い。推測しない。
       context: null,

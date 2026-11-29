@@ -135,18 +135,34 @@ async function withRoot<T>(
   }
 }
 
-test("the snapshot reads the conversation's transcript and has no effort, context or compaction", async () => {
+test("the snapshot reads the conversation's transcript and has no context or compaction", async () => {
   await withRoot(async (root, write) => {
     await write(lines(userRow(0, request("hi")), plannerRow(1, { content: "hello" })));
     const snapshot = await createAgyChatClient({ root }).snapshot(ID);
     expect(snapshot).toMatchObject({
-      model: "beam-small-low",
-      effort: null,
       context: null,
       compaction: null,
       truncated: false,
     });
     expect(snapshot.messages.map((message) => message.text)).toEqual(["hi", "hello"]);
+  });
+});
+
+test("the effort at the end of the reply's model id is split off, as at launch", async () => {
+  await withRoot(async (root, write) => {
+    await write(lines(userRow(0, request("hi")), plannerRow(1, { content: "hello" })));
+    const snapshot = await createAgyChatClient({ root }).snapshot(ID);
+    expect(snapshot).toMatchObject({ model: "beam-small", effort: "low" });
+  });
+});
+
+test("a model id without an effort suffix is shown as it is", async () => {
+  await withRoot(async (root, write) => {
+    await write(
+      lines(userRow(0, request("hi")), plannerRow(1, { content: "hello", model: "beam-neon" })),
+    );
+    const snapshot = await createAgyChatClient({ root }).snapshot(ID);
+    expect(snapshot).toMatchObject({ model: "beam-neon", effort: null });
   });
 });
 

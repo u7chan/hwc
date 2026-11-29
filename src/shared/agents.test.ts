@@ -79,5 +79,5 @@ test("会話の在り処を起動時に報告しないのは Antigravity だけ"
 });
 
 test("Antigravity のモデルは provider を落として id だけで表示する", () => {
-  expect(modelLabel("agy", { provider: "agy", id: "gemini-4-neon-low" })).toBe("gemini-4-neon-low");
+  expect(modelLabel("agy", { provider: "agy", id: "gemini-4-neon" })).toBe("gemini-4-neon");
 });
