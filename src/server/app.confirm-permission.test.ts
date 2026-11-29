@@ -7,8 +7,9 @@ import {
 import type { AppState } from "./herdr/state";
 import { createFakeStore, createTestApp, pane, state } from "./app.test-helpers";
 
-function permissionApp() {
+function permissionApp(options: { dialogAfterFirstRead?: boolean } = {}) {
   let screen: string = AGY_PERMISSION_SCREEN;
+  let reads = 0;
   let keys = 0;
   let inputs = 0;
   let stops = 0;
@@ -24,12 +25,18 @@ function permissionApp() {
   const { app } = createTestApp({
     store,
     panes: {
-      read: async ({ paneId, source }) => ({
-        paneId,
-        text: source === "detection" ? screen : "terminal output",
-        truncated: false,
-        revision: 0,
-      }),
+      read: async ({ paneId, source }) => {
+        // 最初の確認ではまだダイアログが無く、送信直前の読み直しで現れる競合を再現する。
+        if (source === "detection" && options.dialogAfterFirstRead && reads++ === 0) {
+          return { paneId, text: "> \n", truncated: false, revision: 0 };
+        }
+        return {
+          paneId,
+          text: source === "detection" ? screen : "terminal output",
+          truncated: false,
+          revision: 0,
+        };
+      },
       sendKeys: async ({ keys: sent }) => {
         keys += 1;
         // 実機では Enter で承諾するとダイアログが消え、コマンドの実行に変わる。
@@ -109,6 +116,25 @@ test("rejecting is offered as a decision and malformed bodies are rejected witho
   expect(fixture.counts().keys).toBe(1);
 });
 
+test("a dialog that opens after the first check still stops the send", async () => {
+  const fixture = permissionApp({ dialogAfterFirstRead: true });
+  const input = await fixture.app.request("/api/panes/w1:p1/input", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: "hello", submit: true }),
+  });
+  expect(input.status).toBe(409);
+  expect(await input.json()).toEqual({ error: "confirmation_pending" });
+  // 停止も確認への回答になってしまうので、状態が working でなくても断る。
+  const stop = await fixture.app.request("/api/panes/w1:p1/stop", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  });
+  expect(stop.status).toBe(409);
+  expect(fixture.counts()).toEqual({ keys: 0, inputs: 0, stops: 0 });
+});
+
 test("normal input is refused while the approval prompt is on screen", async () => {
   const fixture = permissionApp();
   // 本文の Enter が承認の確定になってしまうので、入力欄が閉じていても BFF で断る。
@@ -119,6 +145,13 @@ test("normal input is refused while the approval prompt is on screen", async () 
   });
   expect(input.status).toBe(409);
   expect(await input.json()).toEqual({ error: "confirmation_pending" });
+  // 停止も確認への回答になってしまうので、状態が working でなくても断る。
+  const stop = await fixture.app.request("/api/panes/w1:p1/stop", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  });
+  expect(stop.status).toBe(409);
   expect(fixture.counts()).toEqual({ keys: 0, inputs: 0, stops: 0 });
 });
 

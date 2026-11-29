@@ -42,6 +42,12 @@ export function createPanesHandlers(ctx: AppContext) {
   // TUI のダイアログで、送った本文の Enter が確認の確定になってしまう。
   const dialogShown = async (pane: PaneState): Promise<boolean> => {
     if (!supportsFolderTrust(pane.agent)) return false;
+    // agy の会話中に出るのは承認か `ask_question` のダイアログ。信頼確認は会話前にしか
+    // 出ないので、承認を先に読んでから、質問のダイアログを信頼確認と同じ経路で読む。
+    if (pane.agent === "agy" && pane.chat) {
+      if (await permissionPrompts.inspect(pane)) return true;
+      return (await folderTrust.inspect(pane)) !== null;
+    }
     if (await folderTrust.inspect(pane)) return true;
     return (await permissionPrompts.inspect(pane)) !== null;
   };
@@ -217,13 +223,15 @@ export function createPanesHandlers(ctx: AppContext) {
         if (fresh.agent === "pi" && fresh.agentStatus === "blocked") {
           return c.json({ error: "not_waiting" }, 409);
         }
-        // 種別が変わっていたら、新しい種別で信頼確認をやり直す。古い種別の確認結果で
-        // 信頼ダイアログへ本文を流さない。
+        // 最初の確認からここまでの間にダイアログが開くことがある（承認は操作の直前に
+        // 出る）。種別が同じでも、送る直前に必ず画面を読み直す。
+        if (await dialogShown(fresh)) {
+          return c.json({ error: "confirmation_pending" }, 409);
+        }
+        // 種別が変わっていたら、新しい種別の状態を取り直す。古い種別の確認結果で
+        // ダイアログへ本文を流さない。
         if (pane === null || fresh.agent !== pane.agent) {
-          if (await dialogShown(fresh)) {
-            return c.json({ error: "confirmation_pending" }, 409);
-          }
-          // 信頼確認の読み取り中に状態が変わる。送信直前にもう一度確かめる。
+          // 確認の読み取り中に状態が変わる。送信直前にもう一度確かめる。
           const afterTrust = await freshPane(paneId);
           if (afterTrust === null) return c.json({ error: "pane_not_found" }, 404);
           if (afterTrust.agent !== fresh.agent) {
@@ -285,14 +293,21 @@ export function createPanesHandlers(ctx: AppContext) {
         }
       }
 
+      // 確認のダイアログが出ている間は、止める操作も確認への回答にしてしまう。状態が
+      // working でなくても、画面を見て 409 を返す（docs/adr/agent-input.md）。
+      try {
+        if (await dialogShown(pane)) {
+          return c.json({ error: "confirmation_pending" }, 409);
+        }
+      } catch (error) {
+        return paneFailure(c, error);
+      }
+
       // 止まっているペインに Esc を送ると、入力欄やダイアログを閉じてしまう。
       // 画面が古いだけの再クリックは成功として扱い、状態の反映はイベントに任せる。
       if (pane.agentStatus !== "working") return c.json({ ok: true });
 
       try {
-        if (await dialogShown(pane)) {
-          return c.json({ error: "confirmation_pending" }, 409);
-        }
         await panes.stop({ paneId, agent: isAgentKind(pane.agent) ? pane.agent : null });
         return c.json({ ok: true });
       } catch (error) {

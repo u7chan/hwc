@@ -321,8 +321,11 @@ export function PaneDetail(props: PaneDetailProps) {
     return () => window.clearTimeout(timer);
   }, [sessionReset]);
 
+  // agy の承認は、Herdr が blocked と報告しない版でも画面から見つけたいので、会話を
+  // 出している間も端末の出力を読む。ただし読み取りに失敗しただけで端末表示へ倒すと、
+  // 会話が見えなくなるので、対話の本文がある間は failed を当てない。
   const { read, failed } = usePaneOutput(
-    pane.agent === "codex" || normalBody.kind === "output" ? pane.id : null,
+    pane.agent === "codex" || pane.agent === "agy" || normalBody.kind === "output" ? pane.id : null,
     outputVersion,
   );
   const interaction = read?.interaction ?? null;
@@ -330,7 +333,7 @@ export function PaneDetail(props: PaneDetailProps) {
     pane,
     interaction,
     dismissedId: dismissedConfirmation,
-    failed,
+    failed: failed && normalBody.kind !== "chat",
     pending: snapshot?.pending !== undefined,
   });
   const readOnly = view !== "normal";

@@ -176,3 +176,58 @@ test("a forged id and a prompt that changed on screen are refused without sendin
   expect(await client.answer(pane, prompt!.id, "approve")).toBe("changed");
   expect(keys).toEqual([]);
 });
+
+test("a reflowed screen keeps the same id and refuses a second answer", async () => {
+  const { client, keys, setScreen } = setup({
+    sendKeys: async (options) => {
+      keys.push([...options.keys]);
+      throw new Error("unknown outcome");
+    },
+  });
+  const prompt = await client.inspect(pane);
+  expect(await client.answer(pane, prompt!.id, "approve")).toBe("send_failed");
+  // 端末幅が変わって、コマンドの折り返し位置だけが変わる。
+  setScreen(
+    AGY_PERMISSION_SCREEN.replace(
+      "   /opt/hwc-demo/bin/gh-demo.sh\npr.create",
+      "   /opt/hwc-demo/bin/gh-demo.sh pr.create",
+    ),
+  );
+  const reflowed = await client.inspect(pane);
+  expect(reflowed).toMatchObject({ id: prompt!.id, submitted: true });
+  expect(await client.answer(pane, prompt!.id, "approve")).toBe("changed");
+  expect(keys).toEqual([["enter"]]);
+});
+
+test("an unreadable screen while settling never counts as a closed dialog", async () => {
+  let truncated = false;
+  const client = createPermissionPrompts(
+    {
+      read: async (options) => ({
+        paneId: options.paneId,
+        text: AGY_PERMISSION_SCREEN,
+        truncated,
+        revision: 0,
+      }),
+      sendKeys: async () => {
+        truncated = true;
+      },
+    },
+    { sleep: async () => {}, now: () => 0, settleTimeoutMs: 0 },
+  );
+  const prompt = await client.inspect(pane);
+  expect(await client.answer(pane, prompt!.id, "approve")).toBe("unconfirmed");
+});
+
+test("a different approval appearing right after the answer counts as closed", async () => {
+  const next = AGY_PERMISSION_SCREEN.replaceAll("pr-create.json", "next-command.json");
+  const { client, keys, setScreen } = setup({
+    sendKeys: async (options) => {
+      keys.push([...options.keys]);
+      setScreen(next);
+    },
+  });
+  const prompt = await client.inspect(pane);
+  expect(await client.answer(pane, prompt!.id, "approve")).toBe("done");
+  expect(keys).toEqual([["enter"]]);
+});

@@ -59,6 +59,12 @@ export function parseAgyPermissionPrompt(text: string): AgyPermissionPrompt | nu
   return { command };
 }
 
+// 端末幅で折り返すと、コマンドの途中に空白が入る。空白を全部落とすと、折り返し位置が
+// 変わっても同じコマンドとして比べられる。
+function withoutBreaks(text: string): string {
+  return text.replace(/\s+/g, "");
+}
+
 type Observation = { id: string; command: string; submitted: boolean };
 
 export function createPermissionPrompts(
@@ -100,13 +106,25 @@ export function createPermissionPrompts(
       return null;
     }
     const read = await panes.read({ paneId: pane.id, source: "detection" });
-    const parsed = read.truncated ? null : parseAgyPermissionPrompt(read.text);
+    // 読み切れない画面は判定しない。ダイアログが出ているかもしれないので記録は残す。
+    // ここで消すと、次の読み取りで新しい id と submitted: false が振られ、二度目を送れてしまう。
+    if (read.truncated) return null;
+    const parsed = parseAgyPermissionPrompt(read.text);
     if (parsed === null) {
-      observations.delete(pane.id);
+      // 空の画面は再描画の途中。はっきり別の画面に変わったときだけ記録を捨てる。
+      if (read.text.trim() !== "") observations.delete(pane.id);
       return null;
     }
     let observation = observations.get(pane.id);
-    if (observation?.command !== parsed.command) {
+    if (observation === undefined) {
+      observation = { id: randomUUID(), command: parsed.command, submitted: false };
+      observations.set(pane.id, observation);
+    } else if (withoutBreaks(observation.command) === withoutBreaks(parsed.command)) {
+      // 折り返し位置で文字列は変わる。同じダイアログが続いている限り id と submitted は
+      // 保ち、表示に使うコマンドだけを更新する。
+      observation.command = parsed.command;
+    } else {
+      // 別のコマンドの承認に変わった。古い id では答えさせない。
       observation = { id: randomUUID(), command: parsed.command, submitted: false };
       observations.set(pane.id, observation);
     }
@@ -120,12 +138,18 @@ export function createPermissionPrompts(
   };
 
   // ダイアログが画面から消えるまで待つ。消えなければ、キーが届いたか確かめられない。
-  const waitUntilClosed = async (paneId: string): Promise<boolean> => {
+  // 読み切れない画面は「閉じた」とみなさない（確かめられないままなら unconfirmed）。
+  const waitUntilClosed = async (paneId: string, command: string): Promise<boolean> => {
+    const answered = withoutBreaks(command);
     const deadline = now() + settleTimeoutMs;
     for (;;) {
       try {
         const read = await panes.read({ paneId, source: "detection" });
-        if (read.truncated || parseAgyPermissionPrompt(read.text) === null) return true;
+        if (!read.truncated) {
+          const parsed = parseAgyPermissionPrompt(read.text);
+          // ダイアログが消えたか、別の承認に変わった（答えた方のダイアログは閉じている）。
+          if (parsed === null || withoutBreaks(parsed.command) !== answered) return true;
+        }
       } catch {
         // 読めないままなら、確かめられなかったことにする。
       }
@@ -159,7 +183,7 @@ export function createPermissionPrompts(
         } catch {
           return "send_failed";
         }
-        return (await waitUntilClosed(pane.id)) ? "done" : "unconfirmed";
+        return (await waitUntilClosed(pane.id, interaction.command)) ? "done" : "unconfirmed";
       }),
   };
 }
