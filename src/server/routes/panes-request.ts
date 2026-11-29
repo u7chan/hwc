@@ -55,7 +55,11 @@ export function parseSplitBody(body: unknown): Parsed<SplitRequest> {
 
   const rawAgent = record.agent;
   if (rawAgent !== undefined && rawAgent !== null && !isAgentKind(rawAgent)) {
-    return { ok: false, status: 400, error: "agent must be one of pi, claude, codex, opencode" };
+    return {
+      ok: false,
+      status: 400,
+      error: "agent must be one of pi, claude, codex, opencode, agy",
+    };
   }
   const agent = isAgentKind(rawAgent) ? rawAgent : null;
 
@@ -111,7 +115,11 @@ export function parseStartBody(body: unknown): Parsed<StartRequest> {
   const record = body as Record<string, unknown>;
   const agent = record.agent;
   if (!isAgentKind(agent)) {
-    return { ok: false, status: 400, error: "agent must be one of pi, claude, codex, opencode" };
+    return {
+      ok: false,
+      status: 400,
+      error: "agent must be one of pi, claude, codex, opencode, agy",
+    };
   }
 
   const selection = parseAgentSelection(record, agent);
@@ -135,7 +143,7 @@ function parseAgentSelection(
     return {
       ok: false,
       status: 400,
-      error: "model must identify a Pi, Claude, Codex, or OpenCode model",
+      error: "model must identify a Pi, Claude, Codex, OpenCode, or Antigravity model",
     };
   }
 

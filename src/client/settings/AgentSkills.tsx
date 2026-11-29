@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import type { ModelAgentKind } from "../../shared/agents";
+import type { SkillAgentKind } from "../../shared/agents";
 import type { AgentSkill, AgentSkills as AgentSkillsView } from "../../shared/agent-skills";
 import { readAgentSkills } from "../requests/settings";
 import { ChevronRightIcon } from "../icons";
@@ -54,7 +54,7 @@ function SkillRow(props: { skill: AgentSkill; expanded: boolean; onToggle: () =>
 
 // その CLI がグローバルに認識するスキルの一覧。読み取り専用で、保存はしない
 // （docs/adr/agent-skills.md）。数が多いので既定では畳み、件数だけを見せる。
-export function AgentSkills(props: { agent: ModelAgentKind }) {
+export function AgentSkills(props: { agent: SkillAgentKind }) {
   const [view, setView] = useState<AgentSkillsView | null>(null);
   const [load, setLoad] = useState<LoadState>("loading");
   const [reloadKey, setReloadKey] = useState(0);

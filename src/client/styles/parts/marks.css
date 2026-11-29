@@ -14,6 +14,10 @@
   --color-agent: var(--color-agent-opencode);
 }
 
+[data-agent="agy"] {
+  --color-agent: var(--color-agent-agy);
+}
+
 /* 内側のシェードは不透明な色ではなく、地を透かす濃さで描く。本家のアセットも透過で、
    行の面・選択した面・控えめな面のどれでも同じ見え方になる。 */
 [data-agent="opencode"] .hwc-opencode-mark-shade {

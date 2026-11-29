@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { claudeModelName, isClaudeAlias, modelLabel } from "./agents";
+import {
+  claudeModelName,
+  isAgentKind,
+  isClaudeAlias,
+  modelLabel,
+  supportsAgentSkills,
+  supportsChat,
+  supportsModelSelection,
+} from "./agents";
 
 test("Claude のエイリアスは family 名だけにする", () => {
   expect(claudeModelName("opus")).toBe("Opus");
@@ -51,4 +59,16 @@ test("モデルのラベルは Claude を表示名にし、Codex / OpenCode は 
   expect(modelLabel("pi", { provider: "opencode-go", id: "model-a" })).toBe("opencode-go/model-a");
   expect(modelLabel("codex", { provider: "openai", id: "gpt-x" })).toBe("gpt-x");
   expect(modelLabel("opencode", { provider: "opencode-go", id: "beam-free" })).toBe("beam-free");
+});
+
+test("Antigravity はモデルを選んで起動できるが、会話とスキルは扱わない", () => {
+  expect(isAgentKind("agy")).toBe(true);
+  expect(supportsModelSelection("agy")).toBe(true);
+  expect(supportsChat("agy")).toBe(false);
+  expect(supportsAgentSkills("agy")).toBe(false);
+  expect(supportsAgentSkills("claude")).toBe(true);
+});
+
+test("Antigravity のモデルは provider を落として id だけで表示する", () => {
+  expect(modelLabel("agy", { provider: "agy", id: "gemini-4-neon-low" })).toBe("gemini-4-neon-low");
 });

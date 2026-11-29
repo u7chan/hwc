@@ -689,6 +689,11 @@ export async function createScenario(root: string): Promise<Scenario> {
       { mode: 0o700 },
     ),
     writeFile(
+      join(root, "bin", "agy"),
+      `#!/bin/sh\nexec "${process.execPath}" "${fileURLToPath(new URL("../fake-agy.ts", import.meta.url))}" "$@"\n`,
+      { mode: 0o700 },
+    ),
+    writeFile(
       join(root, "bin", "gh"),
       `#!/bin/sh\nexec "${process.execPath}" "${fileURLToPath(new URL("../fake-gh.ts", import.meta.url))}" "$@"\n`,
       { mode: 0o700 },

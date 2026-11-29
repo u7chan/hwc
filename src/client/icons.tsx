@@ -411,6 +411,15 @@ export function OpenCodeIcon({ size = 18 }: IconProps) {
   );
 }
 
+// 本家の press kit の One Color。180 四方の余白を、マークの外接に合わせて切り詰めている。
+export function AntigravityIcon({ size = 18 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="12 24 156 136" fill="currentColor" aria-hidden="true">
+      <path d="M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z" />
+    </svg>
+  );
+}
+
 export function AgentIcon({ size = 16 }: IconProps) {
   return (
     <Svg size={size}>
@@ -430,6 +439,8 @@ export function AgentGlyphIcon({ agent, size = 18 }: { agent: string | null; siz
       return <CodexIcon size={size} />;
     case "opencode":
       return <OpenCodeIcon size={size} />;
+    case "agy":
+      return <AntigravityIcon size={size} />;
     default:
       return <AgentIcon size={size} />;
   }

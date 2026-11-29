@@ -91,11 +91,12 @@ test("rows are split into the settings you change, the agents, and the app state
     "agent-claude",
     "agent-codex",
     "agent-opencode",
+    "agent-agy",
     "connection",
     "build",
   ]);
   expect(SETTINGS_CATEGORIES.filter((category) => category.group === "settings")).toHaveLength(6);
-  expect(SETTINGS_CATEGORIES.filter((category) => category.group === "agents")).toHaveLength(4);
+  expect(SETTINGS_CATEGORIES.filter((category) => category.group === "agents")).toHaveLength(5);
   expect(SETTINGS_CATEGORIES.filter((category) => category.group === "app")).toHaveLength(2);
 });
 
