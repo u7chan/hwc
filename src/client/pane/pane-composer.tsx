@@ -8,7 +8,7 @@ import { dropActionFrom } from "../attachments";
 import type { AgentInfo, CacheView, ContextMeterView } from "../chat";
 import { type CommandId, commandText } from "../commands";
 import { ComposerAdd, type ComposerCommand } from "../ComposerAdd";
-import { enterInsertsNewline, enterSubmits } from "../input";
+import { canUseComposerTools, enterInsertsNewline, enterSubmits } from "../input";
 import {
   AgentGlyphIcon,
   AgentIcon,
@@ -341,7 +341,11 @@ export function PaneComposer(props: PaneComposerProps) {
               <AgentIcon size={16} />
               エージェントを起動
             </button>
-          ) : pane.chat && !view.launchBlocked && !view.inputDisabled && composer.edit === null ? (
+          ) : canUseComposerTools(pane, {
+              launchBlocked: view.launchBlocked,
+              inputDisabled: view.inputDisabled,
+              editing: composer.edit !== null,
+            }) ? (
             <ComposerAdd
               full={view.attachments.length >= MAX_ATTACHMENTS}
               commands={view.commands}

@@ -114,15 +114,68 @@ test("POST /api/panes/:id/attachments refuses a request without a usable file na
   });
 });
 
-test("POST /api/panes/:id/attachments returns 404 for a pane that is gone or has no chat", async () => {
+test("POST /api/panes/:id/attachments returns 404 for a pane that is gone or has no agent", async () => {
   await withAttachmentsRoot(async (root) => {
     const missing = await uploadFile(createAttachmentApp(root), { paneId: "w1:p9" });
     expect(missing.status).toBe(404);
     expect(await missing.json()).toEqual({ error: "pane_not_found" });
 
-    const noChat = await uploadFile(createAttachmentApp(root, { state }));
-    expect(noChat.status).toBe(404);
-    expect(await noChat.json()).toEqual({ error: "no_chat" });
+    const shell = await uploadFile(createAttachmentApp(root, { state }));
+    expect(shell.status).toBe(404);
+    expect(await shell.json()).toEqual({ error: "no_agent" });
+  });
+});
+
+test("attachments can be uploaded, served, and sent before an agent reports a session", async () => {
+  await withAttachmentsRoot(async (root) => {
+    // Antigravity や Codex は最初のプロンプトまで pane.chat が false のまま。
+    const agyBeforeSession: AppState = {
+      ...chatState,
+      workspaces: [
+        {
+          ...chatState.workspaces[0]!,
+          tabs: [
+            {
+              ...chatState.workspaces[0]!.tabs[0]!,
+              panes: [
+                { ...chatState.workspaces[0]!.tabs[0]!.panes[0]!, agent: "agy", chat: false },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const seen: unknown[] = [];
+    const app = createAttachmentApp(root, {
+      state: agyBeforeSession,
+      panes: {
+        send: async (options) => {
+          seen.push(options);
+        },
+      },
+    });
+
+    const upload = await uploadFile(app, { name: "screenshot.png" });
+    expect(upload.status).toBe(200);
+    const { name } = (await upload.json()) as { name: string };
+
+    const served = await app.request(`/api/panes/w1:p1/attachments/${name}`);
+    expect(served.status).toBe(200);
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(pngBytes);
+
+    const input = await app.request("/api/panes/w1:p1/input", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: "look at this", submit: true, attachments: [name] }),
+    });
+    expect(input.status).toBe(200);
+    expect(seen).toEqual([
+      {
+        paneId: "w1:p1",
+        text: `look at this\n\n<attached_files>\n- ${join(root, "w1:p1", name)}\n</attached_files>`,
+        submit: true,
+      },
+    ]);
   });
 });
 
@@ -296,14 +349,14 @@ test("GET /api/panes/:id/attachments/:name returns 404 for a name this pane neve
   });
 });
 
-test("GET /api/panes/:id/attachments/:name returns 404 no_chat for a pane without a session", async () => {
+test("GET /api/panes/:id/attachments/:name returns 404 no_agent for a shell pane", async () => {
   await withAttachmentsRoot(async (root) => {
     const response = await createAttachmentApp(root, { state }).request(
       "/api/panes/w1:p1/attachments/pasted-20261103-120000.png",
     );
 
     expect(response.status).toBe(404);
-    expect(await response.json()).toEqual({ error: "no_chat" });
+    expect(await response.json()).toEqual({ error: "no_agent" });
   });
 });
 
@@ -797,17 +850,17 @@ test("POST /api/panes/:id/input counts the note towards the size limit", async (
   });
 });
 
-test("POST /api/panes/:id/input returns 404 for the pane that holds the images", async () => {
+test("POST /api/panes/:id/input returns 404 for a missing or shell pane when sending attachments", async () => {
   await withAttachmentsRoot(async (root) => {
     const app = createAttachmentApp(root, { state });
 
-    const noChat = await app.request("/api/panes/w1:p1/input", {
+    const shell = await app.request("/api/panes/w1:p1/input", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ text: "", submit: true, attachments: ["pasted-20261103-120000.png"] }),
     });
-    expect(noChat.status).toBe(404);
-    expect(await noChat.json()).toEqual({ error: "no_chat" });
+    expect(shell.status).toBe(404);
+    expect(await shell.json()).toEqual({ error: "no_agent" });
 
     const missing = await app.request("/api/panes/w1:p9/input", {
       method: "POST",
@@ -816,6 +869,34 @@ test("POST /api/panes/:id/input returns 404 for the pane that holds the images",
     });
     expect(missing.status).toBe(404);
     expect(await missing.json()).toEqual({ error: "pane_not_found" });
+  });
+});
+
+test("POST /api/panes/:id/input does not send an attachment note if the agent exited right before send", async () => {
+  await withAttachmentsRoot(async (root) => {
+    const sent: unknown[] = [];
+    const { app, store } = createTestApp({
+      state: chatState,
+      attachmentsRoot: root,
+      panes: {
+        send: async (options) => {
+          sent.push(options);
+        },
+      },
+    });
+    const { name } = (await (await uploadFile(app)).json()) as { name: string };
+    // 直前の refresh でエージェントが終了し、シェルへ戻った状態を再現する。
+    store.refresh = async () => state;
+
+    const response = await app.request("/api/panes/w1:p1/input", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: "look at this", submit: true, attachments: [name] }),
+    });
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "no_agent" });
+    expect(sent).toEqual([]);
   });
 });
 

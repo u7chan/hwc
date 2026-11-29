@@ -1002,7 +1002,39 @@ test("a shell pane has no project list", async () => {
   const response = await app.request("/api/panes/w1:p1/projects");
 
   expect(response.status).toBe(404);
-  expect(await response.json()).toEqual({ error: "no_chat" });
+  expect(await response.json()).toEqual({ error: "no_agent" });
+});
+
+test("an agent pane reads the project list even before it reports a session", async () => {
+  const agyBeforeSession = {
+    ...chatState,
+    workspaces: [
+      {
+        ...chatState.workspaces[0]!,
+        tabs: [
+          {
+            ...chatState.workspaces[0]!.tabs[0]!,
+            panes: [{ ...chatState.workspaces[0]!.tabs[0]!.panes[0]!, agent: "agy", chat: false }],
+          },
+        ],
+      },
+    ],
+  };
+  const { app } = createTestApp({
+    state: agyBeforeSession,
+    panes: { directory: async () => "/project" },
+    projects: {
+      list: async () => ({ projects: [{ name: "api", path: "api" }], truncated: false }),
+    },
+  });
+
+  const response = await app.request("/api/panes/w1:p1/projects");
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({
+    projects: [{ name: "api", path: "api" }],
+    truncated: false,
+  });
 });
 
 test("a failed project scan is reported separately from an empty list", async () => {
