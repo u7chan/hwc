@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HerdrSnapshot } from "../../src/server/herdr/contract";
 import { AGY_ASK_QUESTIONS, AGY_ASK_START, renderAgyAsk } from "./agy-question";
+import { AGY_PERMISSION_SCREEN, AGY_PERMISSION_SESSION } from "./agy-permission";
 import { AGY_TRUST_SCREEN, FOLDER_TRUST_SCREEN, PI_TRUST_SCREEN } from "./folder-trust";
 
 export type Scenario = {
@@ -1201,6 +1202,22 @@ export async function createScenario(root: string): Promise<Scenario> {
         },
       },
       {
+        pane_id: "w3:p9",
+        workspace_id: "w3",
+        tab_id: "w3:t1",
+        cwd: scratch,
+        label: "agy-permission",
+        // 承認のダイアログが出ている間、実 Herdr はペインを blocked にする。
+        agent_status: "blocked",
+        focused: false,
+        agent_session: {
+          agent: "agy",
+          source: "herdr:antigravity_cli",
+          kind: "id",
+          value: AGY_PERMISSION_SESSION,
+        },
+      },
+      {
         pane_id: "w5:p1",
         workspace_id: "w5",
         tab_id: "w5:t1",
@@ -1333,6 +1350,13 @@ export async function createScenario(root: string): Promise<Scenario> {
         agent: "agy",
         terminal_title_stripped: "scratch",
       },
+      {
+        pane_id: "w3:p9",
+        workspace_id: "w3",
+        cwd: scratch,
+        agent: "agy",
+        terminal_title_stripped: "scratch",
+      },
     ],
   };
 
@@ -1356,6 +1380,7 @@ export async function createScenario(root: string): Promise<Scenario> {
       "w3:p6": "> \n",
       "w3:p7": AGY_TRUST_SCREEN,
       "w3:p8": renderAgyAsk(AGY_ASK_START),
+      "w3:p9": AGY_PERMISSION_SCREEN,
       "w5:p1": "$ git status\nOn branch feat/plain\nnothing to commit\n$",
       "w5:p2": "› Ask pi to do anything\n",
       "w6:p1": "$ ",

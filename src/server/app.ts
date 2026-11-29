@@ -97,6 +97,7 @@ export function createApp(options: CreateAppOptions) {
       .get("/api/panes/:id/output", panesHandlers.output)
       .post("/api/panes/:id/clear-output", requireJson, panesHandlers.clearOutput)
       .post("/api/panes/:id/confirm-folder-trust", requireJson, panesHandlers.confirmFolderTrust)
+      .post("/api/panes/:id/confirm-permission", requireJson, panesHandlers.confirmPermission)
       .post("/api/panes/:id/input", requireJson, panesHandlers.input)
       .get("/api/panes/:id/process", panesHandlers.process)
       .post("/api/panes/:id/stop", requireJson, panesHandlers.stop)

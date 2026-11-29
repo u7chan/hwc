@@ -3,7 +3,11 @@ import type { PaneRead } from "../../server/herdr/contract";
 import type { AnswerRequest } from "../../shared/answer";
 import type { PaneCloseAction } from "../../shared/pane-close";
 import { parseProjectList, type ProjectList } from "../../shared/projects";
-import { type FolderTrustInteraction, type PaneInteraction } from "../../shared/confirmation";
+import {
+  type FolderTrustInteraction,
+  type PaneInteraction,
+  type PermissionDecision,
+} from "../../shared/confirmation";
 import {
   encodeAttachmentName,
   FILENAME_HEADER,
@@ -130,6 +134,33 @@ export function toPaneRead(value: unknown, paneId: string): OutputRead | null {
 export function toPaneInteraction(value: unknown): PaneInteraction | null {
   if (value === null || value === undefined) return null;
   if (typeof value !== "object") return { kind: "terminal" };
+  const kind = (value as { kind?: unknown }).kind;
+  if (kind === "permission") {
+    const permission = value as {
+      id?: unknown;
+      agent?: unknown;
+      command?: unknown;
+      submitted?: unknown;
+    };
+    // 承認を扱えるのは agy だけ。知らないエージェントは端末へ倒す。
+    if (
+      permission.agent === "agy" &&
+      typeof permission.id === "string" &&
+      permission.id !== "" &&
+      typeof permission.command === "string" &&
+      permission.command !== "" &&
+      typeof permission.submitted === "boolean"
+    ) {
+      return {
+        kind: "permission",
+        id: permission.id,
+        agent: "agy",
+        command: permission.command,
+        submitted: permission.submitted,
+      };
+    }
+    return { kind: "terminal" };
+  }
   const interaction = value as Partial<FolderTrustInteraction>;
   if (
     interaction.kind === "folder-trust" &&
@@ -403,6 +434,22 @@ export async function confirmFolderTrust(paneId: string, id: string): Promise<vo
     init: { signal: AbortSignal.timeout(8_000) },
   });
   if (!response.ok) throw new Error(`confirm-folder-trust: ${response.status}`);
+}
+
+// 承認はサーバーが画面を読み直し、キーを 1 回だけ送って、ダイアログが消えるまで待つ。
+// その待ち（最大 3 秒）と通信を覆う。
+export const CONFIRM_PERMISSION_TIMEOUT_MS = 8_000;
+
+export async function confirmPermission(
+  paneId: string,
+  id: string,
+  decision: PermissionDecision,
+): Promise<void> {
+  const input = { ...paneParam(paneId), json: { id, decision } };
+  const response = await client.api.panes[":id"]["confirm-permission"].$post(input, {
+    init: { signal: AbortSignal.timeout(CONFIRM_PERMISSION_TIMEOUT_MS) },
+  });
+  if (!response.ok) throw new Error(`confirm-permission: ${response.status}`);
 }
 
 export async function focusAgent(paneId: string, signal?: AbortSignal): Promise<void> {

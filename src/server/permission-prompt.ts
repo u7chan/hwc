@@ -1,0 +1,167 @@
+import { randomUUID } from "node:crypto";
+import type { PermissionDecision, PermissionInteraction } from "../shared/confirmation";
+import { flatText } from "../shared/flat-text";
+import type { PaneClient } from "./herdr/panes";
+import type { PaneState } from "./herdr/state";
+
+// agy の承認（permission prompt）の画面（docs/adr/antigravity-integration.md）。端末幅で
+// 折り返されるので、行頭の語だけを読む。理由やコマンドの文言は照合しない。
+const TITLE = "Run this command?";
+const APPROVE = "> 1. Yes, run command";
+const DENY = "4. No, cancel";
+const REQUEST = "Requesting permission for:";
+const FOOTER = /^↑\/↓ Navigate\b/;
+const CANCEL = /^esc to cancel\b/;
+// フッターと status line の後に出る行の上限。これを超えて出力が続くなら、承諾済みの画面が
+// 残っているだけか、別のプロンプトを読んでいる。
+const MAX_LINES_BELOW_STATUS = 2;
+
+// 承認を送ってから画面が変わるまでの読み間隔と、待つ上限。コマンドの実行が始まれば
+// ダイアログは消えるが、描き直しの途中で読むことがあるので少しだけ待つ。
+const POLL_INTERVAL_MS = 100;
+const SETTLE_TIMEOUT_MS = 3_000;
+
+export type PermissionAnswerResult = "done" | "changed" | "send_failed" | "unconfirmed";
+
+export type AgyPermissionPrompt = {
+  // 承認対象のコマンド。表示用。
+  command: string;
+};
+
+// 端末に出ている承認のダイアログを読む。`> 1. Yes, run command` にカーソルがあるときだけ
+// 承認として読む（Enter が選ぶのはカーソルのある項目で、2 番以降では別の意味になる）。
+export function parseAgyPermissionPrompt(text: string): AgyPermissionPrompt | null {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+  const title = lines.lastIndexOf(TITLE);
+  if (title === -1) return null;
+  if (lines[title + 1] !== APPROVE) return null;
+
+  const deny = lines.findIndex((line, index) => index > title && line === DENY);
+  if (deny === -1) return null;
+  // 2 番（この会話では常に許可）と 3 番（settings へ保存）は、コマンドのパスが入って
+  // 折り返される。行頭だけを確かめ、位置は固定しない。
+  if (!lines.slice(title + 1, deny).some((line) => line.startsWith("2. "))) return null;
+  if (!lines.slice(title + 1, deny).some((line) => line.startsWith("3. "))) return null;
+
+  const footer = lines.findIndex((line, index) => index > deny && FOOTER.test(line));
+  if (footer === -1) return null;
+  const status = lines.findIndex((line, index) => index > footer && CANCEL.test(line));
+  if (status === -1) return null;
+  if (lines.length - status - 1 > MAX_LINES_BELOW_STATUS) return null;
+
+  const request = lines.findLastIndex((line, index) => index < title && line === REQUEST);
+  if (request === -1) return null;
+  const command = flatText(lines.slice(request + 1, title).join(" "));
+  if (command === "") return null;
+  return { command };
+}
+
+type Observation = { id: string; command: string; submitted: boolean };
+
+export function createPermissionPrompts(
+  panes: Pick<PaneClient, "read" | "sendKeys">,
+  options: {
+    now?: () => number;
+    sleep?: (ms: number) => Promise<void>;
+    pollIntervalMs?: number;
+    settleTimeoutMs?: number;
+  } = {},
+) {
+  const now = options.now ?? Date.now;
+  const sleep =
+    options.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  const pollIntervalMs = options.pollIntervalMs ?? POLL_INTERVAL_MS;
+  const settleTimeoutMs = options.settleTimeoutMs ?? SETTLE_TIMEOUT_MS;
+
+  const observations = new Map<string, Observation>();
+  const pending = new Map<string, Promise<void>>();
+
+  const serialize = <T>(paneId: string, action: () => Promise<T>): Promise<T> => {
+    const result = (pending.get(paneId) ?? Promise.resolve()).then(action);
+    const settled = result.then(
+      () => {},
+      () => {},
+    );
+    pending.set(paneId, settled);
+    void settled.then(() => {
+      if (pending.get(paneId) === settled) pending.delete(paneId);
+    });
+    return result;
+  };
+
+  // 画面に承認のダイアログが出ているときだけ、承認待ちとして返す。読めない・読め切れない
+  // ときは返さない。入力欄は Herdr の `blocked` が閉じるので、ここで端末へ倒す必要はない。
+  const inspect = async (pane: PaneState): Promise<PermissionInteraction | null> => {
+    if (pane.agent !== "agy") {
+      observations.delete(pane.id);
+      return null;
+    }
+    const read = await panes.read({ paneId: pane.id, source: "detection" });
+    const parsed = read.truncated ? null : parseAgyPermissionPrompt(read.text);
+    if (parsed === null) {
+      observations.delete(pane.id);
+      return null;
+    }
+    let observation = observations.get(pane.id);
+    if (observation?.command !== parsed.command) {
+      observation = { id: randomUUID(), command: parsed.command, submitted: false };
+      observations.set(pane.id, observation);
+    }
+    return {
+      kind: "permission",
+      id: observation!.id,
+      agent: "agy",
+      command: observation!.command,
+      submitted: observation!.submitted,
+    };
+  };
+
+  // ダイアログが画面から消えるまで待つ。消えなければ、キーが届いたか確かめられない。
+  const waitUntilClosed = async (paneId: string): Promise<boolean> => {
+    const deadline = now() + settleTimeoutMs;
+    for (;;) {
+      try {
+        const read = await panes.read({ paneId, source: "detection" });
+        if (read.truncated || parseAgyPermissionPrompt(read.text) === null) return true;
+      } catch {
+        // 読めないままなら、確かめられなかったことにする。
+      }
+      if (now() >= deadline) return false;
+      await sleep(pollIntervalMs);
+    }
+  };
+
+  return {
+    retain(paneIds: readonly string[]) {
+      const live = new Set(paneIds);
+      for (const id of observations.keys()) {
+        if (!live.has(id)) observations.delete(id);
+      }
+    },
+    inspect: (pane: PaneState) => serialize(pane.id, () => inspect(pane)),
+    // カーソルは必ず 1 番（Yes, run command）にあるので、Enter が承認、Esc が取り消しになる。
+    // 2 番・3 番の「常に許可」は送らない。押したあとが分からなくなったら再送しない。
+    answer: (pane: PaneState, id: string, decision: PermissionDecision) =>
+      serialize(pane.id, async (): Promise<PermissionAnswerResult> => {
+        const interaction = await inspect(pane);
+        if (interaction?.kind !== "permission" || interaction.id !== id || interaction.submitted) {
+          return "changed";
+        }
+        observations.get(pane.id)!.submitted = true;
+        try {
+          await panes.sendKeys({
+            paneId: pane.id,
+            keys: [decision === "approve" ? "enter" : "esc"],
+          });
+        } catch {
+          return "send_failed";
+        }
+        return (await waitUntilClosed(pane.id)) ? "done" : "unconfirmed";
+      }),
+  };
+}
+
+export type PermissionPrompts = ReturnType<typeof createPermissionPrompts>;

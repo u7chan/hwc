@@ -1,0 +1,156 @@
+import { expect, test } from "bun:test";
+import {
+  AGY_PERMISSION_CLEARED,
+  AGY_PERMISSION_COMMAND,
+  AGY_PERMISSION_SCREEN,
+} from "../../e2e/fixtures/agy-permission";
+import type { AppState } from "./herdr/state";
+import { createFakeStore, createTestApp, pane, state } from "./app.test-helpers";
+
+function permissionApp() {
+  let screen: string = AGY_PERMISSION_SCREEN;
+  let keys = 0;
+  let inputs = 0;
+  let stops = 0;
+  // 会話を持つ agy。Herdr の状態は承認待ちなので blocked。
+  const agentPane = { ...pane, agent: "agy", chat: true, agentStatus: "blocked" as const };
+  const agentState: AppState = {
+    ...state,
+    workspaces: [
+      { ...state.workspaces[0]!, tabs: [{ ...state.workspaces[0]!.tabs[0]!, panes: [agentPane] }] },
+    ],
+  };
+  const store = createFakeStore(agentState);
+  const { app } = createTestApp({
+    store,
+    panes: {
+      read: async ({ paneId, source }) => ({
+        paneId,
+        text: source === "detection" ? screen : "terminal output",
+        truncated: false,
+        revision: 0,
+      }),
+      sendKeys: async ({ keys: sent }) => {
+        keys += 1;
+        // 実機では Enter で承諾するとダイアログが消え、コマンドの実行に変わる。
+        if (sent.includes("enter") || sent.includes("esc")) screen = AGY_PERMISSION_CLEARED;
+      },
+      send: async () => {
+        inputs += 1;
+      },
+      stop: async () => {
+        stops += 1;
+      },
+    },
+  });
+  const inspect = async () =>
+    (await (await app.request("/api/panes/w1:p1/output")).json()) as {
+      interaction: { id: string; kind: string; submitted: boolean; command?: string } | null;
+    };
+  const confirm = (id: unknown, decision: unknown = "approve") =>
+    app.request("/api/panes/w1:p1/confirm-permission", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, decision }),
+    });
+  return {
+    app,
+    inspect,
+    confirm,
+    store,
+    setScreen: (text: string) => {
+      screen = text;
+    },
+    counts: () => ({ keys, inputs, stops }),
+  };
+}
+
+test("output reports an approval prompt with the command it would run", async () => {
+  const fixture = permissionApp();
+  expect((await fixture.inspect()).interaction).toMatchObject({
+    kind: "permission",
+    agent: "agy",
+    command: AGY_PERMISSION_COMMAND,
+    submitted: false,
+  });
+  expect(fixture.counts()).toEqual({ keys: 0, inputs: 0, stops: 0 });
+});
+
+test("approving sends one key and clears the prompt", async () => {
+  const fixture = permissionApp();
+  const { interaction } = await fixture.inspect();
+  expect((await fixture.confirm(interaction!.id)).status).toBe(200);
+  expect(fixture.counts().keys).toBe(1);
+  expect((await fixture.inspect()).interaction).toBeNull();
+  // 同じ画面が消えたあとの再送は、新しい承認として扱わない。
+  expect((await fixture.confirm(interaction!.id)).status).toBe(409);
+  expect(fixture.counts().keys).toBe(1);
+});
+
+test("a double tap never sends a second key", async () => {
+  const fixture = permissionApp();
+  const { interaction } = await fixture.inspect();
+  const results = await Promise.all([
+    fixture.confirm(interaction!.id),
+    fixture.confirm(interaction!.id),
+  ]);
+  expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
+  expect(fixture.counts().keys).toBe(1);
+});
+
+test("rejecting is offered as a decision and malformed bodies are rejected without keys", async () => {
+  const fixture = permissionApp();
+  for (const decision of [null, false, 0, "", [], {}, "always"]) {
+    expect((await fixture.confirm("forged", decision)).status).toBe(400);
+  }
+  const { interaction } = await fixture.inspect();
+  expect((await fixture.confirm("forged", "reject")).status).toBe(409);
+  expect((await fixture.confirm(interaction!.id, "reject")).status).toBe(200);
+  expect(fixture.counts().keys).toBe(1);
+});
+
+test("normal input is refused while the approval prompt is on screen", async () => {
+  const fixture = permissionApp();
+  // 本文の Enter が承認の確定になってしまうので、入力欄が閉じていても BFF で断る。
+  const input = await fixture.app.request("/api/panes/w1:p1/input", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: "hello", submit: true }),
+  });
+  expect(input.status).toBe(409);
+  expect(await input.json()).toEqual({ error: "confirmation_pending" });
+  expect(fixture.counts()).toEqual({ keys: 0, inputs: 0, stops: 0 });
+});
+
+test("a prompt that is not on screen is not offered and cannot be answered", async () => {
+  const fixture = permissionApp();
+  const { interaction } = await fixture.inspect();
+  fixture.setScreen(AGY_PERMISSION_CLEARED);
+  expect((await fixture.inspect()).interaction).toBeNull();
+  expect((await fixture.confirm(interaction!.id)).status).toBe(409);
+  expect(fixture.counts().keys).toBe(0);
+});
+
+test("a pane that reports a permission prompt is not answered when the agent changed", async () => {
+  const fixture = permissionApp();
+  const { interaction } = await fixture.inspect();
+  fixture.store.push(
+    {
+      ...state,
+      workspaces: [
+        {
+          ...state.workspaces[0]!,
+          tabs: [
+            {
+              ...state.workspaces[0]!.tabs[0]!,
+              panes: [{ ...pane, agent: "codex", chat: true, agentStatus: "blocked" }],
+            },
+          ],
+        },
+      ],
+    },
+    true,
+  );
+  expect((await fixture.confirm(interaction!.id)).status).toBe(409);
+  expect(fixture.counts().keys).toBe(0);
+});

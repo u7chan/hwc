@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "preact/hooks";
 import type { ChatFile } from "../server/chat/contract";
 import type { AppState, PaneState } from "../server/herdr/state";
+import type { PermissionDecision } from "../shared/confirmation";
 import { messageFileLabel } from "../shared/message-files";
 import { attachmentStore } from "./attachment-store";
 import { codeFontSize } from "./code-font-size";
@@ -62,6 +63,7 @@ import {
   clearPaneOutput,
   closePane,
   confirmFolderTrust,
+  confirmPermission,
   sendInput,
   stopAgent,
 } from "./requests/panes";
@@ -929,6 +931,25 @@ export function App() {
     return true;
   };
 
+  const confirmPanePermission = async (
+    paneId: string,
+    id: string,
+    decision: PermissionDecision,
+  ) => {
+    if (confirmationAttempts.current.has(id)) return;
+    const update = (attempt: ConfirmationAttempt) => {
+      confirmationAttempts.current.set(id, attempt);
+      confirmationChanged(undefined);
+    };
+    update("sending");
+    try {
+      await confirmPermission(paneId, id, decision);
+      update("waiting");
+    } catch {
+      update("failed");
+    }
+  };
+
   const confirmPaneFolderTrust = async (paneId: string, id: string) => {
     if (confirmationAttempts.current.has(id)) return;
     const update = (attempt: ConfirmationAttempt) => {
@@ -1122,6 +1143,7 @@ export function App() {
     openImage: (url, name) => setViewer({ url, name }),
     openPreview,
     confirmFolderTrust: (paneId, id) => void confirmPaneFolderTrust(paneId, id),
+    confirmPermission: (paneId, id, decision) => void confirmPanePermission(paneId, id, decision),
     dismissConfirmation: (paneId, id) =>
       setDismissedConfirmations((current) => ({ ...current, [paneId]: id })),
     outputRef: (paneId, handle) => {

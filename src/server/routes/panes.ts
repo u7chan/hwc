@@ -12,7 +12,7 @@ import {
   parseSplitBody,
   parseStartBody,
 } from "./panes-request";
-import { type AppState, findPane, type TabState } from "../herdr/state";
+import { type AppState, findPane, type PaneState, type TabState } from "../herdr/state";
 import type { PaneCloseAction } from "../../shared/pane-close";
 import { MAX_PANES_PER_TAB } from "../../shared/panes";
 import { isAgentKind, supportsFolderTrust } from "../../shared/agents";
@@ -30,12 +30,21 @@ export function createPanesHandlers(ctx: AppContext) {
     current,
     freshPane,
     folderTrust,
+    permissionPrompts,
     launchModels,
     piDefaults,
     resolvePane,
     resolveState,
     paneFailure,
   } = ctx;
+
+  // 承認と信頼確認は、画面に出ている間は通常の入力も停止も受け付けない。どちらも同じ
+  // TUI のダイアログで、送った本文の Enter が確認の確定になってしまう。
+  const dialogShown = async (pane: PaneState): Promise<boolean> => {
+    if (!supportsFolderTrust(pane.agent)) return false;
+    if (await folderTrust.inspect(pane)) return true;
+    return (await permissionPrompts.inspect(pane)) !== null;
+  };
 
   const closePane = createPaneCloser(store, panes);
   const exitCleanup = createExitCleanup(store, panes);
@@ -76,13 +85,15 @@ export function createPanesHandlers(ctx: AppContext) {
         const resolved = await resolvePane(c);
         if (!resolved.ok) return resolved.response;
         const { state, paneId, pane } = resolved;
-        folderTrust.retain(
-          state.workspaces.flatMap((workspace) =>
-            workspace.tabs.flatMap((tab) => tab.panes.map((item) => item.id)),
-          ),
+        const paneIds = state.workspaces.flatMap((workspace) =>
+          workspace.tabs.flatMap((tab) => tab.panes.map((item) => item.id)),
         );
+        folderTrust.retain(paneIds);
+        permissionPrompts.retain(paneIds);
         const output = await panes.read({ paneId, ...query.value });
-        const interaction = await folderTrust.inspect(pane);
+        // 信頼確認と承認は排他。どちらも画面から読めたときだけ interaction になる。
+        const interaction =
+          (await folderTrust.inspect(pane)) ?? (await permissionPrompts.inspect(pane));
         return c.json({ ...output, interaction });
       } catch (error) {
         return paneFailure(c, error);
@@ -117,6 +128,30 @@ export function createPanesHandlers(ctx: AppContext) {
         return paneFailure(c, error);
       }
     },
+    confirmPermission: async (c: IdContext) => {
+      const body = (await c.req.json().catch(() => null)) as {
+        id?: unknown;
+        decision?: unknown;
+      } | null;
+      if (typeof body?.id !== "string" || body.id.length === 0 || body.id.length > 128) {
+        return c.json({ error: "invalid_request" }, 400);
+      }
+      if (body.decision !== "approve" && body.decision !== "reject") {
+        return c.json({ error: "invalid_request" }, 400);
+      }
+      try {
+        const state = await store.refresh();
+        const pane = findPane(state, c.req.param("id"));
+        if (!pane) return c.json({ error: "pane_not_found" }, 404);
+        const result = await permissionPrompts.answer(pane, body.id, body.decision);
+        if (result === "changed") return c.json({ error: "confirmation_changed" }, 409);
+        // 送ったあとの状態を確かめられなかった。同じキーは再送しない。
+        if (result !== "done") return c.json({ error: result }, 502);
+        return c.json({ ok: true });
+      } catch (error) {
+        return paneFailure(c, error);
+      }
+    },
     input: async (c: IdContext) => {
       // body は JSON として読み切ってから text のバイト数で上限を見る。Content-Type の検証で
       // browser の cross-origin は preflight に落ちるが、LAN の非 browser client はここまで
@@ -133,10 +168,9 @@ export function createPanesHandlers(ctx: AppContext) {
       const pane = findPane(state, paneId);
       // 送信直前の状態で決める。下の fresh で上書きする。
       let agent = pane?.agent ?? null;
-      if (pane !== null && supportsFolderTrust(pane.agent)) {
+      if (pane !== null) {
         try {
-          if (await folderTrust.inspect(pane))
-            return c.json({ error: "confirmation_pending" }, 409);
+          if (await dialogShown(pane)) return c.json({ error: "confirmation_pending" }, 409);
         } catch (error) {
           return paneFailure(c, error);
         }
@@ -185,8 +219,8 @@ export function createPanesHandlers(ctx: AppContext) {
         }
         // 種別が変わっていたら、新しい種別で信頼確認をやり直す。古い種別の確認結果で
         // 信頼ダイアログへ本文を流さない。
-        if ((pane === null || fresh.agent !== pane.agent) && supportsFolderTrust(fresh.agent)) {
-          if (await folderTrust.inspect(fresh)) {
+        if (pane === null || fresh.agent !== pane.agent) {
+          if (await dialogShown(fresh)) {
             return c.json({ error: "confirmation_pending" }, 409);
           }
           // 信頼確認の読み取り中に状態が変わる。送信直前にもう一度確かめる。
@@ -256,7 +290,7 @@ export function createPanesHandlers(ctx: AppContext) {
       if (pane.agentStatus !== "working") return c.json({ ok: true });
 
       try {
-        if (supportsFolderTrust(pane.agent) && (await folderTrust.inspect(pane))) {
+        if (await dialogShown(pane)) {
           return c.json({ error: "confirmation_pending" }, 409);
         }
         await panes.stop({ paneId, agent: isAgentKind(pane.agent) ? pane.agent : null });

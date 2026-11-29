@@ -7,6 +7,7 @@ import { PaneDetail } from "../PaneDetail";
 import { Preview } from "../Preview";
 import { TabBar, type TabItem } from "../TabBar";
 import type { PaneOutputHandle } from "../commands";
+import type { PermissionDecision } from "../../shared/confirmation";
 import type { ConfirmationAttempt } from "../confirmation";
 import type { FileTreeIcons } from "../file-tree-display";
 import type { FileTreeSide } from "../file-tree-side";
@@ -81,6 +82,7 @@ export type CellActions = {
   openImage: (url: string, name: string) => void;
   openPreview: (paneId: string, file: ChatFile) => void;
   confirmFolderTrust: (paneId: string, id: string) => void;
+  confirmPermission: (paneId: string, id: string, decision: PermissionDecision) => void;
   dismissConfirmation: (paneId: string, id: string) => void;
   outputRef: (paneId: string, handle: PaneOutputHandle | null) => void;
 };
@@ -159,6 +161,7 @@ function PaneBody(props: {
       dismissedConfirmation={context.dismissedConfirmations[item.id] ?? null}
       confirmationAttempts={context.confirmationAttempts}
       onConfirmFolderTrust={(id) => actions.confirmFolderTrust(item.id, id)}
+      onConfirmPermission={(id, decision) => actions.confirmPermission(item.id, id, decision)}
       onDismissConfirmation={(id) => actions.dismissConfirmation(item.id, id)}
       menuOpen={menu?.open === true && menu.listScope === null && menuPaneId === item.id}
       outputRef={(handle) => actions.outputRef(item.id, handle)}

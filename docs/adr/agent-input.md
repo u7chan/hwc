@@ -18,21 +18,22 @@ Herdr は最後のタブの最後のペインを閉じると、スペースご�
   - OpenCode の `/new` `/compact` の確定: 文字列と Enter を送り、TUI が候補メニューを描くのを待ってから Enter を 1 回だけ送る。候補が開かなかった場合に本文を二重に送らないよう、確定の Enter は候補が出るコマンドにだけ送る
   - 既知のフォルダ信頼確認への回答: Enter を 1 回だけ送る。BFF が `pane.read` の `detection` から確認画面を照合して識別子を発行し、回答 API は識別子だけを受ける。照合の条件はエージェントごとの ADR（[Codex](codex-integration.md)、[pi](pi-integration.md)、[Antigravity](antigravity-integration.md)）が定める。同じペインの判定と回答は直列化し、送信結果が不明でも再送しない
   - Claude の AskUserQuestion への回答: Esc でダイアログを閉じ、閉じたことを transcript で確かめてから本文を送る（[Claude](claude-integration.md)）
+  - Antigravity の承認への回答: 画面に `Run this command?` と `> 1. Yes, run command`、`2.` `3.`、`4. No, cancel`、フッター、`esc to cancel` が揃い、カーソルが 1 番にあるときだけ、`enter`（1 回だけの承認）か `esc`（取り消し）を 1 回だけ送る。`2` `3` の「常に許可」「settings へ保存」は送らない。ダイアログが画面から消えるまで待ち、確かめられなければ再送しない（[Antigravity](antigravity-integration.md)）
   - Antigravity の `ask_question` への回答: ダイアログを `down` `space` `enter` で操作する。Esc は「スキップ」という結果になり、モデルが次のターンを続けるので使わない。BFF が transcript の pending と `pane.read` の画面を読み、ダイアログが 1 ページ目の先頭の項目にカーソルがあり、質問数が合うときだけ、pending の質問と選択肢から組んだキー列を送る。キー列はクライアントから受けず、回答（ラベルか自由入力）から BFF が作る。自由入力の本文は `pane.send_input` で打ち、キーとして解釈させない。結果が transcript に現れて pending が消えるまで待ち、キーの途中で失敗しても再送しない（[Antigravity](antigravity-integration.md)）
   - pi の `ask_user` への回答: キーも本文も送らず、`<session path>.ask.answer.json` だけを書く。`blocked` の pi への通常入力と過去発言の編集は 409 で拒否する（[pi](pi-integration.md)）
   - Claude のモデルと effort の切り替えで、確かめられなかったときに、開いたままの確認ダイアログを閉じる: Esc を、`agentStatus === "blocked"` で、頼んでから新しい発言も応答待ち（pending）も現れていないときだけ送る。`blocked` には権限確認や質問の待ちも含まれ、待つ間に別のクライアントが発言していれば、その待ちを拒否してしまうため。会話を読めないときも送らない。ダイアログの確認に Enter は送らない。hwc の確認を通った切り替えだけを、hook が許可する（[Claude](claude-integration.md)）
 - スペースの最後のペインは `pane.close` しない。エージェントがいれば終了だけを要求してシェルとペインを残し、シェルだけのペインは閉じさせない
 - エージェントの終了は `agent.prompt` で `/quit` を送る。`pane.process_info` で、シェルがエージェントを前景ジョブとして待っていると確かめたときだけ送る。Ctrl+D は送らない。失敗しても `pane.close`・シグナル・別のキーへフォールバックしない
 - 確認中のペインへの通常入力と停止は `confirmation_pending` で拒否する。確認への回答に通常入力の経路を使わせない
-- 承認（permission prompt）は Web から送らない。端末で行う
+- 承認（permission prompt）は、画面から承認画面と確かめられたものだけを Web から送る。送るのは 1 回だけの承認（Enter）と取り消し（Esc）に限り、「常に許可」や settings への保存は端末で行う。画面を読めない承認と、ほかの CLI の承認は今までどおり端末で行う
 - 待ちの間に TUI のダイアログが入力を受け取るエージェントは、hwc の入力欄と過去発言の編集を閉じる。Claude の `blocked` は画面だけを制限し、pi の `ask_user` の待ちは BFF でも通常入力と編集を 409 で拒否する。Antigravity の `ask_question` は、ダイアログが画面にある間、通常入力を BFF が `confirmation_pending` で拒否する。Herdr が `blocked` にしないページがあり、そこで本文の Enter がダイアログを空の答えで確定させるため。入力欄はカードが出ている間閉じる
 - 送る文字列にコマンドを組み立てる場合（[pi](pi-integration.md) の `/hwc-rewind`、Claude への回答の本文、Claude の `/model` と `/effort`）は、埋め込む値の形を BFF が検証し、改行や先頭の記号でコマンドを注入できないようにする
 
 ## Consequences
 
-- TUI 固有の操作（ピッカー、`/tree`、承認、信頼確認の既定以外の選択肢）は端末で行う
+- TUI 固有の操作（ピッカー、`/tree`、承認の「常に許可」、信頼確認の既定以外の選択肢）は端末で行う
 - OpenCode のコマンド確定は候補メニューの描画を固定時間だけ待つ。TUI の描画が遅い環境ではメニューが開いたまま残り得る。そのときは端末で Enter を押す
-- 画面の文言や選択記号が変わると、信頼確認には答えられなくなり、端末表示へ戻る。推測では送らない
+- 画面の文言や選択記号が変わると、信頼確認と承認には答えられなくなり、端末表示へ戻る。推測では送らない
 - 読み取りと送信の間に Herdr 本体で同時に操作されると競合し得る。直前の再照合と二重送信の抑止で窓を狭めるだけで、無くせない
 - 新しいキーや送り方を足すときは、この ADR を書き換える
 
