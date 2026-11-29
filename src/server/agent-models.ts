@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import {
   type AgentModel,
   CLAUDE_MODEL_ALIASES,
-  type ModelAgentKind,
+  type ChatAgentKind,
   isAgentEffort,
   isAgentModel,
   modelKey,
@@ -14,10 +14,10 @@ import { type CodexReader, nextCursor, withCodex } from "./codex";
 import { loadPiEfforts } from "./pi-efforts";
 
 export type AgentModelsClient = {
-  list: (agent: ModelAgentKind, directory: string) => Promise<AgentModel[]>;
-  efforts: (agent: ModelAgentKind, model: AgentModel, directory: string) => Promise<string[]>;
+  list: (agent: ChatAgentKind, directory: string) => Promise<AgentModel[]>;
+  efforts: (agent: ChatAgentKind, model: AgentModel, directory: string) => Promise<string[]>;
   startArgs: (
-    agent: ModelAgentKind,
+    agent: ChatAgentKind,
     model: AgentModel,
     directory: string,
     effort?: string | null,

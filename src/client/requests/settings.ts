@@ -1,7 +1,7 @@
 import type { AgentSkills } from "../../shared/agent-skills";
 import {
   type AgentModel,
-  type ModelAgentKind,
+  type ChatAgentKind,
   type ModelLabels,
   type SkillAgentKind,
   isAgentEffort,
@@ -71,7 +71,7 @@ export async function readModelLabels(signal: AbortSignal): Promise<ModelLabels 
 // paneId が null のときは設定画面の候補で、BFF がホームディレクトリで読む。
 export async function readAgentModels(
   paneId: string | null,
-  agent: ModelAgentKind,
+  agent: ChatAgentKind,
   signal: AbortSignal,
 ): Promise<AgentModelsRead> {
   try {
@@ -96,7 +96,7 @@ export function toAgentEfforts(value: unknown): string[] | null {
 
 export async function readAgentEfforts(
   paneId: string | null,
-  agent: ModelAgentKind,
+  agent: ChatAgentKind,
   model: AgentModel,
   signal: AbortSignal,
 ): Promise<string[] | null> {
@@ -156,7 +156,7 @@ export async function readAgentSkills(
 
 // value が null なら、そのエージェントの既定を解除する。
 export async function saveLaunchDefault(
-  agent: ModelAgentKind,
+  agent: ChatAgentKind,
   value: LaunchDefault | null,
 ): Promise<LaunchDefaultSaveResult> {
   try {

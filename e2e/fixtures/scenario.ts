@@ -35,6 +35,53 @@ export async function writeCodexThread(
   );
 }
 
+// Antigravity の会話は、架空の HWC_AGY_HOME 配下の brain/<会話 ID>/.system_generated/logs/
+// transcript.jsonl に置く。ツールの呼び出しと結果の行も入れ、会話に出ないことを確かめる。
+export const AGY_CHAT_SESSION = "7c1e5a90-3b2d-4f68-a4c7-9e0d8b6f2a13";
+
+const agyRequest = (text: string) =>
+  `<USER_REQUEST>\n${text}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-01-01T09:00:00+09:00.\n</ADDITIONAL_METADATA>`;
+
+export async function writeAgyTranscript(root: string, id = AGY_CHAT_SESSION) {
+  const directory = join(root, "agy", "brain", id, ".system_generated", "logs");
+  await mkdir(directory, { recursive: true });
+  const base = { status: "DONE", created_at: "2026-01-01T00:00:00Z" } as const;
+  const planner = { ...base, source: "MODEL", type: "PLANNER_RESPONSE", model: "beam-small" };
+  const rows = [
+    {
+      ...base,
+      step_index: 0,
+      source: "USER_EXPLICIT",
+      type: "USER_INPUT",
+      content: agyRequest("空の状態のメッセージを確認して、短く教えてください。"),
+    },
+    {
+      ...planner,
+      step_index: 1,
+      tool_calls: [{ name: "read_file", args: { Path: "src/empty-state.ts" } }],
+    },
+    { ...base, step_index: 2, source: "MODEL", type: "GENERIC", content: "tool output" },
+    {
+      ...planner,
+      step_index: 3,
+      content:
+        '確認しました。\n\n- 見出し: `まだありません。`\n- 補足: 1 行だけ\n\n```ts\nconst empty = "まだありません。";\n```',
+    },
+    {
+      ...base,
+      step_index: 4,
+      source: "USER_EXPLICIT",
+      type: "USER_INPUT",
+      content: agyRequest("ありがとう。英語の文言も教えてください。"),
+    },
+    { ...planner, step_index: 5, content: "Nothing here yet." },
+  ];
+  await writeFile(
+    join(directory, "transcript.jsonl"),
+    rows.map((row) => `${JSON.stringify(row)}\n`).join(""),
+  );
+}
+
 // Claude の transcript は、架空の CLAUDE_CONFIG_DIR 配下の projects/<cwd のエンコード>/
 // <session uuid>.jsonl に置く。プロジェクト名は内部形式なので、好きな名前でよい。
 const CLAUDE_PROJECT = "-home-dev-work-acme-dashboard-docs";
@@ -617,6 +664,7 @@ export async function createScenario(root: string): Promise<Scenario> {
     writeClaudeTranscript(root, CLAUDE_CHAT_SESSION, claudeChatTranscript()),
     writeClaudeTranscript(root, CLAUDE_PENDING_SESSION, claudePendingTranscript()),
     writeClaudePendingSidecar(root),
+    writeAgyTranscript(root),
     writeClaudeLive(root),
     writeFile(join(attachmentDir, "empty-state-reference.zip"), Buffer.alloc(2 * 1024 * 1024)),
     writeFile(join(agentDir, "models-store.json"), JSON.stringify(modelStore)),
@@ -1059,6 +1107,21 @@ export async function createScenario(root: string): Promise<Scenario> {
         agent_session: null,
       },
       {
+        pane_id: "w3:p6",
+        workspace_id: "w3",
+        tab_id: "w3:t1",
+        cwd: scratch,
+        label: "agy-chat",
+        agent_status: "idle",
+        focused: false,
+        agent_session: {
+          agent: "agy",
+          source: "herdr:antigravity_cli",
+          kind: "id",
+          value: AGY_CHAT_SESSION,
+        },
+      },
+      {
         pane_id: "w5:p1",
         workspace_id: "w5",
         tab_id: "w5:t1",
@@ -1170,6 +1233,13 @@ export async function createScenario(root: string): Promise<Scenario> {
         agent: "pi",
         terminal_title_stripped: "scratch",
       },
+      {
+        pane_id: "w3:p6",
+        workspace_id: "w3",
+        cwd: scratch,
+        agent: "agy",
+        terminal_title_stripped: "scratch",
+      },
     ],
   };
 
@@ -1190,6 +1260,7 @@ export async function createScenario(root: string): Promise<Scenario> {
       "w3:p3": FOLDER_TRUST_SCREEN,
       "w3:p4": "› Ask Codex to do anything\n",
       "w3:p5": PI_TRUST_SCREEN,
+      "w3:p6": "> \n",
       "w5:p1": "$ git status\nOn branch feat/plain\nnothing to commit\n$",
       "w5:p2": "› Ask pi to do anything\n",
       "w6:p1": "$ ",

@@ -4,6 +4,7 @@ import {
   isAgentKind,
   isClaudeAlias,
   modelLabel,
+  reportsSessionOnStart,
   supportsAgentSkills,
   supportsChat,
   supportsModelSelection,
@@ -61,12 +62,20 @@ test("モデルのラベルは Claude を表示名にし、Codex / OpenCode は 
   expect(modelLabel("opencode", { provider: "opencode-go", id: "beam-free" })).toBe("beam-free");
 });
 
-test("Antigravity はモデルを選んで起動できるが、会話とスキルは扱わない", () => {
+test("Antigravity はモデルを選んで起動でき、会話を読めるが、スキルは扱わない", () => {
   expect(isAgentKind("agy")).toBe(true);
   expect(supportsModelSelection("agy")).toBe(true);
-  expect(supportsChat("agy")).toBe(false);
+  expect(supportsChat("agy")).toBe(true);
   expect(supportsAgentSkills("agy")).toBe(false);
   expect(supportsAgentSkills("claude")).toBe(true);
+});
+
+test("会話の在り処を起動時に報告しないのは Antigravity だけ", () => {
+  for (const agent of ["pi", "claude", "codex", "opencode"]) {
+    expect(reportsSessionOnStart(agent)).toBe(true);
+  }
+  expect(reportsSessionOnStart("agy")).toBe(false);
+  expect(reportsSessionOnStart("vim")).toBe(false);
 });
 
 test("Antigravity のモデルは provider を落として id だけで表示する", () => {

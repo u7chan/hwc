@@ -262,7 +262,7 @@ test("the store resolves a chat source by pane id and keeps it out of the state"
   expect(JSON.stringify(store.get())).not.toContain("/sessions/");
 });
 
-test.each(["claude", "codex", "opencode"] as const)(
+test.each(["claude", "codex", "opencode", "agy"] as const)(
   "the store resolves a %s session id by pane id",
   async (agent) => {
     const { store, loads } = createControlledStore();

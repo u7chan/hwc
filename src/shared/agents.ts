@@ -6,15 +6,11 @@ export const AGENT_KINDS = ["pi", "claude", "codex", "opencode", "agy"] as const
 export type AgentKind = (typeof AGENT_KINDS)[number];
 
 // hwc が会話を読めるエージェント。
-export type ChatAgentKind = "pi" | "claude" | "codex" | "opencode";
-
-// 起動時にモデルを選べるエージェント。会話を読めない `agy` も `--model` を受け取れるので含む
-// （docs/adr/antigravity-integration.md）。
-export type ModelAgentKind = ChatAgentKind | "agy";
+export type ChatAgentKind = "pi" | "claude" | "codex" | "opencode" | "agy";
 
 // 設定画面にグローバルスキルを出せるエージェント。`agy` の探索先は未対応
 // （docs/adr/agent-skills.md）。
-export type SkillAgentKind = Exclude<ModelAgentKind, "agy">;
+export type SkillAgentKind = Exclude<ChatAgentKind, "agy">;
 
 export type AgentModel = { provider: string; id: string };
 
@@ -30,18 +26,31 @@ export function isAgentEffort(value: unknown): value is string {
   );
 }
 
-export function supportsModelSelection(agent: unknown): agent is ModelAgentKind {
-  return supportsChat(agent) || agent === "agy";
+export function supportsModelSelection(agent: unknown): agent is ChatAgentKind {
+  return supportsChat(agent);
 }
 
 export function supportsAgentSkills(agent: unknown): agent is SkillAgentKind {
-  return supportsChat(agent);
+  return supportsChat(agent) && agent !== "agy";
 }
 
 // hwc が起動したときに会話を読める見込みがあるエージェント。起動直後はセッションが
 // できるまで pane.chat が false のままになる。
 export function supportsChat(agent: unknown): agent is ChatAgentKind {
-  return agent === "pi" || agent === "claude" || agent === "codex" || agent === "opencode";
+  return (
+    agent === "pi" ||
+    agent === "claude" ||
+    agent === "codex" ||
+    agent === "opencode" ||
+    agent === "agy"
+  );
+}
+
+// 起動した時点で会話の在り処を Herdr が報告するエージェント。`agy` は最初のプロンプトを
+// 送るまで報告しないので、会話が読めなくても起動済みとして扱う
+// （docs/adr/antigravity-integration.md）。
+export function reportsSessionOnStart(agent: unknown): agent is ChatAgentKind {
+  return supportsChat(agent) && agent !== "agy";
 }
 
 // 起動時に、既知のフォルダ信頼確認で止まるエージェント。
@@ -91,7 +100,7 @@ export function claudeModelName(id: string): string {
 // 二重に名乗るので、モデル id だけにする。Pi だけは `opencode-go/…` のように provider が
 // 選択の一部なので残す。
 export function modelLabel(
-  agent: ModelAgentKind,
+  agent: ChatAgentKind,
   model: AgentModel,
   labels: ModelLabels | null = null,
 ): string {

@@ -1,6 +1,6 @@
 import type { PaneState } from "../server/herdr/state";
 import type { AgentKind, AgentModel } from "../shared/agents";
-import { supportsChat } from "../shared/agents";
+import { reportsSessionOnStart } from "../shared/agents";
 import type { StartAgentFailure } from "./requests/panes";
 import { INVALID_REQUEST_NOTICE, PANE_NOT_FOUND_NOTICE } from "./failure-text";
 
@@ -56,7 +56,7 @@ export function launchPhase(
   const elapsed = now - launch.at;
   // 起動要求の結果よりスナップショットを優先する。timeout の後に実は起動していた、
   // 別の経路で起動済みだった、を拾う。
-  const ready = pane.agent !== null && (!supportsChat(pane.agent) || pane.chat);
+  const ready = pane.agent !== null && (!reportsSessionOnStart(pane.agent) || pane.chat);
   if (ready) {
     // 応答の時点でエージェントは検出済みでも、hwc が読んでいる画面は起動前のことがある。
     // 本文と入力の形が入れ替わるまで待つ。

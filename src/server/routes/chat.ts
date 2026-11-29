@@ -7,7 +7,7 @@ import { attachMessageFiles } from "../message-files";
 import {
   type AgentModel,
   isAgentModel,
-  type ModelAgentKind,
+  type ChatAgentKind,
   supportsModelSelection,
 } from "../../shared/agents";
 import { parseAnswerRequest } from "../../shared/answer";
@@ -22,6 +22,7 @@ export function createChatHandlers(ctx: AppContext) {
     chat,
     opencode,
     codex,
+    agy,
     claude,
     models,
     modelLabels,
@@ -58,7 +59,7 @@ export function createChatHandlers(ctx: AppContext) {
 
   const listModels = async (
     c: PlainContext,
-    agent: ModelAgentKind,
+    agent: ChatAgentKind,
     directory: () => Promise<string>,
   ) => {
     try {
@@ -73,7 +74,7 @@ export function createChatHandlers(ctx: AppContext) {
 
   const listEfforts = async (
     c: PlainContext,
-    agent: ModelAgentKind,
+    agent: ChatAgentKind,
     model: AgentModel,
     directory: () => Promise<string>,
   ) => {
@@ -139,7 +140,7 @@ export function createChatHandlers(ctx: AppContext) {
       const source = store.chatSource(paneId);
       if (!pane.chat || source === null) return c.json({ error: "no_chat" }, 404);
 
-      const client = { pi: chat, opencode, codex, claude }[source.agent];
+      const client = { pi: chat, opencode, codex, claude, agy }[source.agent];
       if (client === undefined) return c.json({ error: "chat_unavailable" }, 502);
 
       try {

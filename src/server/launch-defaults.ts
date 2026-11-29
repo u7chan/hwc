@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { ModelAgentKind } from "../shared/agents";
+import type { ChatAgentKind } from "../shared/agents";
 import {
   type LaunchDefault,
   type LaunchDefaults,
@@ -20,7 +20,7 @@ export function createLaunchDefaultsFile(root: string): LaunchDefaultsFile {
 
 export type LaunchDefaultsStore = {
   get: () => LaunchDefaults;
-  set: (agent: ModelAgentKind, value: LaunchDefault | null) => void;
+  set: (agent: ChatAgentKind, value: LaunchDefault | null) => void;
 };
 
 export function createLaunchDefaultsStore(file: LaunchDefaultsFile): LaunchDefaultsStore {

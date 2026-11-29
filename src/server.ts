@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createChatClient } from "./server/chat/pi";
 import { createOpencodeChatClient } from "./server/chat/opencode";
+import { createAgyChatClient } from "./server/chat/agy";
 import { createCodexChatClient } from "./server/chat/codex";
 import { createClaudeChatClient } from "./server/chat/claude";
 import { sidecarRoot } from "./server/chat/claude-sidecar";
@@ -85,6 +86,7 @@ const app = createApp({
   chat: createChatClient(),
   opencode: createOpencodeChatClient({ servicePath: process.env.HWC_OPENCODE_SERVICE }),
   codex: createCodexChatClient(),
+  agy: createAgyChatClient(),
   claude: createClaudeChatClient({
     pendingRoot: sidecarRoot(stateRoot),
     liveRoot: claudeLiveRoot(stateRoot),

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import type { AgentModel, ModelAgentKind, ModelLabels } from "../shared/agents";
+import type { AgentModel, ChatAgentKind, ModelLabels } from "../shared/agents";
 import {
   type AgentModelsRead,
   readAgentEfforts,
@@ -40,7 +40,7 @@ function useCandidates<T>(
 // paneId が null なら設定画面の候補で、BFF がホームディレクトリで読む。
 export function useModelCandidates(
   paneId: string | null,
-  agent: ModelAgentKind,
+  agent: ChatAgentKind,
 ): Candidates<ModelCandidates> {
   return useCandidates<AgentModelsRead>([paneId, agent], (signal) =>
     readAgentModels(paneId, agent, signal),
@@ -67,7 +67,7 @@ export function useModelLabels(enabled: boolean): ModelLabels | null {
 // effort の候補はモデルごとに違う。モデルが決まるまでは読まない。
 export function useEffortCandidates(
   paneId: string | null,
-  agent: ModelAgentKind,
+  agent: ChatAgentKind,
   model: AgentModel | null,
 ): Candidates<EffortCandidates> {
   return useCandidates<string[] | null>(

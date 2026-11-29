@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import {
   type AgentModel,
-  type ModelAgentKind,
+  type ChatAgentKind,
   type ModelLabels,
   modelLabel,
 } from "../../shared/agents";
@@ -17,7 +17,7 @@ type LoadState = "loading" | "ready" | "failed";
 // 新しいペインの既定のモデルと effort。BFF が正で、保存・解除の応答で丸ごと置き換える。
 // 作成ダイアログには既定を変える操作を置かない（docs/adr/agent-launch.md）。
 export function AgentSettings(props: {
-  agent: ModelAgentKind;
+  agent: ChatAgentKind;
   labels: ModelLabels | null;
   onSaved: () => void;
 }) {

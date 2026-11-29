@@ -373,6 +373,7 @@ export type TestAppOptions = {
     | "modelLabels"
     | "opencode"
     | "codex"
+    | "agy"
     | "claude"
     | "claudeSwitchRoot"
     | "pullRequests"

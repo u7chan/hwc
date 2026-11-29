@@ -1,7 +1,7 @@
 import {
   AGENT_KINDS,
   AGENT_LABELS,
-  type ModelAgentKind,
+  type ChatAgentKind,
   type ModelLabels,
   modelLabel,
   supportsModelSelection,
@@ -13,7 +13,7 @@ import { themeLabel, type ThemePreference } from "../theme";
 
 // エージェントごとの画面。新しいペインの既定モデル・effort を持ち、その CLI が認識する
 // グローバルスキルを読み取り専用で見せる（docs/adr/agent-launch.md、docs/adr/agent-skills.md）。
-export type AgentCategoryId = `agent-${ModelAgentKind}`;
+export type AgentCategoryId = `agent-${ChatAgentKind}`;
 
 export type SettingsCategoryId =
   | "display"
@@ -32,7 +32,7 @@ export type SettingsCategory = {
   group: "settings" | "agents" | "app";
 };
 
-export function agentOfCategory(id: SettingsCategoryId): ModelAgentKind | null {
+export function agentOfCategory(id: SettingsCategoryId): ChatAgentKind | null {
   if (!id.startsWith("agent-")) return null;
   const agent = id.slice("agent-".length);
   return supportsModelSelection(agent) ? agent : null;
