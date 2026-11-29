@@ -46,8 +46,8 @@ export const STARTING_SETTLE_MS = 3_000;
 // 再試行するかシェルとして使うかを選ばせる。
 export const STARTING_LIMIT_MS = 10_000;
 
-// エージェントが端末を持ったか。agy は会話 ID を最初のプロンプトまで報告しないので、
-// 会話が読めなくても起動済みとして扱う（docs/adr/antigravity-integration.md）。
+// エージェントが端末を持ったか。会話 ID の報告が遅いエージェントは、会話が読めなくても
+// 起動済みとして扱う（reportsSessionOnStart）。
 export function agentStarted(pane: PaneState): boolean {
   return pane.agent !== null && (!reportsSessionOnStart(pane.agent) || pane.chat);
 }

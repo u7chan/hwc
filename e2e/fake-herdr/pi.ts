@@ -1,7 +1,7 @@
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { ATTACHED_FILES_OPEN } from "../../src/shared/attachments";
-import { type CodexFixture, writeCodexThread } from "../fixtures/scenario";
+import { type CodexFixture, STARTUP_MODELS, writeCodexThread } from "../fixtures/scenario";
 import type { FakeContext } from "./context";
 import type { SetAgentStatus } from "./workspaces";
 
@@ -9,7 +9,7 @@ import type { SetAgentStatus } from "./workspaces";
 const COMMAND_TEXT = /^\/(?:new|compact|hwc-rewind)(?: |$)/;
 
 export function createPi(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
-  const { root, pendingPiSessions, findPane, later } = ctx;
+  const { root, pendingPiSessions, pendingCodexThreads, findPane, later } = ctx;
   let sendCount = 0;
   let compactionCount = 0;
   let abortCount = 0;
@@ -48,6 +48,31 @@ export function createPi(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
         .map((item) => `${JSON.stringify(item)}\n`)
         .join(""),
     );
+  };
+
+  // 実 Codex は最初のターンで thread を作り、SessionStart フックがそこで会話 ID を報告する。
+  // 対象は Codex が動いているペインだけ。会話を持たないシェルや他のエージェントの入力で
+  // thread を作ると、実機に無い会話が生まれる。モデルは起動時に預かった指定を使う。
+  const startCodexThread = async (paneId: string): Promise<void> => {
+    const pane = findPane(paneId);
+    const agent = ctx.snapshot.agents?.find((item) => item.pane_id === paneId)?.agent ?? null;
+    const pending = pendingCodexThreads.get(paneId);
+    pendingCodexThreads.delete(paneId);
+    if (pane === null || agent !== "codex" || pane.agent_session) return;
+    const sessionId = `thread_${paneId.replaceAll(":", "_")}`;
+    await writeCodexThread(
+      root,
+      sessionId,
+      pending?.model ?? STARTUP_MODELS[0]!.id,
+      [],
+      pending?.effort ?? "high",
+    );
+    pane.agent_session = {
+      agent: "codex",
+      source: "herdr:codex",
+      kind: "id",
+      value: sessionId,
+    };
   };
 
   // BFF の編集契約を模す。対象メッセージの親へ戻したことにし、marker を追記する。
@@ -110,7 +135,13 @@ export function createPi(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
           { type: "agentMessage", id: `a${sendCount}`, text: "E2E: Codex の返答です。" },
         ],
       });
-      await writeCodexThread(root, session.value, fixture.thread.model, fixture.turns);
+      await writeCodexThread(
+        root,
+        session.value,
+        fixture.thread.model,
+        fixture.turns,
+        fixture.thread.reasoningEffort,
+      );
       return;
     }
     const path = session?.kind === "path" ? session.value : null;
@@ -464,6 +495,7 @@ export function createPi(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
   return {
     activityEpochs,
     writePiSessionHeader,
+    startCodexThread,
     appendRewindMarker,
     appendUserEntry,
     appendAbort,

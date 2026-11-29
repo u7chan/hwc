@@ -36,8 +36,10 @@ const launch = (overrides: Partial<PaneLaunch> = {}): PaneLaunch => ({
 
 test("an agent that reports its conversation only after the first prompt counts as started", () => {
   // 入力欄のモデルは、起動の完了と同じ判定で補う。
-  expect(agentStarted(pane({ agent: "agy" }))).toBe(true);
-  expect(agentStarted(pane({ agent: "agy", chat: true }))).toBe(true);
+  for (const agent of ["agy", "codex"] as const) {
+    expect(agentStarted(pane({ agent }))).toBe(true);
+    expect(agentStarted(pane({ agent, chat: true }))).toBe(true);
+  }
   expect(agentStarted(pane({ agent: "claude" }))).toBe(false);
   expect(agentStarted(pane({ agent: "claude", chat: true }))).toBe(true);
   expect(agentStarted(pane({ agent: null }))).toBe(false);
@@ -55,7 +57,7 @@ test("a started launch opens after the settle window once the conversation is re
 });
 
 test("a chat agent stays closed while its conversation is not readable yet", () => {
-  for (const agent of ["pi", "claude", "codex", "opencode"] as const) {
+  for (const agent of ["pi", "claude", "opencode"] as const) {
     const detected = pane({ agent });
     expect(launchPhase(launch(), detected, AT + STARTING_SETTLE_MS)).toBe("launching");
     expect(launchPhase(launch(), detected, AT + STARTING_LIMIT_MS - 1)).toBe("launching");
@@ -67,16 +69,23 @@ test("a chat agent stays closed while its conversation is not readable yet", () 
 });
 
 test("an agent that reports its conversation only after the first prompt opens without one", () => {
-  // agy の会話 ID は最初のプロンプトの後に出る。待つと、プロンプトを送れないまま起動待ちになる。
-  const detected = pane({ agent: "agy" });
-  expect(launchPhase(launch(), detected, AT)).toBe("launching");
-  expect(launchPhase(launch(), detected, AT + STARTING_SETTLE_MS)).toBe("ready");
-  expect(launchPhase(launch(), pane({ agent: "agy", chat: true }), AT + STARTING_SETTLE_MS)).toBe(
-    "ready",
-  );
-  expect(
-    launchPhase(launch({ request: "failed", error: "timeout" }), detected, AT + STARTING_LIMIT_MS),
-  ).toBe("ready");
+  // agy の会話 ID は最初のプロンプトの後に出る。codex も最初のターンでセッションが
+  // できるまで報告しない。待つと、プロンプトを送れないまま起動待ちになる。
+  for (const agent of ["agy", "codex"] as const) {
+    const detected = pane({ agent });
+    expect(launchPhase(launch(), detected, AT)).toBe("launching");
+    expect(launchPhase(launch(), detected, AT + STARTING_SETTLE_MS)).toBe("ready");
+    expect(launchPhase(launch(), pane({ agent, chat: true }), AT + STARTING_SETTLE_MS)).toBe(
+      "ready",
+    );
+    expect(
+      launchPhase(
+        launch({ request: "failed", error: "timeout" }),
+        detected,
+        AT + STARTING_LIMIT_MS,
+      ),
+    ).toBe("ready");
+  }
 });
 
 test("an agent without chat opens as soon as it owns the terminal", () => {

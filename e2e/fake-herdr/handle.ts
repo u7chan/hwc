@@ -8,7 +8,6 @@ import {
   DEFAULT_PI_MODEL,
   START_FAILS_MODEL_ID,
   STARTUP_MODELS,
-  writeCodexThread,
 } from "../fixtures/scenario";
 import type { Claude } from "./claude";
 import type { FakeContext } from "./context";
@@ -34,6 +33,7 @@ export function createHandle(
     outputs,
     revisions,
     pendingPiSessions,
+    pendingCodexThreads,
     subscribers,
     foreground,
     send,
@@ -60,6 +60,7 @@ export function createHandle(
     appendRewindMarker,
     appendUserEntry,
     clearPiActivity,
+    startCodexThread,
     startPiActivity,
   } = pi;
   const { layout, splitPane } = paneLayouts;
@@ -317,6 +318,9 @@ export function createHandle(
           broadcast("pane.updated", { pane_id: paneId });
           return;
         }
+        // 実 Codex は最初のターンで thread を書く。ここでセッションが付き、次の取り直しで
+        // 会話ビューに切り替わる（docs/adr/codex-integration.md）。
+        await startCodexThread(paneId);
         await appendUserEntry(paneId, text);
         send(socket, { id, result: { type: "ok" } });
         broadcast("pane.updated", { pane_id: paneId });
@@ -338,16 +342,7 @@ export function createHandle(
           keys[0] === "enter" &&
           outputs.get(paneId)?.includes("› 1. Trust and continue")
         ) {
-          if (!target.agent_session) {
-            const sessionId = `thread_${paneId.replaceAll(":", "_")}`;
-            await writeCodexThread(root, sessionId, STARTUP_MODELS[0]!.id);
-            target.agent_session = {
-              agent: "codex",
-              source: "herdr:codex",
-              kind: "id",
-              value: sessionId,
-            };
-          }
+          // 信頼の確定は最初のターンではない。実 Codex と同じく、会話 ID は最初の本文送信で付く。
           outputs.set(paneId, "Codex is ready.\n");
           revisions.set(paneId, (revisions.get(paneId) ?? 0) + 1);
           setAgentStatus(paneId, "idle");
@@ -509,18 +504,13 @@ export function createHandle(
           pane.agent_session = { agent: "pi", source: "herdr:pi", kind: "path", value: path };
         }
         if (kind === "codex") {
-          const sessionId = `thread_${paneId.replaceAll(":", "_")}`;
           const config = args.find((arg) => arg.startsWith("model_reasoning_effort="));
           const effort = config
             ? (JSON.parse(config.slice("model_reasoning_effort=".length)) as string)
             : "high";
-          await writeCodexThread(root, sessionId, model, [], effort);
-          pane.agent_session = {
-            agent: "codex",
-            source: "herdr:codex",
-            kind: "id",
-            value: sessionId,
-          };
+          // 実 Codex は起動時に会話 ID を報告せず、最初のターンで thread を作る。
+          // 起動時は指定だけを預かり、`pane.send_input` が来てから書く。
+          pendingCodexThreads.set(paneId, { model, effort });
         }
         if (kind === "opencode" && args[0] === "--session" && args[1]) {
           pane.agent_session = {
