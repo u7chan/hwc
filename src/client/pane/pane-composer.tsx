@@ -1,6 +1,5 @@
 import type { ChatContext, ChatMessage, ChatUsage } from "../../server/chat/contract";
 import type { PaneState } from "../../server/herdr/state";
-import { isAgentKind, supportsChat } from "../../shared/agents";
 import { attachmentExtFromName, formatFileSize, MAX_ATTACHMENTS } from "../../shared/attachments";
 import type { ProjectEntry } from "../../shared/projects";
 import { attachmentUrl } from "../requests/panes";
@@ -102,9 +101,6 @@ export function PaneComposer(props: PaneComposerProps) {
   const { suggestions, suggested } = view.mentions;
   // path は空白を含み得て ID にならないので、並びの位置で付ける。
   const suggestionId = (index: number) => `hwc-mention-${pane.id}-${index}`;
-  // 会話を読めないエージェントはモデルも使用量も出せない。何も出さないと送り先が分からないので、
-  // 記号だけを置く（docs/adr/antigravity-integration.md）。
-  const markOnly = isAgentKind(pane.agent) && !supportsChat(pane.agent);
 
   return (
     <form
@@ -357,7 +353,7 @@ export function PaneComposer(props: PaneComposerProps) {
             />
           ) : null}
           <span class="hwc-input-tail">
-            {view.info === null && !view.infoLoading && view.meter === null && !markOnly ? null : (
+            {view.info === null && !view.infoLoading && view.meter === null ? null : (
               <span class="hwc-input-info">
                 <span class="hwc-input-agent" data-agent={agentGlyph(pane.agent)}>
                   <AgentGlyphIcon agent={pane.agent} size={14} />

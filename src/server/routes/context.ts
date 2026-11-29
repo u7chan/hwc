@@ -58,6 +58,9 @@ export type CreateAppOptions = {
   // 一覧や端末出力は使えるようにする。
   opencode?: SessionChatClient;
   codex?: SessionChatClient;
+  // Antigravity は会話を transcript.jsonl から読む。読めない構成でも、ペインの一覧や端末出力は
+  // 使えるようにする。
+  agy?: SessionChatClient;
   // Claude は transcript を読む。読めない構成（別ユーザー・別ホスト）でも、ペインの一覧や
   // 端末出力は使えるようにする。
   claude?: SessionChatClient;
@@ -116,6 +119,7 @@ export function createAppContext(options: CreateAppOptions) {
     chat,
     opencode,
     codex,
+    agy,
     claude,
     models,
     modelLabels,
@@ -217,6 +221,7 @@ export function createAppContext(options: CreateAppOptions) {
     chat,
     opencode,
     codex,
+    agy,
     claude,
     models,
     modelLabels,

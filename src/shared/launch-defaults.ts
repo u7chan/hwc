@@ -2,7 +2,7 @@ import {
   type AgentModel,
   isAgentEffort,
   isAgentModel,
-  type ModelAgentKind,
+  type ChatAgentKind,
   supportsModelSelection,
 } from "./agents";
 
@@ -10,7 +10,7 @@ import {
 // effort が null なのは、保存したときのモデルが effort に対応していなかった場合だけ。
 export type LaunchDefault = { model: AgentModel; effort: string | null };
 
-export type LaunchDefaults = Partial<Record<ModelAgentKind, LaunchDefault>>;
+export type LaunchDefaults = Partial<Record<ChatAgentKind, LaunchDefault>>;
 
 export function parseLaunchDefault(value: unknown): LaunchDefault | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;

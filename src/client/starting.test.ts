@@ -56,8 +56,21 @@ test("a chat agent stays closed while its conversation is not readable yet", () 
   }
 });
 
+test("an agent that reports its conversation only after the first prompt opens without one", () => {
+  // agy の会話 ID は最初のプロンプトの後に出る。待つと、プロンプトを送れないまま起動待ちになる。
+  const detected = pane({ agent: "agy" });
+  expect(launchPhase(launch(), detected, AT)).toBe("launching");
+  expect(launchPhase(launch(), detected, AT + STARTING_SETTLE_MS)).toBe("ready");
+  expect(launchPhase(launch(), pane({ agent: "agy", chat: true }), AT + STARTING_SETTLE_MS)).toBe(
+    "ready",
+  );
+  expect(
+    launchPhase(launch({ request: "failed", error: "timeout" }), detected, AT + STARTING_LIMIT_MS),
+  ).toBe("ready");
+});
+
 test("an agent without chat opens as soon as it owns the terminal", () => {
-  // 4 つの CLI はどれも会話を読む。チャットを持たないのは、hwc が知らないエージェント。
+  // 5 つの CLI はどれも会話を読む。チャットを持たないのは、hwc が知らないエージェント。
   const unknown = pane({ agent: "vim" });
   expect(launchPhase(launch(), unknown, AT)).toBe("launching");
   expect(launchPhase(launch(), unknown, AT + STARTING_SETTLE_MS)).toBe("ready");

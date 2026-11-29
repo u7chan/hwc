@@ -15,6 +15,8 @@ process.env.HWC_NO_OPEN = "1";
 process.env.PATH = `${join(fake.root, "bin")}:${process.env.PATH ?? ""}`;
 process.env.PI_CODING_AGENT_DIR = join(fake.root, "agent");
 process.env.CODEX_HOME = join(fake.root, "codex");
+// Antigravity の会話も架空の root だけを読む。実ホームの ~/.gemini は見ない。
+process.env.HWC_AGY_HOME = join(fake.root, "agy");
 // Claude の transcript も架空の root だけを読む。実ホームの ~/.claude は見ない。
 process.env.CLAUDE_CONFIG_DIR = join(fake.root, "claude");
 // グローバルスキルも架空のホームだけを読む。実ホームのスキルを画面に出さない。
