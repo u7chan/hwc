@@ -651,17 +651,21 @@ test.each(["codex", "opencode"] as const)(
 );
 
 const agyOutput = `gemini-4-neon-high\tGemini 4 Neon (High)
+gemini-4-neon-xhigh\tGemini 4 Neon (XHigh)
 gemini-4-neon-low\tGemini 4 Neon (Low)
 claude-opus-5-5-low\tClaude Opus 5.5 (Low)
+gemini-pro-orchestrator\tOrchestrator (Carbon)
+gemini-pro-orchestrator-neon\tOrchestrator (Neon)
 gemini-4-neon-high\tGemini 4 Neon (High)
 `;
 
 describe("Antigravity", () => {
-  test("candidates keep the CLI order, collapse duplicates and use one fixed provider", () => {
+  test("rows of one model become one candidate whose efforts keep the CLI order, with one fixed provider", () => {
     expect(parseAgyModels(agyOutput)).toEqual([
-      { provider: "agy", id: "gemini-4-neon-high" },
-      { provider: "agy", id: "gemini-4-neon-low" },
-      { provider: "agy", id: "claude-opus-5-5-low" },
+      { model: { provider: "agy", id: "gemini-4-neon" }, efforts: ["high", "xhigh", "low"] },
+      { model: { provider: "agy", id: "claude-opus-5-5" }, efforts: ["low"] },
+      { model: { provider: "agy", id: "gemini-pro-orchestrator" }, efforts: [] },
+      { model: { provider: "agy", id: "gemini-pro-orchestrator-neon" }, efforts: [] },
     ]);
   });
 
@@ -672,7 +676,23 @@ describe("Antigravity", () => {
     expect(() => parseAgyModels("not a model id\tLabel\n")).toThrow();
   });
 
-  test("startup passes only the selected model and reads candidates in the new pane's directory", async () => {
+  test("the picker lists models and efforts separately, and a model without efforts has none", async () => {
+    const client = createAgentModelsClient({ agyModels: async () => agyOutput });
+    const neon = { provider: "agy", id: "gemini-4-neon" };
+
+    expect((await client.list("agy", "/work/app")).map((model) => model.id)).toEqual([
+      "gemini-4-neon",
+      "claude-opus-5-5",
+      "gemini-pro-orchestrator",
+      "gemini-pro-orchestrator-neon",
+    ]);
+    expect(await client.efforts("agy", neon, "/work/app")).toEqual(["high", "xhigh", "low"]);
+    expect(
+      await client.efforts("agy", { provider: "agy", id: "gemini-pro-orchestrator" }, "/work/app"),
+    ).toEqual([]);
+  });
+
+  test("startup passes the id the CLI listed, rebuilt from the model and effort, and reads candidates in the new pane's directory", async () => {
     const directories: string[] = [];
     const client = createAgentModelsClient({
       agyModels: async (directory) => {
@@ -682,26 +702,68 @@ describe("Antigravity", () => {
     });
 
     expect(
-      await client.startArgs("agy", { provider: "agy", id: "gemini-4-neon-low" }, "/work/app"),
-    ).toEqual(["--model", "gemini-4-neon-low"]);
+      await client.startArgs("agy", { provider: "agy", id: "gemini-4-neon" }, "/work/app", "xhigh"),
+    ).toEqual(["--model", "gemini-4-neon-xhigh"]);
     expect(directories).toEqual(["/work/app"]);
+  });
+
+  test("a model without efforts starts with its id as it is", async () => {
+    const client = createAgentModelsClient({ agyModels: async () => agyOutput });
+
+    expect(
+      await client.startArgs(
+        "agy",
+        { provider: "agy", id: "gemini-pro-orchestrator-neon" },
+        "/work/app",
+      ),
+    ).toEqual(["--model", "gemini-pro-orchestrator-neon"]);
+  });
+
+  test("the CLI is asked once per startup, not once for the model and again for the effort", async () => {
+    let calls = 0;
+    const client = createAgentModelsClient({
+      agyModels: async () => {
+        calls += 1;
+        return agyOutput;
+      },
+    });
+
+    await client.startArgs("agy", { provider: "agy", id: "gemini-4-neon" }, "/work/app", "low");
+    expect(calls).toBe(1);
   });
 
   test("a model the CLI does not list is rejected instead of being passed through", async () => {
     const client = createAgentModelsClient({ agyModels: async () => agyOutput });
 
     await expect(
-      client.startArgs("agy", { provider: "agy", id: "gemini-9-unknown" }, "/work/app"),
+      client.startArgs("agy", { provider: "agy", id: "gemini-9-unknown" }, "/work/app", "low"),
+    ).rejects.toThrow("The selected model is not available");
+    await expect(
+      client.efforts("agy", { provider: "agy", id: "gemini-9-unknown" }, "/work/app"),
     ).rejects.toThrow("The selected model is not available");
   });
 
-  test("effort lives in the model id, so there are no separate levels to pick", async () => {
+  test("an effort the model does not offer is rejected, so no unlisted id reaches the CLI", async () => {
     const client = createAgentModelsClient({ agyModels: async () => agyOutput });
-    const selected = { provider: "agy", id: "gemini-4-neon-high" };
 
-    expect(await client.efforts("agy", selected, "/work/app")).toEqual([]);
-    await expect(client.startArgs("agy", selected, "/work/app", "high")).rejects.toThrow(
-      "The selected effort is not available",
-    );
+    await expect(
+      client.startArgs("agy", { provider: "agy", id: "claude-opus-5-5" }, "/work/app", "xhigh"),
+    ).rejects.toThrow("The selected effort is not available");
+    await expect(
+      client.startArgs(
+        "agy",
+        { provider: "agy", id: "gemini-pro-orchestrator" },
+        "/work/app",
+        "high",
+      ),
+    ).rejects.toThrow("The selected effort is not available");
+  });
+
+  test("a model that has efforts cannot start without one, because its bare id is not a model", async () => {
+    const client = createAgentModelsClient({ agyModels: async () => agyOutput });
+
+    await expect(
+      client.startArgs("agy", { provider: "agy", id: "gemini-4-neon" }, "/work/app"),
+    ).rejects.toThrow("The selected model requires an effort");
   });
 });

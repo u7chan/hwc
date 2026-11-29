@@ -46,7 +46,7 @@ export async function writeAgyTranscript(root: string, id = AGY_CHAT_SESSION) {
   const directory = join(root, "agy", "brain", id, ".system_generated", "logs");
   await mkdir(directory, { recursive: true });
   const base = { status: "DONE", created_at: "2026-01-01T00:00:00Z" } as const;
-  const planner = { ...base, source: "MODEL", type: "PLANNER_RESPONSE", model: "beam-small" };
+  const planner = { ...base, source: "MODEL", type: "PLANNER_RESPONSE", model: "beam-small-high" };
   const rows = [
     {
       ...base,
@@ -451,6 +451,8 @@ export const STARTUP_MODELS = [
       pi: ["low", "high"],
       codex: ["low", "medium", "high"],
       opencode: ["eco", "deep-review"],
+      // agy は段階を id の末尾に含めて返す（fake-agy が `beam-small-low` のように並べる）。
+      agy: ["low", "high"],
     },
   },
   {
@@ -460,13 +462,18 @@ export const STARTUP_MODELS = [
       pi: ["minimal", "low", "medium", "high", "xhigh", "max"],
       codex: ["high", "xhigh"],
       opencode: ["fast", "じっくり review"],
+      agy: ["high", "xhigh"],
     },
   },
-  { provider: "example", id: "@demo/beam-small", efforts: { pi: [], codex: [], opencode: [] } },
+  {
+    provider: "example",
+    id: "@demo/beam-small",
+    efforts: { pi: [], codex: [], opencode: [], agy: [] },
+  },
   {
     provider: "example",
     id: START_FAILS_MODEL_ID,
-    efforts: { pi: [], codex: [], opencode: [] },
+    efforts: { pi: [], codex: [], opencode: [], agy: [] },
   },
 ];
 
