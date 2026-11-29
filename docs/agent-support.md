@@ -125,7 +125,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 
 1. 表を直す前に、実装と ADR のどちらが正かを確認する。連携の方式や前提を変える場合は ADR を更新し、この表はその結果として直す
 2. エージェントを追加するときは、`AGENT_KINDS`、アイコン、`supportsModelSelection`、`ChatSource`、会話 reader、起動引数、UI の分岐、E2E fixture を同じ変更で揃える
-3. 会話表示を追加するときは、`ChatSource` と `SessionChatClient`、`GET /api/panes/:id/chat`、`pane.chat` を前提にしたクライアントの分岐（添付・引用・画像プレビュー・activity・コマンド）を確認する
+3. 会話表示を追加するときは、`ChatSource` と `SessionChatClient`、`GET /api/panes/:id/chat`、`pane.chat` を前提にしたクライアントの分岐（引用・画像プレビュー・activity・コマンド）を確認する（添付・定型文・プロジェクト候補は `pane.agent !== null` が前提）
 4. 表を更新したら、`bun run e2e:serve` で該当エージェントのペインを作り、起動・会話・送信・停止・モデル表示・コマンド候補・添付・要対応の表示を確認する。実 Herdr は使わない
 5. 変更後は `bun run fmt:check`、`bun run lint`、`bun run typecheck`、`bun run test` を通す
 
