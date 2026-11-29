@@ -494,7 +494,10 @@ describe("what the screen shows until the next reply", () => {
 
     // /new の直後は会話にモデルが無い。起動時の指定の代わりに、切り替えた値を預かる。
     const empty: ChatSnapshot = { ...t.snapshot(), model: null, effort: null };
-    expect(t.launchModels.apply(PANE, empty)).toMatchObject({ model: "opus", effort: "xhigh" });
+    expect(t.launchModels.apply(PANE, "claude", empty)).toMatchObject({
+      model: "opus",
+      effort: "xhigh",
+    });
   });
 });
 

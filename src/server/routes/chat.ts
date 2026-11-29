@@ -147,7 +147,7 @@ export function createChatHandlers(ctx: AppContext) {
         const live = await client.snapshot(source.agent === "pi" ? source.path : source.sessionId);
         // 解決済みの既定は捨てる。預かりは残すので、/new の後は読み直せる（docs/adr/agent-launch.md）。
         piDefaults.dropResolved(paneId, live.model);
-        const launched = launchModels.apply(paneId, live);
+        const launched = launchModels.apply(paneId, source.agent, live);
         // 切り替えた値は、次の応答が transcript に載るまで表示を補う（docs/adr/claude-integration.md）。
         const snapshot =
           source.agent === "claude" && modelSwitcher !== null
@@ -281,7 +281,7 @@ export function createChatHandlers(ctx: AppContext) {
       // 会話が読めるまでの表示だけに使う。シェルや、hwc 以外から起動したペインは空。
       c.header("cache-control", "no-store");
       if (pane.agent === null) return c.json({ model: null, effort: null });
-      return c.json(launchModels.read(paneId) ?? { model: null, effort: null });
+      return c.json(launchModels.read(paneId, pane.agent) ?? { model: null, effort: null });
     },
     activity: async (c: IdContext) => {
       const resolved = await resolvePane(c);

@@ -204,7 +204,7 @@ export function createModelSwitcher(
       current = apply(
         paneId,
         sessionId,
-        clients.launchModels.apply(paneId, await clients.chat.snapshot(sessionId)),
+        clients.launchModels.apply(paneId, "claude", await clients.chat.snapshot(sessionId)),
       );
     } catch {
       return failure("chat_unavailable");
@@ -219,7 +219,7 @@ export function createModelSwitcher(
       // モデルは切り替わった。effort の確認で失敗しても、表示は切り替わった事実に合わせる。
       // effort は CLI がモデルごとの保存値へ動かし得るので、確かめるまで補わない。
       switched.set(paneId, { sessionId, at: now(), model: resolved, effort: null });
-      clients.launchModels.remember(paneId, request.model, null);
+      clients.launchModels.remember(paneId, "claude", request.model, null);
     }
     if (plan.effort) {
       const outcome = await switchEffort(input);
@@ -233,7 +233,7 @@ export function createModelSwitcher(
       model: resolved ?? current.model,
       effort: request.effort,
     });
-    clients.launchModels.remember(paneId, request.model, request.effort);
+    clients.launchModels.remember(paneId, "claude", request.model, request.effort);
     return { ok: true };
   };
 

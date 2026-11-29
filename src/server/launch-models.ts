@@ -1,17 +1,31 @@
-import type { AgentModel } from "../shared/agents";
+import type { AgentKind, AgentModel } from "../shared/agents";
 import type { ChatSnapshot } from "./chat/contract";
 
-type LaunchSelection = { model: string; effort: string | null };
+type LaunchModel = { model: string; effort: string | null };
+type LaunchSelection = LaunchModel & { agent: AgentKind };
 
 // pi は最初のメッセージまでセッション JSONL を書かず、/new の後も同じ状態に戻る。
-// 起動時に指定した値は、ペインのエージェントが終わるまで表示の補いとして預かる。
+// 起動時に指定した値は、起動したエージェントが動いている間だけ表示の補いとして預かる。
 // 会話にモデルが載っても捨てないのは、/new が起動時の指定を引き継ぐため（docs/adr/agent-launch.md）。
 // 正はセッションのまま（docs/adr/agent-launch.md）。
 export function createLaunchModels() {
   const selections = new Map<string, LaunchSelection>();
 
-  const remember = (paneId: string, model: AgentModel, effort: string | null): void => {
-    selections.set(paneId, { model: model.id, effort });
+  const remember = (
+    paneId: string,
+    agent: AgentKind,
+    model: AgentModel,
+    effort: string | null,
+  ): void => {
+    selections.set(paneId, { agent, model: model.id, effort });
+  };
+
+  // 同じペインで前のエージェントを終了し、hwc の外で別のエージェントを起動すると、ペイン id は
+  // 変わらないまま預かりだけが残る（TUI の /quit は forget を通らない）。今のエージェントと
+  // 違う預かりは、そのペインのものとして使わない。
+  const selectionOf = (paneId: string, agent: string | null): LaunchSelection | null => {
+    const selection = selections.get(paneId);
+    return selection !== undefined && selection.agent === agent ? selection : null;
   };
 
   return {
@@ -20,16 +34,22 @@ export function createLaunchModels() {
       selections.delete(paneId);
     },
     // 起動の指定が無ければ、同じペインに残っている前回の選択を捨てる（`/new` が既定へ戻るため）。
-    select(paneId: string, model: AgentModel | null | undefined, effort: string | null): void {
-      if (model === null || model === undefined) selections.delete(paneId);
-      else remember(paneId, model, effort);
+    select(
+      paneId: string,
+      agent: AgentKind | null,
+      model: AgentModel | null | undefined,
+      effort: string | null,
+    ): void {
+      if (agent === null || model === null || model === undefined) selections.delete(paneId);
+      else remember(paneId, agent, model, effort);
     },
-    read(paneId: string): LaunchSelection | null {
-      return selections.get(paneId) ?? null;
+    read(paneId: string, agent: string | null): LaunchModel | null {
+      const selection = selectionOf(paneId, agent);
+      return selection === null ? null : { model: selection.model, effort: selection.effort };
     },
-    apply(paneId: string, snapshot: ChatSnapshot): ChatSnapshot {
-      const selection = selections.get(paneId);
-      if (selection === undefined) return snapshot;
+    apply(paneId: string, agent: string | null, snapshot: ChatSnapshot): ChatSnapshot {
+      const selection = selectionOf(paneId, agent);
+      if (selection === null) return snapshot;
       if (snapshot.model !== null) return snapshot;
       return {
         ...snapshot,

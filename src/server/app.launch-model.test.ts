@@ -22,7 +22,7 @@ function post(app: ReturnType<typeof createTestApp>["app"], path: string, body: 
 }
 
 function launchModelApp(options: { state?: AppState } = {}) {
-  const { app } = createTestApp({
+  return createTestApp({
     state: options.state ?? claudePanesState,
     panes: { split: async () => ({ paneId: "w1:p2" }) },
     models: {
@@ -35,11 +35,10 @@ function launchModelApp(options: { state?: AppState } = {}) {
       ],
     },
   });
-  return app;
 }
 
 test("a model chosen at launch is readable after the chat is not available", async () => {
-  const app = launchModelApp();
+  const { app } = launchModelApp();
   expect(
     (
       await post(app, "/api/panes/w1:p1/split", {
@@ -57,7 +56,7 @@ test("a model chosen at launch is readable after the chat is not available", asy
 });
 
 test("a launch without a model keeps no launch model", async () => {
-  const app = launchModelApp();
+  const { app } = launchModelApp();
   expect((await post(app, "/api/panes/w1:p1/split", { agent: "claude" })).status).toBe(200);
 
   expect(await (await app.request("/api/panes/w1:p2/launch-model")).json()).toEqual({
@@ -67,7 +66,7 @@ test("a launch without a model keeps no launch model", async () => {
 });
 
 test("a shell pane has no launch model", async () => {
-  const app = launchModelApp({ state });
+  const { app } = launchModelApp({ state });
   expect(await (await app.request("/api/panes/w1:p1/launch-model")).json()).toEqual({
     model: null,
     effort: null,
@@ -75,7 +74,7 @@ test("a shell pane has no launch model", async () => {
 });
 
 test("closing the pane drops the remembered launch model", async () => {
-  const app = launchModelApp();
+  const { app } = launchModelApp();
   expect(
     (
       await post(app, "/api/panes/w1:p1/split", {
@@ -93,8 +92,43 @@ test("closing the pane drops the remembered launch model", async () => {
   });
 });
 
+test("another agent in the same pane does not inherit the launch model", async () => {
+  const { app, store } = launchModelApp();
+  expect(
+    (
+      await post(app, "/api/panes/w1:p1/split", {
+        agent: "claude",
+        model: { provider: "claude", id: "sonnet" },
+        effort: "medium",
+      })
+    ).status,
+  ).toBe(200);
+
+  // hwc の外で前のエージェントを終了し、同じペインで agy を起動した状態。
+  store.push(
+    {
+      ...claudePanesState,
+      workspaces: claudePanesState.workspaces.map((workspace) => ({
+        ...workspace,
+        tabs: workspace.tabs.map((tab) => ({
+          ...tab,
+          panes: tab.panes.map((pane) =>
+            pane.id === "w1:p2" ? { ...pane, agent: "agy", chat: false } : pane,
+          ),
+        })),
+      })),
+    },
+    true,
+  );
+
+  expect(await (await app.request("/api/panes/w1:p2/launch-model")).json()).toEqual({
+    model: null,
+    effort: null,
+  });
+});
+
 test("the launch model endpoint rejects a missing pane and a missing state", async () => {
-  const app = launchModelApp();
+  const { app } = launchModelApp();
   expect((await app.request("/api/panes/w1:p9/launch-model")).status).toBe(404);
 
   const { app: unavailable } = createTestApp({
