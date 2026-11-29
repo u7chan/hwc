@@ -1,10 +1,9 @@
 import type { PaneState, WorkspaceState } from "../../server/herdr/state";
-import { MAX_PANES_PER_TAB } from "../../shared/panes";
 import { CloseConfirm } from "../CloseConfirm";
 import { CloseSpaceConfirm } from "../CloseSpaceConfirm";
 import { CreatePane } from "../CreatePane";
 import { DragGhost } from "../DragGhost";
-import { ArrowUpIcon, ChevronRightIcon, GitHubIcon, PlusIcon, TrashIcon } from "../icons";
+import { ArrowUpIcon, ChevronRightIcon, GitHubIcon, TrashIcon, WorktreeIcon } from "../icons";
 import { ImageViewer } from "../ImageViewer";
 import { Menu } from "../Menu";
 import { PaneMenu } from "../PaneMenu";
@@ -119,27 +118,6 @@ export function AppOverlays(props: AppOverlaysProps) {
                 branch={menuWorkspace.branch ?? null}
                 path={menuWorkspace.path ?? null}
               />
-              {menuWorkspace.tabs.map((tab) => {
-                const source = tab.panes[0];
-                const full = tab.panes.length >= MAX_PANES_PER_TAB;
-                return (
-                  <div key={tab.id}>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      class="hwc-menu-item"
-                      disabled={full || source === undefined}
-                      onClick={() => source && menu.openCreate(source.id)}
-                    >
-                      <PlusIcon size={14} />
-                      {menuWorkspace.tabs.length === 1
-                        ? "新しいペイン"
-                        : `${tab.label || tab.id} に新しいペイン`}
-                    </button>
-                    {full ? <p class="hwc-menu-note">このタブは 4 ペインまで</p> : null}
-                  </div>
-                );
-              })}
               {menu.pullRequest === null && menu.repoUrl === null ? null : (
                 <>
                   <hr class="hwc-menu-separator" />
@@ -200,7 +178,7 @@ export function AppOverlays(props: AppOverlaysProps) {
                     class="hwc-menu-item"
                     onClick={menu.openCreateWorktree}
                   >
-                    <PlusIcon size={14} />
+                    <WorktreeIcon size={14} />
                     新しいワークツリー
                   </button>
                 </>
