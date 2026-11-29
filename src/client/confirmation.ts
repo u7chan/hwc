@@ -4,6 +4,9 @@ import type { PaneInteraction } from "../shared/confirmation";
 
 export type ConfirmationAttempt = "sending" | "waiting" | "failed";
 
+// 画面を占める確認の種類。`confirm` はフォルダ信頼、`permission` はツール実行の承認。
+export type ConfirmationView = "confirm" | "permission" | "terminal" | "normal";
+
 export function confirmationView(props: {
   pane: Pick<PaneState, "agent" | "chat" | "agentStatus">;
   interaction: PaneInteraction | null;
@@ -11,7 +14,7 @@ export function confirmationView(props: {
   failed: boolean;
   // 会話の末尾に応答待ちのカードがあるか。カードから答えられる pi は端末へ倒さない。
   pending: boolean;
-}): "confirm" | "terminal" | "normal" {
+}): ConfirmationView {
   if (!supportsFolderTrust(props.pane.agent)) return "normal";
   // agy の質問カード。BFF が端末のダイアログと重ねて確かめた待ちだけが pending になり、Herdr の
   // 状態とは独立に出る。カードから「端末出力を見る」で切り替えたとき、端末出力の読み取りは
@@ -23,6 +26,13 @@ export function confirmationView(props: {
     // 読めなかった信頼確認は端末へ倒す。
     if (props.failed) return "terminal";
     return props.interaction.id === props.dismissedId ? "terminal" : "confirm";
+  }
+  if (props.interaction?.kind === "permission") {
+    // 承認は画面から読めたものだけが interaction になる。読めていれば、端末へ倒さず
+    // カードから答えられる。ターミナルへ切り替えた確認は同じ間だけ端末へ倒す。
+    // 承認を扱えるのは agy だけ。ペインの種別が変わっていたら送らない。
+    if (props.failed || props.pane.agent !== "agy") return "terminal";
+    return props.interaction.id === props.dismissedId ? "terminal" : "permission";
   }
   // 質問カードは会話から読める。端末出力の取得に失敗しても、カードがあるなら会話を出す。
   // 信頼確認（confirm）と interaction: terminal は上の判定を変えない。

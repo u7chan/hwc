@@ -7,13 +7,21 @@ import {
 } from "../../e2e/fixtures/folder-trust";
 import { pane, state, createFakeStore, createTestApp } from "./app.test-helpers";
 
+const trustPane = (agent: "codex" | "pi" | "agy") => ({
+  ...pane,
+  agent,
+  chat: agent !== "agy",
+  agentStatus: "working" as const,
+});
+
 function folderTrustApp(sendFailure?: Error, agent: "codex" | "pi" | "agy" = "codex") {
   let screen =
     agent === "pi" ? PI_TRUST_SCREEN : agent === "agy" ? AGY_TRUST_SCREEN : FOLDER_TRUST_SCREEN;
   let sends = 0;
   let inputs = 0;
   let stops = 0;
-  const agentPane = { ...pane, agent, chat: true, agentStatus: "working" as const };
+  // agy の信頼確認は会話が始まる前だけ。会話を持つペインでは、承認だけを読む。
+  const agentPane = trustPane(agent);
   const agentState: AppState = {
     ...state,
     workspaces: [

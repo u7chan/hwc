@@ -10,6 +10,7 @@ import {
   STARTUP_MODELS,
 } from "../fixtures/scenario";
 import type { Agy } from "./agy";
+import type { AgyPermission } from "./agy-permission";
 import type { Claude } from "./claude";
 import type { FakeContext } from "./context";
 import type { Layout } from "./layout";
@@ -28,6 +29,7 @@ export function createHandle(
   paneLayouts: Layout,
   claude: Claude,
   agy: Agy,
+  agyPermission: AgyPermission,
 ) {
   const {
     root,
@@ -348,6 +350,10 @@ export function createHandle(
           ? params.keys.filter((key): key is string => typeof key === "string")
           : [];
         if (await agy.keys(paneId, keys)) {
+          send(socket, { id, result: { type: "ok" } });
+          return;
+        }
+        if (await agyPermission.keys(paneId, keys)) {
           send(socket, { id, result: { type: "ok" } });
           return;
         }

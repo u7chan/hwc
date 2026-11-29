@@ -88,7 +88,9 @@ import { useSelectionToolbar } from "./pane/use-selection-toolbar";
 import { usePullRequest } from "./pull-request";
 import { confirmationView, type ConfirmationAttempt } from "./confirmation";
 import { PaneConfirmation } from "./PaneConfirmation";
+import { PanePermission } from "./PanePermission";
 import { canSend, canStop } from "./reply";
+import type { PermissionDecision } from "../shared/confirmation";
 import { isShellPane, type PaneContext } from "./select";
 import { SelectionToolbar } from "./SelectionToolbar";
 import { TemplateDialog } from "./TemplateDialog";
@@ -133,6 +135,7 @@ type PaneDetailProps = {
   dismissedConfirmation: string | null;
   confirmationAttempts: ReadonlyMap<string, ConfirmationAttempt>;
   onConfirmFolderTrust: (id: string) => void;
+  onConfirmPermission: (id: string, decision: PermissionDecision) => void;
   onDismissConfirmation: (id: string) => void;
   menuOpen: boolean;
   // クリア後の読み直しだけ、この詳細の実行口を一覧から使う。
@@ -178,6 +181,7 @@ export function PaneDetail(props: PaneDetailProps) {
     dismissedConfirmation,
     confirmationAttempts,
     onConfirmFolderTrust,
+    onConfirmPermission,
     onDismissConfirmation,
     menuOpen,
     onOpenMenu,
@@ -317,8 +321,11 @@ export function PaneDetail(props: PaneDetailProps) {
     return () => window.clearTimeout(timer);
   }, [sessionReset]);
 
+  // agy の承認は、Herdr が blocked と報告しない版でも画面から見つけたいので、会話を
+  // 出している間も端末の出力を読む。ただし読み取りに失敗しただけで端末表示へ倒すと、
+  // 会話が見えなくなるので、対話の本文がある間は failed を当てない。
   const { read, failed } = usePaneOutput(
-    pane.agent === "codex" || normalBody.kind === "output" ? pane.id : null,
+    pane.agent === "codex" || pane.agent === "agy" || normalBody.kind === "output" ? pane.id : null,
     outputVersion,
   );
   const interaction = read?.interaction ?? null;
@@ -326,7 +333,7 @@ export function PaneDetail(props: PaneDetailProps) {
     pane,
     interaction,
     dismissedId: dismissedConfirmation,
-    failed,
+    failed: failed && !(pane.agent === "agy" && normalBody.kind === "chat"),
     pending: snapshot?.pending !== undefined,
   });
   const readOnly = view !== "normal";
@@ -355,6 +362,8 @@ export function PaneDetail(props: PaneDetailProps) {
   const launchBlocked = launchPending && !readOnly;
   const confirmation =
     view === "confirm" && interaction?.kind === "folder-trust" ? interaction : null;
+  const permission =
+    view === "permission" && interaction?.kind === "permission" ? interaction : null;
   const output = read?.text ?? null;
   const outputEmpty = output !== null && output.trim() === "";
   // /compact の開始を観測できたときだけ、完了までの所要時間をログに添える。
@@ -947,7 +956,15 @@ export function PaneDetail(props: PaneDetailProps) {
                 aria-hidden={chatHidden ? "true" : undefined}
                 inert={chatHidden}
               >
-                {confirmation !== null ? (
+                {permission !== null ? (
+                  <PanePermission
+                    key={permission.id}
+                    permission={permission}
+                    attempt={confirmationAttempts.get(permission.id) ?? null}
+                    onDecide={(decision) => onConfirmPermission(permission.id, decision)}
+                    onDismiss={() => onDismissConfirmation(permission.id)}
+                  />
+                ) : confirmation !== null ? (
                   <PaneConfirmation
                     key={confirmation.id}
                     confirmation={confirmation}

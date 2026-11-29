@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createScenario } from "./fixtures/scenario";
 import { startFakeOpencode } from "./fake-opencode";
 import { createAgy } from "./fake-herdr/agy";
+import { createAgyPermission } from "./fake-herdr/agy-permission";
 import { createClaude } from "./fake-herdr/claude";
 import { createContext } from "./fake-herdr/context";
 import { createHandle } from "./fake-herdr/handle";
@@ -32,8 +33,9 @@ export async function startFakeHerdr(): Promise<FakeHerdr> {
   const pi = createPi(ctx, workspaces.setAgentStatus);
   const claude = createClaude(ctx, workspaces.setAgentStatus);
   const agy = createAgy(ctx, workspaces.setAgentStatus);
+  const agyPermission = createAgyPermission(ctx, workspaces.setAgentStatus);
   const paneLayouts = createLayout(ctx);
-  const handle = createHandle(ctx, pi, workspaces, paneLayouts, claude, agy);
+  const handle = createHandle(ctx, pi, workspaces, paneLayouts, claude, agy, agyPermission);
   const { sockets, subscribers, listeners, timers } = ctx;
 
   const server = net.createServer((socket) => {

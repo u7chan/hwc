@@ -238,6 +238,18 @@ Antigravity の `ask_question` は、`scratch` の `agy-ask`（`w3:p8`、要対�
 5. 端末側でカーソルやページを先に動かした後（実機では、端末で 1 問目を答えて複数選択の 2 ページ目へ進んだ状態）は、カードから答えると失敗の表示になり、ダイアログは動かない。このとき Herdr の状態は `done` だが、カードは残り、入力欄は閉じたままで、通常の送信は 409 `confirmation_pending` で拒否される。ブラウザからは再現できないので、架空 Herdr のソケット（起動ログの `hwc e2e socket: <path>`）へ `pane.send_keys` で `down` `enter` を送って確かめる。
 6. カードの「端末出力を見る」を押すと、端末のダイアログが読み取り専用で出て、「端末で応答してください。」と「会話に戻る」が出る。入力欄は閉じたままで、「会話に戻る」を押すとカードに戻る。端末出力を読むとダイアログは `terminal` と返るが、カードがある間は会話に戻る導線を消さない。
 
+## Antigravity の承認
+
+Antigravity の承認（permission prompt）は、`scratch` の `agy-permission`（`w3:p9`、要対応）で確かめる（[Antigravity 連携](adr/antigravity-integration.md)）。fixture は実機（agy 1.5.20 / Herdr 0.9.5）の画面を写したもので、`Run this command?` の下に `> 1. Yes, run command` と 2〜4 番の選択肢、フッター、status line を置く。架空 Herdr は `pane.send_keys` の `enter` か `esc` を受けるとダイアログを消し、コマンドの実行中の画面に変えて `idle` に戻す。
+
+1. `すべて` から `scratch` を開き、`agy-permission` を開く。会話の代わりに「承認が必要です」「このコマンドを実行しますか？」とコマンドの全文、`ターミナルで操作` / `拒否` / `承認` が出て、入力欄は閉じている。
+2. `/api/panes/w3:p9/output` の `interaction` は `{ kind: "permission", agent: "agy", command: "…" }` で、`command` は `Requesting permission for:` から `Run this command?` までを 1 行にしたものになる。
+3. `承認` を押す。押した間だけ「回答を送信しています…」が出て、架空 Herdr が Enter を受けると画面が `> running gh-demo.sh pr.create` に変わり、カードが消えて入力欄が戻る（ペインは `idle`）。
+4. 同じ id と同じ決定でもう一度押しても、キーは送られず 409 `confirmation_changed` になる。
+5. 拒否を確かめるときは e2e サーバーを起動し直し、`拒否` を押す。架空 Herdr が Esc を受け、同じようにカードが消える。
+6. 承認のダイアログが出ている間に通常の入力を送っても、409 `confirmation_pending` で拒否される。
+7. 画面の文言を変えた版（fixture の `Run this command?` や `> 1. Yes, run command` を変える）ではカードが出ず、閲覧のみの表示になる。
+
 ## Claude の実行中の段階
 
 Claude の帯は transcript の進行行から導く（[Claude 連携](adr/claude-integration.md)）。`quickstart`（`w2:p2`、待機）で確かめる。フィクスチャ専用の入力 `/activity` は実 Herdr には無い。送るとペインを `working` にし、架空の transcript へ 2 秒後に prompt と `api-request`、16 秒後に assistant の本文と `tool_use`、20 秒後に `tool_result` を追記する。prompt の 6 秒後から 500ms ごとに mod と同じ形の速度（`68.4`）を `<root>/claude/live/<session id>.json` へ上書きし、16 秒後に消す（[Claude 連携](adr/claude-integration.md)）。実在の `~/.claude` は読まない。

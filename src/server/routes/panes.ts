@@ -12,7 +12,7 @@ import {
   parseSplitBody,
   parseStartBody,
 } from "./panes-request";
-import { type AppState, findPane, type TabState } from "../herdr/state";
+import { type AppState, findPane, type PaneState, type TabState } from "../herdr/state";
 import type { PaneCloseAction } from "../../shared/pane-close";
 import { MAX_PANES_PER_TAB } from "../../shared/panes";
 import { isAgentKind, supportsFolderTrust } from "../../shared/agents";
@@ -30,12 +30,27 @@ export function createPanesHandlers(ctx: AppContext) {
     current,
     freshPane,
     folderTrust,
+    permissionPrompts,
     launchModels,
     piDefaults,
     resolvePane,
     resolveState,
     paneFailure,
   } = ctx;
+
+  // 承認と信頼確認は、画面に出ている間は通常の入力も停止も受け付けない。どちらも同じ
+  // TUI のダイアログで、送った本文の Enter が確認の確定になってしまう。
+  const dialogShown = async (pane: PaneState): Promise<boolean> => {
+    if (!supportsFolderTrust(pane.agent)) return false;
+    // agy の会話中に出るのは承認か `ask_question` のダイアログ。信頼確認は会話前にしか
+    // 出ないので、承認を先に読んでから、質問のダイアログを信頼確認と同じ経路で読む。
+    if (pane.agent === "agy" && pane.chat) {
+      if (await permissionPrompts.inspect(pane)) return true;
+      return (await folderTrust.inspect(pane)) !== null;
+    }
+    if (await folderTrust.inspect(pane)) return true;
+    return (await permissionPrompts.inspect(pane)) !== null;
+  };
 
   const closePane = createPaneCloser(store, panes);
   const exitCleanup = createExitCleanup(store, panes);
@@ -76,13 +91,19 @@ export function createPanesHandlers(ctx: AppContext) {
         const resolved = await resolvePane(c);
         if (!resolved.ok) return resolved.response;
         const { state, paneId, pane } = resolved;
-        folderTrust.retain(
-          state.workspaces.flatMap((workspace) =>
-            workspace.tabs.flatMap((tab) => tab.panes.map((item) => item.id)),
-          ),
+        const paneIds = state.workspaces.flatMap((workspace) =>
+          workspace.tabs.flatMap((tab) => tab.panes.map((item) => item.id)),
         );
+        folderTrust.retain(paneIds);
+        permissionPrompts.retain(paneIds);
         const output = await panes.read({ paneId, ...query.value });
-        const interaction = await folderTrust.inspect(pane);
+        // 会話中の agy に出るのは承認と `ask_question` だけで、信頼確認は会話前にしか出ない。
+        // 信頼確認の読み取りは空の画面を terminal と返すので、会話中に走らせると会話が一瞬
+        // 端末表示に落ちる。他のエージェントは信頼確認を先に読む。
+        const interaction =
+          pane.agent === "agy" && pane.chat
+            ? await permissionPrompts.inspect(pane)
+            : ((await folderTrust.inspect(pane)) ?? (await permissionPrompts.inspect(pane)));
         return c.json({ ...output, interaction });
       } catch (error) {
         return paneFailure(c, error);
@@ -117,6 +138,30 @@ export function createPanesHandlers(ctx: AppContext) {
         return paneFailure(c, error);
       }
     },
+    confirmPermission: async (c: IdContext) => {
+      const body = (await c.req.json().catch(() => null)) as {
+        id?: unknown;
+        decision?: unknown;
+      } | null;
+      if (typeof body?.id !== "string" || body.id.length === 0 || body.id.length > 128) {
+        return c.json({ error: "invalid_request" }, 400);
+      }
+      if (body.decision !== "approve" && body.decision !== "reject") {
+        return c.json({ error: "invalid_request" }, 400);
+      }
+      try {
+        const state = await store.refresh();
+        const pane = findPane(state, c.req.param("id"));
+        if (!pane) return c.json({ error: "pane_not_found" }, 404);
+        const result = await permissionPrompts.answer(pane, body.id, body.decision);
+        if (result === "changed") return c.json({ error: "confirmation_changed" }, 409);
+        // 送ったあとの状態を確かめられなかった。同じキーは再送しない。
+        if (result !== "done") return c.json({ error: result }, 502);
+        return c.json({ ok: true });
+      } catch (error) {
+        return paneFailure(c, error);
+      }
+    },
     input: async (c: IdContext) => {
       // body は JSON として読み切ってから text のバイト数で上限を見る。Content-Type の検証で
       // browser の cross-origin は preflight に落ちるが、LAN の非 browser client はここまで
@@ -133,10 +178,9 @@ export function createPanesHandlers(ctx: AppContext) {
       const pane = findPane(state, paneId);
       // 送信直前の状態で決める。下の fresh で上書きする。
       let agent = pane?.agent ?? null;
-      if (pane !== null && supportsFolderTrust(pane.agent)) {
+      if (pane !== null) {
         try {
-          if (await folderTrust.inspect(pane))
-            return c.json({ error: "confirmation_pending" }, 409);
+          if (await dialogShown(pane)) return c.json({ error: "confirmation_pending" }, 409);
         } catch (error) {
           return paneFailure(c, error);
         }
@@ -183,13 +227,15 @@ export function createPanesHandlers(ctx: AppContext) {
         if (fresh.agent === "pi" && fresh.agentStatus === "blocked") {
           return c.json({ error: "not_waiting" }, 409);
         }
-        // 種別が変わっていたら、新しい種別で信頼確認をやり直す。古い種別の確認結果で
-        // 信頼ダイアログへ本文を流さない。
-        if ((pane === null || fresh.agent !== pane.agent) && supportsFolderTrust(fresh.agent)) {
-          if (await folderTrust.inspect(fresh)) {
-            return c.json({ error: "confirmation_pending" }, 409);
-          }
-          // 信頼確認の読み取り中に状態が変わる。送信直前にもう一度確かめる。
+        // 最初の確認からここまでの間にダイアログが開くことがある（承認は操作の直前に
+        // 出る）。種別が同じでも、送る直前に必ず画面を読み直す。
+        if (await dialogShown(fresh)) {
+          return c.json({ error: "confirmation_pending" }, 409);
+        }
+        // 種別が変わっていたら、新しい種別の状態を取り直す。古い種別の確認結果で
+        // ダイアログへ本文を流さない。
+        if (pane === null || fresh.agent !== pane.agent) {
+          // 確認の読み取り中に状態が変わる。送信直前にもう一度確かめる。
           const afterTrust = await freshPane(paneId);
           if (afterTrust === null) return c.json({ error: "pane_not_found" }, 404);
           if (afterTrust.agent !== fresh.agent) {
@@ -251,14 +297,24 @@ export function createPanesHandlers(ctx: AppContext) {
         }
       }
 
+      // 確認のダイアログは working と blocked の間に出る。その間だけ画面を読み、止める操作が
+      // 確認への回答になってしまう経路を塞ぐ（docs/adr/agent-input.md）。それ以外の状態では
+      // 画面を読まないので、読めないペインでも従来どおりの no-op を返す。
+      if (pane.agentStatus === "working" || pane.agentStatus === "blocked") {
+        try {
+          if (await dialogShown(pane)) {
+            return c.json({ error: "confirmation_pending" }, 409);
+          }
+        } catch (error) {
+          return paneFailure(c, error);
+        }
+      }
+
       // 止まっているペインに Esc を送ると、入力欄やダイアログを閉じてしまう。
       // 画面が古いだけの再クリックは成功として扱い、状態の反映はイベントに任せる。
       if (pane.agentStatus !== "working") return c.json({ ok: true });
 
       try {
-        if (supportsFolderTrust(pane.agent) && (await folderTrust.inspect(pane))) {
-          return c.json({ error: "confirmation_pending" }, 409);
-        }
         await panes.stop({ paneId, agent: isAgentKind(pane.agent) ? pane.agent : null });
         return c.json({ ok: true });
       } catch (error) {

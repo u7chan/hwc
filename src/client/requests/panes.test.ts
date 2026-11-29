@@ -158,6 +158,25 @@ test("confirmation snapshots validate their identity, scope and submitted state"
   }
 });
 
+test("an approval snapshot keeps only agy prompts with a command and id", () => {
+  const permission = {
+    kind: "permission" as const,
+    id: "permission-1",
+    agent: "agy" as const,
+    command: "/opt/demo/bin/gh-demo.sh pr.create",
+    submitted: false,
+  };
+  expect(toPaneInteraction(permission)).toEqual(permission);
+  for (const value of [
+    { ...permission, agent: "codex" },
+    { ...permission, id: "" },
+    { ...permission, command: "" },
+    { ...permission, submitted: null },
+  ]) {
+    expect(toPaneInteraction(value)).toEqual({ kind: "terminal" });
+  }
+});
+
 test("the attachment urls keep the pane id and the saved name in single segments", () => {
   const upload = new URL(attachmentUploadUrl("w1:p2"), "http://localhost");
   expect(upload.pathname).toBe("/api/panes/w1%3Ap2/attachments");

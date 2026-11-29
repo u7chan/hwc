@@ -159,3 +159,33 @@ test("Antigravity shows the confirmation while its blocked trust prompt is on sc
     confirmationView({ ...base, interaction: null, pane: { ...agyPane, agentStatus: "idle" } }),
   ).toBe("normal");
 });
+
+test("an approval prompt from agy is answered on the card, not in the terminal", () => {
+  const agyPane = { agent: "agy" as const, chat: true, agentStatus: "blocked" as const };
+  const permission: PaneInteraction = {
+    kind: "permission",
+    id: "permission-1",
+    agent: "agy",
+    command: "/opt/demo/bin/gh-demo.sh pr.create",
+    submitted: false,
+  };
+  const base = {
+    pane: agyPane,
+    interaction: permission,
+    dismissedId: null,
+    failed: false,
+    pending: false,
+  };
+  expect(confirmationView(base)).toBe("permission");
+  // 送信中に楽観的に戻さない。画面が消えるまで同じカードを出す。
+  expect(confirmationView({ ...base, interaction: { ...permission, submitted: true } })).toBe(
+    "permission",
+  );
+  expect(confirmationView({ ...base, dismissedId: "permission-1" })).toBe("terminal");
+  expect(confirmationView({ ...base, dismissedId: "older" })).toBe("permission");
+  expect(confirmationView({ ...base, failed: true })).toBe("terminal");
+  // 承認を扱えるのは agy だけ。ペインが別のエージェントへ変わっていたら端末へ倒す。
+  expect(confirmationView({ ...base, pane: { ...agyPane, agent: "codex" } })).toBe("terminal");
+  // 画面が読めない承認は interaction にならない。agy は blocked のまま端末へ倒す。
+  expect(confirmationView({ ...base, interaction: null })).toBe("terminal");
+});

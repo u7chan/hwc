@@ -203,6 +203,18 @@
   white-space: pre-wrap;
 }
 
+.hwc-permission-command {
+  margin: var(--space-4) 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  font-family: var(--font-mono);
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .hwc-confirmation-text {
   margin: var(--space-4) 0;
 }
