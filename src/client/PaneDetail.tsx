@@ -93,7 +93,7 @@ import { isShellPane, type PaneContext } from "./select";
 import { SelectionToolbar } from "./SelectionToolbar";
 import { TemplateDialog } from "./TemplateDialog";
 import { selectionCopyText } from "./selection-copy";
-import { type PaneLaunchView } from "./starting";
+import { type PaneLaunchView, agentStarted } from "./starting";
 
 const NEW_SESSION_TIMEOUT_MS = 60_000;
 
@@ -395,9 +395,10 @@ export function PaneDetail(props: PaneDetailProps) {
       launchInfo === null,
   );
   // 会話を読めないペインは、hwc が預かっている起動時の指定でモデルを補う（docs/adr/agent-launch.md）。
+  // agy は会話 ID が付くまで pane.chat が false のままなので、起動の完了と同じ判定を使う。
   const launchModelInfo = useLaunchModel(
     pane.id,
-    pane.chat &&
+    agentStarted(pane) &&
       !readOnly &&
       snapshotInfo === null &&
       launchInfo === null &&

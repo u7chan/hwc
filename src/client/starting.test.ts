@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { PaneState } from "../server/herdr/state";
 import {
+  agentStarted,
   launchFailureMessage,
   launchPhase,
   STARTING_LIMIT_MS,
@@ -31,6 +32,15 @@ const launch = (overrides: Partial<PaneLaunch> = {}): PaneLaunch => ({
   waitForShell: true,
   error: null,
   ...overrides,
+});
+
+test("an agent that reports its conversation only after the first prompt counts as started", () => {
+  // 入力欄のモデルは、起動の完了と同じ判定で補う。
+  expect(agentStarted(pane({ agent: "agy" }))).toBe(true);
+  expect(agentStarted(pane({ agent: "agy", chat: true }))).toBe(true);
+  expect(agentStarted(pane({ agent: "claude" }))).toBe(false);
+  expect(agentStarted(pane({ agent: "claude", chat: true }))).toBe(true);
+  expect(agentStarted(pane({ agent: null }))).toBe(false);
 });
 
 test("a pending launch stays closed before the pane appears in the snapshot", () => {
