@@ -12,6 +12,22 @@ export const FOLDER_TRUST_SCREEN = `
   enter continue · esc back
 `;
 
+export const AGY_TRUST_SCREEN = `
+Accessing workspace:
+
+/workspace/acme-dashboard
+
+Do you trust the contents of this project?
+
+Antigravity CLI requires permission to read, edit, and execute files here.
+
+> Yes, I trust this folder
+  No, exit
+
+  ↑/↓ Navigate · enter Confirm
+                                                     auto · Gemini 4 Neon · high
+`;
+
 export const PI_TRUST_SCREEN = `
  /workspace ❯ pi
 

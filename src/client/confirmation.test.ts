@@ -114,3 +114,20 @@ test("agents without a known trust prompt keep their existing view behavior", ()
     ).toBe("normal");
   }
 });
+
+test("Antigravity shows the confirmation while its blocked trust prompt is on screen", () => {
+  const agyPane = { ...pane, agent: "agy", chat: false, agentStatus: "blocked" as const };
+  const agy: PaneInteraction = { ...interaction, agent: "agy" };
+  const base = {
+    pane: agyPane,
+    interaction: agy,
+    dismissedId: null,
+    failed: false,
+    pending: false,
+  };
+  expect(confirmationView(base)).toBe("confirm");
+  expect(confirmationView({ ...base, interaction: null })).toBe("terminal");
+  expect(
+    confirmationView({ ...base, interaction: null, pane: { ...agyPane, agentStatus: "idle" } }),
+  ).toBe("normal");
+});

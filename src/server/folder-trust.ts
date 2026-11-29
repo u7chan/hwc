@@ -18,6 +18,15 @@ const PI_DISCLOSURE =
 const PI_FOOTER = "↑↓ navigate  enter select  escape/ctrl+c cancel";
 const PI_PARENT = /^Trust parent folder \((.+)\)$/;
 
+const AGY_WORKSPACE = "Accessing workspace:";
+const AGY_TITLE = "Do you trust the contents of this project?";
+const AGY_DISCLOSURE = "Antigravity CLI requires permission to read, edit, and execute files here.";
+const AGY_SELECTED = "> Yes, I trust this folder";
+const AGY_CANCEL = "No, exit";
+const AGY_FOOTER = "↑/↓ Navigate · enter Confirm";
+// フッターの下に右寄せで出る status line。モデルや mode が変わるので本文は固定しない。
+const AGY_STATUS = /^[^·]+(?: · [^·]+){2,}$/;
+
 function fullPath(text: string): boolean {
   // 省略されたパスや折り返しから信頼対象を推測すると、画面に示す承認範囲がずれてしまう。
   const control = [...text].some((character) => {
@@ -52,6 +61,31 @@ function parseCodexFolderTrust(text: string): { directory: string } | null {
   if (tail.length === 0) return { directory: lines[1]! };
   const directory = tail.at(-1)!;
   if (tail.slice(0, -1).join(" ") !== CODEX_ROOT_WARNING || !fullPath(directory)) return null;
+  return { directory };
+}
+
+function parseAgyFolderTrust(text: string): { directory: string } | null {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const start = lines.lastIndexOf(AGY_WORKSPACE);
+  if (start === -1) return null;
+  const directory = lines[start + 1] ?? "";
+  if (!fullPath(directory)) return null;
+
+  const selected = lines.indexOf(AGY_SELECTED, start + 2);
+  if (selected === -1) return null;
+  // パスと選択肢の間を丸ごと比べる。パスが折り返された続きもここに入るので、
+  // 完全なパスを 1 行で読めない画面は承認しない。
+  const prompt = lines.slice(start + 2, selected);
+  if (oneLine(prompt.join(" ")) !== oneLine(`${AGY_TITLE} ${AGY_DISCLOSURE}`)) return null;
+  if (lines[selected + 1] !== AGY_CANCEL) return null;
+  if (oneLine(lines[selected + 2] ?? "") !== AGY_FOOTER) return null;
+
+  const tail = lines.slice(selected + 3);
+  if (tail.length > 1) return null;
+  if (tail.length === 1 && !AGY_STATUS.test(tail[0]!)) return null;
   return { directory };
 }
 
@@ -92,7 +126,9 @@ export function parseFolderTrust(
   agent: FolderTrustAgent,
   text: string,
 ): { directory: string } | null {
-  return agent === "codex" ? parseCodexFolderTrust(text) : parsePiProjectTrust(text);
+  if (agent === "codex") return parseCodexFolderTrust(text);
+  if (agent === "pi") return parsePiProjectTrust(text);
+  return parseAgyFolderTrust(text);
 }
 
 const CODEX_HINTS =
@@ -100,6 +136,7 @@ const CODEX_HINTS =
 const PI_TITLE_HINT = /Trust project folder\?/;
 const PI_OPTION_HINT =
   /Trust parent folder \(|Trust \(this session only\)|Do not trust \(this session only\)/;
+const AGY_OPTION_HINT = /> Yes, I trust this folder|No, exit|↑\/↓ Navigate · enter Confirm/;
 // `↑↓ navigate` は Pi の選択ダイアログ全般に付く。会話を持つペインでこれだけで確認と
 // みなすと、出力に含まれた通常のペインまで入力欄を閉じてしまう。信頼確認はセッションが
 // 始まる前（会話が無いとき）にだけ出るので、起動時だけは汎用のフッターも手掛かりにする。
@@ -107,6 +144,10 @@ const PI_DIALOG_HINT = /↑↓ navigate/;
 
 function looksLikeFolderTrust(agent: FolderTrustAgent, text: string, chat: boolean): boolean {
   if (agent === "codex") return CODEX_HINTS.test(text);
+  if (agent === "agy") {
+    // agy の信頼確認はセッション開始前だけ。会話中の同じ文言で入力欄を閉じない。
+    return !chat && (oneLine(text).includes(AGY_TITLE) || AGY_OPTION_HINT.test(text));
+  }
   if (PI_TITLE_HINT.test(text) && PI_OPTION_HINT.test(text)) return true;
   return !chat && PI_DIALOG_HINT.test(text);
 }

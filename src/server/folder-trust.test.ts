@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { FOLDER_TRUST_SCREEN, PI_TRUST_SCREEN } from "../../e2e/fixtures/folder-trust";
+import {
+  AGY_TRUST_SCREEN,
+  FOLDER_TRUST_SCREEN,
+  PI_TRUST_SCREEN,
+} from "../../e2e/fixtures/folder-trust";
 import { createFolderTrust, parseFolderTrust } from "./folder-trust";
 import type { PaneClient } from "./herdr/panes";
 import type { PaneState } from "./herdr/state";
@@ -15,6 +19,7 @@ const pane: PaneState = {
 };
 
 const piPane: PaneState = { ...pane, agent: "pi" };
+const agyPane: PaneState = { ...pane, agent: "agy" };
 
 test("the complete Codex folder disclosure identifies the directory being trusted", () => {
   expect(parseFolderTrust("codex", FOLDER_TRUST_SCREEN)).toEqual({
@@ -101,9 +106,57 @@ test.each([
   expect(parseFolderTrust("pi", screen)).toBeNull();
 });
 
+test("the complete Antigravity project trust prompt identifies the directory being trusted", () => {
+  expect(parseFolderTrust("agy", AGY_TRUST_SCREEN)).toEqual({
+    directory: "/workspace/acme-dashboard",
+  });
+});
+
+test("an Antigravity prompt wrapped by a narrow terminal is still approvable", () => {
+  const wrapped = AGY_TRUST_SCREEN.replace(
+    "Do you trust the contents of this project?",
+    "Do you trust the contents of this\nproject?",
+  ).replace(
+    "Antigravity CLI requires permission to read, edit, and execute files here.",
+    "Antigravity CLI requires permission to\nread, edit, and execute files here.",
+  );
+  expect(parseFolderTrust("agy", wrapped)).toEqual({ directory: "/workspace/acme-dashboard" });
+});
+
+test("an Antigravity prompt with a different status line is still approvable", () => {
+  const screen = AGY_TRUST_SCREEN.replace(
+    "auto · Gemini 4 Neon · high",
+    "plan · Gemini 4 Carbon · low",
+  );
+  expect(parseFolderTrust("agy", screen)).toEqual({ directory: "/workspace/acme-dashboard" });
+});
+
+test("an Antigravity prompt without the status line is still approvable", () => {
+  const screen = AGY_TRUST_SCREEN.replace(/\n\s+auto · [^\n]+\n?$/, "\n");
+  expect(parseFolderTrust("agy", screen)).toEqual({ directory: "/workspace/acme-dashboard" });
+});
+
+test.each([
+  AGY_TRUST_SCREEN.replace("> Yes, I trust this folder", "  Yes, I trust this folder").replace(
+    "  No, exit",
+    "> No, exit",
+  ),
+  AGY_TRUST_SCREEN.replace("Antigravity CLI requires", "Antigravity CLI needs"),
+  AGY_TRUST_SCREEN.replace("↑/↓ Navigate", "↑↓ move"),
+  AGY_TRUST_SCREEN.replace("/workspace/acme-dashboard", "/workspace/acme…board"),
+  AGY_TRUST_SCREEN.replace("/workspace/acme-dashboard", "/workspace/acme\n-dashboard"),
+  AGY_TRUST_SCREEN.replace("/workspace/acme-dashboard", "workspace/acme-dashboard"),
+  `${AGY_TRUST_SCREEN}\nUnexpected error`,
+])("incomplete, ambiguous or non-selected Antigravity prompts are not approvable: %j", (screen) => {
+  expect(parseFolderTrust("agy", screen)).toBeNull();
+});
+
 test("a prompt for another agent is never approvable", () => {
   expect(parseFolderTrust("pi", FOLDER_TRUST_SCREEN)).toBeNull();
   expect(parseFolderTrust("codex", PI_TRUST_SCREEN)).toBeNull();
+  expect(parseFolderTrust("agy", PI_TRUST_SCREEN)).toBeNull();
+  expect(parseFolderTrust("pi", AGY_TRUST_SCREEN)).toBeNull();
+  expect(parseFolderTrust("codex", AGY_TRUST_SCREEN)).toBeNull();
 });
 
 test("a pane that changes agent gets a new confirmation identity", async () => {
@@ -354,4 +407,42 @@ test("Pi project trust gets an identifier and is answered with only Enter", asyn
 test("an incomplete Pi prompt falls back to the terminal without an identifier", async () => {
   const { client } = setup({}, PI_TRUST_SCREEN.replace("escape/ctrl+c cancel", "esc cancel"));
   expect(await client.inspect(piPane)).toEqual({ kind: "terminal" });
+});
+
+test("Antigravity project trust gets an identifier and is answered with only Enter", async () => {
+  const { client, calls } = setup({}, AGY_TRUST_SCREEN);
+  const first = await client.inspect(agyPane);
+  expect(first).toMatchObject({
+    kind: "folder-trust",
+    agent: "agy",
+    directory: "/workspace/acme-dashboard",
+    submitted: false,
+  });
+  if (first?.kind !== "folder-trust") throw new Error("missing confirmation");
+  expect(await client.accept(agyPane, first.id)).toBe("done");
+  expect(calls.filter((call) => "confirm" in (call as object))).toEqual([
+    { confirm: { paneId: agyPane.id } },
+  ]);
+  expect(await client.inspect(agyPane)).toEqual({ ...first, submitted: true });
+});
+
+test("an incomplete Antigravity prompt falls back to the terminal without an identifier", async () => {
+  const { client } = setup({}, AGY_TRUST_SCREEN.replace("No, exit", "Exit"));
+  expect(await client.inspect(agyPane)).toEqual({ kind: "terminal" });
+});
+
+test("a normal Antigravity conversation that mentions the title is not a trust prompt", async () => {
+  const { client } = setup(
+    {},
+    "› Ask agy to do anything\n\nDo you trust the contents of this project?\n",
+  );
+  expect(await client.inspect({ ...agyPane, chat: true })).toBeNull();
+});
+
+test("a chatless Antigravity screen that only mentions the title stays read-only", async () => {
+  const { client } = setup(
+    {},
+    "› Ask agy to do anything\n\nDo you trust the contents of this project?\n",
+  );
+  expect(await client.inspect(agyPane)).toEqual({ kind: "terminal" });
 });

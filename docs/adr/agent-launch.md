@@ -12,7 +12,7 @@ hwc は新しいペインやワークツリーで、Pi / Claude / Codex / OpenCo
 
 - ペインの作成とエージェントの起動を分ける。作成は分割（またはワークツリーの作成）と rename まで、起動は新しいペインが状態に現れてから `POST /api/panes/:id/agent` で Herdr の `agent.start` を呼ぶ。起動を待つ間も入力欄は打てるが、送信は準備ができるまで閉じる
 - エージェント名は Herdr の制約に合わせて `hwc-<paneId>` を付ける。利用者のペイン名は label にだけ使う。cwd は指定せず Herdr の `terminal.new_cwd` に任せる
-- 分割直後の `agent_pane_busy` は、シェルが受け付けるまで短い間隔でリトライする。`agent_not_ready` はエージェントが起動して最初の画面で止まっている状態（信頼確認・初回画面）とみなし、成功として扱う。hwc からその画面は操作しない
+- 分割直後の `agent_pane_busy` は、シェルが受け付けるまで短い間隔でリトライする。`agent_not_ready` はエージェントが起動して最初の画面で止まっている状態（信頼確認・初回画面）とみなし、成功として扱う。起動の要求ではその画面を操作しない。フォルダ信頼確認だけは、専用ビューで既定の選択肢を答える（[入力](agent-input.md)）
 - hwc の画面からは、必ずモデルを明示して起動する。モデルが effort に対応するなら effort も選ぶ。既定はエージェントごとに 1 組を BFF が状態ディレクトリの `launch-defaults.json` に持ち、設定画面だけで変える。API はモデル未指定の起動も受け付ける
 - 候補の取り方と起動引数はエージェントごとの ADR（[pi](pi-integration.md)、[Claude](claude-integration.md)、[Codex](codex-integration.md)、[OpenCode](opencode-integration.md)、[Antigravity](antigravity-integration.md)）が定める。候補は各 CLI が返す値と順序を保ち、共通の段階へ変換しない（Antigravity だけは、id の末尾に含まれる段階を model と effort に分け、起動時に id へ組み直す）。選んだ値が起動する cwd で使えないときは、別の値へ黙って置き換えず起動失敗にする
 - 候補を読むために起動する CLI のプロセスから `HERDR_*` を外す。呼び出し元のペインの状態を Herdr へ報告させない
