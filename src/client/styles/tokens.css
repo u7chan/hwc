@@ -46,14 +46,14 @@
   --color-agent-claude: #c15f3c;
   /* エージェントのマークだけに使うブランド色。地の色や文字色には使わない。
      Claude はテーマごとの `--color-agent-claude` を使う。Pi の 3 色は明暗で
-     共通、本家がモノクロの Codex・OpenCode・Antigravity だけダークで濃さを反転する。 */
+     共通、本家がモノクロの Codex と OpenCode だけダークで濃さを反転する。
+     Antigravity は本家のフルカラーをアイコンの中で描くので、ここに色を持たない。 */
   --color-agent-pi-coral: #f09082;
   --color-agent-pi-blue: #4d9abf;
   --color-agent-pi-yellow: #f1be58;
   --color-agent-codex: #000000;
   --color-agent-opencode: #1f1f1f;
   --color-agent-opencode-shade: 0.2;
-  --color-agent-agy: #202124;
   /* Discord のブランド色。マークだけに使い、地の色や文字色には使わない。 */
   --color-discord: #5865f2;
 
@@ -658,7 +658,6 @@
   --color-agent-codex: #ffffff;
   --color-agent-opencode: #eeeeee;
   --color-agent-opencode-shade: 0.28;
-  --color-agent-agy: #ffffff;
 
   --ansi-0: #5c6370;
   --ansi-1: #ff7b86;

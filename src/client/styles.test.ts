@@ -102,7 +102,7 @@ test("the mark colours cover every agent and every marked path", async () => {
   const marks = await Bun.file("src/client/styles/parts/marks.css").text();
   const icons = await Bun.file("src/client/icons.tsx").text();
 
-  const missingAgents = ["pi", "claude", "codex", "opencode", "agy"].filter(
+  const missingAgents = ["pi", "claude", "codex", "opencode"].filter(
     (agent) => !marks.includes(`[data-agent="${agent}"]`),
   );
   const classes = [...icons.matchAll(/class="(hwc-[a-z-]*mark[a-z-]*)"/g)].map((match) => match[1]);
