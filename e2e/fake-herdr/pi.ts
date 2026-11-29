@@ -51,12 +51,14 @@ export function createPi(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
   };
 
   // 実 Codex は最初のターンで thread を作り、SessionStart フックがそこで会話 ID を報告する。
-  // 起動時に預かったモデルと effort で書き、指定の無いペインは既定で作る。
+  // 対象は Codex が動いているペインだけ。会話を持たないシェルや他のエージェントの入力で
+  // thread を作ると、実機に無い会話が生まれる。モデルは起動時に預かった指定を使う。
   const startCodexThread = async (paneId: string): Promise<void> => {
     const pane = findPane(paneId);
-    if (pane === null || pane.agent_session) return;
+    const agent = ctx.snapshot.agents?.find((item) => item.pane_id === paneId)?.agent ?? null;
     const pending = pendingCodexThreads.get(paneId);
     pendingCodexThreads.delete(paneId);
+    if (pane === null || agent !== "codex" || pane.agent_session) return;
     const sessionId = `thread_${paneId.replaceAll(":", "_")}`;
     await writeCodexThread(
       root,
@@ -133,7 +135,13 @@ export function createPi(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
           { type: "agentMessage", id: `a${sendCount}`, text: "E2E: Codex の返答です。" },
         ],
       });
-      await writeCodexThread(root, session.value, fixture.thread.model, fixture.turns);
+      await writeCodexThread(
+        root,
+        session.value,
+        fixture.thread.model,
+        fixture.turns,
+        fixture.thread.reasoningEffort,
+      );
       return;
     }
     const path = session?.kind === "path" ? session.value : null;

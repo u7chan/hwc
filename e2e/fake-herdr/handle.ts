@@ -342,9 +342,7 @@ export function createHandle(
           keys[0] === "enter" &&
           outputs.get(paneId)?.includes("› 1. Trust and continue")
         ) {
-          if (!target.agent_session) {
-            await startCodexThread(paneId);
-          }
+          // 信頼の確定は最初のターンではない。実 Codex と同じく、会話 ID は最初の本文送信で付く。
           outputs.set(paneId, "Codex is ready.\n");
           revisions.set(paneId, (revisions.get(paneId) ?? 0) + 1);
           setAgentStatus(paneId, "idle");
