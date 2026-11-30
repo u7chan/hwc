@@ -8,19 +8,24 @@ export const MENU_MIN_WIDTH = 220;
 
 export type MenuPlacement = { top: number; right: number };
 export type MenuSide = "below" | "above";
+// 縦位置は side、横位置は align。end はトリガーの右端、start は左端にメニューの端を揃える。
+export type MenuAlign = "start" | "end";
 
 export function menuPlacement(
-  rect: { top: number; bottom: number; right: number },
+  rect: { top: number; bottom: number; left: number; right: number },
   viewport: { width: number; height: number },
   height: number,
   width = MENU_MIN_WIDTH,
   side: MenuSide = "below",
+  align: MenuAlign = "end",
 ): MenuPlacement {
   const requested = side === "above" ? rect.top - MENU_GAP - height : rect.bottom + MENU_GAP;
   const top = Math.max(MENU_MARGIN, Math.min(requested, viewport.height - height - MENU_MARGIN));
+  // 配置は right で持つので、start は左端から幅を足して右端に直す。
+  const anchor = align === "start" ? rect.left + width : rect.right;
   const right = Math.max(
     MENU_MARGIN,
-    Math.min(viewport.width - rect.right, viewport.width - width - MENU_MARGIN),
+    Math.min(viewport.width - anchor, viewport.width - width - MENU_MARGIN),
   );
   return { top, right };
 }
@@ -35,12 +40,22 @@ type MenuProps = {
   // 入力欄の下に置くメニューは上へ開く。同じ id を複数のメニューが持たないよう、
   // 呼び出し側が id を指定できるようにする。
   side?: MenuSide;
+  // 左端のトリガーから開くメニューは start。end のままだと、左へはみ出して隣の領域に被さる。
+  align?: MenuAlign;
   id?: string;
   children: ComponentChildren;
 };
 
 export function Menu(props: MenuProps) {
-  const { trigger, open, onClose, onExited, closeOnScroll = false, side = "below" } = props;
+  const {
+    trigger,
+    open,
+    onClose,
+    onExited,
+    closeOnScroll = false,
+    side = "below",
+    align = "end",
+  } = props;
   const card = useRef<HTMLDivElement>(null);
   const [placement, setPlacement] = useState<MenuPlacement>({
     top: MENU_MARGIN,
@@ -60,6 +75,7 @@ export function Menu(props: MenuProps) {
         node.offsetHeight,
         node.offsetWidth,
         side,
+        align,
       );
       setPlacement((current) =>
         current.top === next.top && current.right === next.right ? current : next,
@@ -69,7 +85,7 @@ export function Menu(props: MenuProps) {
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [trigger, side, open]);
+  }, [trigger, side, align, open]);
 
   // 開いていたメニューが閉じたときだけ、フォーカスをトリガーへ戻す。閉じたまま最初に
   // 描画された回でも戻すと、触れてもいないトリガーにフォーカスの枠が出る。

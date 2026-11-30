@@ -658,7 +658,9 @@
   white-space: nowrap;
 }
 
-/* 入力に足す操作。送信の主操作と競合しないよう、控えめな面にする。 */
+/* 入力に足す操作。隣の送信（アクセント面）と面が並ぶと、入力欄の中に箱が 2 つ見える。
+   静止時は面を付けず線だけにする。面が無いので見える大きさはアイコンで決まり、押す範囲は
+   タップ目標の --tap のまま残せる。押せることは押下中・開いている間の面で示す。 */
 .hwc-add {
   flex: none;
   display: grid;
@@ -667,14 +669,24 @@
   height: var(--tap);
   border: 0;
   border-radius: var(--radius-control);
-  background: var(--color-raised);
-  color: var(--color-text);
+  background: transparent;
+  color: var(--color-secondary);
   cursor: pointer;
   transition: background-color var(--duration-hover) ease;
 }
 
-.hwc-add:hover {
-  background: var(--color-selected);
+.hwc-add:active,
+.hwc-add[aria-expanded="true"] {
+  background: var(--color-raised);
+  color: var(--color-text);
+}
+
+/* タッチ端末は hover が押したあとも残るので、ポインタの画面だけにする。 */
+@media (hover: hover) {
+  .hwc-add:hover {
+    background: var(--color-raised);
+    color: var(--color-text);
+  }
 }
 
 /* シェルのペインをエージェントに変える入口。会話ペインの + と同じ位置・同じ高さに置く。 */
@@ -720,6 +732,16 @@
   padding-bottom: var(--space-2);
 }
 
+/* 分割は PC のポインタ操作が前提なので、押す範囲にタップ目標の 44px は取らない。
+   + は 1 行のとき入力欄の左に置く。単体表示の + も左端なので、情報の隣に置くと位置が
+   変わる。order は DOM の差し替えで済ませず CSS で持つ（ComposerAdd を分岐させない）。 */
+.hwc-split-cell[data-compact="true"] .hwc-add {
+  order: -1;
+  align-self: center;
+  width: 32px;
+  height: 32px;
+}
+
 /* 入力欄と情報・送信を同じ行に置く。開閉ボタンが無いので右の余白も詰める。 */
 .hwc-split-cell[data-compact="true"] .hwc-input-frame {
   flex-direction: row;
@@ -749,10 +771,9 @@
   padding-right: var(--space-2);
 }
 
+/* 枠の直接の子にして、+ と情報・送信を別々に並べる。包みのままでは + を入力欄の左へ出せない。 */
 .hwc-split-cell[data-compact="true"] .hwc-input-actions {
-  flex: 0 1 auto;
-  min-width: 0;
-  padding: 0;
+  display: contents;
 }
 
 .hwc-split-cell[data-compact="true"] .hwc-input-tail {
@@ -783,8 +804,9 @@
   flex-basis: 100%;
 }
 
-.hwc-split-cell[data-compact="true"] .hwc-input[data-wrapped] .hwc-input-actions {
-  flex: 1 1 100%;
+/* + は DOM 順（入力欄の次）へ戻す。-1 のままだと + だけが入力欄の上の行に残る。 */
+.hwc-split-cell[data-compact="true"] .hwc-input[data-wrapped] .hwc-add {
+  order: 0;
 }
 
 /* 600px を切ると、バーの 48px が入力欄を圧迫する。バーを隠して数値を優先する。
