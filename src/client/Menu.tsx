@@ -69,15 +69,22 @@ export function Menu(props: MenuProps) {
     return () => observer.disconnect();
   }, [trigger, side]);
 
+  // 開いていたメニューが閉じたときだけ、フォーカスをトリガーへ戻す。閉じたまま最初に
+  // 描画された回でも戻すと、触れてもいないトリガーにフォーカスの枠が出る。
+  const wasOpen = useRef(false);
   useLayoutEffect(() => {
     const node = card.current;
     if (node === null) return;
     if (open) {
       const first = node.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)');
       (first ?? node).focus({ preventScroll: true });
-    } else if (node.contains(document.activeElement) || document.activeElement === document.body) {
+    } else if (
+      wasOpen.current &&
+      (node.contains(document.activeElement) || document.activeElement === document.body)
+    ) {
       trigger.focus({ preventScroll: true });
     }
+    wasOpen.current = open;
   }, [open, trigger]);
 
   // CSS の完了を待ってから外す。動きを減らす設定では animation が無く、その場で外れる。
