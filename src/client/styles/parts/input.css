@@ -809,6 +809,13 @@
   order: 0;
 }
 
+/* 下の行の残り幅を取らせる。auto のままだと、枠より自然幅が大きいセルで縮む前に折り返され、
+   情報と送信が 3 段目へ落ちて + だけが 2 段目に残る。basis を 0 にすれば同じ行に収まり、
+   足りない分はモデル名の省略で吸収される。 */
+.hwc-split-cell[data-compact="true"] .hwc-input[data-wrapped] .hwc-input-tail {
+  flex: 1 1 0%;
+}
+
 /* 600px を切ると、バーの 48px が入力欄を圧迫する。バーを隠して数値を優先する。
    1440px 幅で分割したセル（約 550px）はここに落ちる。 */
 @container hwc-cell (max-width: 600px) {
