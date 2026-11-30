@@ -15,6 +15,8 @@ const MAX_INLINE_DEPTH = 8;
 
 const SAFE_SCHEMES = new Set(["http", "https", "mailto"]);
 
+const BREAK_TAG = /^<br[ \t]*\/?>/i;
+
 // 段落内で 1 つを共有する。
 type ScanState = { attempts: number };
 
@@ -172,11 +174,15 @@ function linkNode(href: string, text: string): MdInline {
 }
 
 // 生 HTML は解釈しない。自動リンクでなければ null を返し、`<` はそのまま本文の文字として扱う。
+// `<br>` だけは例外で、表のセルは 1 行しか書けず、エージェントが改行に使う手段が他に無いため break に読む。
+// 属性つきの `<br class="x">` や他のタグまで広げると、生 HTML の解釈を始めることになるので読まない。
 function readAngle(
   text: string,
   start: number,
   allowLinks: boolean,
 ): { node: MdInline; end: number } | null {
+  const lineBreak = BREAK_TAG.exec(text.slice(start, start + 16));
+  if (lineBreak !== null) return { node: { kind: "break" }, end: start + lineBreak[0].length };
   if (!allowLinks) return null;
   const gt = text.indexOf(">", start + 1);
   if (gt === -1 || gt - start > 2048) return null;
