@@ -48,6 +48,8 @@ export function Menu(props: MenuProps) {
   });
 
   // 文言の折り返しや会話取得後の注記で大きさが変わるため、項目数から高さを推測しない。
+  // トリガーは描画のあとに動く（分割セルの + は情報の読み込みや折り返しで動く）ので、
+  // 開くたびに測り直す。mount 時の位置のままだと、動く前の + を基準に開いてしまう。
   useLayoutEffect(() => {
     const node = card.current;
     if (node === null) return;
@@ -67,7 +69,7 @@ export function Menu(props: MenuProps) {
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [trigger, side]);
+  }, [trigger, side, open]);
 
   // 開いていたメニューが閉じたときだけ、フォーカスをトリガーへ戻す。閉じたまま最初に
   // 描画された回でも戻すと、触れてもいないトリガーにフォーカスの枠が出る。
