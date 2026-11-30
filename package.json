@@ -13,13 +13,13 @@
     "e2e:serve": "bun e2e/serve.ts"
   },
   "dependencies": {
-    "hono": "^4.13.19",
+    "hono": "^4.13.23",
     "preact": "^11.2.0"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
-    "oxfmt": "^0.79.0",
-    "oxlint": "^1.94.0",
+    "oxfmt": "^0.80.0",
+    "oxlint": "^1.95.0",
     "typescript": "^7.0.2"
   }
 }
