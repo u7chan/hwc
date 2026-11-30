@@ -1,4 +1,4 @@
-import { appendFile } from "node:fs/promises";
+import { appendFile, readFile } from "node:fs/promises";
 import {
   AGY_ASK_QUESTIONS,
   AGY_ASK_START,
@@ -6,7 +6,14 @@ import {
   agyAskStatus,
   renderAgyAsk,
 } from "../fixtures/agy-question";
-import { AGY_ASK_RESULT_STEP, AGY_ASK_SESSION, agyAskTranscriptPath } from "../fixtures/scenario";
+import {
+  AGY_ASK_RESULT_STEP,
+  AGY_ASK_SESSION,
+  AGY_CHAT_SESSION,
+  agyAskTranscriptPath,
+  agyRequest,
+  agyTranscriptPath,
+} from "../fixtures/scenario";
 import type { FakeContext } from "./context";
 import type { SetAgentStatus } from "./workspaces";
 
@@ -21,8 +28,85 @@ type Dialog = { view: AgyAskView; answers: string[] };
 // 確定すると、結果の行を transcript へ追記する。Herdr の状態は実機の観測に合わせ、1 つ選ぶページだけを
 // blocked にして、複数選択のページと Write-in の入力中は done にする。
 export function createAgy(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
-  const { root, outputs, revisions, broadcast, findPane } = ctx;
+  const { root, outputs, revisions, broadcast, findPane, later } = ctx;
   const dialogs = new Map<string, Dialog>();
+  const liveReplies = new Map<string, symbol>();
+
+  // 実 agy と同じく、生成中は画面だけを更新し、応答が確定してから transcript へ書く。
+  const startLiveReply = async (paneId: string, text: string, keys: readonly string[]) => {
+    const prompt = text.trim();
+    if (
+      prompt !== "/live-output" ||
+      !keys.includes("enter") ||
+      findPane(paneId)?.agent_session?.value !== AGY_CHAT_SESSION
+    )
+      return false;
+    if (liveReplies.has(paneId)) return true;
+    const run = Symbol();
+    liveReplies.set(paneId, run);
+
+    const path = agyTranscriptPath(root, AGY_CHAT_SESSION);
+    const index = (await readFile(path, "utf8")).trimEnd().split("\n").length;
+    const append = (row: Record<string, unknown>) =>
+      appendFile(
+        path,
+        `${JSON.stringify({ status: "DONE", created_at: new Date().toISOString(), ...row })}\n`,
+      );
+    const show = (body: string, working: boolean) => {
+      const rule = "─".repeat(55);
+      const footer = working ? "esc to cancel" : "? for shortcuts";
+      outputs.set(
+        paneId,
+        [
+          "Antigravity CLI (demo)",
+          "",
+          "> 以前の発言",
+          "  以前の返答",
+          "",
+          `> ${prompt}`,
+          "",
+          body,
+          ...(working ? ["⣻  Generating…", "└ Tokens: 30"] : []),
+          rule,
+          "> 端末側の下書き",
+          "  下書きの続き",
+          rule,
+          `${footer}            auto · Beam Small · high`,
+        ].join("\n"),
+      );
+      revisions.set(paneId, (revisions.get(paneId) ?? 0) + 1);
+    };
+    const first = Array.from({ length: 20 }, (_, i) => `  架空の灯台記録 ${i + 1}`).join("\n");
+    const partial = `${first}\n  \x1b[36m波止場を確認しています…\x1b[0m`;
+    await append({
+      step_index: index,
+      source: "USER_EXPLICIT",
+      type: "USER_INPUT",
+      content: agyRequest(prompt),
+    });
+    show(partial, true);
+    setAgentStatus(paneId, "working");
+
+    later(async () => {
+      if (liveReplies.get(paneId) === run) show(`${partial}\n  灯台の明かりを確認しました。`, true);
+    }, 4_000);
+    later(async () => {
+      if (liveReplies.get(paneId) !== run) return;
+      liveReplies.delete(paneId);
+      if (findPane(paneId)?.agent_status !== "working") return;
+      const content = "港の点検が完了しました。";
+      await append({
+        step_index: index + 1,
+        source: "MODEL",
+        type: "PLANNER_RESPONSE",
+        model: "beam-small-high",
+        content,
+      });
+      show(`  ${content}`, false);
+      setAgentStatus(paneId, "done");
+    }, 11_000);
+    return true;
+  };
 
   const isAsk = (paneId: string): boolean => {
     const session = findPane(paneId)?.agent_session ?? null;
@@ -143,8 +227,12 @@ export function createAgy(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
   };
 
   return {
-    // `pane.send_keys`。ダイアログを持つペインだけが受ける。
     async keys(paneId: string, keys: readonly string[]): Promise<boolean> {
+      if (keys.some((key) => key === "esc" || key === "escape") && liveReplies.delete(paneId)) {
+        // 中断しても端末には生成途中の行が残る。
+        setAgentStatus(paneId, "idle");
+        return true;
+      }
       const dialog = dialogOf(paneId);
       if (dialog === null) return false;
       for (const key of keys) {
@@ -154,8 +242,8 @@ export function createAgy(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
       }
       return true;
     },
-    // `pane.send_input` の本文。Write-in の入力欄にだけ入る。キーが続けば順に押す。
     async input(paneId: string, text: string, keys: readonly string[]): Promise<boolean> {
+      if (await startLiveReply(paneId, text, keys)) return true;
       const dialog = dialogOf(paneId);
       if (dialog === null) return false;
       if (dialog.view.writeIn !== null) {

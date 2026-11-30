@@ -59,7 +59,8 @@ import { ProjectDialog } from "./ProjectDialog";
 import { useProjects } from "./use-projects";
 import { ArrowDownIcon, StatusMark } from "./icons";
 import { useElementWidth } from "./app/use-element-width";
-import { usePaneOutput } from "./output";
+import { liveOutputTurn, usePaneOutput } from "./output";
+import { AgyLiveOutput } from "./pane/agy-live-output";
 import { ChatLog } from "./pane/chat-log";
 import { OutputSkeleton } from "./pane/empty";
 import { FilePreview } from "./pane/file-preview";
@@ -218,6 +219,8 @@ export function PaneDetail(props: PaneDetailProps) {
   // 会話は DOM に残してスクロール位置を保ち、表示だけを差し替える。
   const chatHidden = treeOverlay || previewOpen;
   const [stopping, setStopping] = useState(false);
+  // ツリーや質問でプレビューを外しても、同じターンなら手動で畳んだ選択を保つ。
+  const [collapsedOutputTurn, setCollapsedOutputTurn] = useState<string | null>(null);
   const [switchOpen, setSwitchOpen] = useState(false);
   const { outputVersion, requestOutputRefresh } = useOutputVersion();
 
@@ -366,6 +369,13 @@ export function PaneDetail(props: PaneDetailProps) {
     view === "permission" && interaction?.kind === "permission" ? interaction : null;
   const output = read?.text ?? null;
   const outputEmpty = output !== null && output.trim() === "";
+  const previewLiveOutput =
+    pane.agent === "agy" &&
+    body.kind === "chat" &&
+    !chatHidden &&
+    !launching &&
+    pendingView === null;
+  const outputTurn = previewLiveOutput && !failed ? liveOutputTurn(pane, body, stopping) : null;
   // /compact の開始を観測できたときだけ、完了までの所要時間をログに添える。
   // リロードやペイン切り替えでは失う（永続化は別スコープ）。
   const compactionAt = snapshot?.compaction?.at ?? null;
@@ -1077,6 +1087,16 @@ export function PaneDetail(props: PaneDetailProps) {
             </div>
           </div>
 
+          {previewLiveOutput ? (
+            <AgyLiveOutput
+              key={pane.id}
+              screen={output}
+              turn={outputTurn}
+              scheme={scheme}
+              collapsedTurn={collapsedOutputTurn}
+              onCollapseChange={setCollapsedOutputTurn}
+            />
+          ) : null}
           {body.kind === "chat" ? (
             <LiveStatus
               open={replying || compacting}
