@@ -241,10 +241,45 @@ test("an image-only paragraph is collected for a horizontal row", () => {
   assert.equal(imageOnlyNodes(parseInline("")), null);
 });
 
-test("生 HTML はタグを解釈せず文字として扱う", () => {
+test("`<br>` 以外の生 HTML はタグを解釈せず文字として扱う", () => {
   assert.deepEqual(parseInline("前 <b>太字</b> 後"), [text("前 <b>太字</b> 後")]);
   assert.deepEqual(parseInline("<script>alert(1)</script>"), [text("<script>alert(1)</script>")]);
   assert.deepEqual(parseInline("<id> と <name>"), [text("<id> と <name>")]);
+});
+
+test("`<br>` は改行になる", () => {
+  const expected = [text("前"), { kind: "break" }, text("後")];
+  assert.deepEqual(parseInline("前<br>後"), expected);
+  assert.deepEqual(parseInline("前<br/>後"), expected);
+  assert.deepEqual(parseInline("前<br />後"), expected);
+  assert.deepEqual(parseInline("前<BR>後"), expected);
+  // 表のセルでは、これが箇条書き風の複数行を作る唯一の手段になる。
+  assert.deepEqual(parseInline("・通常の高度なソフトウェア開発<br>・一般的な高度ナレッジワーク"), [
+    text("・通常の高度なソフトウェア開発"),
+    { kind: "break" },
+    text("・一般的な高度ナレッジワーク"),
+  ]);
+});
+
+test("`<br>` は強調やリンクのラベルの中でも改行になり、コードスパンの中では文字のまま", () => {
+  assert.deepEqual(parseInline("**前<br>後**"), [
+    { kind: "strong", children: [text("前"), { kind: "break" }, text("後")] },
+  ]);
+  assert.deepEqual(parseInline("[前<br>後](https://example.com/)"), [
+    {
+      kind: "link",
+      href: "https://example.com/",
+      title: null,
+      children: [text("前"), { kind: "break" }, text("後")],
+    },
+  ]);
+  assert.deepEqual(parseInline("`<br>`"), [{ kind: "code", text: "<br>" }]);
+});
+
+test("`<br>` に似たタグは改行にしない", () => {
+  assert.deepEqual(parseInline("前<br class='x'>後"), [text("前<br class='x'>後")]);
+  assert.deepEqual(parseInline("前<brx>後"), [text("前<brx>後")]);
+  assert.deepEqual(parseInline("前</br>後"), [text("前</br>後")]);
 });
 
 test("数式の区切りは文字として扱う", () => {

@@ -15,7 +15,7 @@ u7agent（`u7chan/monorepo` の `projects/u7agent`）には、DOM / React に依
 - Markdown とシンタックスハイライトのために外部ライブラリを足さない（[依存の方針](dependency-policy.md)）。u7agent のパーサを `src/client/markdown/` に、トークナイザを `src/client/pane/highlight.ts` に移植し、各ファイルの先頭に移植元を 1 行残す
 - HTML 文字列を経由せず、Preact の VNode を組んで描く。`innerHTML` / `dangerouslySetInnerHTML` / `DOMParser` を使わない（Markdown とハイライトは `src/client/markdown/safety.test.ts` が検査する。端末出力は対象外）
 - パーサとトークナイザは DOM / Preact に依存させず、純関数としてテストする（[テスト方針](test-strategy.md)）
-- 生 HTML は描かず、タグは文字として出す。リンクにするのは `http` / `https` / `mailto` と、BFF が実在を確かめたファイルのパスだけ（[ファイルの配信](file-serving.md)）
+- 生 HTML は描かず、タグは文字として出す。例外は `<br>` / `<br/>` / `<br />`（大文字小文字は問わない）で、改行として描く（表のセルは 1 行しか書けず、エージェントが改行に使うため）。属性つきの `<br>` や他のタグには広げない。リンクにするのは `http` / `https` / `mailto` と、BFF が実在を確かめたファイルのパスだけ（[ファイルの配信](file-serving.md)）
 - Markdown として描くのはエージェントの本文だけ。利用者の本文は送った文字列をそのまま出す
 - ペインの端末出力は、BFF が ANSI を残したまま返し、client が SGR だけを `span` に変えて描く。SGR 以外の制御シーケンス（CSI・OSC・C0 / C1）は描かず、改行とタブだけを残す。リンクにするのは裸の `http` / `https` の URL だけで、OSC 8 などのハイパーリンクは解釈しない
 - 入力の大きさに上限を置き、超えたら素のテキストに落とす（Markdown は本文 200KB、ハイライトは 20,000 トークン）。区切りの無い塊で走査が二次関数的に伸びないよう、規則の量化子を有限にする
