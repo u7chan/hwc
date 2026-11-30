@@ -219,6 +219,8 @@ export function PaneDetail(props: PaneDetailProps) {
   // 会話は DOM に残してスクロール位置を保ち、表示だけを差し替える。
   const chatHidden = treeOverlay || previewOpen;
   const [stopping, setStopping] = useState(false);
+  // ツリーや質問でプレビューを外しても、同じターンなら手動で畳んだ選択を保つ。
+  const [collapsedOutputTurn, setCollapsedOutputTurn] = useState<string | null>(null);
   const [switchOpen, setSwitchOpen] = useState(false);
   const { outputVersion, requestOutputRefresh } = useOutputVersion();
 
@@ -1086,7 +1088,14 @@ export function PaneDetail(props: PaneDetailProps) {
           </div>
 
           {previewLiveOutput ? (
-            <AgyLiveOutput key={pane.id} screen={output} turn={outputTurn} scheme={scheme} />
+            <AgyLiveOutput
+              key={pane.id}
+              screen={output}
+              turn={outputTurn}
+              scheme={scheme}
+              collapsedTurn={collapsedOutputTurn}
+              onCollapseChange={setCollapsedOutputTurn}
+            />
           ) : null}
           {body.kind === "chat" ? (
             <LiveStatus

@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useId, useLayoutEffect, useMemo, useRef } from "preact/hooks";
 import { agyLiveOutput } from "../agy-live-output";
 import { ChevronRightIcon } from "../icons";
 import type { LiveOutputTurn } from "../output";
@@ -53,9 +53,10 @@ export function AgyLiveOutput(props: {
   screen: string | null;
   turn: LiveOutputTurn | null;
   scheme: "light" | "dark";
+  collapsedTurn: string | null;
+  onCollapseChange: (turnKey: string | null) => void;
 }) {
-  const { screen, turn, scheme } = props;
-  const [collapsedTurn, setCollapsedTurn] = useState<string | null>(null);
+  const { screen, turn, scheme, collapsedTurn, onCollapseChange } = props;
   const id = useId();
   const prompt = turn?.prompt ?? null;
   const text = useMemo(
@@ -74,7 +75,7 @@ export function AgyLiveOutput(props: {
             class="hwc-live-output-toggle"
             aria-expanded={expanded}
             aria-controls={id}
-            onClick={() => setCollapsedTurn(expanded ? turn.key : null)}
+            onClick={() => onCollapseChange(expanded ? turn.key : null)}
           >
             <ChevronRightIcon size={14} />
             生成中の端末出力
