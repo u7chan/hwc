@@ -508,7 +508,6 @@ export function PaneDetail(props: PaneDetailProps) {
     compactionRun === null
       ? commandCandidates(pane, composer.draft, snapshot)
       : [];
-  // + メニューは分割セルでは出ないので、同じ条件にせず `@` で選べるようにする。
   // `@` の候補を出すかの判断は composer が持つ。取り直すのは候補を出す間だけ。
   const projects = useProjects(pane.id, composer.mention !== null);
   const suggestions =

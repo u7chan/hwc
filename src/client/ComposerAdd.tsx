@@ -1,5 +1,5 @@
 import type { ComponentChild } from "preact";
-import { useRef, useState } from "preact/hooks";
+import { useId, useRef, useState } from "preact/hooks";
 import {
   formatMegaBytes,
   MAX_ATTACHMENTS,
@@ -51,6 +51,8 @@ export function ComposerAdd(props: ComposerAddProps) {
   const [open, setOpen] = useState(false);
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  // 分割セルの数だけ + が並ぶので、メニューの id は入力欄ごとに分ける。
+  const menuId = `${ADD_MENU_ID}-${useId()}`;
 
   const close = () => setOpen(false);
 
@@ -87,7 +89,7 @@ export function ComposerAdd(props: ComposerAddProps) {
         aria-label="入力欄の操作"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-controls={ADD_MENU_ID}
+        aria-controls={menuId}
         onClick={() => setOpen((current) => !current)}
       >
         <PlusIcon size={20} />
@@ -108,7 +110,7 @@ export function ComposerAdd(props: ComposerAddProps) {
       />
       {trigger === null ? null : (
         <Menu
-          id={ADD_MENU_ID}
+          id={menuId}
           label="入力欄の操作"
           trigger={trigger}
           side="above"

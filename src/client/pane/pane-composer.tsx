@@ -335,12 +335,16 @@ export function PaneComposer(props: PaneComposerProps) {
         </span>
         <div class="hwc-input-actions">
           {/* 入口を出すのはシェルだけ。会話を読めないエージェント（supportsChat が false の
-              未知のエージェント）は chat が false になるので、chat ではなくペインの種類で分ける。 */}
-          {view.compact ? null : view.shell ? (
-            <button type="button" class="hwc-agent-start" onClick={actions.startAgent}>
-              <AgentIcon size={16} />
-              エージェントを起動
-            </button>
+              未知のエージェント）は chat が false になるので、chat ではなくペインの種類で分ける。
+              + は分割セルでも出す。定型文の引用とファイルの追加はここにしか入口が無い。
+              「エージェントを起動」は文字付きで 1 行に収まらないので、分割セルでは出さない。 */}
+          {view.shell ? (
+            view.compact ? null : (
+              <button type="button" class="hwc-agent-start" onClick={actions.startAgent}>
+                <AgentIcon size={16} />
+                エージェントを起動
+              </button>
+            )
           ) : canUseComposerTools(pane, {
               launchBlocked: view.launchBlocked,
               inputDisabled: view.inputDisabled,
