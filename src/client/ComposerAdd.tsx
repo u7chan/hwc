@@ -114,6 +114,7 @@ export function ComposerAdd(props: ComposerAddProps) {
           label="入力欄の操作"
           trigger={trigger}
           side="above"
+          align="start"
           open={open}
           onClose={close}
         >
