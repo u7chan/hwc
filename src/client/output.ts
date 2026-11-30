@@ -9,11 +9,13 @@ export function pollDelay(visibility: DocumentVisibilityState): number | null {
   return visibility === "hidden" ? null : OUTPUT_POLL_MS;
 }
 
+export type LiveOutputTurn = { key: string; prompt: string };
+
 export function liveOutputTurn(
   pane: Pick<PaneState, "id" | "agent" | "agentStatus">,
   body: PaneBody,
   stopping: boolean,
-): { key: string; prompt: string } | null {
+): LiveOutputTurn | null {
   if (pane.agent !== "agy" || pane.agentStatus !== "working" || stopping || body.kind !== "chat") {
     return null;
   }

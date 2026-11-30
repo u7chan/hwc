@@ -367,8 +367,13 @@ export function PaneDetail(props: PaneDetailProps) {
     view === "permission" && interaction?.kind === "permission" ? interaction : null;
   const output = read?.text ?? null;
   const outputEmpty = output !== null && output.trim() === "";
-  const outputTurn =
-    chatHidden || launching || failed || outputEmpty ? null : liveOutputTurn(pane, body, stopping);
+  const previewLiveOutput =
+    pane.agent === "agy" &&
+    body.kind === "chat" &&
+    !chatHidden &&
+    !launching &&
+    pendingView === null;
+  const outputTurn = previewLiveOutput && !failed ? liveOutputTurn(pane, body, stopping) : null;
   // /compact の開始を観測できたときだけ、完了までの所要時間をログに添える。
   // リロードやペイン切り替えでは失う（永続化は別スコープ）。
   const compactionAt = snapshot?.compaction?.at ?? null;
@@ -1080,13 +1085,8 @@ export function PaneDetail(props: PaneDetailProps) {
             </div>
           </div>
 
-          {outputTurn !== null && output !== null ? (
-            <AgyLiveOutput
-              key={outputTurn.key}
-              screen={output}
-              prompt={outputTurn.prompt}
-              scheme={scheme}
-            />
+          {previewLiveOutput ? (
+            <AgyLiveOutput key={pane.id} screen={output} turn={outputTurn} scheme={scheme} />
           ) : null}
           {body.kind === "chat" ? (
             <LiveStatus

@@ -550,8 +550,17 @@
   flex-direction: column;
   max-height: clamp(var(--tap), 36%, 14rem);
   padding: 0 var(--hwc-gutter, var(--space-4));
-  border-top: 1px solid var(--color-line);
   background: var(--color-content);
+  overflow: clip;
+}
+
+.hwc-live-output:not([data-mode="hidden"]) {
+  border-top: 1px solid var(--color-line);
+}
+
+/* 本文を先に消すと高さだけが残るため、畳む途中は枠で切る。 */
+.hwc-live-output[data-mode="collapsed"] {
+  height: calc(var(--tap) + 1px);
 }
 
 .hwc-live-output-toggle {
@@ -573,8 +582,25 @@
   color: var(--color-text);
 }
 
+.hwc-live-output-toggle svg {
+  transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
 .hwc-live-output-toggle[aria-expanded="true"] svg {
   transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hwc-live-output-toggle svg {
+    transition: none;
+  }
+}
+
+.hwc-live-output-clip {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: clip;
 }
 
 .hwc-live-output-scroll {
