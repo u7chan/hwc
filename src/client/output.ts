@@ -1,10 +1,27 @@
 import { useEffect, useState } from "preact/hooks";
+import type { PaneState } from "../server/herdr/state";
+import type { PaneBody } from "./chat";
 import { OUTPUT_POLL_MS, readOutput, type OutputRead } from "./requests/panes";
 import { startPoll } from "./poll";
 
 // 隠れている間に読み続けても、見る人はいない。復帰したらその場で 1 回取り直す。
 export function pollDelay(visibility: DocumentVisibilityState): number | null {
   return visibility === "hidden" ? null : OUTPUT_POLL_MS;
+}
+
+export function liveOutputTurn(
+  pane: Pick<PaneState, "id" | "agent" | "agentStatus">,
+  body: PaneBody,
+  stopping: boolean,
+): string | null {
+  if (pane.agent !== "agy" || pane.agentStatus !== "working" || stopping || body.kind !== "chat") {
+    return null;
+  }
+  if (body.snapshot.pending !== undefined) return null;
+  // ツールへ進む途中にも応答は履歴に載るため、末尾が assistant でも完了とはみなさない。
+  // /new でステップ番号が再利用されるので、開閉の鍵には利用者の発言時刻も使う。
+  const prompt = body.snapshot.messages.findLast((row) => row.role === "user" && !row.synthetic);
+  return prompt === undefined ? null : `${pane.id}:${prompt.id}:${prompt.at}`;
 }
 
 // 出力を持たないペインは何もしない。null を渡すと取得も止まる。

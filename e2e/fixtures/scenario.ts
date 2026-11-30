@@ -41,12 +41,16 @@ export async function writeCodexThread(
 // transcript.jsonl に置く。ツールの呼び出しと結果の行も入れ、会話に出ないことを確かめる。
 export const AGY_CHAT_SESSION = "7c1e5a90-3b2d-4f68-a4c7-9e0d8b6f2a13";
 
-const agyRequest = (text: string) =>
+export const agyRequest = (text: string) =>
   `<USER_REQUEST>\n${text}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-01-01T09:00:00+09:00.\n</ADDITIONAL_METADATA>`;
 
+export function agyTranscriptPath(root: string, id: string): string {
+  return join(root, "agy", "brain", id, ".system_generated", "logs", "transcript.jsonl");
+}
+
 export async function writeAgyTranscript(root: string, id = AGY_CHAT_SESSION) {
-  const directory = join(root, "agy", "brain", id, ".system_generated", "logs");
-  await mkdir(directory, { recursive: true });
+  const path = agyTranscriptPath(root, id);
+  await mkdir(dirname(path), { recursive: true });
   const base = { status: "DONE", created_at: "2026-01-01T00:00:00Z" } as const;
   const planner = { ...base, source: "MODEL", type: "PLANNER_RESPONSE", model: "beam-small-high" };
   const rows = [
@@ -78,10 +82,7 @@ export async function writeAgyTranscript(root: string, id = AGY_CHAT_SESSION) {
     },
     { ...planner, step_index: 5, content: "Nothing here yet." },
   ];
-  await writeFile(
-    join(directory, "transcript.jsonl"),
-    rows.map((row) => `${JSON.stringify(row)}\n`).join(""),
-  );
+  await writeFile(path, rows.map((row) => `${JSON.stringify(row)}\n`).join(""));
 }
 
 // 質問を出して答えを待っている Antigravity。transcript の末尾は ask_question の呼び出しで、
@@ -91,15 +92,7 @@ export const AGY_ASK_SESSION = "9b4d2f61-5a3c-4e87-b1d0-6c8e7f2a4d35";
 export const AGY_ASK_RESULT_STEP = 2;
 
 export function agyAskTranscriptPath(root: string): string {
-  return join(
-    root,
-    "agy",
-    "brain",
-    AGY_ASK_SESSION,
-    ".system_generated",
-    "logs",
-    "transcript.jsonl",
-  );
+  return agyTranscriptPath(root, AGY_ASK_SESSION);
 }
 
 export async function writeAgyAskTranscript(root: string) {

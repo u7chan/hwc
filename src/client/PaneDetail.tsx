@@ -59,12 +59,13 @@ import { ProjectDialog } from "./ProjectDialog";
 import { useProjects } from "./use-projects";
 import { ArrowDownIcon, StatusMark } from "./icons";
 import { useElementWidth } from "./app/use-element-width";
-import { usePaneOutput } from "./output";
+import { liveOutputTurn, usePaneOutput } from "./output";
 import { ChatLog } from "./pane/chat-log";
 import { OutputSkeleton } from "./pane/empty";
 import { FilePreview } from "./pane/file-preview";
 import { FileTree } from "./pane/file-tree";
 import { FileTreeResizer } from "./pane/file-tree-resizer";
+import { LiveOutput } from "./pane/live-output";
 import { LiveStatus } from "./pane/live-status";
 import { PaneComposer } from "./pane/pane-composer";
 import { PaneHead } from "./pane/pane-head";
@@ -366,6 +367,8 @@ export function PaneDetail(props: PaneDetailProps) {
     view === "permission" && interaction?.kind === "permission" ? interaction : null;
   const output = read?.text ?? null;
   const outputEmpty = output !== null && output.trim() === "";
+  const outputTurn =
+    chatHidden || launching || failed || outputEmpty ? null : liveOutputTurn(pane, body, stopping);
   // /compact の開始を観測できたときだけ、完了までの所要時間をログに添える。
   // リロードやペイン切り替えでは失う（永続化は別スコープ）。
   const compactionAt = snapshot?.compaction?.at ?? null;
@@ -1077,6 +1080,9 @@ export function PaneDetail(props: PaneDetailProps) {
             </div>
           </div>
 
+          {outputTurn !== null && output !== null ? (
+            <LiveOutput key={outputTurn} text={output} scheme={scheme} />
+          ) : null}
           {body.kind === "chat" ? (
             <LiveStatus
               open={replying || compacting}

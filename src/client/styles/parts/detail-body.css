@@ -543,3 +543,54 @@
 .hwc-output a:hover {
   text-decoration-thickness: 2px;
 }
+
+.hwc-live-output {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  max-height: clamp(var(--tap), 36%, 14rem);
+  padding: 0 var(--hwc-gutter, var(--space-4));
+  border-top: 1px solid var(--color-line);
+  background: var(--color-content);
+}
+
+.hwc-live-output-toggle {
+  flex: none;
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-secondary);
+  font-size: var(--text-secondary);
+  cursor: pointer;
+}
+
+.hwc-live-output-toggle:hover {
+  color: var(--color-text);
+}
+
+.hwc-live-output-toggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.hwc-live-output-scroll {
+  /* 新しい出力が末尾に来るので、開いた時点からそこを表示する。会話の位置は動かさない。 */
+  display: flex;
+  flex-direction: column-reverse;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-bottom: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-raised);
+}
+
+.hwc-live-output-scroll .hwc-output {
+  flex: none;
+}
