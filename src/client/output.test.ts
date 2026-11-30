@@ -63,10 +63,10 @@ test("a saved intermediate response and synthetic answer do not close a working 
       ],
     },
   };
-  expect(liveOutputTurn(agy, intermediate, false)).toBe(liveOutputTurn(agy, chat, false));
+  expect(liveOutputTurn(agy, intermediate, false)).toEqual(liveOutputTurn(agy, chat, false));
 });
 
-test("a new conversation starts collapsed even if it reuses the same step number", () => {
+test("a new conversation gets a fresh preview even if it reuses the same step number", () => {
   const empty: PaneBody = { kind: "chat", snapshot: { ...chat.snapshot, messages: [] } };
   const next: PaneBody = {
     kind: "chat",
@@ -76,5 +76,18 @@ test("a new conversation starts collapsed even if it reuses the same step number
     },
   };
   expect(liveOutputTurn(agy, empty, false)).toBeNull();
-  expect(liveOutputTurn(agy, next, false)).not.toBe(liveOutputTurn(agy, chat, false));
+  expect(liveOutputTurn(agy, next, false)?.key).not.toBe(liveOutputTurn(agy, chat, false)?.key);
+});
+
+test("a prompt with attachment paths omitted from the history is not used for a preview", () => {
+  const withAttachment: PaneBody = {
+    kind: "chat",
+    snapshot: {
+      ...chat.snapshot,
+      messages: [
+        { ...chat.snapshot.messages[0]!, attachments: [{ name: "guide.png", size: 128 }] },
+      ],
+    },
+  };
+  expect(liveOutputTurn(agy, withAttachment, false)).toBeNull();
 });

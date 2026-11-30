@@ -60,12 +60,12 @@ import { useProjects } from "./use-projects";
 import { ArrowDownIcon, StatusMark } from "./icons";
 import { useElementWidth } from "./app/use-element-width";
 import { liveOutputTurn, usePaneOutput } from "./output";
+import { AgyLiveOutput } from "./pane/agy-live-output";
 import { ChatLog } from "./pane/chat-log";
 import { OutputSkeleton } from "./pane/empty";
 import { FilePreview } from "./pane/file-preview";
 import { FileTree } from "./pane/file-tree";
 import { FileTreeResizer } from "./pane/file-tree-resizer";
-import { LiveOutput } from "./pane/live-output";
 import { LiveStatus } from "./pane/live-status";
 import { PaneComposer } from "./pane/pane-composer";
 import { PaneHead } from "./pane/pane-head";
@@ -1081,7 +1081,12 @@ export function PaneDetail(props: PaneDetailProps) {
           </div>
 
           {outputTurn !== null && output !== null ? (
-            <LiveOutput key={outputTurn} text={output} scheme={scheme} />
+            <AgyLiveOutput
+              key={outputTurn.key}
+              screen={output}
+              prompt={outputTurn.prompt}
+              scheme={scheme}
+            />
           ) : null}
           {body.kind === "chat" ? (
             <LiveStatus

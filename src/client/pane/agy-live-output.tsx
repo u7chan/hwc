@@ -1,10 +1,14 @@
-import { useId, useState } from "preact/hooks";
+import { useId, useMemo, useState } from "preact/hooks";
+import { agyLiveOutput } from "../agy-live-output";
 import { ChevronRightIcon } from "../icons";
 import { OutputText } from "../OutputText";
 
-export function LiveOutput({ text, scheme }: { text: string; scheme: "light" | "dark" }) {
-  const [open, setOpen] = useState(false);
+export function AgyLiveOutput(props: { screen: string; prompt: string; scheme: "light" | "dark" }) {
+  const { screen, prompt, scheme } = props;
+  const [open, setOpen] = useState(true);
   const id = useId();
+  const text = useMemo(() => agyLiveOutput(screen, prompt), [screen, prompt]);
+  if (text === null) return null;
   return (
     <div class="hwc-live-output">
       <button

@@ -52,23 +52,43 @@ export function createAgy(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
         path,
         `${JSON.stringify({ status: "DONE", created_at: new Date().toISOString(), ...row })}\n`,
       );
-    const show = (body: string) => {
-      outputs.set(paneId, `> ${prompt}\n\n${body}\n\n> \n`);
+    const show = (body: string, working: boolean) => {
+      const rule = "─".repeat(55);
+      const footer = working ? "esc to cancel" : "? for shortcuts";
+      outputs.set(
+        paneId,
+        [
+          "Antigravity CLI (demo)",
+          "",
+          "> 以前の発言",
+          "  以前の返答",
+          "",
+          `> ${prompt}`,
+          "",
+          body,
+          ...(working ? ["⣻  Generating…", "└ Tokens: 30"] : []),
+          rule,
+          "> 端末側の下書き",
+          "  下書きの続き",
+          rule,
+          `${footer}            auto · Beam Small · high`,
+        ].join("\n"),
+      );
       revisions.set(paneId, (revisions.get(paneId) ?? 0) + 1);
     };
-    const first = Array.from({ length: 20 }, (_, i) => `架空の灯台記録 ${i + 1}`).join("\n");
-    const partial = `${first}\n\x1b[36m波止場を確認しています…\x1b[0m`;
+    const first = Array.from({ length: 20 }, (_, i) => `  架空の灯台記録 ${i + 1}`).join("\n");
+    const partial = `${first}\n  \x1b[36m波止場を確認しています…\x1b[0m`;
     await append({
       step_index: index,
       source: "USER_EXPLICIT",
       type: "USER_INPUT",
       content: agyRequest(prompt),
     });
-    show(partial);
+    show(partial, true);
     setAgentStatus(paneId, "working");
 
     later(async () => {
-      if (liveReplies.get(paneId) === run) show(`${partial}\n灯台の明かりを確認しました。`);
+      if (liveReplies.get(paneId) === run) show(`${partial}\n  灯台の明かりを確認しました。`, true);
     }, 4_000);
     later(async () => {
       if (liveReplies.get(paneId) !== run) return;
@@ -82,7 +102,7 @@ export function createAgy(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
         model: "beam-small-high",
         content,
       });
-      show(content);
+      show(`  ${content}`, false);
       setAgentStatus(paneId, "done");
     }, 11_000);
     return true;

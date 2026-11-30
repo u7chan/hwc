@@ -13,15 +13,17 @@ export function liveOutputTurn(
   pane: Pick<PaneState, "id" | "agent" | "agentStatus">,
   body: PaneBody,
   stopping: boolean,
-): string | null {
+): { key: string; prompt: string } | null {
   if (pane.agent !== "agy" || pane.agentStatus !== "working" || stopping || body.kind !== "chat") {
     return null;
   }
   if (body.snapshot.pending !== undefined) return null;
   // ツールへ進む途中にも応答は履歴に載るため、末尾が assistant でも完了とはみなさない。
-  // /new でステップ番号が再利用されるので、開閉の鍵には利用者の発言時刻も使う。
   const prompt = body.snapshot.messages.findLast((row) => row.role === "user" && !row.synthetic);
-  return prompt === undefined ? null : `${pane.id}:${prompt.id}:${prompt.at}`;
+  // 添付のパス注記は履歴から除かれるため、入力の末尾を照合できない。
+  if (prompt === undefined || prompt.attachments?.length) return null;
+  // /new でステップ番号が再利用されるので、開閉の鍵には利用者の発言時刻も使う。
+  return { key: `${pane.id}:${prompt.id}:${prompt.at}`, prompt: prompt.text };
 }
 
 // 出力を持たないペインは何もしない。null を渡すと取得も止まる。
