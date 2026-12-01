@@ -255,7 +255,8 @@ export function PaneDetail(props: PaneDetailProps) {
     pane.agentStatus,
     pane.agent === "claude",
   );
-  // 分割セルも含め、見出しごとに引く。同じスペースのセルは同じ PR になる。
+  // 分割セルも含め、見出しの PR は一覧と同じ取得結果を共有する。同じスペースを複数の
+  // セルに出しても GET は 1 回で、可視復帰で更新された値がそのままチップにも出る。
   const pullRequest = usePullRequest(context.workspaceId, branch, upstreamBranch);
   const resetting = sessionReset !== null && newSessionPending(sessionReset, serverSnapshot);
   const snapshot = resetting ? newSessionSnapshot(serverSnapshot) : serverSnapshot;
