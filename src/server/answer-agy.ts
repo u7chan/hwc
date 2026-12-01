@@ -5,7 +5,7 @@ import {
   agyDialogAtStart,
   parseAgyQuestionDialog,
 } from "./agy-dialog";
-import type { AnswerOutcome } from "./answer-question";
+import { type AnswerOutcome, createAnswerDedupe } from "./answer-dedupe";
 import type { ChatPending, SessionChatClient } from "./chat/contract";
 import { MAX_TEXT_BYTES, type PaneClient, type PaneOutput } from "./herdr/panes";
 
@@ -15,9 +15,6 @@ const POLL_INTERVAL_MS = 100;
 const SETTLE_TIMEOUT_MS = 3_000;
 // キーと本文を別のリクエストで送る間。TUI が Write-in の入力欄を開いてから本文を受ける。
 const STEP_GAP_MS = 100;
-
-// 同じ要求の再送（二重タップ、応答を取りこぼした再試行）を 200 にしておく間。
-const DONE_TTL_MS = 30_000;
 
 export type AgyAnswerInput = {
   paneId: string;
@@ -53,12 +50,7 @@ export function createAgyAnswerer(
   const pollIntervalMs = options.pollIntervalMs ?? POLL_INTERVAL_MS;
   const settleTimeoutMs = options.settleTimeoutMs ?? SETTLE_TIMEOUT_MS;
   const stepGapMs = options.stepGapMs ?? STEP_GAP_MS;
-  const doneTtlMs = options.doneTtlMs ?? DONE_TTL_MS;
-
-  // ペインごとに 1 本。同じ toolUseId の要求は同じ結果を待ち、別の要求は断る。
-  const inFlight = new Map<string, { toolUseId: string; result: Promise<AnswerOutcome> }>();
-  // 完了した要求を短く覚える。完了後は質問が消えているので、この記録が無いと再送が 409 になる。
-  const done = new Map<string, { toolUseId: string; until: number }>();
+  const dedupe = createAnswerDedupe({ now, doneTtlMs: options.doneTtlMs });
 
   const run = async (input: AgyAnswerInput): Promise<AnswerOutcome> => {
     const { paneId, sessionId, request } = input;
@@ -121,30 +113,8 @@ export function createAgyAnswerer(
   };
 
   return {
-    async answer(input: AgyAnswerInput): Promise<AnswerOutcome> {
-      const { paneId, request } = input;
-      const finished = done.get(paneId);
-      if (finished !== undefined) {
-        if (finished.until > now() && finished.toolUseId === request.toolUseId) return { ok: true };
-        if (finished.until <= now()) done.delete(paneId);
-      }
-
-      const running = inFlight.get(paneId);
-      if (running !== undefined) {
-        return running.toolUseId === request.toolUseId ? running.result : conflict("in_progress");
-      }
-
-      const result = run(input);
-      inFlight.set(paneId, { toolUseId: request.toolUseId, result });
-      try {
-        const outcome = await result;
-        if (outcome.ok)
-          done.set(paneId, { toolUseId: request.toolUseId, until: now() + doneTtlMs });
-        return outcome;
-      } finally {
-        if (inFlight.get(paneId)?.result === result) inFlight.delete(paneId);
-      }
-    },
+    answer: (input: AgyAnswerInput): Promise<AnswerOutcome> =>
+      dedupe(input.paneId, input.request.toolUseId, () => run(input)),
   };
 }
 

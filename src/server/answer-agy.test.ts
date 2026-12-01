@@ -102,7 +102,13 @@ function setup(
       doneTtlMs: 30_000,
     },
   );
-  return { answerer, calls };
+  return {
+    answerer,
+    calls,
+    advance: (ms: number) => {
+      clock += ms;
+    },
+  };
 }
 
 const answer = (
@@ -248,18 +254,78 @@ test("the next question appearing right away still counts as answered", async ()
   expect(await answer(answerer)).toEqual({ ok: true });
 });
 
-test("a repeated request is answered once, and a different one waits its turn", async () => {
+const keysSent = (calls: string[]) => calls.filter((call) => call.startsWith("keys:"));
+
+test("a double tap while the first request runs shares its result and sends the keys once", async () => {
   const { answerer, calls } = setup([ask("agy:1"), ask("agy:1"), undefined]);
 
-  const [first, again, other] = await Promise.all([
-    answer(answerer),
+  const [first, again] = await Promise.all([answer(answerer), answer(answerer)]);
+
+  expect(first).toEqual({ ok: true });
+  expect(again).toEqual({ ok: true });
+  expect(keysSent(calls)).toHaveLength(1);
+});
+
+test("a different question on the same pane is refused while one is running", async () => {
+  const { answerer, calls } = setup([ask("agy:1"), ask("agy:1"), undefined]);
+
+  const [first, other] = await Promise.all([
     answer(answerer),
     answer(answerer, { request: request("agy:9") }),
   ]);
+
   expect(first).toEqual({ ok: true });
-  expect(again).toEqual({ ok: true });
   expect(other).toEqual({ ok: false, status: 409, error: "in_progress" });
-  // 完了後の再送も、キーを送り直さずに成功を返す。
+  expect(keysSent(calls)).toHaveLength(1);
+});
+
+test("panes do not wait for each other", async () => {
+  const { answerer, calls } = setup([ask("agy:1"), ask("agy:1"), undefined]);
+
+  const [first, second] = await Promise.all([
+    answer(answerer),
+    answer(answerer, { paneId: "w1:p2" }),
+  ]);
+
+  expect(first).toEqual({ ok: true });
+  expect(second).toEqual({ ok: true });
+  expect(keysSent(calls)).toHaveLength(2);
+});
+
+test("a repeat of a finished request is answered 200 without touching the pane again", async () => {
+  const { answerer, calls } = setup([ask("agy:1"), undefined]);
+  await answer(answerer);
+  const before = calls.length;
+
   expect(await answer(answerer)).toEqual({ ok: true });
-  expect(calls.filter((call) => call.startsWith("keys:"))).toHaveLength(1);
+  expect(calls).toHaveLength(before);
+});
+
+test("a finished request is forgotten after its lifetime", async () => {
+  const { answerer, advance } = setup([ask("agy:1"), undefined]);
+  await answer(answerer);
+
+  advance(30_001);
+
+  expect(await answer(answerer)).toEqual({ ok: false, status: 409, error: "not_waiting" });
+});
+
+test("a different question after a finished one is not mistaken for a repeat", async () => {
+  const { answerer } = setup([ask("agy:1"), undefined]);
+  await answer(answerer);
+
+  expect(await answer(answerer, { request: request("agy:9") })).toEqual({
+    ok: false,
+    status: 409,
+    error: "not_waiting",
+  });
+});
+
+test("a failed attempt is not remembered as done, and each request sends only once", async () => {
+  const { answerer, calls } = setup([ask("agy:1")], { keys: new Error("socket") });
+
+  expect(await answer(answerer)).toEqual({ ok: false, status: 502, error: "send_failed" });
+  expect(await answer(answerer)).toEqual({ ok: false, status: 502, error: "send_failed" });
+
+  expect(keysSent(calls)).toHaveLength(2);
 });
