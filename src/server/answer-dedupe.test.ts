@@ -62,6 +62,19 @@ test("panes do not wait for each other", async () => {
   expect(runs()).toBe(2);
 });
 
+test("a succeeded request on one pane is not mistaken for the same question id on another pane", async () => {
+  const { request, finish, runs } = setup();
+  const first = request("w1:p1", "t1");
+  finish(OK);
+  await first;
+
+  const other = request("w1:p2", "t1");
+  finish(OK);
+  await other;
+
+  expect(runs()).toBe(2);
+});
+
 test("a pane accepts another question once the running one has finished", async () => {
   const { request, finish, runs } = setup();
   const first = request("w1:p1", "t1");
