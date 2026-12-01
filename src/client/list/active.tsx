@@ -20,7 +20,6 @@ import {
   collectOrderOffsets,
   followReorder,
   beforeReorderProgress,
-  moveAnchor,
   type PendingReorder,
 } from "../reorder";
 import { showsTabName, type ActiveGroup, type ActiveStatus } from "../scope";
@@ -250,6 +249,8 @@ export function ActivePaneList(
   const units = groups.map((group) => ({
     key: group.workspace.id,
     label: headingOf(group),
+    // 帯は 1 スペースずつなので、帯はそのままワークスペース 1 つ分。
+    ids: [group.workspace.id],
   }));
   const orderKeys = units.map((unit) => unit.key);
   const orderKey = orderKeys.join("\n");
@@ -262,14 +263,13 @@ export function ActivePaneList(
     if (moving.current || !isOrderChange(units, key, beforeKey)) return;
     const next = reorderKeys(orderKeys, key, beforeKey);
     const label = units.find((unit) => unit.key === key)?.label ?? key;
-    // 帯は 1 スペースずつなので、帯の並びがそのままワークスペースの並びになる。
-    const anchor = moveAnchor(beforeKey, orderKeys.at(-1));
-    if (anchor === null) return;
 
     pendingMove.current = {
       movedKey: key,
       movedIds: [key],
-      anchor,
+      from: units.findIndex((unit) => unit.key === key),
+      base: orderKeys,
+      beforeId: beforeKey,
       seen: orderKeys,
       offsets: collectOrderOffsets(document),
     };
@@ -306,9 +306,9 @@ export function ActivePaneList(
     if (pending === null) return;
     pendingMove.current = followReorder({
       wait: pending,
-      ids: orderKeys,
+      units,
       root: document,
-      progress: beforeReorderProgress(pending, orderKeys),
+      progress: beforeReorderProgress(pending, units),
       liftedKey: pending.movedKey,
     });
   });

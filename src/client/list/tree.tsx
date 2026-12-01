@@ -27,7 +27,6 @@ import {
   collectOrderOffsets,
   followReorder,
   beforeReorderProgress,
-  moveAnchor,
   type PendingReorder,
 } from "../reorder";
 import {
@@ -95,12 +94,10 @@ export function TreePaneList(props: TreePaneListProps) {
   const unitByKey = new Map(units.map((unit) => [unit.key, unit]));
 
   const moving = useRef(false);
-  // 応答を待つ間、動かすブロックの id と、動かす前の並び・位置を持つ。
+  // 応答を待つ間、動かすブロックの id と、依頼した時点の位置・並びを持つ。
   const pendingMove = useRef<PendingReorder | null>(null);
   const orderKeys = units.map((unit) => unit.key);
   const orderKey = orderKeys.join("\n");
-  // 一覧のワークスペース順。ブロックの中は Herdr の順のままで、ブロックは表示の順に並ぶ。
-  const ids = units.flatMap((unit) => unit.ids);
 
   // 送るのは、掴んだ束の全 id と落とし先の先頭 id。同じ位置なら送らない。
   const commit = (key: string, beforeKey: string | null) => {
@@ -111,21 +108,20 @@ export function TreePaneList(props: TreePaneListProps) {
     const to = beforeKey === null ? rest.length : rest.findIndex((item) => item.key === beforeKey);
     if (to < 0) return;
 
-    const beforeWorkspaceId = dropBeforeId(units, beforeKey);
-    const anchor = moveAnchor(beforeWorkspaceId, units.at(-1)?.ids.at(-1));
-    if (anchor === null) return;
-
+    const base = units.flatMap((item) => item.ids);
     pendingMove.current = {
       movedKey: key,
       movedIds: unit.ids,
-      anchor,
-      seen: ids,
+      from: units.findIndex((item) => item.key === key),
+      base,
+      beforeId: dropBeforeId(units, beforeKey),
+      seen: base,
       offsets: collectOrderOffsets(document),
     };
     moving.current = true;
     onNotice(null);
     // 応答の期限は API 側（10 秒）と失敗時の掃除に任せる。遅い応答でもアニメーションする。
-    void props.onMoveWorkspaces(unit.ids, beforeWorkspaceId).then(
+    void props.onMoveWorkspaces(unit.ids, dropBeforeId(units, beforeKey)).then(
       (ok) => {
         if (ok) onAnnounce(`${unit.label} を ${to + 1} 番目に移動しました`);
         else {
@@ -149,9 +145,9 @@ export function TreePaneList(props: TreePaneListProps) {
     if (pending === null) return;
     pendingMove.current = followReorder({
       wait: pending,
-      ids,
+      units,
       root: document,
-      progress: beforeReorderProgress(pending, ids),
+      progress: beforeReorderProgress(pending, units),
       liftedKey: pending.movedKey,
     });
   });

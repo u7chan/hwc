@@ -9,17 +9,22 @@ export type ReorderSnapshot = {
   offsets: ReadonlyMap<string, number>;
 };
 
-// 移動先の目印。この id の直前（before）か直後（after）に、動かすブロックの端が来たら反映。
-// 末尾へ動かしたときは、依頼した時点で末尾だった id の直後（after）に来るのを見る。
-export type ReorderAnchor = { id: string; side: "before" | "after" };
+// 一覧の最上位のブロック。並びはワークスペースの id だけで見る。
+type ListedUnit = { ids: readonly string[] };
 
-// ドラッグと矢印キーの保留。動かすブロックと、移動先の目印。
+// ドラッグと矢印キーの保留。動かすブロックと、移動先。
 export type PendingReorder = ReorderSnapshot & {
-  // 動かしたブロック。浮かせるのに使う（並びの判定には使わない）。
+  // 動かしたブロック。浮かせるのに使う。
   movedKey: string;
   // 動かすブロックのワークスペース id。
   movedIds: readonly string[];
-  anchor: ReorderAnchor;
+  // 依頼した時点の、動かすブロックの位置（一覧のブロックの index）と、
+  // 一覧にあった全ワークスペースの id。閉鎖だけで隣り合ったのかを見分けるのに使う。
+  from: number;
+  base: readonly string[];
+  // 落とし先のブロックの先頭 id（依頼で送った beforeWorkspaceId）。
+  // 末尾へ動かしたときは null。
+  beforeId: string | null;
 };
 
 export type ReorderProgress =
@@ -29,7 +34,7 @@ export type ReorderProgress =
   | "shifted"
   // まだ何も変わっていない。
   | "waiting"
-  // 動かすブロックか移動先が閉じられ、届く見込みがない。演出せず保留を捨てる。
+  // 動かすブロックか落とし先が閉じられ、届く見込みがない。演出せず保留を捨てる。
   | "dropped";
 
 // 落とす前の縦位置。offsetTop なのでスクロール位置に影響されない。
@@ -46,64 +51,67 @@ function sameKeys(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((key, index) => key === b[index]);
 }
 
+function flattened(units: readonly ListedUnit[]): string[] {
+  return units.flatMap((unit) => unit.ids);
+}
+
+// その id を持つブロックの位置。見つからなければ -1。
+function unitHolding(units: readonly ListedUnit[], ids: readonly string[]): number {
+  return units.findIndex((unit) => unit.ids.some((id) => ids.includes(id)));
+}
+
 // 移動以外の理由で並びが変わったか。変わっていなければ待ち、変わっていれば縦位置を控え直す。
-function outsideChange(snapshot: ReorderSnapshot, ids: readonly string[]): ReorderProgress {
-  return sameKeys(ids, snapshot.seen) ? "waiting" : "shifted";
+function outsideChange(snapshot: ReorderSnapshot, units: readonly ListedUnit[]): ReorderProgress {
+  return sameKeys(flattened(units), snapshot.seen) ? "waiting" : "shifted";
 }
 
-// 移動先の目印。直前へ動かすなら落とし先の先頭 id、末尾へ動かすなら依頼した時点の末尾の id。
-// 末尾の id が無い（一覧が空）ときは目印を作らない。
-export function moveAnchor(
-  beforeId: string | null,
-  tailId: string | undefined,
-): ReorderAnchor | null {
-  if (beforeId !== null) return { id: beforeId, side: "before" };
-  return tailId === undefined ? null : { id: tailId, side: "after" };
-}
-
-// 動かすブロックの、目印に向かう側の端。並びから消えていれば -1。
-function movedEdge(move: PendingReorder, ids: readonly string[]): number {
-  let edge = -1;
-  for (const id of move.movedIds) {
-    const at = ids.indexOf(id);
-    if (at < 0) continue;
-    if (edge < 0) edge = at;
-    else edge = move.anchor.side === "before" ? Math.max(edge, at) : Math.min(edge, at);
+// 末尾への移動が届いたか。依頼した時点のブロックより後ろに、動かすブロック以外が
+// 残っていないことを見る。待っている間に増えたブロックは、後ろにいても構わない。
+function standsAtEnd(move: PendingReorder, units: readonly ListedUnit[], at: number): boolean {
+  const base = new Set(move.base);
+  for (let index = at + 1; index < units.length; index += 1) {
+    if (units[index].ids.some((id) => base.has(id))) return false;
   }
-  return edge;
+  return true;
 }
 
-// ドラッグと矢印キー。動かしたブロックが、移動先の目印に隣り合っているかだけを見る。
-// 同じ場所のブロックが代表を変えて位置を動かしても、中の id の並びは変わらないので、
-// 無関係なブロックの位置に左右されない。
+// ドラッグと矢印キー。動かしたブロックが、依頼した位置から動いて移動先へ着いたか。
+// 隣り合いだけでは決めない。間のブロックが閉じると、動いていなくても隣り合うため。
 export function beforeReorderProgress(
   move: PendingReorder,
-  ids: readonly string[],
+  units: readonly ListedUnit[],
 ): ReorderProgress {
-  const anchor = ids.indexOf(move.anchor.id);
-  // 移動先のブロックが閉じられた。移動は成立しないので、演出せず保留を捨てる。
-  if (anchor < 0) return "dropped";
-  const edge = movedEdge(move, ids);
-  // 動かすブロックが閉じられた。同じく届く見込みがない。
-  if (edge < 0) return "dropped";
+  const at = unitHolding(units, move.movedIds);
+  // 動かすブロックが閉じられた。届く見込みがない。
+  if (at < 0) return "dropped";
 
-  const next = move.anchor.side === "before" ? anchor - 1 : anchor + 1;
-  if (edge === next) return "reflected";
-  return outsideChange(move, ids);
+  // 落とし先が指定されていて、そのブロックが閉じられた。移動は成立しない。
+  const target = move.beforeId === null ? null : unitHolding(units, [move.beforeId]);
+  if (target === -1) return "dropped";
+
+  // 依頼した時点から位置が変わっていない。閉鎖で隣り合っただけなので演出しない。
+  if (at === move.from) return outsideChange(move, units);
+
+  if (target === null) {
+    return standsAtEnd(move, units, at) ? "reflected" : outsideChange(move, units);
+  }
+  // 落とし先の直前まで来たか。ブロックの中の並びは動かさないので、ブロックの位置で見る。
+  return at === target - 1 ? "reflected" : outsideChange(move, units);
 }
 
 // メニューの「先頭へ移動」。対象のワークスペースを含むブロックが先頭へ来たか。
 // ブロックはメンバーの増減で目印（data-order-key）が変わる（同じ場所の束が 1 つになると
 // 単独のスペースの目印に戻る）ので、位置は目印ではなくワークスペースで引く。
+// 先頭でなければ送っていないので、位置が変わったことは先頭にいることで確かめられる。
 export function firstReorderProgress(
   snapshot: ReorderSnapshot,
-  ids: readonly string[],
+  units: readonly ListedUnit[],
   at: number | null,
 ): ReorderProgress {
   // 対象のワークスペースが閉じられた。動かす先が無いので待つ。
   if (at === null) return "waiting";
   if (at === 0) return "reflected";
-  return outsideChange(snapshot, ids);
+  return outsideChange(snapshot, units);
 }
 
 const DURATION_MS = 220;
@@ -151,8 +159,8 @@ function animate(
 // 変わっただけなら縦位置を控え直して待つ。返り値は次に持つ保留（終わったら null）。
 export function followReorder<P extends ReorderSnapshot>(options: {
   wait: P;
-  // いまの一覧のワークスペースの並び。控え直した後は、これを次に比べる。
-  ids: readonly string[];
+  // いまの一覧のブロック。控え直した後は、この並びを次に比べる。
+  units: readonly ListedUnit[];
   // 縦位置を読む範囲。一覧は同時に 1 つしか描かないので、ページ全体でもよい。
   root: ParentNode;
   // 判定は呼び出し側の純関数が返したもの。
@@ -162,11 +170,11 @@ export function followReorder<P extends ReorderSnapshot>(options: {
   // 移動が届いた直後に一度だけ呼ぶ。演出の前に済ませたい処理（結果までスクロールするなど）。
   onReflected?: () => void;
 }): P | null {
-  const { wait, ids, root, progress, liftedKey } = options;
+  const { wait, units, root, progress, liftedKey } = options;
   if (progress === "waiting") return wait;
   if (progress === "dropped") return null;
   if (progress === "shifted") {
-    return { ...wait, seen: [...ids], offsets: collectOrderOffsets(root) };
+    return { ...wait, seen: flattened(units), offsets: collectOrderOffsets(root) };
   }
 
   options.onReflected?.();
