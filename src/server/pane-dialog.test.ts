@@ -1,0 +1,132 @@
+import { expect, test } from "bun:test";
+import { AGY_PERMISSION_SCREEN } from "../../e2e/fixtures/agy-permission";
+import { AGY_TRUST_SCREEN, FOLDER_TRUST_SCREEN } from "../../e2e/fixtures/folder-trust";
+import type { PaneClient } from "./herdr/panes";
+import type { PaneState } from "./herdr/state";
+import { createFolderTrust } from "./folder-trust";
+import { createPaneDialogs } from "./pane-dialog";
+import { createPermissionPrompts } from "./permission-prompt";
+
+const base: PaneState = {
+  id: "w1:p1",
+  title: null,
+  label: null,
+  agent: null,
+  agentStatus: "idle",
+  focused: true,
+  chat: false,
+};
+
+const QUESTION_DIALOG = [
+  "Question 1/1: Pick one",
+  "> 1. A",
+  "  2. B",
+  "  3. Write-in...",
+  "  ↑/↓ Navigate · enter Select · esc Skip",
+  "esc to cancel              auto · Gemini 4 Beam · low",
+].join("\n");
+
+function setup(screen: string, truncated = false) {
+  const reads: unknown[] = [];
+  const panes: Pick<PaneClient, "read" | "sendKeys" | "confirmFolderTrust"> = {
+    read: async (options) => {
+      reads.push(options);
+      return { paneId: options.paneId, text: screen, truncated, revision: 0 };
+    },
+    sendKeys: async () => {},
+    confirmFolderTrust: async () => {},
+  };
+  const dialogs = createPaneDialogs({
+    panes,
+    folderTrust: createFolderTrust(panes),
+    permissionPrompts: createPermissionPrompts(panes),
+  });
+  return { dialogs, reads };
+}
+
+const agy = (overrides: Partial<PaneState> = {}): PaneState => ({
+  ...base,
+  agent: "agy",
+  ...overrides,
+});
+
+test.each([
+  ["codex", { agent: "codex" }, "› Ask codex to do anything"],
+  ["pi", { agent: "pi", chat: true }, "› Ask pi to do anything"],
+  ["agy before its first turn", { agent: "agy" }, "> \n"],
+  ["agy in a conversation", { agent: "agy", chat: true }, "> \n"],
+] as const)(
+  "%s without a dialog is judged from one read of the detection screen",
+  async (_, overrides, screen) => {
+    const { dialogs, reads } = setup(screen);
+    const target = { ...base, ...overrides };
+
+    expect(await dialogs.shown(target)).toBe(false);
+    expect(reads).toEqual([{ paneId: base.id, source: "detection" }]);
+
+    reads.length = 0;
+    expect(await dialogs.interaction(target)).toBeNull();
+    expect(reads).toHaveLength(1);
+  },
+);
+
+test("each judgement reads the screen again", async () => {
+  const { dialogs, reads } = setup("> \n");
+  await dialogs.shown(agy({ chat: true }));
+  await dialogs.shown(agy({ chat: true }));
+  expect(reads).toHaveLength(2);
+});
+
+test("agents without a known dialog are not read", async () => {
+  const { dialogs, reads } = setup(FOLDER_TRUST_SCREEN);
+  expect(await dialogs.shown({ ...base, agent: "claude" })).toBe(false);
+  expect(await dialogs.shown(base)).toBe(false);
+  expect(reads).toEqual([]);
+});
+
+test("a trust confirmation, an approval and a question each stop input after one read", async () => {
+  for (const [target, screen] of [
+    [{ ...base, agent: "codex" }, FOLDER_TRUST_SCREEN],
+    [agy(), AGY_TRUST_SCREEN],
+    [agy({ chat: true }), AGY_PERMISSION_SCREEN],
+    [agy({ chat: true }), QUESTION_DIALOG],
+  ] as const) {
+    const { dialogs, reads } = setup(screen);
+    expect(await dialogs.shown(target)).toBe(true);
+    expect(reads).toHaveLength(1);
+  }
+});
+
+test("a question is shown to input but is not an interaction for the client", async () => {
+  const { dialogs } = setup(QUESTION_DIALOG);
+  expect(await dialogs.shown(agy({ chat: true }))).toBe(true);
+  expect(await dialogs.interaction(agy({ chat: true }))).toBeNull();
+});
+
+test("a screen that cannot be read in full still stops input", async () => {
+  const { dialogs } = setup("> \n", true);
+  expect(await dialogs.shown(agy({ chat: true }))).toBe(true);
+  expect(await dialogs.interaction(agy({ chat: true }))).toEqual({ kind: "terminal" });
+});
+
+test("an empty screen stops input but is not an interaction in a conversation", async () => {
+  const { dialogs } = setup("");
+  expect(await dialogs.shown(agy({ chat: true }))).toBe(true);
+  expect(await dialogs.interaction(agy({ chat: true }))).toBeNull();
+});
+
+test("a read failure reaches the caller", async () => {
+  const panes = {
+    read: async () => {
+      throw new Error("herdr down");
+    },
+    sendKeys: async () => {},
+    confirmFolderTrust: async () => {},
+  };
+  const dialogs = createPaneDialogs({
+    panes,
+    folderTrust: createFolderTrust(panes),
+    permissionPrompts: createPermissionPrompts(panes),
+  });
+  await expect(dialogs.shown(agy({ chat: true }))).rejects.toThrow("herdr down");
+});

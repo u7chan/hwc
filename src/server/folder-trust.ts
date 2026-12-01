@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { supportsFolderTrust, type FolderTrustAgent } from "../shared/agents";
 import type { PaneInteraction } from "../shared/confirmation";
-import { parseAgyQuestionDialog } from "./agy-dialog";
+import { type DetectionScreen, detectionScreen } from "./detection-screen";
 import type { PaneClient } from "./herdr/panes";
 import type { PaneState } from "./herdr/state";
 
@@ -146,17 +146,16 @@ const PI_DIALOG_HINT = /↑↓ navigate/;
 function looksLikeFolderTrust(agent: FolderTrustAgent, text: string, chat: boolean): boolean {
   if (agent === "codex") return CODEX_HINTS.test(text);
   if (agent === "agy") {
-    // agy の信頼確認はセッション開始前だけ。会話中の同じ文言で入力欄を閉じない。会話中に
-    // 出るのは ask_question のダイアログで、送った本文の Enter がその確定になってしまう。
-    // Herdr は 2 ページ目以降や Write-in の入力中を blocked にしないので、画面で見つける。
-    if (chat) return parseAgyQuestionDialog(text) !== null;
-    return oneLine(text).includes(AGY_TITLE) || AGY_OPTION_HINT.test(text);
+    // agy の信頼確認はセッション開始前だけ。会話中の同じ文言で入力欄を閉じない。
+    return !chat && (oneLine(text).includes(AGY_TITLE) || AGY_OPTION_HINT.test(text));
   }
   if (PI_TITLE_HINT.test(text) && PI_OPTION_HINT.test(text)) return true;
   return !chat && PI_DIALOG_HINT.test(text);
 }
 
 type Observation = { id: string; agent: FolderTrustAgent; directory: string; submitted: boolean };
+
+export type FolderTrust = ReturnType<typeof createFolderTrust>;
 
 export function createFolderTrust(panes: Pick<PaneClient, "read" | "confirmFolderTrust">) {
   const observations = new Map<string, Observation>();
@@ -175,14 +174,17 @@ export function createFolderTrust(panes: Pick<PaneClient, "read" | "confirmFolde
     return result;
   };
 
-  const inspect = async (pane: PaneState): Promise<PaneInteraction | null> => {
+  const inspect = async (
+    pane: PaneState,
+    screen: DetectionScreen,
+  ): Promise<PaneInteraction | null> => {
     if (!supportsFolderTrust(pane.agent)) {
       observations.delete(pane.id);
       return null;
     }
     // recent は過去の確認を含み、visible は端末側のスクロール位置に従う。承認判定は
     // スクリーン検出用のバッファだけで行い、全文が読めなければ端末へ逃がす。
-    const read = await panes.read({ paneId: pane.id, source: "detection" });
+    const read = await screen();
     // 空画面は再描画の途中でも返る。解除とみなすと同じ確認への再送が可能になる。
     if (read.text.trim() === "") return { kind: "terminal" };
     const parsed = read.truncated ? null : parseFolderTrust(pane.agent, read.text);
@@ -218,10 +220,13 @@ export function createFolderTrust(panes: Pick<PaneClient, "read" | "confirmFolde
         if (!live.has(id)) observations.delete(id);
       }
     },
-    inspect: (pane: PaneState) => serialize(pane.id, () => inspect(pane)),
+    // screen を渡すと、同じ判定の別の検出と画面を共有する。省くと自分で読む。
+    inspect: (pane: PaneState, screen = detectionScreen(panes, pane.id)) =>
+      serialize(pane.id, () => inspect(pane, screen)),
+    // 回答は自分で画面を読む。別の時点の画面を使うと、閉じたダイアログへ Enter を送る。
     accept: (pane: PaneState, id: string) =>
       serialize(pane.id, async () => {
-        const interaction = await inspect(pane);
+        const interaction = await inspect(pane, detectionScreen(panes, pane.id));
         if (
           interaction?.kind !== "folder-trust" ||
           interaction.id !== id ||

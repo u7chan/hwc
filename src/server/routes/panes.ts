@@ -12,10 +12,10 @@ import {
   parseSplitBody,
   parseStartBody,
 } from "./panes-request";
-import { type AppState, findPane, type PaneState, type TabState } from "../herdr/state";
+import { type AppState, findPane, type TabState } from "../herdr/state";
 import type { PaneCloseAction } from "../../shared/pane-close";
 import { MAX_PANES_PER_TAB } from "../../shared/panes";
-import { isAgentKind, supportsFolderTrust } from "../../shared/agents";
+import { isAgentKind } from "../../shared/agents";
 import { HerdrError } from "../herdr/socket";
 import type { AppContext, IdContext } from "./context";
 
@@ -31,26 +31,13 @@ export function createPanesHandlers(ctx: AppContext) {
     freshPane,
     folderTrust,
     permissionPrompts,
+    paneDialogs,
     launchModels,
     piDefaults,
     resolvePane,
     resolveState,
     paneFailure,
   } = ctx;
-
-  // 承認と信頼確認は、画面に出ている間は通常の入力も停止も受け付けない。どちらも同じ
-  // TUI のダイアログで、送った本文の Enter が確認の確定になってしまう。
-  const dialogShown = async (pane: PaneState): Promise<boolean> => {
-    if (!supportsFolderTrust(pane.agent)) return false;
-    // agy の会話中に出るのは承認か `ask_question` のダイアログ。信頼確認は会話前にしか
-    // 出ないので、承認を先に読んでから、質問のダイアログを信頼確認と同じ経路で読む。
-    if (pane.agent === "agy" && pane.chat) {
-      if (await permissionPrompts.inspect(pane)) return true;
-      return (await folderTrust.inspect(pane)) !== null;
-    }
-    if (await folderTrust.inspect(pane)) return true;
-    return (await permissionPrompts.inspect(pane)) !== null;
-  };
 
   const closePane = createPaneCloser(store, panes);
   const exitCleanup = createExitCleanup(store, panes);
@@ -97,13 +84,7 @@ export function createPanesHandlers(ctx: AppContext) {
         folderTrust.retain(paneIds);
         permissionPrompts.retain(paneIds);
         const output = await panes.read({ paneId, ...query.value });
-        // 会話中の agy に出るのは承認と `ask_question` だけで、信頼確認は会話前にしか出ない。
-        // 信頼確認の読み取りは空の画面を terminal と返すので、会話中に走らせると会話が一瞬
-        // 端末表示に落ちる。他のエージェントは信頼確認を先に読む。
-        const interaction =
-          pane.agent === "agy" && pane.chat
-            ? await permissionPrompts.inspect(pane)
-            : ((await folderTrust.inspect(pane)) ?? (await permissionPrompts.inspect(pane)));
+        const interaction = await paneDialogs.interaction(pane);
         return c.json({ ...output, interaction });
       } catch (error) {
         return paneFailure(c, error);
@@ -180,7 +161,7 @@ export function createPanesHandlers(ctx: AppContext) {
       let agent = pane?.agent ?? null;
       if (pane !== null) {
         try {
-          if (await dialogShown(pane)) return c.json({ error: "confirmation_pending" }, 409);
+          if (await paneDialogs.shown(pane)) return c.json({ error: "confirmation_pending" }, 409);
         } catch (error) {
           return paneFailure(c, error);
         }
@@ -229,7 +210,7 @@ export function createPanesHandlers(ctx: AppContext) {
         }
         // 最初の確認からここまでの間にダイアログが開くことがある（承認は操作の直前に
         // 出る）。種別が同じでも、送る直前に必ず画面を読み直す。
-        if (await dialogShown(fresh)) {
+        if (await paneDialogs.shown(fresh)) {
           return c.json({ error: "confirmation_pending" }, 409);
         }
         // 種別が変わっていたら、新しい種別の状態を取り直す。古い種別の確認結果で
@@ -302,7 +283,7 @@ export function createPanesHandlers(ctx: AppContext) {
       // 画面を読まないので、読めないペインでも従来どおりの no-op を返す。
       if (pane.agentStatus === "working" || pane.agentStatus === "blocked") {
         try {
-          if (await dialogShown(pane)) {
+          if (await paneDialogs.shown(pane)) {
             return c.json({ error: "confirmation_pending" }, 409);
           }
         } catch (error) {
