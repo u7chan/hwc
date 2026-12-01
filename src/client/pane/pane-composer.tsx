@@ -65,7 +65,8 @@ export type ComposerView = {
   cache: CacheView | null;
   context: ChatContext | null;
   usage: ChatUsage | undefined;
-  sendable: boolean;
+  // 送信ボタンと Enter が同じ判定を使う。停止中はどちらも送らない。
+  canSubmit: boolean;
   stop: boolean;
   busy: boolean;
   sendingAny: boolean;
@@ -99,6 +100,9 @@ export function PaneComposer(props: PaneComposerProps) {
   const { composer, target, view, actions } = props;
   const { pane, context } = target;
   const { suggestions, suggested } = view.mentions;
+  // 停止ボタンが出ている間は、押すと送信ではなく停止になる。送信中・停止の応答待ちの
+  // 間は送信ボタンのまま無効。どちらも view.canSubmit と同じ材料から決まる。
+  const stopButton = view.stop && !view.busy;
   // path は空白を含み得て ID にならないので、並びの位置で付ける。
   const suggestionId = (index: number) => `hwc-mention-${pane.id}-${index}`;
 
@@ -329,6 +333,7 @@ export function PaneComposer(props: PaneComposerProps) {
                 return;
               }
               event.preventDefault();
+              // 送るかどうかはフォームの送信と同じ判定（actions.submit）に任せる。
               actions.submit();
             }}
           />
@@ -391,7 +396,7 @@ export function PaneComposer(props: PaneComposerProps) {
               </span>
             )}
             <button
-              type={view.stop && !view.busy ? "button" : "submit"}
+              type={stopButton ? "button" : "submit"}
               class="hwc-send"
               data-sending={view.sendingAny}
               data-stopping={view.stopping}
@@ -410,8 +415,8 @@ export function PaneComposer(props: PaneComposerProps) {
                           : "送信"
               }
               aria-busy={view.launching || undefined}
-              disabled={view.busy || view.launchBlocked || (!view.stop && !view.sendable)}
-              onClick={view.stop && !view.busy ? actions.stopWorking : undefined}
+              disabled={!stopButton && !view.canSubmit}
+              onClick={stopButton ? actions.stopWorking : undefined}
             >
               {view.busy || view.launching ? <Spinner /> : view.stop ? <StopIcon /> : <SendIcon />}
             </button>
