@@ -34,8 +34,8 @@ export function createPaneDialogs(deps: {
       const screen = detectionScreen(panes, pane.id);
       if (pane.agent === "agy" && pane.chat) {
         if (await permissionPrompts.inspect(pane, screen)) return true;
-        // 会話中の信頼確認は出ない。空の画面や読み切れない画面を、ダイアログが無いとは
-        // みなさないために読む。
+        // 会話中の信頼確認は出ない。空の画面（再描画の途中）を、ダイアログが無いとは
+        // みなさないために読む。読み切れない画面は、上の承認の判定で止まっている。
         if (await folderTrust.inspect(pane, screen)) return true;
         // Herdr は 2 ページ目以降や Write-in の入力中を blocked にしないので、画面で見つける。
         return parseAgyQuestionDialog((await screen()).text) !== null;

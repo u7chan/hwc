@@ -468,11 +468,44 @@ test("inspection reads the screen it is given instead of reading again", async (
   expect(calls).toEqual([]);
 });
 
-test("answering reads its own screen, not one from an earlier moment", async () => {
-  const { client, calls, setScreen } = setup();
+test("answering reads its own screen even when the identifier came from a shared one", async () => {
+  const { client, calls } = setup({}, "› Ask codex to do anything");
+  const first = await client.inspect(pane, async () => ({
+    paneId: pane.id,
+    text: FOLDER_TRUST_SCREEN,
+    truncated: false,
+    revision: 0,
+  }));
+  if (first?.kind !== "folder-trust") throw new Error("missing confirmation");
+  expect(await client.accept(pane, first.id)).toBe("changed");
+  expect(calls).toEqual([{ paneId: pane.id, source: "detection" }]);
+});
+
+test("an inspection queued behind an answer reads again instead of using a screen from before it", async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { client } = setup({
+    confirmFolderTrust: async () => {
+      await held;
+      throw new Error("unknown outcome");
+    },
+  });
   const first = await client.inspect(pane);
   if (first?.kind !== "folder-trust") throw new Error("missing confirmation");
-  setScreen("› Ask codex to do anything");
+
+  const answering = client.accept(pane, first.id);
+  // 回答より前に読んだ画面。回答の後ろで使うと、記録が消えて同じ確認へもう一度答えられる。
+  const queued = client.inspect(pane, async () => ({
+    paneId: pane.id,
+    text: "› Ask codex to do anything",
+    truncated: false,
+    revision: 0,
+  }));
+  release();
+
+  await expect(answering).rejects.toThrow("unknown outcome");
+  expect(await queued).toEqual({ ...first, submitted: true });
   expect(await client.accept(pane, first.id)).toBe("changed");
-  expect(calls.filter((call) => "confirm" in (call as object))).toEqual([]);
 });

@@ -220,9 +220,14 @@ export function createFolderTrust(panes: Pick<PaneClient, "read" | "confirmFolde
         if (!live.has(id)) observations.delete(id);
       }
     },
-    // screen を渡すと、同じ判定の別の検出と画面を共有する。省くと自分で読む。
-    inspect: (pane: PaneState, screen = detectionScreen(panes, pane.id)) =>
-      serialize(pane.id, () => inspect(pane, screen)),
+    inspect: (pane: PaneState, screen = detectionScreen(panes, pane.id)) => {
+      // 先行する回答の後ろで待つなら、渡された画面は回答より前に読んだもの。その画面で
+      // 記録を消すと、まだ出ている確認に新しい id が付き、もう一度答えられてしまう。
+      const behind = pending.has(pane.id);
+      return serialize(pane.id, () =>
+        inspect(pane, behind ? detectionScreen(panes, pane.id) : screen),
+      );
+    },
     // 回答は自分で画面を読む。別の時点の画面を使うと、閉じたダイアログへ Enter を送る。
     accept: (pane: PaneState, id: string) =>
       serialize(pane.id, async () => {

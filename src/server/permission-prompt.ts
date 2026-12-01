@@ -174,9 +174,14 @@ export function createPermissionPrompts(
         if (!live.has(id)) observations.delete(id);
       }
     },
-    // screen を渡すと、同じ判定の別の検出と画面を共有する。省くと自分で読む。
-    inspect: (pane: PaneState, screen = detectionScreen(panes, pane.id)) =>
-      serialize(pane.id, () => inspect(pane, screen)),
+    inspect: (pane: PaneState, screen = detectionScreen(panes, pane.id)) => {
+      // 先行する回答の後ろで待つなら、渡された画面は回答より前に読んだもの。その画面で
+      // 記録を消すと、まだ出ている承認に新しい id が付き、もう一度答えられてしまう。
+      const behind = pending.has(pane.id);
+      return serialize(pane.id, () =>
+        inspect(pane, behind ? detectionScreen(panes, pane.id) : screen),
+      );
+    },
     // カーソルは必ず 1 番（Yes, run command）にあるので、Enter が承認、Esc が取り消しになる。
     // 2 番・3 番の「常に許可」は送らない。押したあとが分からなくなったら再送しない。
     answer: (pane: PaneState, id: string, decision: PermissionDecision) =>
