@@ -43,31 +43,48 @@ export function useWorkspacePullRequests(
   // 並びが変わっただけで引き直さない。対象の集合だけを鍵にする。
   const key = targets.map(pullRequestKey).sort().join("\u0000");
   const [, changed] = useReducer((revision: number) => revision + 1, 0);
+  // 購読の listener は 1 つを使い回す。対象が変わっても同じ listener で鍵の集合だけを
+  // 差し替え、集合から外れた鍵だけを解除する（残る鍵の結果と進行中の取得は残す）。
+  const update = useRef(() => changed(undefined)).current;
+  const unwatch = useRef<(() => void) | null>(null);
   // 直近に取得を始めた時刻。可視復帰の連打で二重に引かないための下限に使う。
-  // 完了を待って刻むと、初回の取得が終わる前の可視復帰でもう 1 回引いてしまう。
+  // 取得を始めなかったとき（既に値がある・進行中）は進めない。進めると、値が古いまま
+  // 可視復帰の引き直しだけが抑止される。
   const lastFetchAt = useRef(0);
 
   useEffect(() => {
-    const update = () => changed(undefined);
-    const unwatch = pullRequestStore.watch(targetsRef.current.map(pullRequestKey), update);
+    // 前回の購読は解除しない。対象が変わっても、残る鍵の結果と進行中の取得を使い続ける。
+    unwatch.current = pullRequestStore.watch(targetsRef.current.map(pullRequestKey), update);
     // 購読の前に完了した分を取りこぼさないよう、購読してから読み直す。
     update();
-    lastFetchAt.current = Date.now();
-    for (const target of targetsRef.current) pullRequestStore.load(target);
+    let started = false;
+    for (const target of targetsRef.current) {
+      if (pullRequestStore.load(target)) started = true;
+    }
+    if (started) lastFetchAt.current = Date.now();
 
     const onVisibility = () => {
       if (document.visibilityState === "hidden") return;
       if (Date.now() - lastFetchAt.current < PULL_REQUEST_REFRESH_MS) return;
-      lastFetchAt.current = Date.now();
+      let refreshed = false;
       // ここで受け取った応答は、同じ鍵を購読している詳細のチップにも届く。
-      for (const target of targetsRef.current) pullRequestStore.load(target, { refresh: true });
+      for (const target of targetsRef.current) {
+        if (pullRequestStore.load(target, { refresh: true })) refreshed = true;
+      }
+      if (refreshed) lastFetchAt.current = Date.now();
     };
     document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      document.removeEventListener("visibilitychange", onVisibility);
-      unwatch();
-    };
-  }, [key]);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [key, update]);
+
+  // 購読を外すのはアンマウントのときだけ。対象の変化では解除しない。
+  useEffect(
+    () => () => {
+      unwatch.current?.();
+      unwatch.current = null;
+    },
+    [],
+  );
 
   const result = new Map<string, PullRequest | null>();
   for (const target of targets) {
