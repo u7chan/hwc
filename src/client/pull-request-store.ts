@@ -47,8 +47,11 @@ export type PullRequestStore = {
   // この listener が購読する鍵を置き換える。同じ listener で呼び直すと、残る鍵の結果と
   // 進行中の取得は引き継ぐ。返り値は listener ごと解除する。
   watch: (keys: readonly string[], listener: () => void) => () => void;
-  // 鍵の取得を始める。取得済み・進行中なら何もしない。始めたときだけ true を返す。
-  load: (target: PullRequestTarget, options?: { refresh?: boolean }) => boolean;
+  // 鍵の取得を始める。取得済み・進行中なら何もしない。refresh は同じ鍵でも引き直す。
+  load: (target: PullRequestTarget, options?: { refresh?: boolean }) => void;
+  // その鍵で取得を始めた時刻。まだ始めていなければ null。一覧と詳細のどちらが始めても
+  // 同じ値を返す。
+  startedAt: (key: string) => number | null;
 };
 
 export function createPullRequestStore(read: PullRequestReader): PullRequestStore {
@@ -59,6 +62,8 @@ export function createPullRequestStore(read: PullRequestReader): PullRequestStor
   const watched = new Map<() => void, ReadonlySet<string>>();
   // 進行中の取得。同じ鍵の同時の問い合わせを 1 本にまとめる。
   const pending = new Map<string, AbortController>();
+  // 鍵ごとに取得を始めた時刻。可視復帰の下限を鍵ごとに判定するために持つ。
+  const started = new Map<string, number>();
 
   const notify = (key: string) => {
     for (const listener of new Set(listeners.get(key) ?? [])) listener();
@@ -75,6 +80,7 @@ export function createPullRequestStore(read: PullRequestReader): PullRequestStor
     // そのまま取り直しにする。
     listeners.delete(key);
     values.delete(key);
+    started.delete(key);
     pending.get(key)?.abort();
     pending.delete(key);
   };
@@ -101,11 +107,11 @@ export function createPullRequestStore(read: PullRequestReader): PullRequestStor
     };
   };
 
-  const load = (target: PullRequestTarget, options: { refresh?: boolean } = {}): boolean => {
+  const load = (target: PullRequestTarget, options: { refresh?: boolean } = {}) => {
     const key = pullRequestKey(target);
     if (options.refresh !== true) {
       // 取得済みか、同じ鍵の取得が進行中なら、その結果を待つ。
-      if (values.has(key) || pending.has(key)) return false;
+      if (values.has(key) || pending.has(key)) return;
     } else {
       // BFF のキャッシュを飛ばす。追い越された取得の応答は反映しない。
       pending.get(key)?.abort();
@@ -113,6 +119,7 @@ export function createPullRequestStore(read: PullRequestReader): PullRequestStor
 
     const controller = new AbortController();
     pending.set(key, controller);
+    started.set(key, Date.now());
     const finish = (pullRequest: PullRequest | null) => {
       // 追い越された・購読が外れて捨てた取得の結果は反映しない。
       if (pending.get(key) !== controller) return;
@@ -126,10 +133,9 @@ export function createPullRequestStore(read: PullRequestReader): PullRequestStor
       // 引けないときは PR が無いのと同じに畳む。中断された結果は finish が捨てる。
       () => finish(null),
     );
-    return true;
   };
 
-  return { read: readValue, watch, load };
+  return { read: readValue, watch, load, startedAt: (key: string) => started.get(key) ?? null };
 }
 
 export const pullRequestStore = createPullRequestStore(readPullRequest);

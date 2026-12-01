@@ -47,31 +47,25 @@ export function useWorkspacePullRequests(
   // 差し替え、集合から外れた鍵だけを解除する（残る鍵の結果と進行中の取得は残す）。
   const update = useRef(() => changed(undefined)).current;
   const unwatch = useRef<(() => void) | null>(null);
-  // 直近に取得を始めた時刻。可視復帰の連打で二重に引かないための下限に使う。
-  // 取得を始めなかったとき（既に値がある・進行中）は進めない。進めると、値が古いまま
-  // 可視復帰の引き直しだけが抑止される。
-  const lastFetchAt = useRef(0);
 
   useEffect(() => {
     // 前回の購読は解除しない。対象が変わっても、残る鍵の結果と進行中の取得を使い続ける。
     unwatch.current = pullRequestStore.watch(targetsRef.current.map(pullRequestKey), update);
     // 購読の前に完了した分を取りこぼさないよう、購読してから読み直す。
     update();
-    let started = false;
-    for (const target of targetsRef.current) {
-      if (pullRequestStore.load(target)) started = true;
-    }
-    if (started) lastFetchAt.current = Date.now();
+    for (const target of targetsRef.current) pullRequestStore.load(target);
 
     const onVisibility = () => {
       if (document.visibilityState === "hidden") return;
-      if (Date.now() - lastFetchAt.current < PULL_REQUEST_REFRESH_MS) return;
-      let refreshed = false;
-      // ここで受け取った応答は、同じ鍵を購読している詳細のチップにも届く。
+      const now = Date.now();
       for (const target of targetsRef.current) {
-        if (pullRequestStore.load(target, { refresh: true })) refreshed = true;
+        // 下限は鍵ごとの取得開始時刻で判定する。一覧と詳細のどちらが始めても同じ時刻になり、
+        // 取得を始めていない鍵の下限は進まない。別のスペースの取得にも引きずられない。
+        const startedAt = pullRequestStore.startedAt(pullRequestKey(target));
+        if (startedAt !== null && now - startedAt < PULL_REQUEST_REFRESH_MS) continue;
+        // ここで受け取った応答は、同じ鍵を購読している詳細のチップにも届く。
+        pullRequestStore.load(target, { refresh: true });
       }
-      if (refreshed) lastFetchAt.current = Date.now();
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
