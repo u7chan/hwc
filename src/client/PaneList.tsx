@@ -67,11 +67,10 @@ export function PaneList(props: PaneListProps) {
     }
     const label =
       props.state.workspaces.find((workspace) => workspace.id === request.workspaceId)?.label ?? "";
-    const keys = units.map((unit) => unit.key);
+    const ids = units.flatMap((unit) => unit.ids);
     pendingMove.current = {
       workspaceId: request.workspaceId,
-      keys,
-      seen: keys,
+      seen: ids,
       offsets: collectOrderOffsets(scroll.current ?? document),
     };
     // 要求は 1 回で使い切る。一覧が作り直されたときに、古い要求で動かさない。
@@ -98,14 +97,14 @@ export function PaneList(props: PaneListProps) {
     const pending = pendingMove.current;
     if (pending === null) return;
     const units = orderUnits(groupWorkspaces(props.state.workspaces), props.state.workspaces);
-    const keys = units.map((unit) => unit.key);
     // 対象のワークスペースを含むブロックの位置。束はメンバーの増減で目印が変わる。
     const at = unitIndex(units, pending.workspaceId);
+    const ids = units.flatMap((unit) => unit.ids);
     pendingMove.current = followReorder({
       wait: pending,
-      keys,
+      ids,
       root: scroll.current ?? document,
-      progress: firstReorderProgress(pending, keys, at),
+      progress: firstReorderProgress(pending, ids, at),
       liftedKey: at === null ? null : units[at].key,
       // 先頭へ移ったブロックは、スクロールしていると画面の外に残る。先頭に寄せて結果を見せる。
       onReflected: () => {
