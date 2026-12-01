@@ -72,7 +72,7 @@ import { PaneHead } from "./pane/pane-head";
 import { TerminalOutput } from "./pane/terminal-output";
 import { useAttachments } from "./pane/use-attachments";
 import { useComposer } from "./pane/use-composer";
-import { type ComposerSend, composerSend } from "./pane/composer-send";
+import { type ComposerSend, canSubmitComposer, composerSend } from "./pane/composer-send";
 import { useComposerHeight } from "./pane/use-composer-height";
 import { useFilePreview } from "./pane/use-file-tree";
 import { useFileTreePanel } from "./pane/use-file-tree-panel";
@@ -544,6 +544,16 @@ export function PaneDetail(props: PaneDetailProps) {
       chip: composer.activeChip,
     });
   const busy = sendingAny || stopping;
+  // 送信してよいかはボタンと Enter で同じ判定を使う。停止の応答待ちに Enter を押しても
+  // 送らず、下書きは残る（Issue #524）。
+  const canSubmit = canSubmitComposer({
+    inputDisabled,
+    launchBlocked,
+    sending: sendingAny,
+    stopping,
+    stop,
+    sendable,
+  });
   const placeholder =
     composer.edit !== null
       ? "この発言を編集"
@@ -657,7 +667,7 @@ export function PaneDetail(props: PaneDetailProps) {
       void sendEdit();
       return;
     }
-    if (inputDisabled || launchBlocked || !sendable || sending) return;
+    if (!canSubmit) return;
     const send = composerSend({ kind: "draft", draft: composer.draft, attachments });
     // 控えのチップは手元の File のサイズで描く。次のスナップショットで実バイト数に置き換わる。
     const echoed: ChatAttachment[] = attachments.flatMap((item) =>
@@ -805,7 +815,7 @@ export function PaneDetail(props: PaneDetailProps) {
     : null;
 
   const submit = () => {
-    if (inputDisabled || launchBlocked) return;
+    if (!canSubmit) return;
     if (composer.edit !== null) {
       void sendEdit();
       return;
@@ -1164,7 +1174,7 @@ export function PaneDetail(props: PaneDetailProps) {
                 cache,
                 context: snapshot?.context ?? null,
                 usage: snapshot?.usage,
-                sendable,
+                canSubmit,
                 stop,
                 busy,
                 sendingAny,
