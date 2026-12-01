@@ -100,8 +100,8 @@ export function PaneComposer(props: PaneComposerProps) {
   const { composer, target, view, actions } = props;
   const { pane, context } = target;
   const { suggestions, suggested } = view.mentions;
-  // 停止ボタンが出ている間は、押すと送信ではなく停止になる。送信中・停止の応答待ちの
-  // 間は送信ボタンのまま無効。どちらも view.canSubmit と同じ材料から決まる。
+  // 停止ボタンが出ている間は、押すと送信ではなく停止になる。送信可否は view.canSubmit が
+  // 持つので、無効にするのは送信ボタンのときだけ。
   const stopButton = view.stop && !view.busy;
   // path は空白を含み得て ID にならないので、並びの位置で付ける。
   const suggestionId = (index: number) => `hwc-mention-${pane.id}-${index}`;
