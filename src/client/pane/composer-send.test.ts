@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { AttachedFile } from "../attachment-store";
-import { canSubmitComposer, composerSend, type SubmitGate } from "./composer-send";
+import { canSubmitComposer, composerSend, type SubmitGate, sendButtonView } from "./composer-send";
 
 const attachment = (name: string | null, size = 10): AttachedFile => ({
   key: name ?? "uploading",
@@ -85,4 +85,49 @@ test("a disabled or launching composer refuses to send", () => {
 
 test("an empty draft has nothing to send", () => {
   expect(canSubmitComposer({ ...ready, sendable: false })).toBe(false);
+});
+
+const button = {
+  stop: false,
+  busy: false,
+  launchBlocked: false,
+  canSubmit: true,
+};
+
+test("a ready composer shows an enabled send button", () => {
+  expect(sendButtonView(button)).toEqual({ stopButton: false, disabled: false });
+});
+
+test("an empty draft with a running agent turns the button into stop", () => {
+  expect(sendButtonView({ ...button, stop: true, canSubmit: false })).toEqual({
+    stopButton: true,
+    disabled: false,
+  });
+});
+
+test("the stop button stays disabled while the pane is launching", () => {
+  // 起動の待ちは停止も受け付けない。押せてしまうと、起動中のまま停止と分からない
+  // うちに前景のコマンドを中断できる。
+  expect(sendButtonView({ ...button, stop: true, canSubmit: false, launchBlocked: true })).toEqual({
+    stopButton: true,
+    disabled: true,
+  });
+});
+
+test("a stop reply wait keeps the send button and disables it", () => {
+  expect(sendButtonView({ ...button, stop: true, busy: true, canSubmit: false })).toEqual({
+    stopButton: false,
+    disabled: true,
+  });
+});
+
+test("a launching pane disables the send button too", () => {
+  expect(sendButtonView({ ...button, launchBlocked: true })).toEqual({
+    stopButton: false,
+    disabled: true,
+  });
+  expect(sendButtonView({ ...button, canSubmit: false })).toEqual({
+    stopButton: false,
+    disabled: true,
+  });
 });

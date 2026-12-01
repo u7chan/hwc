@@ -25,6 +25,7 @@ import { agentGlyph, type PaneContext } from "../select";
 import { Spinner } from "../Spinner";
 import { type PaneLaunchView } from "../starting";
 import { formatClock } from "../time";
+import { sendButtonView } from "./composer-send";
 import { AgentInfoHint, AgentInfoSkeleton, CommandBadge, ContextMeter } from "./info";
 import { LaunchNote } from "./launch-note";
 import type { Composer } from "./use-composer";
@@ -100,9 +101,9 @@ export function PaneComposer(props: PaneComposerProps) {
   const { composer, target, view, actions } = props;
   const { pane, context } = target;
   const { suggestions, suggested } = view.mentions;
-  // 停止ボタンが出ている間は、押すと送信ではなく停止になる。送信可否は view.canSubmit が
-  // 持つので、無効にするのは送信ボタンのときだけ。
-  const stopButton = view.stop && !view.busy;
+  // 停止ボタンになるか、押せるかは PaneDetail と同じ材料から決める。起動の待ちは
+  // 停止も受け付けない。
+  const sendButton = sendButtonView(view);
   // path は空白を含み得て ID にならないので、並びの位置で付ける。
   const suggestionId = (index: number) => `hwc-mention-${pane.id}-${index}`;
 
@@ -396,7 +397,7 @@ export function PaneComposer(props: PaneComposerProps) {
               </span>
             )}
             <button
-              type={stopButton ? "button" : "submit"}
+              type={sendButton.stopButton ? "button" : "submit"}
               class="hwc-send"
               data-sending={view.sendingAny}
               data-stopping={view.stopping}
@@ -415,8 +416,8 @@ export function PaneComposer(props: PaneComposerProps) {
                           : "送信"
               }
               aria-busy={view.launching || undefined}
-              disabled={!stopButton && !view.canSubmit}
-              onClick={stopButton ? actions.stopWorking : undefined}
+              disabled={sendButton.disabled}
+              onClick={sendButton.stopButton ? actions.stopWorking : undefined}
             >
               {view.busy || view.launching ? <Spinner /> : view.stop ? <StopIcon /> : <SendIcon />}
             </button>

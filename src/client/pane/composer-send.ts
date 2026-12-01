@@ -43,6 +43,32 @@ export function canSubmitComposer(gate: SubmitGate): boolean {
   );
 }
 
+// 主ボタン（送信・停止）の見え方。押すと何が起きるかは view を見る PaneComposer が決める。
+export type SendButtonView = {
+  // 押すと停止になるか。停止の応答待ちと送信中は、送信ボタンのまま無効にする。
+  stopButton: boolean;
+  // 押せるか。押せない間は「起動中」などのまま何も起きない。
+  disabled: boolean;
+};
+
+export type SendButtonGate = {
+  // 止められる状態か（送る内容が無く、実行中）。
+  stop: boolean;
+  // 送信中か、停止の応答待ち。
+  busy: boolean;
+  // 起動の待ち・失敗。
+  launchBlocked: boolean;
+  // 送信できるか（canSubmitComposer）。
+  canSubmit: boolean;
+};
+
+// 起動の待ちは停止も受け付けない。押せてしまうと「起動中」のまま、停止と分からない
+// うちに前景のコマンドを中断できる。
+export function sendButtonView(gate: SendButtonGate): SendButtonView {
+  const stopButton = gate.stop && !gate.busy;
+  return { stopButton, disabled: gate.launchBlocked || (!stopButton && !gate.canSubmit) };
+}
+
 // 添付は入力欄の本文にだけ付く。チップは書きかけの本文を compact の指示として後ろに
 // 付け、メニューの項目はコマンド文字列だけを送る。書きかけの本文と添付は、チップと
 // メニューでは次のメッセージのために残す。
