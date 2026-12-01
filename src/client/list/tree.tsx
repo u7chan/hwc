@@ -23,6 +23,7 @@ import {
 } from "../order";
 import { useOrderDrag, useOrderDropGuide } from "../order-drag";
 import { ParentMark } from "../ParentMark";
+import { collectOrderOffsets, followReorder, type PendingReorder } from "../reorder";
 import {
   agentGlyph,
   countTabAgents,
@@ -88,25 +89,13 @@ export function TreePaneList(props: TreePaneListProps) {
   const unitByKey = new Map(units.map((unit) => [unit.key, unit]));
 
   const moving = useRef(false);
-  const pendingAnimation = useRef<{
-    order: string;
-    liftedKey: string;
-    offsets: ReadonlyMap<string, number>;
-  } | null>(null);
-  const orderKey = units.map((unit) => unit.key).join("\n");
-
-  // キーボード操作ではドラッグ側の offset が無い。状態が届く前の位置をここで控える。
-  const readOffsets = (): Map<string, number> => {
-    const offsets = new Map<string, number>();
-    for (const node of document.querySelectorAll<HTMLElement>("[data-order-key]")) {
-      const key = node.dataset.orderKey;
-      if (key !== undefined) offsets.set(key, node.offsetTop);
-    }
-    return offsets;
-  };
+  // 応答を待つ間、動かす前の並びと位置を持つ。
+  const pendingMove = useRef<PendingReorder | null>(null);
+  const orderKeys = units.map((unit) => unit.key);
+  const orderKey = orderKeys.join("\n");
 
   // 送るのは、掴んだ束の全 id と落とし先の先頭 id。同じ位置なら送らない。
-  const commit = (key: string, beforeKey: string | null, offsets?: ReadonlyMap<string, number>) => {
+  const commit = (key: string, beforeKey: string | null) => {
     const unit = unitByKey.get(key);
     if (unit === undefined || moving.current || !isOrderChange(units, key, beforeKey)) return;
 
@@ -114,64 +103,37 @@ export function TreePaneList(props: TreePaneListProps) {
     const to = beforeKey === null ? rest.length : rest.findIndex((item) => item.key === beforeKey);
     if (to < 0) return;
 
-    pendingAnimation.current = {
-      order: orderKey,
-      liftedKey: key,
-      offsets: offsets ?? readOffsets(),
+    pendingMove.current = {
+      movedKey: key,
+      beforeKey,
+      keys: orderKeys,
+      offsets: collectOrderOffsets(document),
     };
     moving.current = true;
     onNotice(null);
+    // 応答の期限は API 側（10 秒）と失敗時の掃除に任せる。遅い応答でもアニメーションする。
     void props.onMoveWorkspaces(unit.ids, dropBeforeId(units, beforeKey)).then(
       (ok) => {
         if (ok) onAnnounce(`${unit.label} を ${to + 1} 番目に移動しました`);
         else {
-          pendingAnimation.current = null;
+          pendingMove.current = null;
           onNotice("並べ替えを保存できませんでした。");
         }
         moving.current = false;
       },
       () => {
-        pendingAnimation.current = null;
+        pendingMove.current = null;
         onNotice("並べ替えを保存できませんでした。");
         moving.current = false;
       },
     );
   };
 
-  // 状態が新しい順序で描き直された直後、ドロップ前の位置との差分を transform で戻す。
-  // 位置は offsetTop なのでスクロール位置に影響されない。
+  // 状態が新しい順序で描き直された直後、動かす前の位置との差分を transform で戻す。
+  // 応答より先に別のスペースが閉じても、対象の移動が届くまで保留は消費しない。
   useLayoutEffect(() => {
-    const pendingMove = pendingAnimation.current;
-    if (pendingMove === null) return;
-    // 応答の期限は API 側（10 秒）と失敗時の掃除に任せる。遅い応答でもアニメーションする。
-    if (orderKey === pendingMove.order) return;
-    pendingAnimation.current = null;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-    for (const node of document.querySelectorAll<HTMLElement>("[data-order-key]")) {
-      const key = node.dataset.orderKey;
-      if (key === undefined) continue;
-      const before = pendingMove.offsets.get(key);
-      if (before === undefined) continue;
-      const delta = before - node.offsetTop;
-      if (Math.abs(delta) < 1 || typeof node.animate !== "function") continue;
-
-      const lifted = key === pendingMove.liftedKey;
-      node.style.position = "relative";
-      node.style.zIndex = lifted ? "2" : "1";
-      if (lifted) node.dataset.reorderLifted = "true";
-      const cleanup = () => {
-        node.style.position = "";
-        node.style.zIndex = "";
-        delete node.dataset.reorderLifted;
-      };
-      const animation = node.animate(
-        [{ transform: `translateY(${delta}px)` }, { transform: "none" }],
-        { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" },
-      );
-      animation.onfinish = cleanup;
-      animation.oncancel = cleanup;
-    }
+    const pending = pendingMove.current;
+    if (pending !== null) pendingMove.current = followReorder(pending, orderKeys, document);
   });
 
   const onOrderKeyDown = (key: string, event: KeyboardEvent) => {
@@ -184,7 +146,7 @@ export function TreePaneList(props: TreePaneListProps) {
 
   const orderDrag = useOrderDrag({
     units,
-    onDrop: (drop) => commit(drop.key, drop.beforeKey, drop.offsets),
+    onDrop: (drop) => commit(drop.key, drop.beforeKey),
   });
   const dragged = orderDrag.drag;
   // 「ここに移動」の線を、落とし先のブロックの境界に置く。無変化なら出さない。

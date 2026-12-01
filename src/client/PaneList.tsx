@@ -2,7 +2,13 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { ChevronLeftIcon } from "./icons";
 import { ActivePaneList, NoPanes, spaceId } from "./list/active";
 import type { ListFeedback } from "./list/types";
-import { moveToTopPlan, orderUnits, unitIndex } from "./order";
+import { moveToTopPlan, orderUnits } from "./order";
+import {
+  collectOrderOffsets,
+  followReorder,
+  prefersReducedMotion,
+  type PendingReorder,
+} from "./reorder";
 import { ScopeBar } from "./list/scope";
 import { TreePaneList } from "./list/tree";
 import type { PaneListProps } from "./list/types";
@@ -42,22 +48,8 @@ export function PaneList(props: PaneListProps) {
   const feedback: ListFeedback = { onNotice: setNotice, onAnnounce: setAnnouncement };
 
   // メニューの「先頭へ移動」で、状態が新しい順序で描かれる前の位置を控える。
-  const pendingMove = useRef<{
-    order: string;
-    workspaceId: string;
-    offsets: ReadonlyMap<string, number>;
-  } | null>(null);
+  const pendingMove = useRef<PendingReorder | null>(null);
   const handledMove = useRef(0);
-  const orderKey = props.state.workspaces.map((workspace) => workspace.id).join("\n");
-
-  const readOffsets = (): ReadonlyMap<string, number> => {
-    const offsets = new Map<string, number>();
-    for (const node of scroll.current?.querySelectorAll<HTMLElement>("[data-order-key]") ?? []) {
-      const key = node.dataset.orderKey;
-      if (key !== undefined) offsets.set(key, node.offsetTop);
-    }
-    return offsets;
-  };
 
   // 送る単位はドラッグと同じリポジトリ束。メニューはワークスペースを指すが、
   // 1 つだけ動かすと「すべて」の束が割れる。
@@ -65,10 +57,8 @@ export function PaneList(props: PaneListProps) {
     const request = props.moveToTop;
     if (request === null || handledMove.current === request.token) return;
     handledMove.current = request.token;
-    const plan = moveToTopPlan(
-      orderUnits(groupWorkspaces(props.state.workspaces), props.state.workspaces),
-      request.workspaceId,
-    );
+    const units = orderUnits(groupWorkspaces(props.state.workspaces), props.state.workspaces);
+    const plan = moveToTopPlan(units, request.workspaceId);
     if (plan === null) {
       props.onMoveToTopHandled();
       return;
@@ -76,9 +66,10 @@ export function PaneList(props: PaneListProps) {
     const label =
       props.state.workspaces.find((workspace) => workspace.id === request.workspaceId)?.label ?? "";
     pendingMove.current = {
-      order: orderKey,
-      workspaceId: request.workspaceId,
-      offsets: readOffsets(),
+      movedKey: plan.movedKey,
+      beforeKey: plan.beforeKey,
+      keys: units.map((unit) => unit.key),
+      offsets: collectOrderOffsets(scroll.current ?? document),
     };
     // 要求は 1 回で使い切る。一覧が作り直されたときに、古い要求で動かさない。
     props.onMoveToTopHandled();
@@ -102,65 +93,26 @@ export function PaneList(props: PaneListProps) {
   // 位置は offsetTop なのでスクロール位置に影響されない。
   useLayoutEffect(() => {
     const pending = pendingMove.current;
-    if (pending === null || pending.order === orderKey) return;
-
+    if (pending === null) return;
     const units = orderUnits(groupWorkspaces(props.state.workspaces), props.state.workspaces);
-    const index = unitIndex(units, pending.workspaceId);
-    // 移動した束が消えたら、もう動かせない。保留を捨てる。
-    if (index === null) {
-      pendingMove.current = null;
-      return;
-    }
-    // まだ先頭でないなら、作成・削除など別の変化で順序が変わっただけ。ここで保留を
-    // 消すと、同じ移動の結果が届いたときに FLIP が出ない。位置を控え直して待つ。
-    if (index > 0) {
-      pendingMove.current = { ...pending, order: orderKey, offsets: readOffsets() };
-      return;
-    }
-    pendingMove.current = null;
-    const node = scroll.current;
-    const bodyNode = body.current;
-    if (node === null || bodyNode === null) return;
-
-    const sections = Array.from(node.querySelectorAll<HTMLElement>("[data-order-key]"));
-    const first = sections[0];
-    // メニューを押した帯があれば、そのカードを浮かせる。ツリーでは動いたブロックが先頭。
-    const liftedNode =
-      sections.find((section) => section.dataset.orderKey === pending.workspaceId) ?? first;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // 先頭へ移った束は、スクロールしていると画面の外に残る。先頭に寄せて結果を見せる。
-    if (first !== undefined && first.offsetTop < node.scrollTop) {
-      const padding = Number.parseFloat(getComputedStyle(bodyNode).paddingTop) || 0;
-      node.scrollTo({
-        top: Math.max(0, first.offsetTop - padding),
-        behavior: reduced ? "auto" : "smooth",
-      });
-    }
-    if (reduced) return;
-
-    for (const section of sections) {
-      const key = section.dataset.orderKey;
-      const before = key === undefined ? undefined : pending.offsets.get(key);
-      if (before === undefined) continue;
-      const delta = before - section.offsetTop;
-      if (Math.abs(delta) < 1 || typeof section.animate !== "function") continue;
-
-      const lifted = section === liftedNode;
-      section.style.position = "relative";
-      section.style.zIndex = lifted ? "2" : "1";
-      if (lifted) section.dataset.reorderLifted = "true";
-      const cleanup = () => {
-        section.style.position = "";
-        section.style.zIndex = "";
-        delete section.dataset.reorderLifted;
-      };
-      const animation = section.animate(
-        [{ transform: `translateY(${delta}px)` }, { transform: "none" }],
-        { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" },
-      );
-      animation.onfinish = cleanup;
-      animation.oncancel = cleanup;
-    }
+    pendingMove.current = followReorder(
+      pending,
+      units.map((unit) => unit.key),
+      scroll.current ?? document,
+      // 先頭へ移った束は、スクロールしていると画面の外に残る。先頭に寄せて結果を見せる。
+      () => {
+        const node = scroll.current;
+        const bodyNode = body.current;
+        const first = node === null ? null : node.querySelector<HTMLElement>("[data-order-key]");
+        if (node === null || bodyNode === null || first === null) return;
+        if (first.offsetTop >= node.scrollTop) return;
+        const padding = Number.parseFloat(getComputedStyle(bodyNode).paddingTop) || 0;
+        node.scrollTo({
+          top: Math.max(0, first.offsetTop - padding),
+          behavior: prefersReducedMotion() ? "auto" : "smooth",
+        });
+      },
+    );
   });
 
   const changeScope = (next: ListScope) => {

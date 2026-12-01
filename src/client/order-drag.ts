@@ -20,8 +20,6 @@ export type OrderDrag = {
 export type OrderDrop = {
   key: string;
   beforeKey: string | null;
-  // ドロップ直前の各ブロックの縦位置。落とした後の入れ替えを見せるアニメーションに使う。
-  offsets: ReadonlyMap<string, number>;
 };
 
 type Pending = {
@@ -60,18 +58,6 @@ function setGhostPoint(x: number, y: number, scroll: HTMLElement | null) {
 function clearGhostPoint() {
   clearDragGhostPoint();
   delete document.documentElement.dataset.orderGuide;
-}
-
-// 見出しの offsetTop はスクロール位置に依存しない。落とした後に、この位置から
-// 新しい位置までの差分を transform で見せる。
-function collectOffsets(scroll: HTMLElement | null): Map<string, number> {
-  const offsets = new Map<string, number>();
-  if (scroll === null) return offsets;
-  for (const node of scroll.querySelectorAll<HTMLElement>("[data-order-key]")) {
-    const key = node.dataset.orderKey;
-    if (key !== undefined) offsets.set(key, node.offsetTop);
-  }
-  return offsets;
 }
 
 export function useOrderDrag(options: {
@@ -250,11 +236,7 @@ export function useOrderDrag(options: {
 
     const drop =
       current.active && current.anchor !== undefined
-        ? {
-            key: current.key,
-            beforeKey: current.anchor,
-            offsets: collectOffsets(current.scroll),
-          }
+        ? { key: current.key, beforeKey: current.anchor }
         : null;
     reset(false);
     if (drop !== null) options.onDrop(drop);

@@ -16,6 +16,7 @@ import { MENU_ID } from "../Menu";
 import { isOrderChange, reorderKeys } from "../order";
 import { useOrderDrag, useOrderDropGuide } from "../order-drag";
 import { ParentMark } from "../ParentMark";
+import { collectOrderOffsets, followReorder, type PendingReorder } from "../reorder";
 import { showsTabName, type ActiveGroup, type ActiveStatus } from "../scope";
 import {
   agentGlyph,
@@ -244,36 +245,37 @@ export function ActivePaneList(
     key: group.workspace.id,
     label: headingOf(group),
   }));
-  const orderKey = units.map((unit) => unit.key).join("\n");
+  const orderKeys = units.map((unit) => unit.key);
+  const orderKey = orderKeys.join("\n");
 
-  // 状態が新しい順で描かれる前の位置。落とした後の入れ替えを滑らせて見せる。
-  const pending = useRef<{
-    order: string;
-    liftedKey: string;
-    offsets: ReadonlyMap<string, number>;
-  } | null>(null);
+  // 応答を待つ間、動かす前の並びと位置を持つ。
+  const pendingMove = useRef<PendingReorder | null>(null);
   const moving = useRef(false);
 
-  const commit = (key: string, beforeKey: string | null, offsets: ReadonlyMap<string, number>) => {
+  const commit = (key: string, beforeKey: string | null) => {
     if (moving.current || !isOrderChange(units, key, beforeKey)) return;
-    const keys = units.map((unit) => unit.key);
-    const next = reorderKeys(keys, key, beforeKey);
+    const next = reorderKeys(orderKeys, key, beforeKey);
     const label = units.find((unit) => unit.key === key)?.label ?? key;
 
-    pending.current = { order: orderKey, liftedKey: key, offsets };
+    pendingMove.current = {
+      movedKey: key,
+      beforeKey,
+      keys: orderKeys,
+      offsets: collectOrderOffsets(document),
+    };
     moving.current = true;
     onNotice(null);
     void props.onReorderActive(next).then(
       (ok) => {
         if (ok) onAnnounce(`${label} を ${next.indexOf(key) + 1} 番目に移動しました`);
         else {
-          pending.current = null;
+          pendingMove.current = null;
           onNotice("並べ替えを保存できませんでした。");
         }
         moving.current = false;
       },
       () => {
-        pending.current = null;
+        pendingMove.current = null;
         onNotice("並べ替えを保存できませんでした。");
         moving.current = false;
       },
@@ -282,43 +284,16 @@ export function ActivePaneList(
 
   const orderDrag = useOrderDrag({
     units,
-    onDrop: (drop) => commit(drop.key, drop.beforeKey, drop.offsets),
+    onDrop: (drop) => commit(drop.key, drop.beforeKey),
   });
   const drag = orderDrag.drag;
   const guide = useOrderDropGuide({ units, drag, orderKey });
 
   // 新しい並びで描き直された直後、落とす前の位置との差分を transform で戻す。
-  // 位置は offsetTop なのでスクロール位置に影響されない。
+  // 応答より先に別の帯が消えても、対象の移動が届くまで保留は消費しない。
   useLayoutEffect(() => {
-    const pendingMove = pending.current;
-    if (pendingMove === null || pendingMove.order === orderKey) return;
-    pending.current = null;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-    for (const node of document.querySelectorAll<HTMLElement>("[data-order-key]")) {
-      const key = node.dataset.orderKey;
-      if (key === undefined) continue;
-      const before = pendingMove.offsets.get(key);
-      if (before === undefined) continue;
-      const delta = before - node.offsetTop;
-      if (Math.abs(delta) < 1 || typeof node.animate !== "function") continue;
-
-      const lifted = key === pendingMove.liftedKey;
-      node.style.position = "relative";
-      node.style.zIndex = lifted ? "2" : "1";
-      if (lifted) node.dataset.reorderLifted = "true";
-      const cleanup = () => {
-        node.style.position = "";
-        node.style.zIndex = "";
-        delete node.dataset.reorderLifted;
-      };
-      const animation = node.animate(
-        [{ transform: `translateY(${delta}px)` }, { transform: "none" }],
-        { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" },
-      );
-      animation.onfinish = cleanup;
-      animation.oncancel = cleanup;
-    }
+    const pending = pendingMove.current;
+    if (pending !== null) pendingMove.current = followReorder(pending, orderKeys, document);
   });
 
   // リンクは押せるままにする。帯の見出しのうち、リンク以外を掴んだときだけ動かす。
