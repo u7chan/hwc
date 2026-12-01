@@ -267,7 +267,6 @@ export function ActivePaneList(
     pendingMove.current = {
       movedKey: key,
       movedIds: [key],
-      from: units.findIndex((unit) => unit.key === key),
       base: orderKeys,
       beforeId: beforeKey,
       seen: orderKeys,
@@ -308,7 +307,7 @@ export function ActivePaneList(
       wait: pending,
       units,
       root: document,
-      progress: beforeReorderProgress(pending, units),
+      progress: beforeReorderProgress(pending, units, "base"),
       liftedKey: pending.movedKey,
     });
   });

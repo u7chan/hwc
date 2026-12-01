@@ -112,7 +112,6 @@ export function TreePaneList(props: TreePaneListProps) {
     pendingMove.current = {
       movedKey: key,
       movedIds: unit.ids,
-      from: units.findIndex((item) => item.key === key),
       base,
       beforeId: dropBeforeId(units, beforeKey),
       seen: base,
@@ -147,7 +146,7 @@ export function TreePaneList(props: TreePaneListProps) {
       wait: pending,
       units,
       root: document,
-      progress: beforeReorderProgress(pending, units),
+      progress: beforeReorderProgress(pending, units, "current"),
       liftedKey: pending.movedKey,
     });
   });

@@ -18,14 +18,19 @@ export type PendingReorder = ReorderSnapshot & {
   movedKey: string;
   // 動かすブロックのワークスペース id。
   movedIds: readonly string[];
-  // 依頼した時点の、動かすブロックの位置（一覧のブロックの index）と、
-  // 一覧にあった全ワークスペースの id。閉鎖だけで隣り合ったのかを見分けるのに使う。
-  from: number;
+  // 依頼した時点の、一覧にあった全ワークスペースの id。閉鎖だけで隣り合ったのか、
+  // 依頼した時点からブロックが動いたのかを見分けるのに使う。
   base: readonly string[];
   // 落とし先のブロックの先頭 id（依頼で送った beforeWorkspaceId）。
   // 末尾へ動かしたときは null。
   beforeId: string | null;
 };
+
+// 末尾への移動をどこまで「末尾」と見るか。並びを預ける先で扱いが違う。
+// - current: いまの一覧の最後（Herdr は依頼した後に増えたブロックも末尾へ置く）
+// - base: 依頼した時点のブロックより後ろに何も無い（BFF は未登録の帯を保存順の後ろに置くので、
+//   待っている間に増えた帯は数えない）
+export type TailRule = "current" | "base";
 
 export type ReorderProgress =
   // 意図した位置に届いた。演出して保留を捨てる。
@@ -65,6 +70,13 @@ function outsideChange(snapshot: ReorderSnapshot, units: readonly ListedUnit[]):
   return sameKeys(flattened(units), snapshot.seen) ? "waiting" : "shifted";
 }
 
+// そのブロックの直前にある id。先頭なら null。同じブロックの中の並びは動かさないので、
+// ブロックの先頭の id の 1 つ前を見ればよい。
+function previousId(ids: readonly string[], movedIds: readonly string[]): string | null {
+  const at = ids.findIndex((id) => movedIds.includes(id));
+  return at <= 0 ? null : ids[at - 1];
+}
+
 // 末尾への移動が届いたか。依頼した時点のブロックより後ろに、動かすブロック以外が
 // 残っていないことを見る。待っている間に増えたブロックは、後ろにいても構わない。
 function standsAtEnd(move: PendingReorder, units: readonly ListedUnit[], at: number): boolean {
@@ -80,6 +92,7 @@ function standsAtEnd(move: PendingReorder, units: readonly ListedUnit[], at: num
 export function beforeReorderProgress(
   move: PendingReorder,
   units: readonly ListedUnit[],
+  tail: TailRule,
 ): ReorderProgress {
   const at = unitHolding(units, move.movedIds);
   // 動かすブロックが閉じられた。届く見込みがない。
@@ -89,11 +102,15 @@ export function beforeReorderProgress(
   const target = move.beforeId === null ? null : unitHolding(units, [move.beforeId]);
   if (target === -1) return "dropped";
 
-  // 依頼した時点から位置が変わっていない。閉鎖で隣り合っただけなので演出しない。
-  if (at === move.from) return outsideChange(move, units);
+  // ブロックの直前が依頼した時点と同じなら、まだ動いていない。閉鎖で隣り合っただけなので
+  // 演出しない。index ではなく直前の id で見るのは、後ろのブロックが入れ替わっても index が
+  // 変わらないことがあり、末尾への移動を取りこぼすため。
+  const before = previousId(flattened(units), move.movedIds);
+  if (before === previousId(move.base, move.movedIds)) return outsideChange(move, units);
 
   if (target === null) {
-    return standsAtEnd(move, units, at) ? "reflected" : outsideChange(move, units);
+    const atEnd = tail === "current" ? at === units.length - 1 : standsAtEnd(move, units, at);
+    return atEnd ? "reflected" : outsideChange(move, units);
   }
   // 落とし先の直前まで来たか。ブロックの中の並びは動かさないので、ブロックの位置で見る。
   return at === target - 1 ? "reflected" : outsideChange(move, units);
