@@ -23,7 +23,12 @@ import {
 } from "../order";
 import { useOrderDrag, useOrderDropGuide } from "../order-drag";
 import { ParentMark } from "../ParentMark";
-import { collectOrderOffsets, followReorder, type PendingReorder } from "../reorder";
+import {
+  collectOrderOffsets,
+  followReorder,
+  beforeReorderProgress,
+  type PendingReorder,
+} from "../reorder";
 import {
   agentGlyph,
   countTabAgents,
@@ -107,6 +112,7 @@ export function TreePaneList(props: TreePaneListProps) {
       movedKey: key,
       beforeKey,
       keys: orderKeys,
+      seen: orderKeys,
       offsets: collectOrderOffsets(document),
     };
     moving.current = true;
@@ -133,7 +139,14 @@ export function TreePaneList(props: TreePaneListProps) {
   // 応答より先に別のスペースが閉じても、対象の移動が届くまで保留は消費しない。
   useLayoutEffect(() => {
     const pending = pendingMove.current;
-    if (pending !== null) pendingMove.current = followReorder(pending, orderKeys, document);
+    if (pending === null) return;
+    pendingMove.current = followReorder({
+      wait: pending,
+      keys: orderKeys,
+      root: document,
+      progress: beforeReorderProgress(pending, orderKeys),
+      liftedKey: pending.movedKey,
+    });
   });
 
   const onOrderKeyDown = (key: string, event: KeyboardEvent) => {

@@ -2,12 +2,13 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { ChevronLeftIcon } from "./icons";
 import { ActivePaneList, NoPanes, spaceId } from "./list/active";
 import type { ListFeedback } from "./list/types";
-import { moveToTopPlan, orderUnits } from "./order";
+import { moveToTopPlan, orderUnits, unitIndex } from "./order";
 import {
   collectOrderOffsets,
+  firstReorderProgress,
   followReorder,
   prefersReducedMotion,
-  type PendingReorder,
+  type ReorderSnapshot,
 } from "./reorder";
 import { ScopeBar } from "./list/scope";
 import { TreePaneList } from "./list/tree";
@@ -48,7 +49,8 @@ export function PaneList(props: PaneListProps) {
   const feedback: ListFeedback = { onNotice: setNotice, onAnnounce: setAnnouncement };
 
   // メニューの「先頭へ移動」で、状態が新しい順序で描かれる前の位置を控える。
-  const pendingMove = useRef<PendingReorder | null>(null);
+  // 対象のブロックはメンバーの増減で目印が変わるので、動かしたワークスペースも覚える。
+  const pendingMove = useRef<(ReorderSnapshot & { workspaceId: string }) | null>(null);
   const handledMove = useRef(0);
 
   // 送る単位はドラッグと同じリポジトリ束。メニューはワークスペースを指すが、
@@ -65,10 +67,11 @@ export function PaneList(props: PaneListProps) {
     }
     const label =
       props.state.workspaces.find((workspace) => workspace.id === request.workspaceId)?.label ?? "";
+    const keys = units.map((unit) => unit.key);
     pendingMove.current = {
-      movedKey: plan.movedKey,
-      beforeKey: plan.beforeKey,
-      keys: units.map((unit) => unit.key),
+      workspaceId: request.workspaceId,
+      keys,
+      seen: keys,
       offsets: collectOrderOffsets(scroll.current ?? document),
     };
     // 要求は 1 回で使い切る。一覧が作り直されたときに、古い要求で動かさない。
@@ -89,18 +92,23 @@ export function PaneList(props: PaneListProps) {
     );
   }, [props.moveToTop]);
 
-  // 先頭へ動いた束を、動く前の位置から新しい位置へ滑らせる。行と同じく、
+  // 先頭へ動いたブロックを、動く前の位置から新しい位置へ滑らせる。行と同じく、
   // 位置は offsetTop なのでスクロール位置に影響されない。
   useLayoutEffect(() => {
     const pending = pendingMove.current;
     if (pending === null) return;
     const units = orderUnits(groupWorkspaces(props.state.workspaces), props.state.workspaces);
-    pendingMove.current = followReorder(
-      pending,
-      units.map((unit) => unit.key),
-      scroll.current ?? document,
-      // 先頭へ移った束は、スクロールしていると画面の外に残る。先頭に寄せて結果を見せる。
-      () => {
+    const keys = units.map((unit) => unit.key);
+    // 対象のワークスペースを含むブロックの位置。束はメンバーの増減で目印が変わる。
+    const at = unitIndex(units, pending.workspaceId);
+    pendingMove.current = followReorder({
+      wait: pending,
+      keys,
+      root: scroll.current ?? document,
+      progress: firstReorderProgress(pending, keys, at),
+      liftedKey: at === null ? null : units[at].key,
+      // 先頭へ移ったブロックは、スクロールしていると画面の外に残る。先頭に寄せて結果を見せる。
+      onReflected: () => {
         const node = scroll.current;
         const bodyNode = body.current;
         const first = node === null ? null : node.querySelector<HTMLElement>("[data-order-key]");
@@ -112,7 +120,7 @@ export function PaneList(props: PaneListProps) {
           behavior: prefersReducedMotion() ? "auto" : "smooth",
         });
       },
-    );
+    });
   });
 
   const changeScope = (next: ListScope) => {

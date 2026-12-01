@@ -41,34 +41,21 @@ export function dropAnchor(rects: readonly UnitRect[], y: number): string | null
 }
 
 // そのワークスペースが属する束の位置。0 が先頭、null は見つからない。
-function unitIndex(units: readonly OrderUnit[], workspaceId: string): number | null {
+export function unitIndex(units: readonly OrderUnit[], workspaceId: string): number | null {
   const index = units.findIndex((unit) => unit.ids.includes(workspaceId));
   return index < 0 ? null : index;
 }
 
 // メニューの「先頭へ移動」。動かす単位はドラッグと同じリポジトリ束で、落とし先は
-// 先頭ブロックの先頭 id の前。既に先頭なら送らない。movedKey と beforeKey は一覧の目印で、
-// 移動が反映されたかを見分けるのに使う。
+// 先頭ブロックの先頭 id の前。既に先頭なら送らない。
 export function moveToTopPlan(
   units: readonly OrderUnit[],
   workspaceId: string,
-): {
-  ids: readonly string[];
-  beforeWorkspaceId: string;
-  movedKey: string;
-  beforeKey: string;
-} | null {
+): { ids: readonly string[]; beforeWorkspaceId: string } | null {
   const index = unitIndex(units, workspaceId);
-  const top = units[0];
-  const anchor = top?.ids[0];
-  if (index === null || index === 0 || top === undefined || anchor === undefined) return null;
-  const moved = units[index];
-  return {
-    ids: moved.ids,
-    beforeWorkspaceId: anchor,
-    movedKey: moved.key,
-    beforeKey: top.key,
-  };
+  const anchor = units[0]?.ids[0];
+  if (index === null || index === 0 || anchor === undefined) return null;
+  return { ids: units[index].ids, beforeWorkspaceId: anchor };
 }
 
 export function dropBeforeId(units: readonly OrderUnit[], beforeKey: string | null): string | null {

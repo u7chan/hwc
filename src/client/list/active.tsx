@@ -16,7 +16,12 @@ import { MENU_ID } from "../Menu";
 import { isOrderChange, reorderKeys } from "../order";
 import { useOrderDrag, useOrderDropGuide } from "../order-drag";
 import { ParentMark } from "../ParentMark";
-import { collectOrderOffsets, followReorder, type PendingReorder } from "../reorder";
+import {
+  collectOrderOffsets,
+  followReorder,
+  beforeReorderProgress,
+  type PendingReorder,
+} from "../reorder";
 import { showsTabName, type ActiveGroup, type ActiveStatus } from "../scope";
 import {
   agentGlyph,
@@ -261,6 +266,7 @@ export function ActivePaneList(
       movedKey: key,
       beforeKey,
       keys: orderKeys,
+      seen: orderKeys,
       offsets: collectOrderOffsets(document),
     };
     moving.current = true;
@@ -293,7 +299,14 @@ export function ActivePaneList(
   // 応答より先に別の帯が消えても、対象の移動が届くまで保留は消費しない。
   useLayoutEffect(() => {
     const pending = pendingMove.current;
-    if (pending !== null) pendingMove.current = followReorder(pending, orderKeys, document);
+    if (pending === null) return;
+    pendingMove.current = followReorder({
+      wait: pending,
+      keys: orderKeys,
+      root: document,
+      progress: beforeReorderProgress(pending, orderKeys),
+      liftedKey: pending.movedKey,
+    });
   });
 
   // リンクは押せるままにする。帯の見出しのうち、リンク以外を掴んだときだけ動かす。
