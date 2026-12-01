@@ -1,4 +1,5 @@
 import { type AnswerRequest, composeAnswer } from "../shared/answer";
+import { type AnswerOutcome, createAnswerDedupe } from "./answer-dedupe";
 import type { ChatPending, SessionChatClient } from "./chat/contract";
 import { MAX_TEXT_BYTES, type PaneClient } from "./herdr/panes";
 
@@ -6,15 +7,6 @@ import { MAX_TEXT_BYTES, type PaneClient } from "./herdr/panes";
 // 待つ上限は、その 6 倍まで見込む。上限までに現れなければ、本文は送らない。
 const POLL_INTERVAL_MS = 100;
 const SETTLE_TIMEOUT_MS = 3_000;
-
-// 同じ要求の再送（二重タップ、応答を取りこぼした再試行）を 200 にしておく間。
-const DONE_TTL_MS = 30_000;
-
-export type AnswerOutcome =
-  | { ok: true }
-  // 400: 回答が質問と合わない・空。409: 待ちが無い・別の質問・処理中。413: 本文が長い。
-  // 502: Herdr か会話の取得に失敗した、または Esc が効いたと確かめられなかった。
-  | { ok: false; status: 400 | 409 | 413 | 502; error: string };
 
 export type AnswerInput = {
   paneId: string;
@@ -49,13 +41,7 @@ export function createQuestionAnswerer(
     options.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const pollIntervalMs = options.pollIntervalMs ?? POLL_INTERVAL_MS;
   const settleTimeoutMs = options.settleTimeoutMs ?? SETTLE_TIMEOUT_MS;
-  const doneTtlMs = options.doneTtlMs ?? DONE_TTL_MS;
-
-  // ペインごとに 1 本。同じ toolUseId の要求は同じ結果を待ち、別の要求は断る。
-  const inFlight = new Map<string, { toolUseId: string; result: Promise<AnswerOutcome> }>();
-  // 完了した要求を短く覚える。完了後は blocked でも pending でもないので、この記録が無いと
-  // 再送が 409 になる。pending の有無とは別に、toolUseId で判定する。
-  const done = new Map<string, { toolUseId: string; until: number }>();
+  const dedupe = createAnswerDedupe({ now, doneTtlMs: options.doneTtlMs });
 
   const run = async (input: AnswerInput): Promise<AnswerOutcome> => {
     const { paneId, sessionId, blocked, request } = input;
@@ -110,30 +96,8 @@ export function createQuestionAnswerer(
   };
 
   return {
-    async answer(input: AnswerInput): Promise<AnswerOutcome> {
-      const { paneId, request } = input;
-      const finished = done.get(paneId);
-      if (finished !== undefined) {
-        if (finished.until > now() && finished.toolUseId === request.toolUseId) return { ok: true };
-        if (finished.until <= now()) done.delete(paneId);
-      }
-
-      const running = inFlight.get(paneId);
-      if (running !== undefined) {
-        return running.toolUseId === request.toolUseId ? running.result : conflict("in_progress");
-      }
-
-      const result = run(input);
-      inFlight.set(paneId, { toolUseId: request.toolUseId, result });
-      try {
-        const outcome = await result;
-        if (outcome.ok)
-          done.set(paneId, { toolUseId: request.toolUseId, until: now() + doneTtlMs });
-        return outcome;
-      } finally {
-        if (inFlight.get(paneId)?.result === result) inFlight.delete(paneId);
-      }
-    },
+    answer: (input: AnswerInput): Promise<AnswerOutcome> =>
+      dedupe(input.paneId, input.request.toolUseId, () => run(input)),
   };
 }
 
