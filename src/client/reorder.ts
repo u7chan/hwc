@@ -44,21 +44,6 @@ function sameKeys(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((key, index) => key === b[index]);
 }
 
-// 依頼した時点から残っているブロックだけで、依頼したときの順と、いまの順を並べる。
-// 依頼した後に増えたブロックは、どちらにも入れない。
-function survivors(
-  snapshot: ReorderSnapshot,
-  keys: readonly string[],
-): { before: readonly string[]; observed: readonly string[]; present: ReadonlySet<string> } {
-  const present = new Set(keys);
-  const known = new Set(snapshot.keys);
-  return {
-    before: snapshot.keys.filter((key) => present.has(key)),
-    observed: keys.filter((key) => known.has(key)),
-    present,
-  };
-}
-
 // 移動以外の理由で並びが変わったか。変わっていなければ待ち、変わっていれば縦位置を控え直す。
 function outsideChange(snapshot: ReorderSnapshot, keys: readonly string[]): ReorderProgress {
   return sameKeys(keys, snapshot.seen) ? "waiting" : "shifted";
@@ -66,23 +51,33 @@ function outsideChange(snapshot: ReorderSnapshot, keys: readonly string[]): Reor
 
 // ドラッグと矢印キー。動かしたブロックが、落とし先の直前まで来たか。
 // 並びが変わっただけでは決めない。間のブロックが閉じると、動いていなくても落とし先の隣に
-// なるため、残っているブロックだけで依頼したときの順と期待する順を並べて比べる。
+// なるため、動かす前の位置と落とし先の間（移動で前後が入れ替わる範囲）のブロックだけを
+// 取り出し、依頼したときの順と期待する順を並べて比べる。範囲の外のブロックは、同じ場所の
+// 束がメンバーの増減で代表を変えて位置を動かしても、判定に響かせない。
 export function beforeReorderProgress(
   move: PendingReorder,
   keys: readonly string[],
 ): ReorderProgress {
-  const { before, observed, present } = survivors(move, keys);
+  const present = new Set(keys);
+  const known = new Set(move.keys);
+  const observed = keys.filter((key) => known.has(key));
   // 対象がまだ描かれていないか、閉じられた。動かしようがないので待つ。
   if (!observed.includes(move.movedKey)) return "waiting";
 
-  // 残っているブロックの順が依頼したときのままなら、閉鎖や追加だけ。演出しない。
-  if (sameKeys(before, observed)) return outsideChange(move, keys);
-
-  const intended = reorderKeys(move.keys, move.movedKey, move.beforeKey).filter((key) =>
-    present.has(key),
+  const from = move.keys.indexOf(move.movedKey);
+  const intended = reorderKeys(move.keys, move.movedKey, move.beforeKey);
+  const to = intended.indexOf(move.movedKey);
+  const range = new Set(
+    move.keys.slice(Math.min(from, to), Math.max(from, to) + 1).filter((key) => present.has(key)),
   );
+  const before = move.keys.filter((key) => range.has(key));
+  const now = observed.filter((key) => range.has(key));
+  const wanted = intended.filter((key) => range.has(key));
+
+  // 範囲のブロックの順が依頼したときのままなら、閉鎖や追加だけ。演出しない。
+  if (sameKeys(before, now)) return outsideChange(move, keys);
   // 落とし先ごと閉じられた場合も、期待する並びに揃わないので演出しない。
-  return sameKeys(observed, intended) ? "reflected" : outsideChange(move, keys);
+  return sameKeys(now, wanted) ? "reflected" : outsideChange(move, keys);
 }
 
 // メニューの「先頭へ移動」。対象のワークスペースを含むブロックが先頭へ来たか。

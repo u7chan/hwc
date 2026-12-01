@@ -76,6 +76,16 @@ test("beforeReorderProgress leaves blocks that appeared while waiting out of the
   expect(beforeReorderProgress(move, ["a", "c", "b", "d"])).toBe("reflected");
 });
 
+test("beforeReorderProgress does not wait for blocks outside the move to keep their place", () => {
+  // 同じ場所の束 x は、代表のスペースが閉じると位置が変わる。動かす範囲の外なら響かせない。
+  const move = pending(["x", "a", "b", "c"], "b", "a");
+
+  // x だけが後ろへ動いた時点。a と b は入れ替わっていない。
+  expect(beforeReorderProgress(move, ["a", "b", "x", "c"])).toBe("shifted");
+  // b が a の直前へ来た。x の位置は期待する並びと違うが、範囲の外なので反映として扱う。
+  expect(beforeReorderProgress(move, ["b", "a", "x", "c"])).toBe("reflected");
+});
+
 test("firstReorderProgress catches the block of the workspace at the top", () => {
   // 束はメンバーの増減で目印が変わる。位置はワークスペースで引いた index で見る。
   const move = waiting(["place:a", "c"]);
