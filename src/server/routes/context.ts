@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import type { Context, Env } from "hono";
 import type { SessionChatClient } from "../chat/contract";
 import { createFolderTrust } from "../folder-trust";
+import { createPaneDialogs } from "../pane-dialog";
 import { createPermissionPrompts } from "../permission-prompt";
 import { createLaunchModels } from "../launch-models";
 import { createPiDefaults, loadPiDefaults, type PiDefaultsReader } from "../pi-defaults";
@@ -192,6 +193,7 @@ export function createAppContext(options: CreateAppOptions) {
 
   const folderTrust = createFolderTrust(panes);
   const permissionPrompts = createPermissionPrompts(panes);
+  const paneDialogs = createPaneDialogs({ panes, folderTrust, permissionPrompts });
   const launchModels = createLaunchModels();
   // モデルの切り替えは、会話とローカルコマンドの結果を読める Claude のペインだけ。
   const modelSwitcher =
@@ -251,6 +253,7 @@ export function createAppContext(options: CreateAppOptions) {
     resolvePane,
     folderTrust,
     permissionPrompts,
+    paneDialogs,
     launchModels,
     piDefaults,
     modelSwitcher,

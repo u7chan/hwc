@@ -5,6 +5,7 @@ import type {
   PermissionInteraction,
 } from "../shared/confirmation";
 import { flatText } from "../shared/flat-text";
+import { type DetectionScreen, detectionScreen } from "./detection-screen";
 import type { PaneClient } from "./herdr/panes";
 import type { PaneState } from "./herdr/state";
 
@@ -106,12 +107,13 @@ export function createPermissionPrompts(
   // ときは返さない。入力欄は Herdr の `blocked` が閉じるので、ここで端末へ倒す必要はない。
   const inspect = async (
     pane: PaneState,
+    screen: DetectionScreen,
   ): Promise<PermissionInteraction | PaneInteraction | null> => {
     if (pane.agent !== "agy") {
       observations.delete(pane.id);
       return null;
     }
-    const read = await panes.read({ paneId: pane.id, source: "detection" });
+    const read = await screen();
     // 読み切れない画面は、ダイアログが無いとは言えない。信頼確認と同じく端末へ倒し、
     // 送信も止める（記録は残す。消すと次の読み取りで新しい id と submitted: false が振られる）。
     if (read.truncated) return { kind: "terminal" };
@@ -172,12 +174,20 @@ export function createPermissionPrompts(
         if (!live.has(id)) observations.delete(id);
       }
     },
-    inspect: (pane: PaneState) => serialize(pane.id, () => inspect(pane)),
+    inspect: (pane: PaneState, screen = detectionScreen(panes, pane.id)) => {
+      // 先行する回答の後ろで待つなら、渡された画面は回答より前に読んだもの。その画面で
+      // 記録を消すと、まだ出ている承認に新しい id が付き、もう一度答えられてしまう。
+      const behind = pending.has(pane.id);
+      return serialize(pane.id, () =>
+        inspect(pane, behind ? detectionScreen(panes, pane.id) : screen),
+      );
+    },
     // カーソルは必ず 1 番（Yes, run command）にあるので、Enter が承認、Esc が取り消しになる。
     // 2 番・3 番の「常に許可」は送らない。押したあとが分からなくなったら再送しない。
     answer: (pane: PaneState, id: string, decision: PermissionDecision) =>
       serialize(pane.id, async (): Promise<PermissionAnswerResult> => {
-        const interaction = await inspect(pane);
+        // 回答は自分で画面を読む。別の時点の画面を使うと、閉じたダイアログへキーを送る。
+        const interaction = await inspect(pane, detectionScreen(panes, pane.id));
         if (interaction?.kind !== "permission" || interaction.id !== id || interaction.submitted) {
           return "changed";
         }

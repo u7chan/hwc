@@ -206,6 +206,34 @@ test("a reflowed screen keeps the same id and refuses a second answer", async ()
   expect(keys).toEqual([["enter"]]);
 });
 
+test("an inspection queued behind an answer reads again instead of using a screen from before it", async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { client } = setup({
+    sendKeys: async () => {
+      await held;
+      throw new Error("unknown outcome");
+    },
+  });
+  const prompt = await promptOf(client, pane);
+
+  const answering = client.answer(pane, prompt.id, "approve");
+  // 回答より前に読んだ画面。回答の後ろで使うと、記録が消えて同じ承認へもう一度答えられる。
+  const queued = client.inspect(pane, async () => ({
+    paneId: pane.id,
+    text: AGY_PERMISSION_CLEARED,
+    truncated: false,
+    revision: 0,
+  }));
+  release();
+
+  expect(await answering).toBe("send_failed");
+  expect(await queued).toMatchObject({ id: prompt.id, submitted: true });
+  expect(await client.answer(pane, prompt.id, "approve")).toBe("changed");
+});
+
 test("an unreadable screen while settling never counts as a closed dialog", async () => {
   let truncated = false;
   const client = createPermissionPrompts(

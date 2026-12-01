@@ -446,3 +446,66 @@ test("a chatless Antigravity screen that only mentions the title stays read-only
   );
   expect(await client.inspect(agyPane)).toEqual({ kind: "terminal" });
 });
+
+test("a question dialog in an Antigravity conversation is not a trust confirmation", async () => {
+  // 質問の検出は信頼確認の責務ではない。入力を止める判断は pane-dialog が持つ。
+  const { client } = setup(
+    {},
+    "Question 1/1: Pick one\n> 1. A\n  2. B\n  3. Write-in...\n  ↑/↓ Navigate · enter Select · esc Skip\nesc to cancel\n",
+  );
+  expect(await client.inspect({ ...agyPane, chat: true })).toBeNull();
+});
+
+test("inspection reads the screen it is given instead of reading again", async () => {
+  const { client, calls } = setup({}, "unrelated output");
+  const shared = async () => ({
+    paneId: pane.id,
+    text: FOLDER_TRUST_SCREEN,
+    truncated: false,
+    revision: 0,
+  });
+  expect(await client.inspect(pane, shared)).toMatchObject({ kind: "folder-trust" });
+  expect(calls).toEqual([]);
+});
+
+test("answering reads its own screen even when the identifier came from a shared one", async () => {
+  const { client, calls } = setup({}, "› Ask codex to do anything");
+  const first = await client.inspect(pane, async () => ({
+    paneId: pane.id,
+    text: FOLDER_TRUST_SCREEN,
+    truncated: false,
+    revision: 0,
+  }));
+  if (first?.kind !== "folder-trust") throw new Error("missing confirmation");
+  expect(await client.accept(pane, first.id)).toBe("changed");
+  expect(calls).toEqual([{ paneId: pane.id, source: "detection" }]);
+});
+
+test("an inspection queued behind an answer reads again instead of using a screen from before it", async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { client } = setup({
+    confirmFolderTrust: async () => {
+      await held;
+      throw new Error("unknown outcome");
+    },
+  });
+  const first = await client.inspect(pane);
+  if (first?.kind !== "folder-trust") throw new Error("missing confirmation");
+
+  const answering = client.accept(pane, first.id);
+  // 回答より前に読んだ画面。回答の後ろで使うと、記録が消えて同じ確認へもう一度答えられる。
+  const queued = client.inspect(pane, async () => ({
+    paneId: pane.id,
+    text: "› Ask codex to do anything",
+    truncated: false,
+    revision: 0,
+  }));
+  release();
+
+  await expect(answering).rejects.toThrow("unknown outcome");
+  expect(await queued).toEqual({ ...first, submitted: true });
+  expect(await client.accept(pane, first.id)).toBe("changed");
+});
