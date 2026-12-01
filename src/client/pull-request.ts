@@ -60,9 +60,13 @@ export function useWorkspacePullRequests(
       const now = Date.now();
       for (const target of targetsRef.current) {
         // 下限は鍵ごとの取得開始時刻で判定する。一覧と詳細のどちらが始めても同じ時刻になり、
-        // 取得を始めていない鍵の下限は進まない。別のスペースの取得にも引きずられない。
+        // 別のスペースの取得にも引きずられない。
         const startedAt = pullRequestStore.startedAt(pullRequestKey(target));
-        if (startedAt !== null && now - startedAt < PULL_REQUEST_REFRESH_MS) continue;
+        // まだ取得を始めていない鍵は、購読後の最初の取得に任せる。描画と購読の間に届いた
+        // 可視復帰で引き直すと、購読者がいないうちに返った応答が捨てられ、同じ条件を初回から
+        // 2 回引く。
+        if (startedAt === null) continue;
+        if (now - startedAt < PULL_REQUEST_REFRESH_MS) continue;
         // ここで受け取った応答は、同じ鍵を購読している詳細のチップにも届く。
         pullRequestStore.load(target, { refresh: true });
       }
