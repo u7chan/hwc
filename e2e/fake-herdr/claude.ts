@@ -14,14 +14,9 @@ const RATE_DELAY_MS = PROMPT_DELAY_MS + 6_000;
 const TOOL_DELAY_MS = 16_000;
 const RESULT_DELAY_MS = 20_000;
 
-// 架空の Claude Code。実機（2.1.328 / 2.1.330）で確かめた、質問とモデルの切り替えまわりの
-// transcript と hook の動きだけを再現する（docs/adr/claude-integration.md）。
-//   - Esc でダイアログを閉じると、assistant の tool_use と、is_error の tool_result と、
-//     「[Request interrupted by user for tool use]」の user を一度に書く。hook は呼ばれない。
-//   - 次の発言（UserPromptSubmit）で、hook が応答待ちの sidecar を消す。
-//   - `/model <alias>` は、hwc が許可の印を置いていれば、確認ダイアログを開かずに切り替え、
-//     PostModelSwitch の hook と同じ完了の記録を書く。`/effort <level>` は結果を transcript へ書く。
-//     印が無い `/model` は何もしない（実機では確認ダイアログが開く。E2E は成功の経路だけを再現する）。
+// 架空の Claude Code。質問とモデルの切り替えまわりの transcript と hook の動きだけを再現する。
+// 実機の挙動は docs/adr/claude-integration.md、再現する範囲は docs/e2e.md の「架空 Herdr」の
+// `pane.send_keys` の項が持つ。
 export function createClaude(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
   const { root, findPane, later } = ctx;
   let count = 0;
