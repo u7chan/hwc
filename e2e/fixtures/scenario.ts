@@ -42,6 +42,9 @@ export async function writeCodexThread(
 // transcript.jsonl に置く。ツールの呼び出しと結果の行も入れ、会話に出ないことを確かめる。
 export const AGY_CHAT_SESSION = "7c1e5a90-3b2d-4f68-a4c7-9e0d8b6f2a13";
 
+// 生成中の画面だけが伸び、確定した応答は最後に thread へ書かれるペイン。
+export const CODEX_LIVE_SESSION = "thread_live";
+
 export const agyRequest = (text: string) =>
   `<USER_REQUEST>\n${text}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-01-01T09:00:00+09:00.\n</ADDITIONAL_METADATA>`;
 
@@ -715,6 +718,20 @@ export async function createScenario(root: string): Promise<Scenario> {
     writeAgyTranscript(root),
     writeAgyAskTranscript(root),
     writeClaudeLive(root),
+    writeCodexThread(root, CODEX_LIVE_SESSION, "beam-small", [
+      {
+        id: "turn_live_older",
+        startedAt: 1767258100,
+        items: [
+          {
+            type: "userMessage",
+            id: "ul0",
+            content: [{ type: "text", text: "前回の作業を確認してください。" }],
+          },
+          { type: "agentMessage", id: "al0", text: "前回の確認は完了しています。" },
+        ],
+      },
+    ]),
     writeFile(join(attachmentDir, "empty-state-reference.zip"), Buffer.alloc(2 * 1024 * 1024)),
     writeFile(join(agentDir, "models-store.json"), JSON.stringify(modelStore)),
     writeFile(sessionPath, sessionLines.map((line) => `${line}\n`).join("")),
@@ -1247,6 +1264,21 @@ export async function createScenario(root: string): Promise<Scenario> {
         },
       },
       {
+        pane_id: "w3:p11",
+        workspace_id: "w3",
+        tab_id: "w3:t1",
+        cwd: scratch,
+        label: "codex-chat",
+        agent_status: "idle",
+        focused: false,
+        agent_session: {
+          agent: "codex",
+          source: "herdr:codex",
+          kind: "id",
+          value: CODEX_LIVE_SESSION,
+        },
+      },
+      {
         pane_id: "w5:p1",
         workspace_id: "w5",
         tab_id: "w5:t1",
@@ -1393,6 +1425,13 @@ export async function createScenario(root: string): Promise<Scenario> {
         agent: "codex",
         terminal_title_stripped: "scratch",
       },
+      {
+        pane_id: "w3:p11",
+        workspace_id: "w3",
+        cwd: scratch,
+        agent: "codex",
+        terminal_title_stripped: "scratch",
+      },
     ],
   };
 
@@ -1418,6 +1457,7 @@ export async function createScenario(root: string): Promise<Scenario> {
       "w3:p8": renderAgyAsk(AGY_ASK_START),
       "w3:p9": AGY_PERMISSION_SCREEN,
       "w3:p10": CODEX_PERMISSION_SCREEN,
+      "w3:p11": "› Ask Codex to do anything\n",
       "w5:p1": "$ git status\nOn branch feat/plain\nnothing to commit\n$",
       "w5:p2": "› Ask pi to do anything\n",
       "w6:p1": "$ ",

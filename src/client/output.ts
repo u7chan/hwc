@@ -9,6 +9,15 @@ export function pollDelay(visibility: DocumentVisibilityState): number | null {
   return visibility === "hidden" ? null : OUTPUT_POLL_MS;
 }
 
+// agy と Codex は、生成中の本文が会話の保存先に無い。画面にだけ出る。
+const LIVE_OUTPUT_AGENTS = ["agy", "codex"] as const;
+
+export type LiveOutputAgent = (typeof LIVE_OUTPUT_AGENTS)[number];
+
+export function isLiveOutputAgent(agent: string | null): agent is LiveOutputAgent {
+  return agent !== null && (LIVE_OUTPUT_AGENTS as readonly string[]).includes(agent);
+}
+
 export type LiveOutputTurn = { key: string; prompt: string };
 
 export function liveOutputTurn(
@@ -16,9 +25,8 @@ export function liveOutputTurn(
   body: PaneBody,
   stopping: boolean,
 ): LiveOutputTurn | null {
-  if (pane.agent !== "agy" || pane.agentStatus !== "working" || stopping || body.kind !== "chat") {
-    return null;
-  }
+  if (!isLiveOutputAgent(pane.agent) || pane.agentStatus !== "working" || stopping) return null;
+  if (body.kind !== "chat") return null;
   if (body.snapshot.pending !== undefined) return null;
   // ツールへ進む途中にも応答は履歴に載るため、末尾が assistant でも完了とはみなさない。
   const prompt = body.snapshot.messages.findLast((row) => row.role === "user" && !row.synthetic);

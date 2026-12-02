@@ -7,6 +7,7 @@ import { startFakeOpencode } from "./fake-opencode";
 import { createAgy } from "./fake-herdr/agy";
 import { createAgyPermission } from "./fake-herdr/agy-permission";
 import { createClaude } from "./fake-herdr/claude";
+import { createCodexLive } from "./fake-herdr/codex-live";
 import { createCodexPermission } from "./fake-herdr/codex-permission";
 import { createContext } from "./fake-herdr/context";
 import { createHandle } from "./fake-herdr/handle";
@@ -35,6 +36,7 @@ export async function startFakeHerdr(): Promise<FakeHerdr> {
   const claude = createClaude(ctx, workspaces.setAgentStatus);
   const agy = createAgy(ctx, workspaces.setAgentStatus);
   const agyPermission = createAgyPermission(ctx, workspaces.setAgentStatus);
+  const codexLive = createCodexLive(ctx, workspaces.setAgentStatus);
   const codexPermission = createCodexPermission(ctx, workspaces.setAgentStatus);
   const paneLayouts = createLayout(ctx);
   const handle = createHandle(
@@ -45,6 +47,7 @@ export async function startFakeHerdr(): Promise<FakeHerdr> {
     claude,
     agy,
     agyPermission,
+    codexLive,
     codexPermission,
   );
   const { sockets, subscribers, listeners, timers } = ctx;
