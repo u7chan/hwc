@@ -1126,7 +1126,7 @@ export function PaneDetail(props: PaneDetailProps) {
           ) : null}
 
           {props.handoffNotice === null ? null : (
-            <div class="hwc-send-notice" role="alert">
+            <div class="hwc-send-notice hwc-send-notice-actions" role="alert">
               <span class="hwc-send-notice-mark">
                 <StatusMark tone="attention" size={12} />
               </span>

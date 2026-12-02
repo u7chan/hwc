@@ -13,7 +13,7 @@ import {
   type TranscriptEntry,
 } from "./claude-transcript";
 import type { ChatSnapshot, SessionActivity, SessionChatClient } from "./contract";
-import { ChatUnavailableError } from "./errors";
+import { ChatMissingError, ChatUnavailableError } from "./errors";
 
 // poll のたびに projects/* を readdir しない。見つからなかった id は短くだけ覚える。
 // 期限は実行中の poll（2 秒）2 回分。5 秒覚えると、2 秒ごとの poll では次の探索が 6 秒後に
@@ -63,7 +63,7 @@ export function createClaudeChatClient(
     if (cached !== undefined) {
       if ("path" in cached) return cached.path;
       if (cached.missingUntil > now()) {
-        throw new ChatUnavailableError("claude session was not found");
+        throw new ChatMissingError("claude session was not found");
       }
       locations.delete(key);
     }
@@ -73,7 +73,7 @@ export function createClaudeChatClient(
     if (path === null) {
       // 検索中に送信があったら、このミスは送信前の結果。覚えずに次の poll で探し直す。
       if (epoch === searchEpoch) locations.set(key, { missingUntil: now() + MISSING_TTL_MS });
-      throw new ChatUnavailableError("claude session was not found");
+      throw new ChatMissingError("claude session was not found");
     }
     locations.set(key, { path });
     return path;

@@ -269,6 +269,9 @@ export function createPanesHandlers(ctx: AppContext) {
       } catch (error) {
         return paneFailure(c, error);
       }
+      // 手動の入力が通ったら、拒否された引継ぎ文はもう要らない。Herdr が会話 ID や
+      // working を報告するまでに送り直すと、同じペインへ二重に届く。
+      handoff.forget(paneId);
       // 送信は通った。transcript は最初の送信でできるので、見つからない記憶を捨て、
       // 次の poll で会話ビューへ切り替える（ENTER を送らない入力ではできない。docs/adr/claude-integration.md）。
       if (input.value.submit) {

@@ -455,13 +455,10 @@
 }
 
 /* 送信の失敗はメッセージ領域の下端に出す。スクロール領域の中に置くと row flex で横に並び、
-   .hwc-jump（wrap 基準の絶対配置）と重なる。先頭に出す .hwc-output-notice とは役割が違う。
-   狭い画面では、折り返す文言の隣に長いボタンが 2 つ並んで読みにくくなるので、
-   ボタンは次の行へ回す。 */
+   .hwc-jump（wrap 基準の絶対配置）と重なる。先頭に出す .hwc-output-notice とは役割が違う。 */
 .hwc-send-notice {
   flex: none;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   margin: 0;
@@ -472,10 +469,20 @@
   font-size: var(--text-secondary);
 }
 
-/* 文言は折り返す。ボタンと並べて狭すぎるときは次の行へ回す基準の幅を持つ。 */
+/* 文言は折り返す。 */
 .hwc-send-notice-text {
-  flex: 1 1 240px;
+  flex: 1 1 auto;
   min-width: 0;
+}
+
+/* 引継ぎの通知だけ、文言とボタンを狭い画面で折り返す。ボタンが 2 つ並ぶと、折り返す
+   文言が細い列に押し込まれるため。他の通知はアイコンと文言を 1 行に保つ。 */
+.hwc-send-notice-actions {
+  flex-wrap: wrap;
+}
+
+.hwc-send-notice-actions .hwc-send-notice-text {
+  flex-basis: 240px;
 }
 
 /* 閉じると送り直すボタンを右端にまとめる。ボタンの中は折り返さない。 */
