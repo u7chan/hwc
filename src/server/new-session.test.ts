@@ -67,3 +67,12 @@ test("a reset is discarded when its pane is gone or its agent changes", () => {
   resets.retain(chatState);
   expect(resets.apply("w1:p1", old, history)).toEqual(history);
 });
+
+test("looking at the wait for another session does not end it", () => {
+  const resets = createNewSessions(() => 0);
+  resets.sent("p1", next, "/new", 0);
+
+  expect(resets.waiting("p1", old)).toBe(false);
+  expect(resets.waiting("p1", next)).toBe(true);
+  expect(resets.apply("p1", next, history).messages).toEqual([]);
+});

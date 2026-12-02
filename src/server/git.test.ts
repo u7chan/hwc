@@ -705,8 +705,8 @@ test("the working tree is the short status and the diff stat against HEAD", asyn
   });
   expect(calls).toEqual([
     { path: "/repo", args: ["status", "--short"] },
-    { path: "/repo", args: ["rev-list", "-n1", "--ignore-missing", "HEAD"] },
-    { path: "/repo", args: ["-c", "diff.autoRefreshIndex=false", "diff", "--stat", "HEAD"] },
+    { path: "/repo", args: ["rev-list", "-n1", "--ignore-missing", "HEAD", "--"] },
+    { path: "/repo", args: ["-c", "diff.autoRefreshIndex=false", "diff", "--stat", "HEAD", "--"] },
   ]);
 });
 
@@ -763,4 +763,28 @@ test("reading the working tree does not rewrite the index", async () => {
 
   expect(await createGitClient().readWorkingTree(root)).toEqual({ status: "", diffStat: "" });
   expect(await readFile(join(root, ".git", "index"))).toEqual(before);
+});
+
+test("a toplevel ending in a line break cannot be matched and is not cut short", async () => {
+  const parent = await dir();
+  const root = join(parent, "repo\n");
+  await mkdir(join(root, "src"), { recursive: true });
+  await git(root, "init", "-q");
+
+  expect(await createGitClient().readToplevel(join(root, "src"))).toBeNull();
+});
+
+test("a file named HEAD in the checkout is not taken for the revision", async () => {
+  const root = await dir();
+  await git(root, "init", "-q");
+  await writeFile(join(root, "a.ts"), "a\n");
+  await git(root, "add", "a.ts");
+  await git(root, "commit", "-q", "-m", "init");
+  await writeFile(join(root, "a.ts"), "b\n");
+  await writeFile(join(root, "HEAD"), "not a revision\n");
+
+  expect(await createGitClient().readWorkingTree(root)).toEqual({
+    status: " M a.ts\n?? HEAD\n",
+    diffStat: " a.ts | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)\n",
+  });
 });

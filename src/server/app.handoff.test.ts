@@ -40,6 +40,7 @@ type Setup = {
   prompt?: (options: { paneId: string; text: string }) => Promise<void>;
   // agent.start の間に起きたことを写す。
   duringStart?: (store: ReturnType<typeof createFakeStore>) => void;
+  duringGit?: () => Promise<void>;
   startFails?: boolean;
 };
 
@@ -69,6 +70,7 @@ function setup(options: Setup = {}) {
     readToplevel: async (path) => toplevelOf(path) ?? null,
     readWorkingTree: async (toplevel) => {
       calls.push(`git:${toplevel}`);
+      await options.duringGit?.();
       return { status: " M src/login.ts\n", diffStat: " src/login.ts | 4 ++--\n" };
     },
   };
@@ -109,7 +111,8 @@ function setup(options: Setup = {}) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ text, submit: true }),
     });
-  return { store, calls, prompts, start, input };
+  const chat = () => app.request("/api/panes/w1:p1/chat");
+  return { store, calls, prompts, start, input, chat };
 }
 
 test("the handoff is sent once to the new agent after it starts", async () => {
@@ -257,6 +260,41 @@ test("the old conversation is not handed over after /new, before the new session
     handoff: { result: "skipped", reason: "empty_chat" },
   });
   expect(calls).not.toContain("prompt");
+});
+
+test("a /new in the source while the working tree is read stops the handoff", async () => {
+  let current: ReturnType<typeof setup> | null = null;
+  const handoff = setup({
+    agent: "opencode",
+    duringGit: async () => void (await current!.input("/new")),
+  });
+  current = handoff;
+
+  expect(await (await handoff.start()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "changed" },
+  });
+  expect(handoff.calls).not.toContain("prompt");
+});
+
+test("a handoff that read an older session keeps the /new wait of the current one", async () => {
+  let current: ReturnType<typeof setup> | null = null;
+  const handoff = setup({
+    agent: "opencode",
+    snapshot: async () => {
+      // 旧セッションを読む間に、同じペインが新しいセッションへ移り、そこでも /new が通った。
+      current!.store.setChatSource("w1:p1", { agent: "opencode", sessionId: "session-b" });
+      await current!.input("/new");
+      return { ...emptyChat, messages: conversation };
+    },
+  });
+  current = handoff;
+
+  expect(await (await handoff.start()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "changed" },
+  });
+  expect(await (await handoff.chat()).json()).toMatchObject({ messages: [] });
 });
 
 test("a source without a conversation is not handed over", async () => {

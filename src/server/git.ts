@@ -257,9 +257,10 @@ export function createGitClient(
         "--absolute-git-dir",
         "--git-common-dir",
       ]);
-      // 行終端だけを外す。パスの末尾の空白は git がそのまま返すので、削ると別のチェックアウトと
-      // 同じに見える。
-      const top = output.split("\n")[0] ?? "";
+      // git はパスの空白も改行もそのまま出す。終端の改行だけを外し、3 行に分かれないパスは
+      // 照合できないものとして扱う。trim すると別のチェックアウトと同じに見える。
+      const lines = output.endsWith("\n") ? output.slice(0, -1).split("\n") : [];
+      const top = lines.length === 3 ? lines[0]! : "";
       return top === "" || parseGitRepo(output, base) === null ? null : resolve(base, top);
     } catch {
       return null;
@@ -276,7 +277,7 @@ export function createGitClient(
     }
     try {
       // 最初のコミット前は空で終わる。読めないときの失敗と区別するため、rev-parse の終了コードに頼らない。
-      const head = await runRead(toplevel, ["rev-list", "-n1", "--ignore-missing", "HEAD"]);
+      const head = await runRead(toplevel, ["rev-list", "-n1", "--ignore-missing", "HEAD", "--"]);
       if (head.trim() === "") return { status, diffStat: null };
       // diff は GIT_OPTIONAL_LOCKS を見ずに index の stat を書き戻すので、設定で止める。
       const diffStat = await runRead(toplevel, [
@@ -285,6 +286,7 @@ export function createGitClient(
         "diff",
         "--stat",
         "HEAD",
+        "--",
       ]);
       return { status, diffStat };
     } catch {

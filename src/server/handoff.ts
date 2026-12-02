@@ -14,7 +14,7 @@ export type HandoffDeps = {
   panes: Pick<PaneClient, "directory" | "prompt">;
   git: Pick<GitClient, "readToplevel" | "readWorkingTree"> | undefined;
   chats: Partial<Record<ChatSource["agent"], ChatReader>>;
-  newSessions: Pick<ReturnType<typeof createNewSessions>, "apply">;
+  newSessions: Pick<ReturnType<typeof createNewSessions>, "waiting">;
 };
 
 // 起動の POST を受けた時点（agent.start の前）の引継ぎ元。送信の直前にもう一度読み、
@@ -72,10 +72,10 @@ export function createHandoff(deps: HandoffDeps) {
     const reader = chats[observation.source.agent];
     const id =
       observation.source.agent === "pi" ? observation.source.path : observation.source.sessionId;
-    const read = reader === undefined ? null : await reader.snapshot(id).catch(() => null);
-    if (read === null) return skipped("unreadable");
+    const snapshot = reader === undefined ? null : await reader.snapshot(id).catch(() => null);
+    if (snapshot === null) return skipped("unreadable");
     // /new の後、新しい ID が報告されるまで旧 ID が残る。会話ビューと同じく空として扱う。
-    const snapshot = newSessions.apply(observation.paneId, observation.source, read);
+    if (newSessions.waiting(observation.paneId, observation.source)) return skipped("empty_chat");
     const spoken = snapshot.messages.filter(
       (message) =>
         (message.role === "user" || message.role === "agent") && message.text.trim() !== "",
@@ -94,6 +94,7 @@ export function createHandoff(deps: HandoffDeps) {
     if (
       !now.ok ||
       targetNow !== observation.toplevel ||
+      newSessions.waiting(observation.paneId, observation.source) ||
       now.observation.toplevel !== observation.toplevel ||
       now.observation.status !== observation.status ||
       !sameChatSource(now.observation.source, observation.source)
