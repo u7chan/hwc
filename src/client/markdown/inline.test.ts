@@ -93,6 +93,22 @@ test("相対パスのリンクは、配信先が決まるまでリンクにし�
   ]);
 });
 
+test("file URL のリンクも、配信先が決まるまでリンクにしない", () => {
+  // `file:` を href にしても、LAN 越しの端末のブラウザは開けない。BFF が絶対パスとして確かめた
+  // ときだけリンクになるよう、相対パスと同じく原文を保つ。
+  assert.deepEqual(parseInline("[設計](file:///work/app/docs/README.md)"), [
+    {
+      kind: "link",
+      href: "file:///work/app/docs/README.md",
+      title: null,
+      raw: "[設計](file:///work/app/docs/README.md)",
+      children: [{ kind: "text", text: "設計" }],
+    },
+  ]);
+  // `file:` 以外の読めない scheme は、照合にも回さず原文に落とす。
+  assert.deepEqual(parseInline("[x](file:a.md)"), [{ kind: "literal", text: "[x](file:a.md)" }]);
+});
+
 test("不正な URL のリンクは記法ごと原文に落とす", () => {
   assert.deepEqual(parseInline("[x](javascript:alert(1))"), [
     { kind: "literal", text: "[x](javascript:alert(1))" },

@@ -119,6 +119,68 @@ test("ignores paths that are not local files", () => {
   ]);
 });
 
+test("reads a file URL link as the absolute path and keeps the notation as the key", () => {
+  expect(
+    messagePathCandidates("[設計](file:///work/app/docs/README.md) ![図](file:///work/app/a.png)"),
+  ).toEqual([
+    {
+      path: "/work/app/docs/README.md",
+      imageRefs: [],
+      linkRefs: ["file:///work/app/docs/README.md"],
+    },
+    { path: "/work/app/a.png", imageRefs: ["file:///work/app/a.png"], linkRefs: [] },
+  ]);
+  // 同じファイルを絶対パスと file URL の両方で書いたら、表記は両方を覚える。
+  expect(messagePathCandidates("[a](/work/app/a.md) [b](file:///work/app/a.md)")).toEqual([
+    {
+      path: "/work/app/a.md",
+      imageRefs: [],
+      linkRefs: ["/work/app/a.md", "file:///work/app/a.md"],
+    },
+  ]);
+  // リンクの destination でない file URL は、裸の URL と同じく拾わない。
+  expect(paths("file:///work/app/a.png")).toEqual([]);
+  expect(paths("[x](file://host.example/a.png) [y](file:///work/app/a.png#L1)")).toEqual([]);
+});
+
+test("keeps a decoded file URL path whole instead of splitting it at spaces", () => {
+  // 空白を含む名前を裸のパスと同じ分割に戻すと、`diagram.png` が別の候補として拾われる。
+  expect(
+    messagePathCandidates(
+      "[資料](file:///work/app/release%20notes.md) ![図](file:///work/app/draft%20diagram.png)",
+    ),
+  ).toEqual([
+    {
+      path: "/work/app/release notes.md",
+      imageRefs: [],
+      linkRefs: ["file:///work/app/release%20notes.md"],
+    },
+    {
+      path: "/work/app/draft diagram.png",
+      imageRefs: ["file:///work/app/draft%20diagram.png"],
+      linkRefs: [],
+    },
+  ]);
+  // 配れない名前の file URL は、断片に割っても候補にしない。
+  expect(paths("[x](file:///work/app/my%20.env) [y](file:///work/app/a%20b.exe)")).toEqual([]);
+});
+
+test("keeps file URLs and other paths in the order they appear", () => {
+  expect(paths("[a](a.png) [b](file:///work/app/b.png) [c](c.png)")).toEqual([
+    "a.png",
+    "/work/app/b.png",
+    "c.png",
+  ]);
+  // 後ろの file URL が、前にあるリンクの枠を先に使わない。
+  const later = Array.from(
+    { length: 20 },
+    (_, index) => `[x${index}](file:///work/app/missing${index}.md)`,
+  ).join(" ");
+  const found = paths(`[資料](notes.md) ${later}`);
+  expect(found).toHaveLength(20);
+  expect(found[0]).toBe("notes.md");
+});
+
 test("keeps each path once and stops at the candidate limit", () => {
   expect(paths("a.png `a.png` [x](a.png)")).toEqual(["a.png"]);
 
@@ -740,6 +802,67 @@ test("does not link an absolute URL or a file outside the root", async () => {
   try {
     const text = `[web](https://example.com/a.md) [外](${join(outside, "notes.md")})`;
     const message = (await attachMessageFiles(agentChat(text), root)).messages[0];
+    expect(message?.links).toBeUndefined();
+  } finally {
+    await rm(outside, { recursive: true, force: true });
+  }
+});
+
+test("links a file URL to a file below the root with the notation as it was written", async () => {
+  const notes = await write("docs/notes.md", new TextEncoder().encode("# notes"));
+  const shot = await write("docs/shot.png", png);
+
+  const message = (
+    await attachMessageFiles(agentChat(`[設計](file://${notes}) ![図](file://${shot})`), root)
+  ).messages[0];
+
+  expect(message?.links?.map((link) => [link.href, link.kind, link.name, link.root])).toEqual([
+    [`file://${notes}`, "text", "docs/notes.md", 0],
+  ]);
+  expect(message?.files?.map((file) => [file.name, file.imageRefs])).toEqual([
+    ["docs/shot.png", [`file://${shot}`]],
+  ]);
+});
+
+test("resolves a file URL whose name has a space without picking a same-named tail", async () => {
+  const notes = await write("docs/release notes.md", new TextEncoder().encode("# notes"));
+  const draft = await write("docs/draft diagram.png", png);
+  await write("docs/diagram.png", png);
+  const draftUrl = `file://${draft.replaceAll(" ", "%20")}`;
+  const notesUrl = `file://${notes.replaceAll(" ", "%20")}`;
+
+  const message = (
+    await attachMessageFiles(agentChat(`[資料](${notesUrl}) ![図](${draftUrl})`), root)
+  ).messages[0];
+
+  expect(message?.links?.map((link) => [link.href, link.name])).toEqual([
+    [notesUrl, "docs/release notes.md"],
+  ]);
+  // `diagram.png` は本文のどこにも書かれていない。断片から引いてサムネイルを足さない。
+  expect(message?.files?.map((file) => [file.name, file.imageRefs])).toEqual([
+    ["docs/draft diagram.png", [draftUrl]],
+  ]);
+});
+
+test("a file URL after relative images does not push them out of the file slots", async () => {
+  const names = ["a", "b", "c", "d", "e"].map((name) => `docs/${name}.png`);
+  const written = await Promise.all(names.map((name) => write(name, png)));
+  const text = [...names.slice(0, 4).map((name) => `![x](${name})`), `![y](file://${written[4]})`];
+
+  const message = (await attachMessageFiles(agentChat(text.join(" ")), root)).messages[0];
+
+  // 枠は 4 件。本文で先に書かれた相対画像が残り、後ろの file URL が割り込まない。
+  expect(message?.files?.map((file) => file.name)).toEqual(names.slice(0, 4));
+});
+
+test("does not link a file URL that points outside the root", async () => {
+  const outside = await mkdtemp(join(tmpdir(), "hwc-outside-"));
+  await writeFile(join(outside, "notes.md"), "# notes");
+
+  try {
+    const message = (
+      await attachMessageFiles(agentChat(`[外](file://${join(outside, "notes.md")})`), root)
+    ).messages[0];
     expect(message?.links).toBeUndefined();
   } finally {
     await rm(outside, { recursive: true, force: true });

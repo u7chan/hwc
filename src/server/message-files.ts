@@ -14,6 +14,7 @@ import {
   type FileTreeListing,
 } from "../shared/file-tree";
 import {
+  fileUrlPath,
   messageFileKindFromName,
   messageLinkKindFromName,
   previewContentType,
@@ -30,6 +31,9 @@ const LEADING_NOISE = /^[^\p{L}\p{N}_./~@-]+/u;
 const TRAILING_NOISE = /[^\p{L}\p{N}_./~@-]+$/u;
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 const UNSAFE_TOKEN = /["'<>[\]{}()\s]/;
+const MAX_TOKEN_LENGTH = 512;
+// 本文には現れない私用領域の 1 文字。file URL の位置を、分割のあとも見分ける印にする。
+const WHOLE_PATH_MARK = "\uE000";
 
 // リンクと画像は alt と title を落として destination だけを本文へ戻す。
 const MARKDOWN_LINK = /!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
@@ -94,7 +98,7 @@ function trimToMessageFileName(token: string): string | null {
 
 function trimToken(token: string): string | null {
   const trimmed = token.replace(LEADING_NOISE, "").replace(TRAILING_NOISE, "");
-  if (trimmed.length === 0 || trimmed.length > 512) return null;
+  if (trimmed.length === 0 || trimmed.length > MAX_TOKEN_LENGTH) return null;
   // スキーム付きの URL は区切りで割ったあと `//host/...` になる。
   if (SCHEME.test(trimmed) || trimmed.startsWith("//")) return null;
   if (UNSAFE_TOKEN.test(trimmed)) return null;
@@ -104,11 +108,26 @@ function trimToken(token: string): string | null {
 export type MessagePathCandidate = {
   path: string;
   // 画像記法の destination として現れた表記。本文のその位置に描くための照合キーになる。
+  // 表記は `path` と同じとは限らない（`file://` の URL は絶対パスへ戻して照合する）。
   imageRefs: string[];
   // 画像以外のリンクの destination として現れた表記。本文のその位置をリンクにするための
   // 照合キーになる。
   linkRefs: string[];
 };
+
+// 復号した file URL のパスは、裸のトークンと同じ分割にかけず全体を 1 件の候補にする。空白を含む
+// 名前が断片に割れ、同じ名前の別のファイルを引くのを避けるため。
+function fileUrlCandidate(destination: string): string | null {
+  const path = fileUrlPath(destination);
+  if (path === null || path.length > MAX_TOKEN_LENGTH) return null;
+  return messageLinkKindFromName(path) === null ? null : path;
+}
+
+function addRef(refs: Map<string, string[]>, path: string, notation: string): void {
+  const current = refs.get(path);
+  if (current === undefined) refs.set(path, [notation]);
+  else if (!current.includes(notation)) current.push(notation);
+}
 
 // 本文に書かれたファイルパスの候補。実在するかはここでは見ない。
 export function messagePathCandidates(text: string): MessagePathCandidate[] {
@@ -116,8 +135,8 @@ export function messagePathCandidates(text: string): MessagePathCandidate[] {
   const source = withoutFencedCode(text);
   // 描画位置は、本文を解析する側と同じくコードスパンの中を見ない。中身を同じ長さの
   // 空白に置き換えて、候補の抽出と同じ本文を行ごと使えるようにする。
-  const imageRefs = new Set<string>();
-  const linkRefs = new Set<string>();
+  const imageRefs = new Map<string, string[]>();
+  const linkRefs = new Map<string, string[]>();
   const masked = source.replace(INLINE_CODE, (match) => " ".repeat(match.length));
   for (const match of masked.matchAll(MARKDOWN_LINK)) {
     const destination = match[1];
@@ -128,32 +147,42 @@ export function messagePathCandidates(text: string): MessagePathCandidate[] {
     // リンクにもしない。
     if (before === "\\" && !image) continue;
     // 本文の表記とそのまま一致するものだけを照合キーにする。
-    if (trimToken(destination) !== destination) continue;
-    if (image && before !== "\\") imageRefs.add(destination);
-    else linkRefs.add(destination);
+    const key =
+      fileUrlCandidate(destination) ??
+      (trimToken(destination) === destination ? destination : null);
+    if (key === null) continue;
+    addRef(image && before !== "\\" ? imageRefs : linkRefs, key, destination);
   }
+  const wholePaths: string[] = [];
   const body = source
     .replace(INLINE_CODE, (_match, code: string) => ` ${code} `)
-    .replace(MARKDOWN_LINK, (_match, destination: string) => ` ${destination} `)
+    .replace(MARKDOWN_LINK, (_match, destination: string) => {
+      if (fileUrlPath(destination) === null) return ` ${destination} `;
+      const path = fileUrlCandidate(destination);
+      if (path === null) return " ";
+      // 下の分割にかけず、出現順を保つために位置へ印だけを残す。先頭へまとめると、後ろの
+      // file URL が候補の枠（MAX_CANDIDATES）を先に使い、前にあるリンクと画像が落ちる。
+      wholePaths.push(path);
+      return ` ${WHOLE_PATH_MARK}${wholePaths.length - 1} `;
+    })
     .replace(HARD_SEPARATORS, " ");
+  const found: string[] = [];
   for (const token of body.split(/\s+/u)) {
-    const path = trimToken(token);
-    if (path === null) continue;
+    const path = token.startsWith(WHOLE_PATH_MARK)
+      ? wholePaths[Number(token.slice(WHOLE_PATH_MARK.length))]
+      : trimToken(token);
+    if (path !== undefined && path !== null) found.push(path);
+  }
+  for (const path of found) {
     // テキストは、本文のリンクの destination として書かれたときだけ候補にする。裸のパスまで
     // 候補にすると、チップの枠（MAX_CANDIDATES）を食って後ろの画像が消える。
     if (messageFileKindFromName(path) === null && !linkRefs.has(path)) continue;
-    const current = candidates.get(path);
-    if (current !== undefined) {
-      // 裸パスと記法の両方に出ても、記法の位置で描けるように印を残す。
-      if (imageRefs.has(path) && !current.imageRefs.includes(path)) current.imageRefs.push(path);
-      if (linkRefs.has(path) && !current.linkRefs.includes(path)) current.linkRefs.push(path);
-      continue;
-    }
+    if (candidates.has(path)) continue;
     if (candidates.size >= MAX_CANDIDATES) break;
     candidates.set(path, {
       path,
-      imageRefs: imageRefs.has(path) ? [path] : [],
-      linkRefs: linkRefs.has(path) ? [path] : [],
+      imageRefs: imageRefs.get(path) ?? [],
+      linkRefs: linkRefs.get(path) ?? [],
     });
   }
   return [...candidates.values()];
