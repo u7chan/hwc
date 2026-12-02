@@ -17,6 +17,7 @@ import {
   createFakeWorktrees,
   createFakeWorkspaces,
   createTestApp,
+  openAuth,
 } from "./app.test-helpers";
 
 function postSplit(app: ReturnType<typeof createApp>, paneId: string, body: unknown = {}) {
@@ -33,6 +34,7 @@ function launchModelApp() {
   store.setChatSource("w1:p1", { agent: "pi", path: sessionPath });
   store.setChatSource("w1:p2", { agent: "pi", path: otherSessionPath });
   const app = createApp({
+    auth: openAuth,
     store,
     chat: createFakeChat(),
     worktrees: createFakeWorktrees(),
@@ -151,6 +153,7 @@ test("POST /api/panes/:id/split keeps the chosen model across empty conversation
   store.setChatSource("w1:p2", { agent: "pi", path: otherSessionPath });
   let recorded: ChatSnapshot = emptyChat;
   const app = createApp({
+    auth: openAuth,
     store,
     chat: createFakeChat({
       snapshot: async (path) => (path === otherSessionPath ? recorded : emptyChat),
@@ -203,6 +206,7 @@ test("a new launch without a model drops the previous launch selection", async (
   let recorded: ChatSnapshot = emptyChat;
   let defaults = 0;
   const app = createApp({
+    auth: openAuth,
     store,
     chat: createFakeChat({
       snapshot: async (path) => (path === otherSessionPath ? recorded : emptyChat),
@@ -304,6 +308,7 @@ test("POST /api/panes/:id/split shows the chosen model even when the rename fail
   const store = createFakeStore(twoChatPanesState);
   store.setChatSource("w1:p2", { agent: "pi", path: otherSessionPath });
   const app = createApp({
+    auth: openAuth,
     store,
     chat: createFakeChat(),
     worktrees: createFakeWorktrees(),
@@ -342,6 +347,7 @@ test("POST /api/panes/:id/split does not show a model when the agent cannot star
   const store = createFakeStore(twoChatPanesState);
   store.setChatSource("w1:p2", { agent: "pi", path: otherSessionPath });
   const app = createApp({
+    auth: openAuth,
     store,
     chat: createFakeChat(),
     worktrees: createFakeWorktrees(),
@@ -572,6 +578,7 @@ test("POST /api/panes/:id/agent shows the chosen model until the session records
   const store = createFakeStore(state);
   store.setChatSource("w1:p1", { agent: "pi", path: sessionPath });
   const app = createApp({
+    auth: openAuth,
     store,
     chat: createFakeChat(),
     worktrees: createFakeWorktrees(),

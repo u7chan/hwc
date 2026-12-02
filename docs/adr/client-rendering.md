@@ -6,7 +6,7 @@
 
 エージェントの本文は Markdown を含み、記号のままではスマホで読みにくい。ファイルプレビューのソースも、色が無いと構造を追いにくい。ペインの端末出力は ANSI の色と制御シーケンスを含む。
 
-`marked` や `markdown-it` は HTML 文字列を返すためサニタイザも要り、highlight.js / Prism / Shiki も HTML 文字列を組み立てる。エージェント本文とファイルの中身は、リポジトリの内容やツール結果を経由して外部由来の文字列を含み得る。端末出力は任意のプログラムが出した文字列で、もっとも信用できない入力になる。認証の無い LAN 公開（[LAN 公開](lan-access.md)）なので、同じオリジンで script が動けば BFF の API をそのまま叩ける。
+`marked` や `markdown-it` は HTML 文字列を返すためサニタイザも要り、highlight.js / Prism / Shiki も HTML 文字列を組み立てる。エージェント本文とファイルの中身は、リポジトリの内容やツール結果を経由して外部由来の文字列を含み得る。端末出力は任意のプログラムが出した文字列で、もっとも信用できない入力になる。PIN を通ったブラウザは Cookie で BFF の API を叩けるので（[認証](authentication.md)）、同じオリジンで script が動けば API をそのまま叩ける。
 
 u7agent（`u7chan/monorepo` の `projects/u7agent`）には、DOM / React に依存しない自前の Markdown パーサとトークナイザがテストつきである。
 

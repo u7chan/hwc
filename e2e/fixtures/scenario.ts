@@ -48,6 +48,12 @@ export const CODEX_LIVE_SESSION = "thread_live";
 export const agyRequest = (text: string) =>
   `<USER_REQUEST>\n${text}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-01-01T09:00:00+09:00.\n</ADDITIONAL_METADATA>`;
 
+// BFF の状態ディレクトリ。fixture の根と重なると、BFF が状態ディレクトリ配下を配らないため
+// チェックアウトのプレビューまで出なくなる。根の下の別ディレクトリに分ける。
+export function e2eStateDir(root: string): string {
+  return join(root, "state");
+}
+
 export function agyTranscriptPath(root: string, id: string): string {
   return join(root, "agy", "brain", id, ".system_generated", "logs", "transcript.jsonl");
 }
@@ -713,10 +719,10 @@ export async function createScenario(root: string): Promise<Scenario> {
 
   // 添付チップは保存済みファイルの実バイト数を出す。会話の注記は basename しか使わないが、
   // 大きさを出すために実ファイルを状態ディレクトリへ置く。
-  const attachmentDir = join(root, "attachments", "w1:p1");
+  const attachmentDir = join(e2eStateDir(root), "attachments", "w1:p1");
   await mkdir(attachmentDir, { recursive: true });
   // Claude の会話に出す添付チップ。名前と大きさだけを出し、パスは本文に残さない。
-  const claudeAttachmentDir = join(root, "attachments", "w2:p2");
+  const claudeAttachmentDir = join(e2eStateDir(root), "attachments", "w2:p2");
   await mkdir(claudeAttachmentDir, { recursive: true });
 
   await Promise.all([

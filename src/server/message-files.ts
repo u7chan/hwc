@@ -197,17 +197,25 @@ function hasGitSegment(path: string): boolean {
 
 // 根の外を指すパスは realpath で落とす。受け入れる形式は呼び出し側が決める。
 // root は根の番号で、配信の URL と突き合わせるために結果へ残す。
+// excluded は根と重なっても配らない場所（hwc の状態ディレクトリ）。
 async function resolveAgainstRoot(
   rootReal: string,
   candidate: string,
   accept: (name: string) => boolean,
   root: number,
+  excluded: string | undefined,
 ): Promise<ResolvedFile | null> {
   try {
     const target = isAbsolute(candidate) ? candidate : resolve(rootReal, candidate);
     // realpath は symlink を解決する。根の外を指すリンクはここで落ちる。
     const real = await realpath(target);
     if (real !== rootReal && !real.startsWith(rootReal + sep)) return null;
+    // PIN の外にあるプレビューから、状態ディレクトリの auth.json が読めてはいけない。
+    // 状態ディレクトリがまだ無ければ、重なりようがない。
+    const excludedReal = excluded === undefined ? null : await realpath(excluded).catch(() => null);
+    if (excludedReal !== null && (real === excludedReal || real.startsWith(excludedReal + sep))) {
+      return null;
+    }
 
     const name = relative(rootReal, real);
     if (name === "" || isAbsolute(name) || name.startsWith("..")) return null;
@@ -232,6 +240,7 @@ async function resolveAgainstRoot(
 export async function resolveMessageFile(options: {
   root: string;
   path: string;
+  excluded?: string;
 }): Promise<ResolvedMessageFile | null> {
   try {
     const file = await resolveAgainstRoot(
@@ -239,6 +248,7 @@ export async function resolveMessageFile(options: {
       options.path,
       (name) => messageFileKindFromName(name) === "image",
       0,
+      options.excluded,
     );
     if (file === null) return null;
     return { ...file, kind: "image" };
@@ -312,6 +322,7 @@ async function collectAgainstRoots(
         candidate.path,
         (name) => messageLinkKindFromName(name) !== null,
         root,
+        undefined,
       );
       if (resolved !== null) break;
     }
@@ -375,6 +386,7 @@ export type PreviewFile = { name: string; path: string; contentType: string };
 export async function resolvePreviewFile(options: {
   root: string;
   path: string;
+  excluded?: string;
 }): Promise<PreviewFile | null> {
   let rootReal: string;
   try {
@@ -387,6 +399,7 @@ export async function resolvePreviewFile(options: {
     options.path,
     (name) => previewContentType(name) !== null,
     0,
+    options.excluded,
   );
   if (file === null) return null;
   const contentType = previewContentType(file.name);

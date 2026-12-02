@@ -20,6 +20,7 @@ import { createPaneTimesFile } from "./server/herdr/pane-times";
 import { defaultStateRoot } from "./server/attachments";
 import { loadSnapshot, startStateSync } from "./server/herdr/sync";
 import { createApp } from "./server/app";
+import { authPath, createAuth, createAuthFile } from "./server/auth";
 import { createAgentModelsClient } from "./server/agent-models";
 import { createClaudeModelLabels } from "./server/claude-model-labels";
 import { createPullRequestReader } from "./server/pull-request";
@@ -36,6 +37,7 @@ import { createActiveOrderFile, createActiveOrderStore } from "./server/active-o
 import index from "../index.html";
 
 const stateRoot = defaultStateRoot();
+const auth = createAuth({ file: createAuthFile(stateRoot) });
 const git = createGitClient();
 const panes = createPaneClient();
 // 背景タスクは Herdr の状態（`done`）に出ないので、対象のペインの画面を読み続ける。
@@ -89,6 +91,8 @@ background.start(store);
 const revision = readRevision();
 
 const app = createApp({
+  auth,
+  stateRoot,
   store,
   panes,
   worktrees: createWorktreeClient(),
@@ -141,6 +145,10 @@ const localUrl = `http://${localHost}:${port}`;
 console.log(`hwc ready: ${localUrl} (${revision})`);
 if (server.hostname === "0.0.0.0" || server.hostname === "::") {
   console.log(`LAN bind: ${server.hostname}:${port}`);
+}
+// PIN を作った起動でだけ出す。忘れたら auth.json を読むか、消して再起動して作り直す（docs/deploy.md）。
+if (auth.generatedPin !== null) {
+  console.log(`hwc pin: ${auth.generatedPin} (${authPath(stateRoot)})`);
 }
 openBrowserOnce(localUrl, port);
 

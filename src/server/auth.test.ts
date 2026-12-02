@@ -1,0 +1,219 @@
+import { expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { authPath, createAuth, createAuthFile, type AuthFile } from "./auth";
+
+// 仕様の値。実装の定数を期待値に流用すると、定数を書き換えても通ってしまう。
+const ONE_SECOND = 1_000;
+const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
+
+const START = Date.parse("2026-12-03T00:00:00.000Z");
+
+function memoryFile(initial: string | null = null): AuthFile & { raw: () => string | null } {
+  let raw = initial;
+  return {
+    path: "memory",
+    read: () => raw,
+    write: (next) => {
+      raw = next;
+    },
+    raw: () => raw,
+  };
+}
+
+function storedFile(pin = "123456", secret = "secret-a") {
+  return memoryFile(JSON.stringify({ pin, secret }));
+}
+
+// wall は Cookie の期限とログの時刻、mono は試行の間隔。別々に動かせる。
+function setup(file: AuthFile = storedFile()) {
+  const clock = { wall: START, mono: 0 };
+  const lines: string[] = [];
+  const auth = createAuth({
+    file,
+    now: () => clock.wall,
+    monotonic: () => clock.mono,
+    log: (line) => lines.push(line),
+  });
+  const advance = (ms: number) => {
+    clock.wall += ms;
+    clock.mono += ms;
+  };
+  return { auth, clock, advance, lines };
+}
+
+test("a first start makes a six-digit PIN, keeps it in the file and reports it once", () => {
+  const file = memoryFile();
+  const { auth } = setup(file);
+
+  expect(auth.generatedPin).toMatch(/^\d{6}$/);
+  expect(JSON.parse(file.raw()!)).toMatchObject({ pin: auth.generatedPin });
+
+  const restarted = setup(file).auth;
+  expect(restarted.generatedPin).toBeNull();
+  expect(restarted.login(auth.generatedPin!).ok).toBe(true);
+});
+
+test("a file that exists but is not usable credentials stops the start without being overwritten", () => {
+  for (const broken of ["not json", "null", '{"pin":"12345","secret":"s"}', '{"pin":"123456"}']) {
+    const file = memoryFile(broken);
+
+    expect(() => setup(file)).toThrow("memory");
+    // 手で直せる状態のまま残す。作り直すと PIN と署名鍵が無断で入れ替わる。
+    expect(file.raw()).toBe(broken);
+  }
+});
+
+test("a file that cannot be read stops the start, while a missing one is simply created", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hwc-auth-"));
+  try {
+    expect(createAuthFile(root).read()).toBeNull();
+
+    // ファイルの場所がディレクトリなら EISDIR。「無い」ではないので null にしない。
+    await mkdir(authPath(root));
+    expect(() => createAuthFile(root).read()).toThrow();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("the credentials file is created readable by its owner only", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hwc-auth-"));
+  try {
+    const file = createAuthFile(root);
+    createAuth({ file, log: () => {} });
+
+    expect((await Bun.file(authPath(root)).stat()).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(file.read()!)).toMatchObject({ pin: expect.stringMatching(/^\d{6}$/) });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("the correct PIN issues a cookie that opens a session, a wrong PIN does not", () => {
+  const { auth, advance } = setup();
+
+  expect(auth.login("000000")).toEqual({ ok: false, reason: "wrong_pin" });
+
+  advance(ONE_SECOND);
+  const result = auth.login("123456");
+  expect(result.ok).toBe(true);
+  expect(auth.session(result.ok ? result.cookie : undefined)).not.toBeNull();
+  expect(auth.session(undefined)).toBeNull();
+});
+
+test("a PIN that is not six digits is wrong, not an error", () => {
+  const { auth, advance } = setup();
+
+  for (const pin of ["", "12345", "1234567", "abcdef", "123456 "]) {
+    advance(ONE_SECOND);
+    expect(auth.login(pin)).toEqual({ ok: false, reason: "wrong_pin" });
+  }
+});
+
+test("attempts closer than a second are refused, even with the correct PIN", () => {
+  const { auth, advance } = setup();
+
+  expect(auth.login("000000")).toEqual({ ok: false, reason: "wrong_pin" });
+
+  advance(ONE_SECOND - 1);
+  expect(auth.login("123456")).toEqual({ ok: false, reason: "too_fast" });
+
+  // 遮断した試行は間隔を延ばさない。数えるのは評価した最後の試行から。
+  advance(1);
+  expect(auth.login("123456").ok).toBe(true);
+});
+
+test("a step of the wall clock does not change the interval between attempts", () => {
+  const { auth, clock } = setup();
+
+  auth.login("000000");
+
+  // 時刻合わせで壁時計が 1 時間進んでも、実際に経った時間は 0.5 秒。
+  clock.wall += 60 * 60 * 1000;
+  clock.mono += ONE_SECOND / 2;
+  expect(auth.login("123456")).toEqual({ ok: false, reason: "too_fast" });
+
+  // 壁時計が戻っても、1 秒経てば評価する。
+  clock.wall -= 2 * 60 * 60 * 1000;
+  clock.mono += ONE_SECOND / 2;
+  expect(auth.login("123456").ok).toBe(true);
+});
+
+test("a cookie works for 30 days from the login", () => {
+  const { auth, clock } = setup();
+  const result = auth.login("123456");
+  const cookie = result.ok ? result.cookie : "";
+
+  clock.wall = START + THIRTY_DAYS - 1;
+  expect(auth.session(cookie)).not.toBeNull();
+
+  clock.wall = START + THIRTY_DAYS;
+  expect(auth.session(cookie)).toBeNull();
+});
+
+test("a session stops being active when its cookie expires, even if it was opened before", () => {
+  const { auth, clock } = setup();
+  const result = auth.login("123456");
+  const session = auth.session(result.ok ? result.cookie : undefined)!;
+
+  clock.wall = START + THIRTY_DAYS - 1;
+  expect(session.isActive()).toBe(true);
+
+  clock.wall = START + THIRTY_DAYS;
+  expect(session.isActive()).toBe(false);
+});
+
+test("a cookie that was altered or never issued is refused", () => {
+  const { auth } = setup();
+  const result = auth.login("123456");
+  const cookie = result.ok ? result.cookie : "";
+  const [expires, signature] = cookie.split(".") as [string, string];
+
+  expect(auth.session(`${Number(expires) + 1}.${signature}`)).toBeNull();
+  expect(auth.session(`${expires}.${"0".repeat(signature.length)}`)).toBeNull();
+  expect(auth.session(`${expires}.`)).toBeNull();
+  expect(auth.session(expires)).toBeNull();
+  expect(auth.session(`${cookie}.extra`)).toBeNull();
+  expect(auth.session("")).toBeNull();
+});
+
+test("deleting the file invalidates every cookie issued before", () => {
+  const { auth } = setup(storedFile("123456", "secret-a"));
+  const result = auth.login("123456");
+  const cookie = result.ok ? result.cookie : "";
+
+  const reset = setup(storedFile("123456", "secret-b")).auth;
+
+  expect(reset.session(cookie)).toBeNull();
+});
+
+test("the log records when a login failed or succeeded, never the PIN", () => {
+  const { auth, advance, lines } = setup();
+
+  auth.login("999999");
+  advance(1);
+  auth.login("123456");
+  advance(ONE_SECOND);
+  auth.login("123456");
+
+  expect(lines).toEqual([
+    "auth: login failed at 2026-12-03T00:00:00.000Z",
+    "auth: login ok at 2026-12-03T00:00:01.001Z",
+  ]);
+  expect(lines.join("\n")).not.toContain("999999");
+});
+
+test("credentials written by a file the owner edited by hand are accepted", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hwc-auth-"));
+  try {
+    await writeFile(authPath(root), JSON.stringify({ pin: "424242", secret: "mine" }));
+    const { auth } = setup(createAuthFile(root));
+
+    expect(auth.generatedPin).toBeNull();
+    expect(auth.login("424242").ok).toBe(true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

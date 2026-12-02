@@ -70,6 +70,18 @@ curl -s "http://localhost:30000$B" | grep -c isUserScrollDuringGrowth
 
 数はその関数の呼び出し箇所で変わる。定義が無いのに名前だけが出てくる、が古いバンドルの目印。
 
+## PIN
+
+画面は PIN の入力欄から始まる。PIN は 6 桁で、初回の起動で作られて起動ログに一度だけ出る。入ったあとの Cookie は 30 日有効で、切れたらまた PIN を入れる。
+
+```bash
+journalctl --user -u hwc | grep 'hwc pin'
+```
+
+忘れたときは、状態ディレクトリの `auth.json` の `pin` を読む。`auth.json` があるのに読めない・形が違うと、起動が止まって原因がログに出る。直すか、消して再起動する。変えたいとき、またはすべての端末を締め出したいときは、`auth.json` を消して再起動する。PIN も Cookie の署名鍵も作り直され、発行済みの Cookie はすべて失効する。新しい PIN は起動ログに出る。
+
+入力の成否は、起動ログの `auth: login ok at ...` / `auth: login failed at ...` に残る。PIN は書かない。失敗が見慣れない時刻に続いていたら、LAN の誰かが試している。方式の判断は [ADR](adr/authentication.md) を参照する。
+
 ## マシンを作り直すとき
 
 次はリポジトリに無いので、新しい作業機では作り直す。
@@ -77,6 +89,7 @@ curl -s "http://localhost:30000$B" | grep -c isUserScrollDuringGrowth
 - `~/.local/bin/restart-hwc` — 上のスクリプト。`chmod +x` を忘れない
 - `~/.config/systemd/user/hwc.service` — 常駐の unit。控えを下に置く
 - `HWC_STATE_DIR/restart.json`（既定は `~/.local/state/hwc/restart.json`）— 設定画面の値。設定画面から入れ直す
+- `HWC_STATE_DIR/auth.json` — PIN と Cookie の署名鍵。初回の起動で作り直され、新しい PIN が起動ログに出る
 
 unit の控え。mise で入れた bun を使う前提。
 

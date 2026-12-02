@@ -1,12 +1,13 @@
 import { join } from "node:path";
 import { startFakeHerdr } from "./fake-herdr";
+import { e2eStateDir } from "./fixtures/scenario";
 
 const fake = await startFakeHerdr();
 
 // 実 Herdr・実 pi セッション・実ホームへ行かないよう、BFF の継ぎ目をすべて架空側へ向ける。
 process.env.HERDR_SOCKET_PATH = fake.socketPath;
 process.env.HWC_E2E_GIT_STATE = join(fake.root, "git-state.json");
-process.env.HWC_STATE_DIR = fake.root;
+process.env.HWC_STATE_DIR = e2eStateDir(fake.root);
 process.env.HWC_OPENCODE_SERVICE = join(fake.root, "opencode", "service.json");
 // 通知のテストは実 Discord へ送らない。送信内容は架空の一時ファイルに記録される。
 process.env.HWC_E2E_DISCORD_WEBHOOK_SINK = join(fake.root, "discord-webhook.jsonl");
