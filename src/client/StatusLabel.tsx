@@ -7,11 +7,30 @@ import { statusLabel, statusTone } from "./select";
 const reducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function StatusIcon({ status }: { status: AgentStatus }) {
-  const tone = statusTone(status);
+// ターンは終わっていて入力も受け付けるが、CLI の中で背景タスクが走っている（docs/agent-support.md）。
+// Herdr の状態は変えないまま、一覧と見出しの見た目だけを実行中に寄せる。
+export const BACKGROUND_LABEL = "背景で実行中";
+
+function backgroundRunning(status: AgentStatus, background: number): boolean {
+  return status === "done" && background > 0;
+}
+
+type StatusProps = {
+  status: AgentStatus;
+  // 実行中の背景タスク数。0 なら何も出さない。
+  background?: number;
+};
+
+export function StatusIcon({ status, background = 0 }: StatusProps) {
+  const running = backgroundRunning(status, background);
+  const tone = running ? "active" : statusTone(status);
   const animated = !reducedMotion();
   return (
-    <span class={`hwc-status hwc-status--${tone}`} role="img" aria-label={statusLabel(status)}>
+    <span
+      class={`hwc-status hwc-status--${tone}`}
+      role="img"
+      aria-label={running ? BACKGROUND_LABEL : statusLabel(status)}
+    >
       {animated && tone === "active" ? (
         <WorkingMark size={18} />
       ) : animated && tone === "attention" ? (
@@ -23,11 +42,12 @@ export function StatusIcon({ status }: { status: AgentStatus }) {
   );
 }
 
-export function StatusLabel({ status }: { status: AgentStatus }) {
+export function StatusLabel({ status, background = 0 }: StatusProps) {
+  const running = backgroundRunning(status, background);
   return (
     <span class="hwc-status-label">
-      <StatusIcon status={status} key={status} />
-      <span class="hwc-status-text">{statusLabel(status)}</span>
+      <StatusIcon status={status} background={background} key={status} />
+      <span class="hwc-status-text">{running ? BACKGROUND_LABEL : statusLabel(status)}</span>
     </span>
   );
 }

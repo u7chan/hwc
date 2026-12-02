@@ -1085,3 +1085,21 @@ test("republish answers with the version of the order it shared", async () => {
   expect(unchanged?.version).toBe(2);
   expect(store.get()?.version).toBe(2);
 });
+
+test("背景タスク数は公開する直前にペインへ足し、0 になったら消す", async () => {
+  let counts: Record<string, number> = { "w1:p2": 2 };
+  const store = createStateStore({
+    load: async () => snapshot,
+    background: { get: () => counts },
+  });
+  await store.refresh();
+
+  expect(store.get()?.workspaces[0]?.tabs[0]?.panes[1]?.backgroundTasks).toBe(2);
+  expect(store.get()?.workspaces[0]?.tabs[0]?.panes[0]?.backgroundTasks).toBeUndefined();
+
+  // 表示が消えたら、ペインから項目ごと落とす。
+  counts = {};
+  store.republish();
+
+  expect(store.get()?.workspaces[0]?.tabs[0]?.panes[1]?.backgroundTasks).toBeUndefined();
+});

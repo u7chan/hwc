@@ -11,6 +11,7 @@ import { claudeLiveRoot } from "./server/chat/claude-live";
 import { switchRoot } from "./server/chat/claude-switch";
 import { ensureClaudeSettings } from "./server/claude-settings";
 import { createPaneClient } from "./server/herdr/panes";
+import { createBackgroundTasks } from "./server/background-tasks";
 import { createWorkspaceClient } from "./server/herdr/workspaces";
 import { createWorktreeClient } from "./server/herdr/worktrees";
 import { createBranchReader, createGitClient } from "./server/git";
@@ -36,6 +37,11 @@ import index from "../index.html";
 
 const stateRoot = defaultStateRoot();
 const git = createGitClient();
+const panes = createPaneClient();
+// 背景タスクは Herdr の状態（`done`）に出ないので、対象のペインの画面を読み続ける。
+const background = createBackgroundTasks({
+  read: (paneId) => panes.read({ paneId, source: "detection" }),
+});
 // アクティブ一覧の並びは Herdr の状態ではない。SSE の状態と保存の両方から同じものを読む。
 const activeOrder = createActiveOrderStore(createActiveOrderFile(stateRoot));
 const store = createStateStore({
@@ -45,6 +51,7 @@ const store = createStateStore({
   // 添付と同じ状態ディレクトリ。実ホームを汚さないよう E2E では HWC_STATE_DIR で振り向ける。
   times: createPaneTimesFile(stateRoot),
   activeOrder,
+  background,
 });
 
 const pullRequests = createPullRequestReader();
@@ -75,12 +82,15 @@ startStateSync({
   onError: (error) => console.error(`herdr sync: ${error.message}`),
 });
 
+// 状態を公開してから読み始める。最初の読みで、すでに走っている背景タスクがあれば拾える。
+background.start(store);
+
 // 開発中はどの版かを画面で確かめられるように、起動時のコミットを出す。
 const revision = readRevision();
 
 const app = createApp({
   store,
-  panes: createPaneClient(),
+  panes,
   worktrees: createWorktreeClient(),
   workspaces: createWorkspaceClient(),
   chat: createChatClient(),

@@ -264,7 +264,11 @@ export function TreePaneList(props: TreePaneListProps) {
                   onClick={() => onSelect(pane.id)}
                 >
                   <span class={pane.agent === null ? "hwc-pane-icon" : "hwc-pane-state"}>
-                    {pane.agent === null ? <PaneIcon /> : <StatusLabel status={pane.agentStatus} />}
+                    {pane.agent === null ? (
+                      <PaneIcon />
+                    ) : (
+                      <StatusLabel status={pane.agentStatus} background={pane.backgroundTasks} />
+                    )}
                   </span>
                   <span class="hwc-pane-main">
                     <span class="hwc-pane-title">
