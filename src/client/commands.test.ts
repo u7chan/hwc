@@ -16,6 +16,7 @@ import {
   isCommandPane,
   isCompactCommand,
   isNewSessionCommand,
+  startsNewSession,
 } from "./commands";
 
 function pane(agent: string | null, agentStatus: AgentStatus = "idle"): PaneState {
@@ -97,6 +98,21 @@ test("only a bare new command starts a new conversation", () => {
   expect(isNewSessionCommand("/newer")).toBe(false);
   expect(isNewSessionCommand("hello /new")).toBe(false);
   expect(isNewSessionCommand("/compact")).toBe(false);
+});
+
+test("a typed new command resets known conversations without offering Antigravity commands", () => {
+  for (const agent of ["pi", "claude", "codex", "opencode", "agy"]) {
+    expect(startsNewSession(pane(agent), chat(50000), "/new", [])).toBe(true);
+    expect(startsNewSession(pane(agent), null, "/new", [])).toBe(true);
+    expect(startsNewSession(pane(agent), chat(50000), "/new", ["file.txt"])).toBe(false);
+    expect(startsNewSession(pane(agent), chat(50000), "/new topic", [])).toBe(false);
+  }
+  expect(startsNewSession({ ...pane("agy"), chat: false }, null, "/new", [])).toBe(false);
+  expect(startsNewSession(pane(null), null, "/new", [])).toBe(false);
+  expect(startsNewSession(pane("other"), chat(50000), "/new", [])).toBe(false);
+  expect(isCommandPane(pane("agy"))).toBe(false);
+  expect(commandCandidates(pane("agy"), "/new", chat(50000))).toEqual([]);
+  expect(startsNewSession(pane("opencode"), chat(50000), " /new", [])).toBe(false);
 });
 
 test("a typed compact command is recognized the same way pi parses it", () => {

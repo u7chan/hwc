@@ -23,3 +23,12 @@ export function isCompactCommand(text: string): boolean {
   const command = commandText("compact");
   return trimmed === command || trimmed.startsWith(`${command} `);
 }
+
+// 先頭の空白や添付があると、OpenCode の候補にはならない。
+export function isOpencodeCommand(text: string, attachmentCount: number): boolean {
+  return (
+    attachmentCount === 0 &&
+    text.startsWith("/") &&
+    (isNewSessionCommand(text) || isCompactCommand(text))
+  );
+}

@@ -3,6 +3,7 @@ import {
   commandText,
   isCompactCommand,
   isNewSessionCommand,
+  isOpencodeCommand,
 } from "../shared/agent-commands";
 import type { ChatContext, ChatSnapshot } from "../server/chat/contract";
 import type { PaneState } from "../server/herdr/state";
@@ -36,6 +37,22 @@ export type PaneOutputHandle = {
 
 export function isCommandPane(pane: PaneState): boolean {
   return COMMAND_AGENTS.has(agentGlyph(pane.agent));
+}
+
+export function startsNewSession(
+  pane: PaneState,
+  snapshot: ChatSnapshot | null,
+  text: string,
+  attachments: readonly string[],
+): boolean {
+  const agent = agentGlyph(pane.agent);
+  return (
+    (pane.chat || snapshot !== null) &&
+    attachments.length === 0 &&
+    (isCommandPane(pane) || agent === "agy") &&
+    isNewSessionCommand(text) &&
+    (agent !== "opencode" || isOpencodeCommand(text, attachments.length))
+  );
 }
 
 // pi は直前のエントリが compaction のとき、手動 /compact を Already compacted で即失敗する。

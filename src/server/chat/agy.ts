@@ -264,7 +264,10 @@ export function createAgyChatClient(
     }
 
     const parsed = parseAgyTranscript(tail.text, tail.clipped);
-    const limited = limitMessages(parsed.messages);
+    // ステップ番号は新しい会話で再利用される。
+    const limited = limitMessages(
+      parsed.messages.map((message) => ({ ...message, id: `${sessionId}:${message.id}` })),
+    );
     // reasoning の段階は応答の model に含まれる（`gemini-3.8-flash-low`）。起動時の選択と
     // 同じ形で出すため、ここで分ける。
     const model = parsed.model === null ? null : splitAgyModelId(parsed.model);
