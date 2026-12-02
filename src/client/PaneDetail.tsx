@@ -11,9 +11,8 @@ import { answerQuestion, editMessage, uploadAttachment } from "./requests/panes"
 import { askUserAnswerText } from "./answer";
 import { attachmentStore } from "./attachment-store";
 import { FILE_REFERENCE_TYPE, fileReference } from "./file-reference";
-import type { FileTreeIcons } from "./file-tree-display";
+import type { FileTreeAppearance } from "./file-tree-display";
 import { fileTreeStore } from "./file-tree-store";
-import type { FileTreeSide } from "./file-tree-side";
 import {
   SEND_FAILED_NOTICE,
   SHELL_BUSY_NOTICE,
@@ -68,7 +67,7 @@ import { FileTree } from "./pane/file-tree";
 import { FileTreeResizer } from "./pane/file-tree-resizer";
 import { LiveStatus } from "./pane/live-status";
 import { PaneComposer } from "./pane/pane-composer";
-import { PaneHead } from "./pane/pane-head";
+import { PaneHead, type HeadMenu } from "./pane/pane-head";
 import { TerminalOutput } from "./pane/terminal-output";
 import { useAttachments } from "./pane/use-attachments";
 import { useComposer } from "./pane/use-composer";
@@ -106,14 +105,7 @@ type PaneDetailProps = {
   compact: boolean;
   // 端末出力の ANSI 色を補正する基準。
   scheme: "light" | "dark";
-  // 広いセルでツリーを会話の左右どちらに並べるか。狭いセルでは重ねるので効かない。
-  treeSide: FileTreeSide;
-  // CSS px。幅は端末ごとの 1 つ。
-  treeWidth: number;
-  // 並べたツリーの境目をドラッグしている間と、離したとき。
-  onTreeWidthChange: (width: number) => void;
-  onTreeWidthCommit: (width: number) => void;
-  treeIcons: FileTreeIcons;
+  treeAppearance: FileTreeAppearance;
   // 枠線がハイライトしている、操作の対象になっているセルか。キーの対象を 1 つに絞る。
   current: boolean;
   // 親ペインの印をセル見出しに出す。
@@ -124,8 +116,9 @@ type PaneDetailProps = {
   sync: GitSync | null;
   // push 先のブランチ名。PR を引く鍵。
   upstreamBranch: string | null;
-  // このセルのスペースの操作メニューが開いているか。
-  workspaceMenuOpen: boolean;
+  spaceMenu: HeadMenu;
+  // open は、一覧から開いたメニューを含めない。
+  paneMenu: HeadMenu;
   // working になってからの経過ミリ秒。working でないか、開始を観測していないときは null。
   waitingMs: number | null;
   // サーバーの時計で刻んだ「今」。キャッシュの残り時間を描画のたびにここから引く。
@@ -140,12 +133,8 @@ type PaneDetailProps = {
   onConfirmFolderTrust: (id: string) => void;
   onConfirmPermission: (id: string, decision: PermissionDecision) => void;
   onDismissConfirmation: (id: string) => void;
-  // このペインの操作メニューが開いているか。一覧から開いたものは含めない。
-  menuOpen: boolean;
   // クリア後の読み直しだけ、この詳細の実行口を一覧から使う。
   outputRef: Ref<PaneOutputHandle>;
-  onOpenMenu: (paneId: string, trigger: HTMLElement) => void;
-  onOpenWorkspaceMenu: (workspaceId: string, trigger: HTMLElement) => void;
   onSubmit: (text: string, attachments: string[]) => Promise<boolean>;
   onStop: () => Promise<boolean>;
   // シェルのペインでエージェントを起動する。
@@ -168,15 +157,14 @@ export function PaneDetail(props: PaneDetailProps) {
     context,
     compact,
     scheme,
-    treeSide,
-    treeWidth,
-    treeIcons,
+    treeAppearance,
     current,
     parentPaneIds,
     branch,
     sync,
     upstreamBranch,
-    workspaceMenuOpen,
+    spaceMenu,
+    paneMenu,
     waitingMs,
     now,
     running,
@@ -187,9 +175,6 @@ export function PaneDetail(props: PaneDetailProps) {
     onConfirmFolderTrust,
     onConfirmPermission,
     onDismissConfirmation,
-    menuOpen,
-    onOpenMenu,
-    onOpenWorkspaceMenu,
     onSubmit,
     onStop,
     onOpenImage,
@@ -209,7 +194,7 @@ export function PaneDetail(props: PaneDetailProps) {
     focusRequest: treeFocus,
     close: closeTree,
     toggle: toggleTree,
-  } = useFileTreePanel({ paneId: pane.id, current, frameWidth, treeWidth });
+  } = useFileTreePanel({ paneId: pane.id, current, frameWidth, treeWidth: treeAppearance.width });
   const previewPath = useFilePreview(pane.id);
   // ライブ更新でスペースの根が変わると、取得済みの相対パスと選択中のファイルの意味が
   // 変わる。次の取得から新しい根で解決するよう、store の根を合わせる。
@@ -872,7 +857,7 @@ export function PaneDetail(props: PaneDetailProps) {
     <FileTree
       paneId={pane.id}
       view={fileTree}
-      icons={treeIcons}
+      icons={treeAppearance.icons}
       side={sideBySide}
       shown={treeShown}
       closing={treeClosing}
@@ -910,11 +895,11 @@ export function PaneDetail(props: PaneDetailProps) {
   const treeResizer =
     sideBySide && !treeClosing && frameWidth !== null ? (
       <FileTreeResizer
-        side={treeSide}
-        width={treeWidth}
+        side={treeAppearance.side}
+        width={treeAppearance.width}
         cellWidth={frameWidth}
-        onChange={props.onTreeWidthChange}
-        onCommit={props.onTreeWidthCommit}
+        onChange={treeAppearance.onWidthChange}
+        onCommit={treeAppearance.onWidthCommit}
       />
     ) : null;
 
@@ -924,7 +909,7 @@ export function PaneDetail(props: PaneDetailProps) {
   const treeHead = sideBySide ? (
     <span
       class="hwc-pane-head-tree"
-      data-edge={treeSide}
+      data-edge={treeAppearance.side}
       data-shown={treeShown ? "true" : "false"}
       data-closing={treeClosing ? "true" : undefined}
     >
@@ -951,22 +936,19 @@ export function PaneDetail(props: PaneDetailProps) {
           onToggle: () => toggleTree(false),
         }}
         copy={{ copied, onCopy: copyId }}
-        spaceMenu={{
-          open: workspaceMenuOpen,
-          onOpen: (trigger) => onOpenWorkspaceMenu(context.workspaceId, trigger),
-        }}
-        paneMenu={{ open: menuOpen, onOpen: (trigger) => onOpenMenu(pane.id, trigger) }}
-        leading={sideBySide && treeSide === "left" ? treeHead : null}
-        trailing={sideBySide && treeSide === "right" ? treeHead : null}
+        spaceMenu={spaceMenu}
+        paneMenu={paneMenu}
+        leading={sideBySide && treeAppearance.side === "left" ? treeHead : null}
+        trailing={sideBySide && treeAppearance.side === "right" ? treeHead : null}
       />
       <div
         class="hwc-pane-body"
         ref={widthRef}
         data-tree-split={sideBySide ? "true" : undefined}
-        data-tree-side={treeSide}
+        data-tree-side={treeAppearance.side}
       >
-        {sideBySide && treeSide === "left" ? treeView : null}
-        {treeSide === "left" ? treeResizer : null}
+        {sideBySide && treeAppearance.side === "left" ? treeView : null}
+        {treeAppearance.side === "left" ? treeResizer : null}
         <div class="hwc-chat-column">
           <div class="hwc-output-wrap">
             {sideBySide ? null : treeView}
@@ -1198,8 +1180,8 @@ export function PaneDetail(props: PaneDetailProps) {
             />
           )}
         </div>
-        {treeSide === "right" ? treeResizer : null}
-        {sideBySide && treeSide === "right" ? treeView : null}
+        {treeAppearance.side === "right" ? treeResizer : null}
+        {sideBySide && treeAppearance.side === "right" ? treeView : null}
       </div>
       {composer.projectDialog === null ? null : (
         <ProjectDialog

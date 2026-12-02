@@ -23,8 +23,8 @@ type CopyBadge = {
   onCopy: () => void;
 };
 
-// 見出しのボタンが開くメニュー。対象の id は見出しが持つ pane / context から決める。
-type HeadMenu = {
+// 見出しのボタンが開くメニュー。対象の id は onOpen が束縛しているので、見出しは持たない。
+export type HeadMenu = {
   open: boolean;
   onOpen: (trigger: HTMLElement) => void;
 };
