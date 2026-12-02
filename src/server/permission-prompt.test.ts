@@ -223,6 +223,26 @@ function codexHeredoc(body: string): string {
   ].join("\n");
 }
 
+// 3 番（No）を選択中にし、実メニューのフッターを欠いた部分描画。
+const CODEX_THIRD_SELECTED_PARTIAL = CODEX_PERMISSION_SCREEN.replace(
+  "› 1. Yes, proceed (y)",
+  "  1. Yes, proceed (y)",
+)
+  .replace(
+    "  3. No, and tell Codex what to do differently (esc)",
+    "› 3. No, and tell Codex what to do differently (esc)",
+  )
+  .replace("\n\n  Press enter to confirm or esc to cancel\n", "\n");
+
+// 4 番（No, cancel）を選択中にし、フッターと status line を欠いた部分描画。
+const AGY_FOURTH_SELECTED_PARTIAL = AGY_PERMISSION_SCREEN.replace(
+  "> 1. Yes, run command",
+  "  1. Yes, run command",
+)
+  .replace("  4. No, cancel", "> 4. No, cancel")
+  .replace("  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command\n", "")
+  .replace("esc to cancel              auto · Gemini 4 Beam · low\n", "");
+
 test("a Codex prompt without the full option list, footer, or command is not read", () => {
   expect(
     parseCodexPermissionPrompt(CODEX_PERMISSION_SCREEN.replace(/^ {2}3\. .*$/m, "")),
@@ -474,6 +494,43 @@ test("an agy status line in the command body does not hide a missing menu status
     ).replace(/\nesc to cancel[^\n]*\n?$/, "\n"),
   );
   expect(await client.inspect(pane)).toEqual({ kind: "terminal" });
+});
+
+test("a partial Codex dialog with the third item selected keeps the record", async () => {
+  const { client, keys, setScreen } = setup(
+    {
+      sendKeys: async (options) => {
+        keys.push([...options.keys]);
+        throw new Error("unknown outcome");
+      },
+    },
+    CODEX_PERMISSION_SCREEN,
+  );
+  const prompt = await promptOf(client, codexPane);
+  expect(await client.answer(codexPane, prompt.id, "approve")).toBe("send_failed");
+  setScreen(CODEX_THIRD_SELECTED_PARTIAL);
+  expect(await client.inspect(codexPane)).toEqual({ kind: "terminal" });
+  setScreen(CODEX_PERMISSION_SCREEN);
+  expect(await client.inspect(codexPane)).toMatchObject({ id: prompt.id, submitted: true });
+  expect(await client.answer(codexPane, prompt.id, "approve")).toBe("changed");
+  expect(keys).toEqual([["enter"]]);
+});
+
+test("a partial agy dialog with the fourth item selected keeps the record", async () => {
+  const { client, keys, setScreen } = setup({
+    sendKeys: async (options) => {
+      keys.push([...options.keys]);
+      throw new Error("unknown outcome");
+    },
+  });
+  const prompt = await promptOf(client, pane);
+  expect(await client.answer(pane, prompt.id, "approve")).toBe("send_failed");
+  setScreen(AGY_FOURTH_SELECTED_PARTIAL);
+  expect(await client.inspect(pane)).toEqual({ kind: "terminal" });
+  setScreen(AGY_PERMISSION_SCREEN);
+  expect(await client.inspect(pane)).toMatchObject({ id: prompt.id, submitted: true });
+  expect(await client.answer(pane, prompt.id, "approve")).toBe("changed");
+  expect(keys).toEqual([["enter"]]);
 });
 
 test("a command line that keeps its whitespace in the raw screen cannot reuse the old id", async () => {

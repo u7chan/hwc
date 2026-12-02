@@ -350,6 +350,44 @@ test("a footer in the command body does not hide a missing menu footer", async (
   expect(fixture.counts()).toEqual({ keys: 0, inputs: 0, stops: 0 });
 });
 
+test("a partial Codex dialog with the third item selected still blocks input", async () => {
+  const fixture = permissionApp({ agent: "codex" });
+  fixture.setScreen(
+    CODEX_PERMISSION_SCREEN.replace("› 1. Yes, proceed (y)", "  1. Yes, proceed (y)")
+      .replace(
+        "  3. No, and tell Codex what to do differently (esc)",
+        "› 3. No, and tell Codex what to do differently (esc)",
+      )
+      .replace("\n\n  Press enter to confirm or esc to cancel\n", "\n"),
+  );
+  expect((await fixture.inspect()).interaction).toEqual({ kind: "terminal" });
+  const input = await fixture.app.request("/api/panes/w1:p1/input", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: "hello", submit: true }),
+  });
+  expect(input.status).toBe(409);
+  expect(fixture.counts()).toEqual({ keys: 0, inputs: 0, stops: 0 });
+});
+
+test("a partial agy dialog with the fourth item selected still blocks input", async () => {
+  const fixture = permissionApp();
+  fixture.setScreen(
+    AGY_PERMISSION_SCREEN.replace("> 1. Yes, run command", "  1. Yes, run command")
+      .replace("  4. No, cancel", "> 4. No, cancel")
+      .replace("  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command\n", "")
+      .replace("esc to cancel              auto · Gemini 4 Beam · low\n", ""),
+  );
+  expect((await fixture.inspect()).interaction).toEqual({ kind: "terminal" });
+  const input = await fixture.app.request("/api/panes/w1:p1/input", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: "hello", submit: true }),
+  });
+  expect(input.status).toBe(409);
+  expect(fixture.counts()).toEqual({ keys: 0, inputs: 0, stops: 0 });
+});
+
 test("an answered Codex menu below output does not block input", async () => {
   const fixture = permissionApp({ agent: "codex", status: "idle" });
   fixture.setScreen(

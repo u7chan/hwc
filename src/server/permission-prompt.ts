@@ -14,6 +14,7 @@ import type { PaneState } from "./herdr/state";
 // 折り返されるので、固定の語だけを行頭で照合する。
 const TITLE = "Run this command?";
 const APPROVE = "> 1. Yes, run command";
+const APPROVE_PLAIN = "1. Yes, run command";
 const DENY = "4. No, cancel";
 const REQUEST = "Requesting permission for:";
 const FOOTER = /^↑\/↓ Navigate\b/;
@@ -155,6 +156,12 @@ type Observation = {
   submitted: boolean;
 };
 
+// カーソル記号は選択中の印。選択肢の存在と末尾の判定では、位置に関係なく同じ選択肢として
+// 読む。回答してよいのが選択中の 1 番だけかは parse が決める。
+function optionText(line: string): string {
+  return line.replace(/^(?:›|>)\s*/, "");
+}
+
 // 承認のダイアログが出ているのに答えられない画面と、ダイアログが消えた画面を区別する。
 // 画面の下端にメニューが残っているものだけを対象にし、回答済みの古いメニューは含めない。
 // メニューの末尾は、選択肢の行のうち最後のもの。コマンド本文に同じ行があっても、実メニュー
@@ -164,13 +171,17 @@ function looksLikePermission(agent: PermissionAgent, text: string): boolean {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line !== "");
+  const options = lines.map(optionText);
   if (agent === "agy") {
     const title = lines.lastIndexOf(TITLE);
     if (title === -1) return false;
-    const tail = lines.findLastIndex(
+    const tail = options.findLastIndex(
       (line, index) =>
         index > title &&
-        (line === APPROVE || line === DENY || line.startsWith("2. ") || line.startsWith("3. ")),
+        (line === APPROVE_PLAIN ||
+          line === DENY ||
+          line.startsWith("2. ") ||
+          line.startsWith("3. ")),
     );
     if (tail === -1) return false;
     const status = lines.findIndex((line, index) => index > tail && CANCEL.test(line));
@@ -181,11 +192,10 @@ function looksLikePermission(agent: PermissionAgent, text: string): boolean {
   }
   const title = lines.lastIndexOf(CODEX_TITLE);
   if (title === -1) return false;
-  const tail = lines.findLastIndex(
+  const tail = options.findLastIndex(
     (line, index) =>
       index > title &&
-      (line === CODEX_APPROVE ||
-        line === CODEX_APPROVE_PLAIN ||
+      (line === CODEX_APPROVE_PLAIN ||
         line === CODEX_DENY ||
         line.startsWith("2. Yes, and don't ask again") ||
         line.endsWith(CODEX_ALWAYS_END)),
