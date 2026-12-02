@@ -1,5 +1,6 @@
 import type { AppState } from "../../server/herdr/state";
 import { parsePullRequest, type PullRequest } from "../../shared/pull-request";
+import type { ReorderOutcome } from "../reorder";
 import {
   CLOSE_TIMEOUT_MS,
   type CloseOutcome,
@@ -15,7 +16,7 @@ import {
 export function toAppState(value: unknown): AppState | null {
   if (typeof value !== "object" || value === null) return null;
   const state = value as Partial<AppState>;
-  if (!Array.isArray(state.workspaces)) return null;
+  if (!Array.isArray(state.workspaces) || typeof state.version !== "number") return null;
   return state as AppState;
 }
 
@@ -162,30 +163,38 @@ export const MOVE_WORKSPACES_TIMEOUT_MS = 10_000;
 export async function moveWorkspaceBlock(
   workspaceIds: readonly string[],
   beforeWorkspaceId: string | null,
-): Promise<boolean> {
+): Promise<ReorderOutcome> {
   try {
     const response = await client.api.workspaces.move.$post(
       { json: { workspaceIds: [...workspaceIds], beforeWorkspaceId } },
       { init: { signal: AbortSignal.timeout(MOVE_WORKSPACES_TIMEOUT_MS) } },
     );
-    return response.ok;
+    if (!response.ok) return { ok: false };
+    return reorderOutcome(await response.json());
   } catch {
-    return false;
+    return { ok: false };
   }
+}
+
+// 書き込めたことは status で分かる。版が読めなければ反映を確かめられなかったものとして扱う。
+export function reorderOutcome(body: unknown): ReorderOutcome {
+  const version = (body as { version?: unknown } | null)?.version;
+  return { ok: true, version: typeof version === "number" ? version : null };
 }
 
 // 並びは Herdr の状態ではなく hwc の見え方。保存先は BFF なので、全端末で同じ順になる。
 export const ACTIVE_ORDER_TIMEOUT_MS = 10_000;
 
-export async function saveActiveOrder(workspaceIds: readonly string[]): Promise<boolean> {
+export async function saveActiveOrder(workspaceIds: readonly string[]): Promise<ReorderOutcome> {
   try {
     const response = await client.api["active-order"].$put(
       { json: { workspaceIds: [...workspaceIds] } },
       { init: { signal: AbortSignal.timeout(ACTIVE_ORDER_TIMEOUT_MS) } },
     );
-    return response.ok;
+    if (!response.ok) return { ok: false };
+    return reorderOutcome(await response.json());
   } catch {
-    return false;
+    return { ok: false };
   }
 }
 

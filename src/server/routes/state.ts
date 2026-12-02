@@ -39,8 +39,9 @@ export function createStateHandlers(ctx: AppContext) {
         // 保存できなければ並びは変えない。画面には古い順が残る。
         return c.json({ error: "settings_unavailable" }, 500);
       }
-      store.republish();
-      return c.json({ ok: true });
+      // 状態をまだ取得していなければ配り直せず、反映を確かめられない。
+      const version = store.republish()?.version ?? null;
+      return c.json({ ok: true, version });
     },
     events: (c: PlainContext) =>
       streamSSE(c, async (stream) => {

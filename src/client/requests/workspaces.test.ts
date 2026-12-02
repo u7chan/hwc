@@ -3,6 +3,7 @@ import {
   CREATE_WORKTREE_TIMEOUT_MS,
   canRetryWorktree,
   parseAppState,
+  reorderOutcome,
   toAppState,
   toWorktreeError,
 } from "./workspaces";
@@ -12,14 +13,22 @@ const state = {
   focusedTabId: null,
   focusedPaneId: null,
   activeOrder: [],
+  version: 1,
   times: { workingSince: {}, finishedAt: {} },
   workspaces: [],
 };
 
-test("a state body needs a workspaces array", () => {
+test("a state body needs a workspaces array and the version it was published with", () => {
   expect(toAppState(state)).toEqual(state);
   expect(toAppState({ workspaces: "w1" })).toBeNull();
+  expect(toAppState({ ...state, version: undefined })).toBeNull();
   expect(toAppState(null)).toBeNull();
+});
+
+test("a saved reorder keeps the version only when the server could confirm it", () => {
+  expect(reorderOutcome({ ok: true, version: 4 })).toEqual({ ok: true, version: 4 });
+  expect(reorderOutcome({ ok: true, version: null })).toEqual({ ok: true, version: null });
+  expect(reorderOutcome({ ok: true })).toEqual({ ok: true, version: null });
 });
 
 test("a message carries the state and the server clock it was sent with", () => {

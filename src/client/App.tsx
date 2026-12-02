@@ -234,6 +234,11 @@ export function App() {
     };
   }, []);
   const heldSnapshot = useRef<AppState | null>(null);
+  // SSE の接続ごとに数える。切れるたびに進め、並べ替えの版をどの接続で照合するかを決める。
+  const [streamEpoch, setStreamEpoch] = useState(0);
+  // SSE で届いた状態と、届いた接続。初回の取得の状態は載らない。保留して後で描く状態も
+  // 同じ object なので、描いている状態から引ける。
+  const streamStates = useRef(new WeakMap<AppState, number>());
   const heldSnapshotTimer = useRef<number | null>(null);
 
   // 確認の操作は 3 つとも同じ形。対象は開いた時点のスナップショットから写し、
@@ -307,8 +312,8 @@ export function App() {
     armRemovalFallback();
   };
 
-  // 受信したスナップショットで丸ごと置き換える（docs/adr/bff-client-transport.md）。適用するか
-  // 保留するかは snapshot-apply が決め、ここは決まった先の後始末だけを行う。
+  // 受信したスナップショットで丸ごと置き換える。適用するか保留するかは snapshot-apply が決め、
+  // ここは決まった先の後始末だけを行う。
   const applyState = (next: AppState) => {
     const decision = decideSnapshotApply({
       next,
@@ -337,6 +342,9 @@ export function App() {
         setState(next);
         return;
       case "apply":
+        // 保留していた古い状態は、これより新しい next に置き換わった。残すと、保留を解く
+        // ときに古い状態で上書きしてしまう。
+        heldSnapshot.current = null;
         setState(next);
         return;
     }
@@ -371,9 +379,11 @@ export function App() {
 
   useEffect(() => {
     const events = new EventSource("/api/events");
+    let epoch = 0;
     events.onmessage = (event) => {
       const message = parseAppState(event.data);
       if (message === null) return;
+      streamStates.current.set(message.state, epoch);
       receive(message);
       const decision = gateSnapshot(snapshotWriter.current, "stream");
       snapshotWriter.current = decision.writer;
@@ -387,6 +397,8 @@ export function App() {
     // 再接続はブラウザに任せる。ここでは表示だけを切り替える。
     events.onerror = () => {
       live.current = false;
+      epoch += 1;
+      setStreamEpoch(epoch);
       setConnection(connectionAfter("error"));
     };
     return () => events.close();
@@ -1262,6 +1274,11 @@ export function App() {
                   moveWorkspaceBlock(workspaceIds, beforeWorkspaceId)
                 }
                 onReorderActive={(workspaceIds) => saveActiveOrder(workspaceIds)}
+                stream={{
+                  epoch: streamEpoch,
+                  current: streamStates.current.get(state) === streamEpoch,
+                  version: state.version,
+                }}
                 removal={
                   removing.state === null
                     ? null

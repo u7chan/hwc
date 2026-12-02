@@ -241,9 +241,13 @@ export function createWorkspacesHandlers(ctx: AppContext) {
         return herdrFailure(c, error);
       }
 
-      // イベントでも取り直すが、応答と SSE の前後で古い順に戻って見えるのを避ける。
-      await store.refresh().catch(() => {});
-      return c.json({ ok: true });
+      // 版は移動後に取り直した状態のもの。取り直せなければ反映を確かめられないので null を返す
+      // （移動自体は済んでいるので失敗にはしない）。
+      const version = await store.refresh().then(
+        (state) => state.version,
+        () => null,
+      );
+      return c.json({ ok: true, version });
     },
     createWorktree: async (c: IdContext) => {
       // ここでは root ペインと名前まで。エージェントの起動はクライアントが後から頼む。

@@ -1,6 +1,5 @@
 import type { PaneState, WorkspaceState } from "../../server/herdr/state";
 import type { PullRequest } from "../../shared/pull-request";
-import { useLayoutEffect, useRef } from "preact/hooks";
 import { DragGhost } from "../DragGhost";
 import {
   AgentGlyphIcon,
@@ -30,7 +29,7 @@ import {
 import { StatusIcon } from "../StatusLabel";
 import { finishedClock, formatElapsed, workingMs } from "../time";
 import { WorkspaceGlyph } from "./groups";
-import type { ListFeedback, PaneListProps } from "./types";
+import type { ListReorder, PaneListProps } from "./types";
 
 export function NoPanes() {
   return (
@@ -232,9 +231,9 @@ export function spaceId(workspaceId: string): string {
 // ワークスペース（ワークツリー）ごとに束ねた行を並べる（activeGroups）。
 // 開いた時点では既読を送らない。帯の順はドラッグで変えられ、BFF が持つので全端末で揃う。
 export function ActivePaneList(
-  props: PaneListProps & ListFeedback & { groups: readonly ActiveGroup[] },
+  props: PaneListProps & ListReorder & { groups: readonly ActiveGroup[] },
 ) {
-  const { groups, onNotice, onAnnounce } = props;
+  const { groups } = props;
   const headingOf = (group: ActiveGroup): string =>
     bandHeading(group.workspace, props.pullRequests.get(group.workspace.id) ?? null);
   const units = groups.map((group) => ({
@@ -243,80 +242,30 @@ export function ActivePaneList(
   }));
   const orderKey = units.map((unit) => unit.key).join("\n");
 
-  // 状態が新しい順で描かれる前の位置。落とした後の入れ替えを滑らせて見せる。
-  const pending = useRef<{
-    order: string;
-    liftedKey: string;
-    offsets: ReadonlyMap<string, number>;
-  } | null>(null);
-  const moving = useRef(false);
-
-  const commit = (key: string, beforeKey: string | null, offsets: ReadonlyMap<string, number>) => {
-    if (moving.current || !isOrderChange(units, key, beforeKey)) return;
-    const keys = units.map((unit) => unit.key);
-    const next = reorderKeys(keys, key, beforeKey);
-    const label = units.find((unit) => unit.key === key)?.label ?? key;
-
-    pending.current = { order: orderKey, liftedKey: key, offsets };
-    moving.current = true;
-    onNotice(null);
-    void props.onReorderActive(next).then(
-      (ok) => {
-        if (ok) onAnnounce(`${label} を ${next.indexOf(key) + 1} 番目に移動しました`);
-        else {
-          pending.current = null;
-          onNotice("並べ替えを保存できませんでした。");
-        }
-        moving.current = false;
-      },
-      () => {
-        pending.current = null;
-        onNotice("並べ替えを保存できませんでした。");
-        moving.current = false;
-      },
+  // BFF には並べ替えた後の全帯の順を預ける。描くときの意図は、動かす帯と落とし先で持つ。
+  const commit = (key: string, beforeKey: string | null) => {
+    if (!isOrderChange(units, key, beforeKey)) return;
+    const next = reorderKeys(
+      units.map((unit) => unit.key),
+      key,
+      beforeKey,
     );
+    const label = units.find((unit) => unit.key === key)?.label ?? key;
+    props.onReorder({
+      moved: [key],
+      before: beforeKey,
+      liftedKey: key,
+      announce: `${label} を ${next.indexOf(key) + 1} 番目に移動しました`,
+      send: () => props.onReorderActive(next),
+    });
   };
 
   const orderDrag = useOrderDrag({
     units,
-    onDrop: (drop) => commit(drop.key, drop.beforeKey, drop.offsets),
+    onDrop: (drop) => commit(drop.key, drop.beforeKey),
   });
   const drag = orderDrag.drag;
   const guide = useOrderDropGuide({ units, drag, orderKey });
-
-  // 新しい並びで描き直された直後、落とす前の位置との差分を transform で戻す。
-  // 位置は offsetTop なのでスクロール位置に影響されない。
-  useLayoutEffect(() => {
-    const pendingMove = pending.current;
-    if (pendingMove === null || pendingMove.order === orderKey) return;
-    pending.current = null;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-    for (const node of document.querySelectorAll<HTMLElement>("[data-order-key]")) {
-      const key = node.dataset.orderKey;
-      if (key === undefined) continue;
-      const before = pendingMove.offsets.get(key);
-      if (before === undefined) continue;
-      const delta = before - node.offsetTop;
-      if (Math.abs(delta) < 1 || typeof node.animate !== "function") continue;
-
-      const lifted = key === pendingMove.liftedKey;
-      node.style.position = "relative";
-      node.style.zIndex = lifted ? "2" : "1";
-      if (lifted) node.dataset.reorderLifted = "true";
-      const cleanup = () => {
-        node.style.position = "";
-        node.style.zIndex = "";
-        delete node.dataset.reorderLifted;
-      };
-      const animation = node.animate(
-        [{ transform: `translateY(${delta}px)` }, { transform: "none" }],
-        { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" },
-      );
-      animation.onfinish = cleanup;
-      animation.oncancel = cleanup;
-    }
-  });
 
   // リンクは押せるままにする。帯の見出しのうち、リンク以外を掴んだときだけ動かす。
   const dragPropsFor = (key: string, label: string): BandDragProps => {

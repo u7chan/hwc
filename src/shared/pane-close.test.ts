@@ -19,6 +19,7 @@ function stateFor(tabs: PaneState[][]): AppState {
     focusedTabId: null,
     focusedPaneId: null,
     activeOrder: [],
+    version: 1,
     times: NO_TIMES,
     workspaces: [
       {

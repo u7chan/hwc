@@ -30,6 +30,7 @@ const state = (panes: PaneState[]): AppState => ({
   focusedTabId: "w1:t1",
   focusedPaneId: panes[0]?.id ?? null,
   activeOrder: [],
+  version: 1,
   times: NO_TIMES,
   workspaces: [
     {

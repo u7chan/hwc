@@ -560,7 +560,7 @@ test("POST /api/workspaces/move moves the block and republishes the state", asyn
   );
 
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ ok: true });
+  expect(await response.json()).toEqual({ ok: true, version: threeWorkspaces.version });
   expect(seen).toEqual([{ workspaceIds: ["w3", "w2"], beforeWorkspaceId: "w1" }]);
   expect(store.refreshCount()).toBe(1);
 });

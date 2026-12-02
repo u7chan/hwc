@@ -1020,7 +1020,68 @@ test("republish does nothing before the first state arrives", () => {
   const seen: unknown[] = [];
   store.onChange((state) => seen.push(state));
 
-  store.republish();
-
+  expect(store.republish()).toBeNull();
   expect(seen).toEqual([]);
+});
+
+test("each published state carries the next version and subscribers see the same one", async () => {
+  const { store, loads } = createControlledStore();
+  const seen: number[] = [];
+  store.onChange((state) => seen.push(state.version));
+
+  const first = store.refresh();
+  loads[0]?.resolve(snapshotWith("w1"));
+  await first;
+  const second = store.refresh();
+  loads[1]?.resolve(snapshotWith("w2"));
+  await second;
+
+  expect(seen).toEqual([1, 2]);
+  expect(store.get()?.version).toBe(2);
+});
+
+test("an unchanged state keeps the version it was published with", async () => {
+  const { store, loads } = createControlledStore();
+  const seen: number[] = [];
+  store.onChange((state) => seen.push(state.version));
+
+  const first = store.refresh();
+  loads[0]?.resolve(snapshotWith("w1"));
+  await first;
+  const again = store.refresh();
+  loads[1]?.resolve(snapshotWith("w1"));
+
+  // 流していない状態に新しい版を付けると、クライアントはその版を待ち続ける。
+  expect((await again).version).toBe(1);
+  expect(seen).toEqual([1]);
+});
+
+test("a refresh that joins a running load answers with the version read after it", async () => {
+  const { store, loads } = createControlledStore();
+
+  // 先に走っていた取得は、移動の前の並びを読んでいる。
+  void store.refresh();
+  const afterMove = store.refresh();
+  loads[0]?.resolve(snapshotWith("w1"));
+  await waitFor(() => loads.length === 2);
+  loads[1]?.resolve(snapshotWith("w2"));
+
+  const state = await afterMove;
+  expect(workspaceIds(state)).toEqual(["w2"]);
+  expect(state.version).toBe(2);
+});
+
+test("republish answers with the version of the order it shared", async () => {
+  let order: readonly string[] = [];
+  const store = createStateStore({ load: async () => snapshot, activeOrder: { get: () => order } });
+  await store.refresh();
+
+  order = ["w2", "w1"];
+  const shared = store.republish();
+  const unchanged = store.republish();
+
+  expect(shared?.activeOrder).toEqual(["w2", "w1"]);
+  expect(shared?.version).toBe(2);
+  expect(unchanged?.version).toBe(2);
+  expect(store.get()?.version).toBe(2);
 });

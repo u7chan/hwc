@@ -60,6 +60,7 @@ const state: AppState = {
   focusedTabId: "w1:t1",
   focusedPaneId: "w1:p1",
   activeOrder: [],
+  version: 1,
   times: NO_TIMES,
   workspaces: [
     workspace("w1", [tab("w1:t1", ["w1:p1", "w1:p2"])], {

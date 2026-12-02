@@ -44,6 +44,7 @@ function app(...workspaces: WorkspaceState[]): AppState {
     focusedTabId: null,
     focusedPaneId: null,
     activeOrder: [],
+    version: 1,
     workspaces,
     times: NO_TIMES,
   };

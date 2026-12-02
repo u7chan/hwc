@@ -1,5 +1,6 @@
 import type { AppState } from "../../server/herdr/state";
 import type { PullRequest } from "../../shared/pull-request";
+import type { ReorderOutcome, StreamView } from "../reorder";
 import type { ListScope } from "../scope";
 
 export type PaneListProps = {
@@ -31,16 +32,18 @@ export type PaneListProps = {
     phase: "confirm" | "busy" | "failed" | "leave";
   } | null;
   onRemovalFinished: () => void;
-  // 一覧の束を Herdr のワークスペース順で動かす。成功したら true。
+  // 一覧の束を Herdr のワークスペース順で動かす。
   onMoveWorkspaces: (
     workspaceIds: readonly string[],
     beforeWorkspaceId: string | null,
-  ) => Promise<boolean>;
+  ) => Promise<ReorderOutcome>;
   // メニューの「先頭へ移動」。token が変わるたびに 1 回だけ処理する。
   moveToTop: { workspaceId: string; token: number } | null;
   onMoveToTopHandled: () => void;
   // アクティブ一覧の帯の並び。ドラッグで決めた順を BFF に預け、全端末で揃える。
-  onReorderActive: (workspaceIds: readonly string[]) => Promise<boolean>;
+  onReorderActive: (workspaceIds: readonly string[]) => Promise<ReorderOutcome>;
+  // 描いている状態の版と、それが届いた接続。並べ替えの意図を外す時点を決める。
+  stream: StreamView;
   workingSince: ReadonlyMap<string, number>;
   finishedAt: ReadonlyMap<string, number>;
   pullRequests: ReadonlyMap<string, PullRequest | null>;
@@ -49,10 +52,18 @@ export type PaneListProps = {
   onCollapse: (() => void) | null;
 };
 
-export type ListFeedback = {
-  onNotice: (text: string | null) => void;
-  onAnnounce: (text: string) => void;
+// 一覧で確定した並べ替え。意図・演出・保存の成否の知らせは PaneList が持つ。
+export type ReorderRequest = {
+  moved: readonly string[];
+  // この id の前へ動かす。null は末尾。
+  before: string | null;
+  // 動いたブロックの data-order-key。演出の間だけ浮かせる。
+  liftedKey: string;
+  announce: string;
+  send: () => Promise<ReorderOutcome>;
 };
 
+export type ListReorder = { onReorder: (request: ReorderRequest) => void };
+
 export type TreePaneListProps = Omit<PaneListProps, "scope" | "onScope" | "onOpen" | "onCollapse"> &
-  ListFeedback;
+  ListReorder;
