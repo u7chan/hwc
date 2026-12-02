@@ -15,7 +15,11 @@ import { type createNewSessions, sameChatSource } from "./new-session";
 import type { AgentKind } from "../shared/agents";
 import type { HandoffResult, HandoffSkip } from "../shared/handoff";
 
-type ChatReader = { snapshot: (id: string) => Promise<ChatSnapshot> };
+type ChatReader = {
+  snapshot: (id: string) => Promise<ChatSnapshot>;
+  // 見つからない記憶を捨てる口。持たないエージェントもある。
+  forgetMissing?: (id: string) => void;
+};
 
 export type HandoffDeps = {
   store: Pick<StateStore, "refresh" | "chatSource" | "onChange">;
@@ -71,13 +75,18 @@ export function createHandoff(deps: HandoffDeps) {
   // 拒否で預かりを戻さないために持つ。
   const sending = new Map<string, PendingHandoff>();
 
-  const readChat = async (source: ChatSource): Promise<ChatRead> => {
+  const readChat = async (
+    source: ChatSource,
+    options: { refreshMissing?: boolean } = {},
+  ): Promise<ChatRead> => {
     const reader = chats[source.agent];
     if (reader === undefined) return { kind: "unreadable" };
+    const id = source.agent === "pi" ? source.path : source.sessionId;
+    // 見つからない記憶が残っていると、TUI で入力済みでも空と読んでしまう。送り直しの
+    // 判定では、記憶を捨ててから読む。
+    if (options.refreshMissing === true) reader.forgetMissing?.(id);
     try {
-      const snapshot = await reader.snapshot(
-        source.agent === "pi" ? source.path : source.sessionId,
-      );
+      const snapshot = await reader.snapshot(id);
       return { kind: "ok", snapshot };
     } catch (error) {
       // 起動直後の Claude は、セッションが報告されても最初の送信まで transcript が無い。
@@ -100,6 +109,12 @@ export function createHandoff(deps: HandoffDeps) {
   const drop = (paneId: string) => {
     pending.delete(paneId);
     sending.delete(paneId);
+    stopIfIdle();
+  };
+  // 送信の完了は、その要求のレコードがまだ送信中なら外す。古い要求が、同じペインの
+  // 新しい送信の預かりを消さないようにする。
+  const finishSending = (paneId: string, record: PendingHandoff) => {
+    if (sending.get(paneId) === record) sending.delete(paneId);
     stopIfIdle();
   };
   const sameAgent = (state: AppState, paneId: string, record: PendingHandoff) => {
@@ -128,8 +143,7 @@ export function createHandoff(deps: HandoffDeps) {
     return directory === null ? null : git.readToplevel(directory);
   };
 
-  const observe = async (paneId: string): Promise<HandoffBaseline> => {
-    const state = await store.refresh().catch(() => null);
+  const observeOf = async (state: AppState | null, paneId: string): Promise<HandoffBaseline> => {
     const pane = findPane(state, paneId);
     if (pane === null) return { ok: false, reason: "unreadable" };
     const source = store.chatSource(paneId);
@@ -139,6 +153,9 @@ export function createHandoff(deps: HandoffDeps) {
     if (toplevel === null) return { ok: false, reason: "not_git" };
     return { ok: true, observation: { paneId, toplevel, source, status: pane.agentStatus } };
   };
+
+  const observe = async (paneId: string): Promise<HandoffBaseline> =>
+    observeOf(await store.refresh().catch(() => null), paneId);
 
   const baseline = async (sourcePaneId: string, targetPaneId: string): Promise<HandoffBaseline> =>
     sourcePaneId === targetPaneId ? { ok: false, reason: "same_pane" } : observe(sourcePaneId);
@@ -212,6 +229,7 @@ export function createHandoff(deps: HandoffDeps) {
   // 利用者の操作でだけ呼ぶ。本文は起動のときに組み立てたものをそのまま使い、起動と同じ条件を
   // 送る直前にもう一度読む。断られた後に手で何か送っていれば、引継ぎ文はもう要らない。
   const retry = async (targetPaneId: string): Promise<HandoffResult> => {
+    if (sending.has(targetPaneId)) return skipped("no_pending");
     const record = pending.get(targetPaneId);
     if (record === undefined) return skipped("no_pending");
 
@@ -238,7 +256,7 @@ export function createHandoff(deps: HandoffDeps) {
     }
 
     if (source !== null) {
-      const chat = await readChat(source);
+      const chat = await readChat(source, { refreshMissing: true });
       if (chat.kind === "unreadable") return skipped("unreadable");
       // transcript がまだ無いのは、何も送っていない起動直後の会話。
       if (chat.kind === "ok" && chat.snapshot.messages.length > 0) {
@@ -247,9 +265,19 @@ export function createHandoff(deps: HandoffDeps) {
       }
     }
 
-    // 起動のときと同じチェックアウト・引継ぎ元の状態かを、送る直前にもう一度読む
+    // 会話を読む間にも状態は動く。送り先の状態と引継ぎ元を、同じ再取得から確かめる
     // （docs/adr/agent-input.md）。
-    const now = await observe(record.observation.paneId);
+    const latest = await store.refresh().catch(() => null);
+    const targetPane = findPane(latest, targetPaneId);
+    if (
+      targetPane === null ||
+      targetPane.agent !== record.agent ||
+      targetPane.agentStatus === "working"
+    ) {
+      invalidate();
+      return skipped("changed");
+    }
+    const now = await observeOf(latest, record.observation.paneId);
     if (!now.ok) {
       invalidate();
       return skipped("changed");
@@ -286,13 +314,11 @@ export function createHandoff(deps: HandoffDeps) {
     sending.set(targetPaneId, record);
     try {
       await panes.prompt({ paneId: targetPaneId, text: record.text });
-      sending.delete(targetPaneId);
-      stopIfIdle();
+      finishSending(targetPaneId, record);
       return { result: "sent" };
     } catch (error) {
       const restorable = sending.get(targetPaneId) === record;
-      sending.delete(targetPaneId);
-      stopIfIdle();
+      finishSending(targetPaneId, record);
       if (error instanceof HerdrError) {
         // 送る前に断られた。送信中に終了・入れ替わり・通常入力が無ければ、預かりを戻す。
         if (restorable && pending.get(targetPaneId) === undefined) keep(targetPaneId, record);

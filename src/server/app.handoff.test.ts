@@ -40,6 +40,7 @@ type Setup = {
   // 新しいペインの会話。送り直しのときに読む。
   targetMessages?: ChatMessage[];
   targetSnapshot?: () => Promise<ChatSnapshot>;
+  targetForgetMissing?: (sessionId: string) => void;
   snapshot?: () => Promise<ChatSnapshot>;
   prompt?: (options: { paneId: string; text: string }) => Promise<void>;
   // agent.start の間に起きたことを写す。
@@ -96,6 +97,7 @@ function setup(options: Setup = {}) {
     },
     // 送信先は codex。送り直しで、新しいペインの会話が空かを読む。
     codex: {
+      forgetMissing: options.targetForgetMissing,
       snapshot:
         options.targetSnapshot ??
         (async () => ({ ...emptyChat, messages: options.targetMessages ?? [] })),
@@ -597,6 +599,114 @@ test("an old retry does not take the pending text of a newer launch", async () =
   expect(prompts).toHaveLength(3);
   expect(prompts[2]?.text).toContain("B の依頼");
   expect(prompts[2]?.text).not.toContain("A の依頼");
+});
+
+test("a late refusal from an older retry does not clear a newer send", async () => {
+  let sourceText = "A の依頼";
+  let releaseA: (() => void) | null = null;
+  let releaseB: (() => void) | null = null;
+  const { store, prompts, start, retry } = setup({
+    snapshot: async () => ({
+      ...emptyChat,
+      messages: [{ id: "u1", role: "user", text: sourceText, at: 1 }],
+    }),
+    prompt: async () => {
+      const call = prompts.length;
+      if (call === 1 || call === 3) throw new HerdrError("agent_not_ready", "first screen");
+      if (call === 2) {
+        await new Promise<void>((resolve) => {
+          releaseA = resolve;
+        });
+      }
+      if (call === 4) {
+        await new Promise<void>((resolve) => {
+          releaseB = resolve;
+        });
+      }
+      if (call <= 4) throw new HerdrError("agent_not_ready", "refused");
+    },
+  });
+  store.setChatSource("w1:p2", { agent: "codex", sessionId: "session-b" });
+  await start();
+  store.push(startedTarget(), true);
+
+  const oldRetry = retry();
+  while (prompts.length < 2) await Bun.sleep(5);
+  // A の応答待ちに、ペインがシェルへ戻って起動 B が拒否される。
+  store.push(startedTarget({ agent: null, agentStatus: "unknown", chat: false }), true);
+  sourceText = "B の依頼";
+  await start();
+  store.push(startedTarget(), true);
+
+  const newRetry = retry();
+  while (prompts.length < 4) await Bun.sleep(5);
+
+  releaseA!();
+  expect(await (await oldRetry).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "rejected" },
+  });
+  releaseB!();
+  expect(await (await newRetry).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "rejected" },
+  });
+
+  // B の預かりは残っている。A の後処理が消していない。
+  expect(await (await retry()).json()).toEqual({ ok: true, handoff: { result: "sent" } });
+  expect(prompts[4]?.text).toContain("B の依頼");
+  expect(prompts[4]?.text).not.toContain("A の依頼");
+});
+
+test("the new pane that starts working while the retry reads the conversation is not sent again", async () => {
+  let markWorking: (() => void) | null = null;
+  const { store, prompts, start, retry } = setup({
+    prompt: async () => {
+      throw new HerdrError("agent_not_ready", "first screen");
+    },
+    targetSnapshot: async () => {
+      markWorking?.();
+      return { ...emptyChat, messages: [] };
+    },
+  });
+  store.setChatSource("w1:p2", { agent: "codex", sessionId: "session-b" });
+  await start();
+  store.push(startedTarget(), true);
+  markWorking = () => store.push(startedTarget({ agentStatus: "working" }), true);
+
+  expect(await (await retry()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "changed" },
+  });
+  expect(prompts).toHaveLength(1);
+});
+
+test("a stale missing cache does not make an answered conversation look empty", async () => {
+  let stale = true;
+  const { store, prompts, start, retry } = setup({
+    prompt: async () => {
+      throw new HerdrError("agent_not_ready", "first screen");
+    },
+    targetForgetMissing: () => {
+      stale = false;
+    },
+    targetSnapshot: async () => {
+      if (stale) throw new ChatMissingError("claude session was not found");
+      return {
+        ...emptyChat,
+        messages: [{ id: "u1", role: "user", text: "TUI で入力", at: 1 }],
+      };
+    },
+  });
+  store.setChatSource("w1:p2", { agent: "codex", sessionId: "session-b" });
+  await start();
+  store.push(startedTarget(), true);
+
+  expect(await (await retry()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "changed" },
+  });
+  expect(prompts).toHaveLength(1);
 });
 
 test("a late refusal does not restore the text after the pane restarted", async () => {
