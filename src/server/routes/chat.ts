@@ -4,6 +4,8 @@ import { createAgyAnswerer } from "../answer-agy";
 import { createAskAnswerer } from "../answer-ask";
 import { createQuestionAnswerer } from "../answer-question";
 import { readActivity } from "../chat/activity";
+import { snapshotOf as claudeSnapshotOf } from "../chat/claude-projection";
+import { ChatMissingError } from "../chat/errors";
 import { OpencodeServiceNotRunningError } from "../chat/opencode";
 import { attachMessageFiles } from "../message-files";
 import {
@@ -151,7 +153,16 @@ export function createChatHandlers(ctx: AppContext) {
       if (client === undefined) return c.json({ error: "chat_unavailable" }, 502);
 
       try {
-        const raw = await client.snapshot(source.agent === "pi" ? source.path : source.sessionId);
+        const raw = await client
+          .snapshot(source.agent === "pi" ? source.path : source.sessionId)
+          .catch((error: unknown) => {
+            // 起動直後の Claude は最初の送信まで transcript が無い。502 にすると client が端末出力へ
+            // 倒れ、起動バナーが会話の代わりに出る。読めない・壊れているときは今までどおり 502。
+            if (error instanceof ChatMissingError && source.agent === "claude") {
+              return claudeSnapshotOf(source.sessionId, [], false).snapshot;
+            }
+            throw error;
+          });
         // agy の質問は、ダイアログが端末に出ている間だけ待ちとして返す。
         const live =
           source.agent === "agy"

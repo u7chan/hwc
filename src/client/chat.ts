@@ -89,11 +89,11 @@ export function paneBody(props: {
   blocked: boolean;
   failed: boolean;
   snapshot: ChatSnapshot | null;
-  // 応答待ちのカードから「端末出力を見る」を押した間だけ true。
+  // 利用者が端末出力を選んでいる間だけ true（応答待ちのカードのボタン、見出しの切り替え）。
   showTerminal: boolean;
 }): PaneBody {
   if (!props.chat || props.failed) return { kind: "output" };
-  // カードから切り替えた間は、Herdr の状態によらず端末出力。agy の質問は blocked にならない
+  // 選んだ間は、Herdr の状態によらず端末出力。agy の質問は blocked にならない
   // ページがあるので、blocked を条件にしない。
   if (props.showTerminal) return { kind: "output" };
   // 応答待ちが読めないときは端末出力へ倒す。誤検知で操作不能にしない。

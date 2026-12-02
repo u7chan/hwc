@@ -662,7 +662,7 @@ test("a session id is resolved under any project directory", async () => {
   });
 });
 
-test("a missing transcript is reported so the caller falls back to the terminal", async () => {
+test("a missing transcript is reported as missing, apart from an unreadable one", async () => {
   await withRoot(async () => {
     const client = createClaudeChatClient();
     // 最初の送信まで transcript は無い。読めない・壊れているとは別に伝える。

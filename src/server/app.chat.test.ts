@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { type ChatClient, createChatClient } from "./chat/pi";
 import type { ChatSnapshot, SessionChatClient } from "./chat/contract";
+import { ChatMissingError, ChatUnavailableError } from "./chat/errors";
 import type { AppState } from "./herdr/state";
 import {
   type FakeStore,
@@ -98,6 +99,49 @@ test.each(["claude", "codex", "opencode", "agy"] as const)(
     expect(await response.json()).toEqual({ error: "chat_unavailable" });
   },
 );
+
+// 起動直後の Claude は最初の送信まで transcript が無い。502 にすると画面が端末出力へ倒れる。
+test("GET /api/panes/:id/chat returns an empty conversation for a Claude session without a transcript", async () => {
+  const store = createFakeStore(chatState);
+  store.setChatSource("w1:p1", { agent: "claude", sessionId: "ses_abc" });
+  const { app } = createTestApp({
+    store,
+    claude: createFakeChat({
+      snapshot: async () => {
+        throw new ChatMissingError("claude session was not found");
+      },
+    }),
+  });
+
+  const response = await app.request("/api/panes/w1:p1/chat");
+
+  expect(response.status).toBe(200);
+  const body = (await response.json()) as ChatSnapshot;
+  expect(body.messages).toEqual([]);
+  expect(body.compaction).toBeNull();
+  const unchanged = await app.request("/api/panes/w1:p1/chat", {
+    headers: { "if-none-match": `"${body.etag}"` },
+  });
+  expect(unchanged.status).toBe(304);
+});
+
+test("GET /api/panes/:id/chat returns 502 for a Claude transcript that cannot be read", async () => {
+  const store = createFakeStore(chatState);
+  store.setChatSource("w1:p1", { agent: "claude", sessionId: "ses_abc" });
+  const { app } = createTestApp({
+    store,
+    claude: createFakeChat({
+      snapshot: async () => {
+        throw new ChatUnavailableError("claude transcript is not readable");
+      },
+    }),
+  });
+
+  const response = await app.request("/api/panes/w1:p1/chat");
+
+  expect(response.status).toBe(502);
+  expect(await response.json()).toEqual({ error: "chat_unavailable" });
+});
 
 test("GET /api/panes/:id/chat answers 304 for a matching weak or listed If-None-Match", async () => {
   const app = createChatApp();

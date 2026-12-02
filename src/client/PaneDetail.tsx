@@ -267,6 +267,9 @@ export function PaneDetail(props: PaneDetailProps) {
   const pendingView = pendingCard(snapshot, blocked);
   const [terminalFor, setTerminalFor] = useState<string | null>(null);
   const showTerminal = pendingView !== null && terminalFor === pendingView.toolUseId;
+  // 見出しの切り替えで端末出力を選んでいるか。カードの切り替えと違い、待ちが変わっても
+  // 戻さない。保存もしない（開き直せば会話から始まる）。
+  const [terminalChosen, setTerminalChosen] = useState(false);
   // 回答の結果に関わらず、5 秒の取得を待たずに会話を読み直す。成功なら質問が消え、失敗でも
   // 質問が既に無かったなら（409）カードがすぐ消える。
   const answerQuestionAndRefresh = async (
@@ -300,7 +303,7 @@ export function PaneDetail(props: PaneDetailProps) {
     blocked,
     failed: chatFailed && !resetting,
     snapshot,
-    showTerminal,
+    showTerminal: showTerminal || terminalChosen,
   });
   const pendingMessages = pending.filter(
     (item) =>
@@ -952,6 +955,11 @@ export function PaneDetail(props: PaneDetailProps) {
           buttonRef: filesButtonRef,
           onToggle: () => toggleTree(false),
         }}
+        terminal={
+          pane.chat
+            ? { active: terminalChosen, onToggle: () => setTerminalChosen((on) => !on) }
+            : null
+        }
         copy={{ copied, onCopy: copyId }}
         spaceMenu={spaceMenu}
         paneMenu={paneMenu}
@@ -1040,7 +1048,10 @@ export function PaneDetail(props: PaneDetailProps) {
                 ) : (
                   <TerminalOutput
                     waiting={pendingView !== null && !readOnly}
-                    onBack={() => setTerminalFor(null)}
+                    onBack={() => {
+                      setTerminalFor(null);
+                      setTerminalChosen(false);
+                    }}
                     truncated={read?.truncated === true}
                     failed={failed}
                     output={output}

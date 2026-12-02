@@ -3,7 +3,7 @@ import type { PaneState } from "../../server/herdr/state";
 import { gitStatusLabel, type GitSync } from "../../shared/git";
 import type { PullRequest } from "../../shared/pull-request";
 import { GitCount } from "../GitCount";
-import { ChevronDownIcon, CopyGlyph, FolderIcon, MoreIcon } from "../icons";
+import { ChevronDownIcon, CopyGlyph, FolderIcon, MoreIcon, TerminalIcon } from "../icons";
 import { MENU_ID } from "../Menu";
 import { ParentMark } from "../ParentMark";
 import { placeChip, pullRequestLabel, type PaneContext } from "../select";
@@ -14,6 +14,12 @@ type FilesButton = {
   open: boolean;
   // ツリーを閉じたあとに焦点を戻す先。閉じる操作はここから入る。
   buttonRef: RefObject<HTMLButtonElement | null>;
+  onToggle: () => void;
+};
+
+// 会話と端末出力の切り替え。active は端末出力を選んでいる間。
+type TerminalToggle = {
+  active: boolean;
   onToggle: () => void;
 };
 
@@ -39,6 +45,8 @@ type PaneHeadProps = {
   sync: GitSync | null;
   pullRequest: PullRequest | null;
   files: FilesButton;
+  // 会話を持てないペインは null で、ボタンを出さない。
+  terminal: TerminalToggle | null;
   copy: CopyBadge;
   spaceMenu: HeadMenu;
   paneMenu: HeadMenu;
@@ -122,14 +130,26 @@ export function PaneHead(props: PaneHeadProps) {
           <button
             ref={props.files.buttonRef}
             type="button"
-            class="hwc-pane-files"
+            class="hwc-pane-tool"
             aria-label={props.files.open ? "ファイルツリーを閉じる" : "ファイルツリーを開く"}
             aria-pressed={props.files.open}
             onClick={() => props.files.onToggle()}
           >
             <FolderIcon size={16} />
-            <span class="hwc-pane-files-label">ファイル</span>
+            <span class="hwc-pane-tool-label">ファイル</span>
           </button>
+          {props.terminal === null ? null : (
+            <button
+              type="button"
+              class="hwc-pane-tool"
+              aria-label="端末表示"
+              title="端末表示"
+              aria-pressed={props.terminal.active}
+              onClick={() => props.terminal?.onToggle()}
+            >
+              <TerminalIcon size={16} />
+            </button>
+          )}
           <span class="hwc-pane-id" data-copied={props.copy.copied}>
             <span class="hwc-pane-id-text">{pane.id}</span>
             <button
