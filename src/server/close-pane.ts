@@ -1,11 +1,13 @@
 import { type PaneCloseAction, paneCloseAction } from "../shared/pane-close";
 import { createAgentExit } from "./exit-agent";
 import type { PaneClient } from "./herdr/panes";
-import type { StateStore } from "./herdr/state";
+import { findPane, type StateStore } from "./herdr/state";
 
 export function createPaneCloser(
   store: StateStore,
   panes: Pick<PaneClient, "close" | "exit" | "sendKeys">,
+  // 終了要求が受理された時点で呼ぶ。確認が失敗しても、あとから終わる場合に備える。
+  onExitRequested: (paneId: string) => void,
 ) {
   let pending: Promise<unknown> = Promise.resolve();
   const confirmExit = createAgentExit({ store, panes });
@@ -15,15 +17,20 @@ export function createPaneCloser(
     const result = pending.then(async () => {
       const state = await store.refresh();
       const allowed = paneCloseAction(state, paneId);
-      if (allowed === null) return "missing";
-      if (allowed !== action) return "changed";
+      if (allowed === null) return { outcome: "missing" as const };
+      if (allowed !== action) return { outcome: "changed" as const };
+      const agent = findPane(state, paneId)?.agent ?? null;
       await panes[action]({ paneId });
-      return "done";
+      if (action === "exit") onExitRequested(paneId);
+      return { outcome: "done" as const, agent };
     });
     pending = result.catch(() => {});
-    const outcome = await result;
+    const settled = await result;
     // 終了の確認は秒単位で待つ。枚数の検査は送信前に済んでいるので、ほかの close を塞がない。
-    if (outcome === "done" && action === "exit") await confirmExit(paneId);
-    return outcome;
+    // exit が許されるのはエージェントのいるペインだけなので、agent は null にならない。
+    if (settled.outcome === "done" && action === "exit" && settled.agent !== null) {
+      await confirmExit(paneId, settled.agent);
+    }
+    return settled.outcome;
   };
 }

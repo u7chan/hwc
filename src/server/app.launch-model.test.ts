@@ -92,6 +92,70 @@ test("closing the pane drops the remembered launch model", async () => {
   });
 });
 
+// 終了を確かめられなかった要求でも、エージェントが消えたら預かりは捨てる。同じ種類を
+// TUI から起動し直すと、種類の照合では前のモデルと区別できない。
+test("the launch model does not outlive an agent that exited after an unconfirmed /quit", async () => {
+  const store = createFakeStore(claudePanesState);
+  let readable = true;
+  const { app } = createTestApp({
+    store: {
+      ...store,
+      refresh: async () => {
+        if (!readable) throw new Error("socket closed");
+        return store.refresh();
+      },
+    },
+    panes: {
+      split: async () => ({ paneId: "w1:p2" }),
+      exit: async () => {
+        readable = false;
+      },
+    },
+    models: {
+      list: async () => [],
+      efforts: async () => ["low", "medium", "high"],
+      startArgs: async (_agent, model) => ["--model", model.id],
+    },
+  });
+  expect(
+    (
+      await post(app, "/api/panes/w1:p1/split", {
+        agent: "claude",
+        model: { provider: "claude", id: "sonnet" },
+        effort: "medium",
+      })
+    ).status,
+  ).toBe(200);
+
+  // p1 が閉じて、p2 がスペースの最後のペインになった。
+  const onlyP2 = (agent: string | null): AppState => ({
+    ...claudePanesState,
+    workspaces: claudePanesState.workspaces.map((workspace) => ({
+      ...workspace,
+      tabs: workspace.tabs.map((tab) => ({
+        ...tab,
+        panes: tab.panes
+          .filter((pane) => pane.id === "w1:p2")
+          .map((pane) => ({ ...pane, agent, chat: agent !== null })),
+      })),
+    })),
+  });
+  store.push(onlyP2("claude"), true);
+
+  expect((await post(app, "/api/panes/w1:p2/exit", {})).status).toBe(502);
+  expect(await (await app.request("/api/panes/w1:p2/launch-model")).json()).toEqual({
+    model: "sonnet",
+    effort: "medium",
+  });
+
+  store.push(onlyP2(null), true);
+  store.push(onlyP2("claude"), true);
+  expect(await (await app.request("/api/panes/w1:p2/launch-model")).json()).toEqual({
+    model: null,
+    effort: null,
+  });
+});
+
 test("another agent in the same pane does not inherit the launch model", async () => {
   const { app, store } = launchModelApp();
   expect(

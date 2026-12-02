@@ -235,14 +235,38 @@ test("exit clears the old agent screen once the agent has left", async () => {
   expect(cleared).toEqual(["w1:p1"]);
 });
 
-test("an exit that could not be confirmed is a 504, and the screen is still cleared if the agent leaves later", async () => {
-  const store = createFakeStore(chatState);
-  const cleared: string[] = [];
+test("an exit that could not be confirmed is a 504", async () => {
   const { app } = createTestApp({
-    store,
+    state: chatState,
     panes: {
       exit: async () => {
         throw new HerdrError("agent_exit_unconfirmed", "still running");
+      },
+    },
+  });
+  const response = await app.request("/api/panes/w1:p1/exit", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+  });
+  expect(response.status).toBe(504);
+  expect(await response.json()).toEqual({ error: "agent_exit_unconfirmed" });
+});
+
+test("an accepted /quit still clears the old screen when reading the state to confirm fails", async () => {
+  const store = createFakeStore(chatState);
+  let readable = true;
+  const cleared: string[] = [];
+  const { app } = createTestApp({
+    store: {
+      ...store,
+      refresh: async () => {
+        if (!readable) throw new Error("socket closed");
+        return store.refresh();
+      },
+    },
+    panes: {
+      exit: async () => {
+        readable = false;
       },
       clear: async ({ paneId }) => {
         cleared.push(paneId);
@@ -253,8 +277,7 @@ test("an exit that could not be confirmed is a 504, and the screen is still clea
     method: "POST",
     headers: { "content-type": "application/json" },
   });
-  expect(response.status).toBe(504);
-  expect(await response.json()).toEqual({ error: "agent_exit_unconfirmed" });
+  expect(response.status).toBe(502);
   expect(cleared).toEqual([]);
 
   removeAgent(store, "w1:p1");

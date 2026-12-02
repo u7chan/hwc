@@ -31,15 +31,16 @@ export function createAgentExit(clients: Clients, options: Options = {}) {
     options.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const waitMs = options.waitMs ?? EXIT_WAIT_MS;
 
-  const remaining = async (paneId: string): Promise<PaneState | null> => {
+  // 別のエージェントに入れ替わったペインは、終了を頼んだ相手が消えたものとして扱う。
+  const remaining = async (paneId: string, agent: string): Promise<PaneState | null> => {
     const pane = findPane(await clients.store.refresh(), paneId);
-    return pane !== null && pane.agent !== null ? pane : null;
+    return pane !== null && pane.agent === agent ? pane : null;
   };
 
-  const waitForExit = async (paneId: string): Promise<PaneState | null> => {
+  const waitForExit = async (paneId: string, agent: string): Promise<PaneState | null> => {
     const deadline = now() + waitMs;
     for (;;) {
-      const pane = await remaining(paneId);
+      const pane = await remaining(paneId, agent);
       if (pane === null || now() >= deadline) return pane;
       await sleep(POLL_INTERVAL_MS);
     }
@@ -48,11 +49,11 @@ export function createAgentExit(clients: Clients, options: Options = {}) {
   const unconfirmed = () =>
     new HerdrError("agent_exit_unconfirmed", "the agent is still running after /quit");
 
-  // /quit を送り終えたペインについて、エージェントが消えるまで待つ。
+  // /quit を送り終えたペインについて、agent（その時点のエージェントの種別）が消えるまで待つ。
   // 待っても残る入力待ちの画面は、Esc で閉じて /quit を 1 回だけ送り直す。最初から Esc を
   // 送らないのは、通る画面では不要で、エージェントごとの Esc の意味を確かめていないため。
-  return async (paneId: string): Promise<void> => {
-    const stuck = await waitForExit(paneId);
+  return async (paneId: string, agent: string): Promise<void> => {
+    const stuck = await waitForExit(paneId, agent);
     if (stuck === null) return;
     if (!acceptsInput(stuck)) throw unconfirmed();
 
@@ -61,9 +62,9 @@ export function createAgentExit(clients: Clients, options: Options = {}) {
       await clients.panes.exit({ paneId });
     } catch (error) {
       // 待つ間に終わっていれば、送り直しが拒否されるのは当然。
-      if ((await remaining(paneId)) === null) return;
+      if ((await remaining(paneId, agent)) === null) return;
       throw error;
     }
-    if ((await waitForExit(paneId)) !== null) throw unconfirmed();
+    if ((await waitForExit(paneId, agent)) !== null) throw unconfirmed();
   };
 }

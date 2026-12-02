@@ -16,11 +16,14 @@ type PendingClear = {
 export function createExitCleanup(
   store: Pick<StateStore, "get" | "onChange">,
   panes: Pick<PaneClient, "clear">,
+  // hwc が終了したエージェントについて預かっているものを捨てる。
+  onExited: (paneId: string) => void,
   timeoutMs = EXIT_CLEAR_TIMEOUT_MS,
 ): (paneId: string) => void {
   const pending = new Map<string, PendingClear>();
 
   const clear = (paneId: string) => {
+    onExited(paneId);
     // 終了そのものは済んでいる。消せなくても再試行は求めない。
     panes.clear({ paneId }).catch(() => {});
   };
@@ -37,7 +40,8 @@ export function createExitCleanup(
     const entry = pending.get(paneId);
     if (entry === undefined) return;
     const pane = findPane(state, paneId);
-    // ペインごと消えた・別のエージェントに変わった。終了したエージェントの画面ではない。
+    // ペインごと消えた・別のエージェントに変わった。終了したエージェントの画面ではなく、
+    // 預かりも新しい起動のものかもしれないので捨てない。
     if (pane === null || (pane.agent !== null && pane.agent !== entry.agent)) {
       finish(paneId);
       return;

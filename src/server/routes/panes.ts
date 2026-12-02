@@ -39,26 +39,28 @@ export function createPanesHandlers(ctx: AppContext) {
     paneFailure,
   } = ctx;
 
-  const closePane = createPaneCloser(store, panes);
-  const exitCleanup = createExitCleanup(store, panes);
+  const exitCleanup = createExitCleanup(store, panes, (paneId) => {
+    launchModels.forget(paneId);
+    piDefaults.forget(paneId);
+  });
+  const closePane = createPaneCloser(store, panes, exitCleanup);
   const requestClose = async (c: IdContext, action: PaneCloseAction) => {
     const paneId = c.req.param("id") ?? "";
     try {
       const result = await closePane(paneId, action);
       if (result === "missing") return c.json({ error: "pane_not_found" }, 404);
       if (result === "changed") return c.json({ error: "pane_action_changed" }, 409);
-      launchModels.forget(paneId);
-      piDefaults.forget(paneId);
-      // 終了を確かめたペインの旧画面を消す。
-      if (action === "exit") exitCleanup(paneId);
+      // 終了は、エージェントが消えたと観測した時点で exitCleanup が預かりと旧画面を捨てる。
+      if (action === "close") {
+        launchModels.forget(paneId);
+        piDefaults.forget(paneId);
+      }
       return c.json({ ok: true });
     } catch (error) {
       if (error instanceof HerdrError && error.code === "agent_exit_unsafe") {
         return c.json({ error: error.code }, 409);
       }
       if (error instanceof HerdrError && error.code === "agent_exit_unconfirmed") {
-        // 失敗と伝えたあとに終わることもある。そのときの旧画面は消す。
-        exitCleanup(paneId);
         return c.json({ error: error.code }, 504);
       }
       return paneFailure(c, error);

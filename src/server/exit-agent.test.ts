@@ -37,6 +37,8 @@ function world(options: {
   status?: AgentStatus;
   overlay?: boolean;
   exitDelayMs?: number;
+  // エージェントが消えたあと、同じペインで別のエージェントが起動される。
+  replacedBy?: string;
   // 2 回目以降の /quit を拒否する。agentLeft なら、拒否と同時にエージェントが消えている。
   refuseResend?: { error: HerdrError; agentLeft: boolean };
 }) {
@@ -49,12 +51,13 @@ function world(options: {
   const calls: string[] = [];
 
   const agentPane = (): PaneState | null => {
-    if (exitAt !== null && clock >= exitAt) return null;
+    const exited = exitAt !== null && clock >= exitAt;
+    if (exited && options.replacedBy === undefined) return null;
     return {
       id: "w1:p1",
       title: null,
       label: null,
-      agent: "agy",
+      agent: exited ? options.replacedBy! : "agy",
       agentStatus: status,
       focused: true,
       chat: true,
@@ -88,7 +91,7 @@ function world(options: {
   // closer が送る最初の /quit まで済んだペインを確かめる。
   const run = async () => {
     await panes.exit();
-    await confirm("w1:p1");
+    await confirm("w1:p1", "agy");
   };
   return { calls, run, elapsed: () => clock };
 }
@@ -126,7 +129,15 @@ test("a pane that is gone counts as exited", async () => {
     { sleep: async () => {} },
   );
 
-  await confirm("w1:p1");
+  await confirm("w1:p1", "agy");
+});
+
+test("a different agent that took over the pane is not waited for and gets no keys", async () => {
+  const { calls, run } = world({ replacedBy: "pi" });
+
+  await run();
+
+  expect(calls).toEqual(["quit"]);
 });
 
 test.each(["idle", "done"] as const)(

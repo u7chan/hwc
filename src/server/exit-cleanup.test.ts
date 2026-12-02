@@ -82,13 +82,15 @@ function createFakePanes() {
   return { panes: { clear }, clearCalls };
 }
 
+const noop = () => {};
+
 // 短い上限で、テストの間にタイマーを残さない。
 const SHORT_TIMEOUT_MS = 20;
 
 test("clears the old agent screen once the pane is a shell", () => {
   const store = createFakeStore(stateWith("opencode"));
   const { panes, clearCalls } = createFakePanes();
-  const exitCleanup = createExitCleanup(store, panes);
+  const exitCleanup = createExitCleanup(store, panes, noop);
 
   exitCleanup("w1:p1");
   store.push(stateWith(null), true);
@@ -103,7 +105,7 @@ test("clears the old agent screen once the pane is a shell", () => {
 test("waits while the agent is still running", () => {
   const store = createFakeStore(stateWith("opencode"));
   const { panes, clearCalls } = createFakePanes();
-  const exitCleanup = createExitCleanup(store, panes, SHORT_TIMEOUT_MS);
+  const exitCleanup = createExitCleanup(store, panes, noop, SHORT_TIMEOUT_MS);
 
   exitCleanup("w1:p1");
   store.push(stateWith("opencode"), true);
@@ -118,11 +120,38 @@ test("waits while the agent is still running", () => {
   });
 });
 
+test("drops what hwc holds for the pane once the agent has left, and not before", () => {
+  const store = createFakeStore(stateWith("pi"));
+  const { panes } = createFakePanes();
+  const exited: string[] = [];
+  const exitCleanup = createExitCleanup(store, panes, (paneId) => exited.push(paneId));
+
+  exitCleanup("w1:p1");
+  store.push(stateWith("pi"), true);
+  expect(exited).toEqual([]);
+
+  store.push(stateWith(null), true);
+  expect(exited).toEqual(["w1:p1"]);
+});
+
+test("keeps what hwc holds when another agent took over the pane or the pane is gone", () => {
+  for (const next of [stateWith("codex"), empty]) {
+    const store = createFakeStore(stateWith("pi"));
+    const { panes } = createFakePanes();
+    const exited: string[] = [];
+    createExitCleanup(store, panes, (paneId) => exited.push(paneId))("w1:p1");
+
+    store.push(next, true);
+
+    expect(exited).toEqual([]);
+  }
+});
+
 test("clears immediately when the exit is already visible", () => {
   const store = createFakeStore(stateWith(null));
   const { panes, clearCalls } = createFakePanes();
 
-  createExitCleanup(store, panes)("w1:p1");
+  createExitCleanup(store, panes, noop)("w1:p1");
 
   expect(clearCalls).toEqual(["w1:p1"]);
 });
@@ -130,7 +159,7 @@ test("clears immediately when the exit is already visible", () => {
 test("does not clear a pane that is gone or was replaced by another agent", () => {
   const gone = createFakeStore(stateWith("opencode"));
   const first = createFakePanes();
-  const cleanupGone = createExitCleanup(gone, first.panes);
+  const cleanupGone = createExitCleanup(gone, first.panes, noop);
   cleanupGone("w1:p1");
   gone.push(empty, true);
   expect(first.clearCalls).toEqual([]);
@@ -138,7 +167,7 @@ test("does not clear a pane that is gone or was replaced by another agent", () =
 
   const replaced = createFakeStore(stateWith("opencode"));
   const second = createFakePanes();
-  const cleanupReplaced = createExitCleanup(replaced, second.panes);
+  const cleanupReplaced = createExitCleanup(replaced, second.panes, noop);
   cleanupReplaced("w1:p1");
   replaced.push(stateWith("codex"), true);
   expect(second.clearCalls).toEqual([]);
@@ -149,7 +178,7 @@ test("ignores panes that are not in the state", () => {
   const store = createFakeStore(stateWith("opencode"));
   const { panes, clearCalls } = createFakePanes();
 
-  createExitCleanup(store, panes)("w1:p9");
+  createExitCleanup(store, panes, noop)("w1:p9");
 
   expect(clearCalls).toEqual([]);
   expect(store.listening()).toBe(0);
@@ -158,7 +187,7 @@ test("ignores panes that are not in the state", () => {
 test("does not repeat a pending exit request", () => {
   const store = createFakeStore(stateWith("opencode"));
   const { panes, clearCalls } = createFakePanes();
-  const exitCleanup = createExitCleanup(store, panes);
+  const exitCleanup = createExitCleanup(store, panes, noop);
 
   exitCleanup("w1:p1");
   exitCleanup("w1:p1");
@@ -174,7 +203,7 @@ test("ignores a failed clear", async () => {
     throw new Error("socket closed");
   };
 
-  createExitCleanup(store, { clear })("w1:p1");
+  createExitCleanup(store, { clear }, noop)("w1:p1");
   store.push(stateWith(null), true);
   await Bun.sleep(0);
 
