@@ -165,6 +165,22 @@ test("keeps a decoded file URL path whole instead of splitting it at spaces", ()
   expect(paths("[x](file:///work/app/my%20.env) [y](file:///work/app/a%20b.exe)")).toEqual([]);
 });
 
+test("keeps file URLs and other paths in the order they appear", () => {
+  expect(paths("[a](a.png) [b](file:///work/app/b.png) [c](c.png)")).toEqual([
+    "a.png",
+    "/work/app/b.png",
+    "c.png",
+  ]);
+  // 後ろの file URL が、前にあるリンクの枠を先に使わない。
+  const later = Array.from(
+    { length: 20 },
+    (_, index) => `[x${index}](file:///work/app/missing${index}.md)`,
+  ).join(" ");
+  const found = paths(`[資料](notes.md) ${later}`);
+  expect(found).toHaveLength(20);
+  expect(found[0]).toBe("notes.md");
+});
+
 test("keeps each path once and stops at the candidate limit", () => {
   expect(paths("a.png `a.png` [x](a.png)")).toEqual(["a.png"]);
 
@@ -826,6 +842,17 @@ test("resolves a file URL whose name has a space without picking a same-named ta
   expect(message?.files?.map((file) => [file.name, file.imageRefs])).toEqual([
     ["docs/draft diagram.png", [draftUrl]],
   ]);
+});
+
+test("a file URL after relative images does not push them out of the file slots", async () => {
+  const names = ["a", "b", "c", "d", "e"].map((name) => `docs/${name}.png`);
+  const written = await Promise.all(names.map((name) => write(name, png)));
+  const text = [...names.slice(0, 4).map((name) => `![x](${name})`), `![y](file://${written[4]})`];
+
+  const message = (await attachMessageFiles(agentChat(text.join(" ")), root)).messages[0];
+
+  // 枠は 4 件。本文で先に書かれた相対画像が残り、後ろの file URL が割り込まない。
+  expect(message?.files?.map((file) => file.name)).toEqual(names.slice(0, 4));
 });
 
 test("does not link a file URL that points outside the root", async () => {

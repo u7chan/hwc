@@ -32,6 +32,8 @@ const TRAILING_NOISE = /[^\p{L}\p{N}_./~@-]+$/u;
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 const UNSAFE_TOKEN = /["'<>[\]{}()\s]/;
 const MAX_TOKEN_LENGTH = 512;
+// 本文には現れない私用領域の 1 文字。file URL の位置を、分割のあとも見分ける印にする。
+const WHOLE_PATH_MARK = "\uE000";
 
 // リンクと画像は alt と title を落として destination だけを本文へ戻す。
 const MARKDOWN_LINK = /!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
@@ -156,16 +158,20 @@ export function messagePathCandidates(text: string): MessagePathCandidate[] {
     .replace(INLINE_CODE, (_match, code: string) => ` ${code} `)
     .replace(MARKDOWN_LINK, (_match, destination: string) => {
       if (fileUrlPath(destination) === null) return ` ${destination} `;
-      // file URL は下の分割へ回さない。
       const path = fileUrlCandidate(destination);
-      if (path !== null) wholePaths.push(path);
-      return " ";
+      if (path === null) return " ";
+      // 下の分割にかけず、出現順を保つために位置へ印だけを残す。先頭へまとめると、後ろの
+      // file URL が候補の枠（MAX_CANDIDATES）を先に使い、前にあるリンクと画像が落ちる。
+      wholePaths.push(path);
+      return ` ${WHOLE_PATH_MARK}${wholePaths.length - 1} `;
     })
     .replace(HARD_SEPARATORS, " ");
-  const found = [...wholePaths];
+  const found: string[] = [];
   for (const token of body.split(/\s+/u)) {
-    const path = trimToken(token);
-    if (path !== null) found.push(path);
+    const path = token.startsWith(WHOLE_PATH_MARK)
+      ? wholePaths[Number(token.slice(WHOLE_PATH_MARK.length))]
+      : trimToken(token);
+    if (path !== undefined && path !== null) found.push(path);
   }
   for (const path of found) {
     // テキストは、本文のリンクの destination として書かれたときだけ候補にする。裸のパスまで
