@@ -31,6 +31,7 @@ const LEADING_NOISE = /^[^\p{L}\p{N}_./~@-]+/u;
 const TRAILING_NOISE = /[^\p{L}\p{N}_./~@-]+$/u;
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 const UNSAFE_TOKEN = /["'<>[\]{}()\s]/;
+const MAX_TOKEN_LENGTH = 512;
 
 // リンクと画像は alt と title を落として destination だけを本文へ戻す。
 const MARKDOWN_LINK = /!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
@@ -95,7 +96,7 @@ function trimToMessageFileName(token: string): string | null {
 
 function trimToken(token: string): string | null {
   const trimmed = token.replace(LEADING_NOISE, "").replace(TRAILING_NOISE, "");
-  if (trimmed.length === 0 || trimmed.length > 512) return null;
+  if (trimmed.length === 0 || trimmed.length > MAX_TOKEN_LENGTH) return null;
   // スキーム付きの URL は区切りで割ったあと `//host/...` になる。
   if (SCHEME.test(trimmed) || trimmed.startsWith("//")) return null;
   if (UNSAFE_TOKEN.test(trimmed)) return null;
@@ -111,6 +112,14 @@ export type MessagePathCandidate = {
   // 照合キーになる。
   linkRefs: string[];
 };
+
+// 復号した file URL のパスは、裸のトークンと同じ分割にかけず全体を 1 件の候補にする。空白を含む
+// 名前が断片に割れ、同じ名前の別のファイルを引くのを避けるため。
+function fileUrlCandidate(destination: string): string | null {
+  const path = fileUrlPath(destination);
+  if (path === null || path.length > MAX_TOKEN_LENGTH) return null;
+  return messageLinkKindFromName(path) === null ? null : path;
+}
 
 function addRef(refs: Map<string, string[]>, path: string, notation: string): void {
   const current = refs.get(path);
@@ -136,20 +145,29 @@ export function messagePathCandidates(text: string): MessagePathCandidate[] {
     // リンクにもしない。
     if (before === "\\" && !image) continue;
     // 本文の表記とそのまま一致するものだけを照合キーにする。
-    const path = fileUrlPath(destination) ?? destination;
-    if (trimToken(path) !== path) continue;
-    addRef(image && before !== "\\" ? imageRefs : linkRefs, path, destination);
+    const key =
+      fileUrlCandidate(destination) ??
+      (trimToken(destination) === destination ? destination : null);
+    if (key === null) continue;
+    addRef(image && before !== "\\" ? imageRefs : linkRefs, key, destination);
   }
+  const wholePaths: string[] = [];
   const body = source
     .replace(INLINE_CODE, (_match, code: string) => ` ${code} `)
-    .replace(
-      MARKDOWN_LINK,
-      (_match, destination: string) => ` ${fileUrlPath(destination) ?? destination} `,
-    )
+    .replace(MARKDOWN_LINK, (_match, destination: string) => {
+      if (fileUrlPath(destination) === null) return ` ${destination} `;
+      // file URL は下の分割へ回さない。
+      const path = fileUrlCandidate(destination);
+      if (path !== null) wholePaths.push(path);
+      return " ";
+    })
     .replace(HARD_SEPARATORS, " ");
+  const found = [...wholePaths];
   for (const token of body.split(/\s+/u)) {
     const path = trimToken(token);
-    if (path === null) continue;
+    if (path !== null) found.push(path);
+  }
+  for (const path of found) {
     // テキストは、本文のリンクの destination として書かれたときだけ候補にする。裸のパスまで
     // 候補にすると、チップの枠（MAX_CANDIDATES）を食って後ろの画像が消える。
     if (messageFileKindFromName(path) === null && !linkRefs.has(path)) continue;

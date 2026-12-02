@@ -143,6 +143,28 @@ test("reads a file URL link as the absolute path and keeps the notation as the k
   expect(paths("[x](file://host.example/a.png) [y](file:///work/app/a.png#L1)")).toEqual([]);
 });
 
+test("keeps a decoded file URL path whole instead of splitting it at spaces", () => {
+  // 空白を含む名前を裸のパスと同じ分割に戻すと、`diagram.png` が別の候補として拾われる。
+  expect(
+    messagePathCandidates(
+      "[資料](file:///work/app/release%20notes.md) ![図](file:///work/app/draft%20diagram.png)",
+    ),
+  ).toEqual([
+    {
+      path: "/work/app/release notes.md",
+      imageRefs: [],
+      linkRefs: ["file:///work/app/release%20notes.md"],
+    },
+    {
+      path: "/work/app/draft diagram.png",
+      imageRefs: ["file:///work/app/draft%20diagram.png"],
+      linkRefs: [],
+    },
+  ]);
+  // 配れない名前の file URL は、断片に割っても候補にしない。
+  expect(paths("[x](file:///work/app/my%20.env) [y](file:///work/app/a%20b.exe)")).toEqual([]);
+});
+
 test("keeps each path once and stops at the candidate limit", () => {
   expect(paths("a.png `a.png` [x](a.png)")).toEqual(["a.png"]);
 
@@ -783,6 +805,26 @@ test("links a file URL to a file below the root with the notation as it was writ
   ]);
   expect(message?.files?.map((file) => [file.name, file.imageRefs])).toEqual([
     ["docs/shot.png", [`file://${shot}`]],
+  ]);
+});
+
+test("resolves a file URL whose name has a space without picking a same-named tail", async () => {
+  const notes = await write("docs/release notes.md", new TextEncoder().encode("# notes"));
+  const draft = await write("docs/draft diagram.png", png);
+  await write("docs/diagram.png", png);
+  const draftUrl = `file://${draft.replaceAll(" ", "%20")}`;
+  const notesUrl = `file://${notes.replaceAll(" ", "%20")}`;
+
+  const message = (
+    await attachMessageFiles(agentChat(`[資料](${notesUrl}) ![図](${draftUrl})`), root)
+  ).messages[0];
+
+  expect(message?.links?.map((link) => [link.href, link.name])).toEqual([
+    [notesUrl, "docs/release notes.md"],
+  ]);
+  // `diagram.png` は本文のどこにも書かれていない。断片から引いてサムネイルを足さない。
+  expect(message?.files?.map((file) => [file.name, file.imageRefs])).toEqual([
+    ["docs/draft diagram.png", [draftUrl]],
   ]);
 });
 
