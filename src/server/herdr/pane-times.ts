@@ -43,12 +43,8 @@ function sameRecord(a: Record<string, number>, b: Record<string, number>): boole
   return keys.every((key) => a[key] === b[key]);
 }
 
-// 前回の状態と比べて時刻を進める。規則は次のとおり。
-//   working に入った時点を起点にし、working を離れたら起点を捨てる
-//   working から done / idle へ移ったときだけ終了時刻を記録する
-//   working と blocked に入ったら終了時刻を消す
-// `observing` が false の観測（接続の切れ目・取得の失敗の後）では終了時刻を記録せず、
-// 既に持っている時刻だけを残す。切れ目の間に起きた遷移を、観測したことにしない。
+// 前回の状態と比べて時刻を進める。`observing` が false の観測（接続の切れ目・取得の失敗の後）では
+// 終了時刻を記録せず、既に持っている時刻だけを残す。切れ目の間に起きた遷移を、観測したことにしない。
 // 起点は止めない。working を見た時点から数えないと、切断中に働き始めたペインの経過が出ない。
 export function trackPaneTimes(
   previous: SnapshotState | null,
@@ -147,10 +143,8 @@ function sameTurns(a: PaneTurns, b: PaneTurns): boolean {
   return true;
 }
 
-// 状態の遷移からターンの範囲を決める。
-//   新規ペインと idle / done / unknown → working は新しいターンなので observed を戻す
-//   blocked → working は同じターンの続きなので observed を保つ
-//   idle / done / unknown へ移ったら observed を戻す（blocked では戻さない）
+// 状態の遷移からターンの範囲を決める。blocked → working は同じターンの続きなので observed を保ち、
+// 新しいターン（新規ペインや idle / done / unknown → working）と idle / done / unknown への移行では戻す。
 // lastPrompt は保つ。新しい prompt がまだ書かれていないかを、ターンの最初の取得で比べる。
 export function trackPaneTurns(
   previous: SnapshotState | null,

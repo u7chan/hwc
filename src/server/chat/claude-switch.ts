@@ -2,11 +2,10 @@ import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { SESSION_ID } from "./claude-sidecar";
 
-// BFF が許可の印を置いてから `/model` を送り、hook が確認ダイアログを許可して、切り替えの完了を
-// 記録する。ファイルは 1 本ずつ別の書き手にし、BFF と hook が同じファイルを読み書きして
-// 競合しないようにする（docs/adr/claude-integration.md）。
-//   <session id>.allow.json  BFF が書く。hook は読むだけ（完了で消す）
-//   <session id>.done.json   hook が書く。BFF が読んで消す
+// BFF が許可の印を置いてから `/model` を送り、hook が確認ダイアログを許可して、切り替えの完了を記録する。
+// ファイルは 1 本ずつ別の書き手にし、同じファイルを読み書きして競合しないようにする
+// （docs/adr/claude-integration.md）。<session id>.allow.json は BFF が書き（hook は読むだけで、完了で消す）、
+// <session id>.done.json は hook が書く（BFF が読んで消す）。
 
 // 印は 1 回の切り替えのためのもの。`/model` を送ってから CLI が hook を呼ぶまでは 1 秒に
 // 満たないので、これより古い印は、消し損ねた残骸として使わない。
@@ -107,11 +106,10 @@ export async function readDone(
   return { v: SWITCH_VERSION, sessionId, at, model, requested };
 }
 
-// hook プロセスが呼ぶ。PreModelSwitch には、印のあるコマンドだけ「許可」を返し、確認ダイアログを
-// 開かせない。印の無い切り替え（端末で打った `/model`、ピッカー、自動の切り替え）は何も返さず、
-// CLI の既定の確認に任せる。PostModelSwitch は、頼んだ切り替えが済んだことを記録する。
-// CLI は 1 回の `/model` で PreModelSwitch を 2 回呼ぶ（to_model が違う）ので、照合は
-// requested_model で行う。戻り値は hook の標準出力に書く文字列。
+// hook プロセスが呼ぶ。印のあるコマンドにだけ PreModelSwitch で「許可」を返し、確認ダイアログを開かせない。
+// 印の無い切り替え（端末で打った `/model`、ピッカー、自動の切り替え）は何も返さず、CLI の既定の確認に任せる。
+// CLI は 1 回の `/model` で PreModelSwitch を 2 回呼ぶ（to_model が違う）ので、照合は requested_model で行う。
+// 戻り値は hook の標準出力に書く文字列。
 export async function applySwitchHook(
   root: string,
   input: unknown,

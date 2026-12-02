@@ -78,11 +78,10 @@ function splitExtension(name: string): { stem: string; extension: string } {
   return { stem: name.slice(0, dot), extension };
 }
 
-// 保存名は利用者由来で、そのまま注記・履歴・URL に出る。パスへ連結する前にこの規則を
-// 通し、通した後も同じ名前になるものだけを受け付ける。
-// 先頭の `.` は隠しファイル名を、`-` はシェルのオプションを装う名前を落とす。
-// 空白は ASCII だけでなく NBSP や全角空白も落とす。履歴の strip は `trim()` で
-// 名前を取り出すので、ここで残すと保存名と履歴名が食い違う。
+// 保存名は利用者由来で、そのまま注記・履歴・URL に出る。パスへ連結する前にこの規則を通し、通した後も
+// 同じ名前になるものだけを受け付ける。先頭の `.` は隠しファイル名を、`-` はシェルのオプションを装う名前を落とす。
+// 空白は ASCII だけでなく NBSP や全角空白も落とす。履歴の strip は `trim()` で名前を取り出すので、
+// ここで残すと保存名と履歴名が食い違う。
 function sanitizeOnce(raw: string): string {
   const cleaned = stripNameCharacters(raw).normalize("NFC");
   const trimmed = cleaned.replace(/^[.\s-]+/u, "").replace(/[.\s]+$/u, "");

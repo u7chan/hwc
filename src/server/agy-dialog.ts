@@ -70,12 +70,9 @@ export function agyDialogAtStart(dialog: AgyDialog | null, questionCount: number
 // キーと本文は交互に送る。本文は Write-in の入力欄へ打つ文字で、キーとしては解釈させない。
 export type AgyStep = { keys: string[] } | { text: string };
 
-// 回答を、ダイアログを先頭から操作するキー列にする。各ページのカーソルは先頭の項目から
-// 始まり、Enter は最後のページ以外では次のページへ、最後のページでは全体の確定になる
-// （agy 1.5.20 で確認）。
-// - 単一選択: 選ぶ項目まで ↓ を押して Enter
-// - 複数選択: 選ぶ項目へ ↓ で移りながら space で切り替え、最後に Enter
-// - Write-in（選択肢の次の項目）: 項目まで ↓ を押して Enter、本文を打って Enter
+// 回答を、ダイアログを先頭から操作するキー列にする。各ページのカーソルは先頭の項目から始まり、
+// Enter は最後のページ以外では次のページへ、最後のページでは全体の確定になる（agy 1.5.20 で確認）。
+// Write-in は選択肢の次の項目で、Enter で入力欄を開き、本文を打って Enter で確定する。
 // 回答が全質問を覆っていない・選択肢に無いラベル・単一選択に複数・空の回答は null。
 export function agyAnswerPlan(
   questions: readonly AnswerQuestion[],
