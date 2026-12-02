@@ -50,21 +50,19 @@ export type PreviewContext = Context<Env, "/:id/:root/:path">;
 
 export type AppContext = ReturnType<typeof createAppContext>;
 
+// 既定が実物（実ファイル・実プロセス・実ネットワーク）の項目は、テストが触れないよう差し替える。
 export type CreateAppOptions = {
   store: StateStore;
   panes: PaneClient;
   worktrees: WorktreeClient;
   workspaces: WorkspaceClient;
   chat: SessionChatClient;
-  // opencode はローカルサービスの API から読む。サービスを読めない構成でも、ペインの
-  // 一覧や端末出力は使えるようにする。
+  // 以下の 4 つ（opencode・codex・agy・claude）は、読めない構成（サービスに届かない、別ユーザー・
+  // 別ホスト）では渡さない。省略した CLI の会話は chat_unavailable（502）になるが、ペインの
+  // 一覧と端末出力は使える。
   opencode?: SessionChatClient;
   codex?: SessionChatClient;
-  // Antigravity は会話を transcript.jsonl から読む。読めない構成でも、ペインの一覧や端末出力は
-  // 使えるようにする。
   agy?: SessionChatClient;
-  // Claude は transcript を読む。読めない構成（別ユーザー・別ホスト）でも、ペインの一覧や
-  // 端末出力は使えるようにする。
   claude?: SessionChatClient;
   models?: AgentModelsClient;
   // Claude の alias を表示名に解決する。読めない構成では null のまま。
@@ -75,40 +73,35 @@ export type CreateAppOptions = {
   // モデルの切り替えで hook と受け渡す置き場（docs/adr/claude-integration.md）。無い構成では
   // 切り替えない。
   claudeSwitchRoot?: string;
-  // pi の既定モデルは、チャット画面を開いたときに読む。テストでは実プロセスを
-  // 起動しないよう差し替える。
+  // pi の既定モデルは、チャット画面を開いたときに読む。
   loadPiDefaults?: PiDefaultsReader;
   // PR は gh の起動を伴うので、状態の取得経路には載せない。求めたときだけ引く。
   pullRequests?: PullRequestReader;
   // fetch / pull は状態を変えるので、状態の取得とは別の口から呼ぶ。
   git?: GitClient;
-  // プロジェクト候補はペインの cwd を走査する。テストでは走査結果を差し替える。
+  // プロジェクト候補はペインの cwd を走査する。
   projects?: ProjectLister;
   revision?: string;
   sseHeartbeatMs?: number;
-  // 保存先はテストが実ホームへ書かないよう、外から差し替えられるようにする。
   attachmentsRoot?: string;
   // エージェントが示したファイルを配信してよい追加の根（チェックアウトの外）。
   // 既定は /tmp と HWC_PREVIEW_ROOTS（docs/adr/file-serving.md）。
   previewRoots?: string[];
-  // 通知設定の保存先と Webhook 送信器。テストでは実ファイル・実ネットワークを避けて差し替える。
   notificationSettings?: NotificationSettingsStore;
   discordSender?: DiscordSender;
-  // 再起動コマンドの保存先と起動器。テストでは実プロセスを起動しないよう差し替える。
   restartSettings?: RestartSettingsStore;
   restart?: RestartRunner;
   restartDelayMs?: number;
-  // 編集の rewind marker を待つ期限。テストでは短く差し替える。
+  // 編集の rewind marker を待つ期限。
   editMarkerTimeoutMs?: number;
-  // 定型文の保存先。テストでは実ファイルへ書かないよう差し替える。
   templates?: TemplatesStore;
-  // 新しいペインの既定モデル・effort の保存先。テストでは実ファイルへ書かないよう差し替える。
   launchDefaults?: LaunchDefaultsStore;
   // アクティブ一覧の並び。全端末で共有するので BFF が状態ディレクトリに持つ。
   activeOrder?: ActiveOrderStore;
-  // 設定画面の候補を読むディレクトリ。テストでは実ホームを渡さないよう差し替える。
+  // 設定画面の候補を読むディレクトリ。
   homeDirectory?: string;
-  // グローバルスキルを探すホーム。E2E では架空のホームへ振り向け、実ホームのスキルを画面に出さない。
+  // グローバルスキルを探すホーム。省略すると homeDirectory。E2E では架空のホームへ振り向け、
+  // 実ホームのスキルを画面に出さない。
   skillsHome?: string;
 };
 

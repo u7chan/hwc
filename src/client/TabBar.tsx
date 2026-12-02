@@ -19,11 +19,11 @@ import { StatusIcon } from "./StatusLabel";
 export type TabItem = { kind: "pane"; row: PaneRow } | { kind: "preview"; name: string };
 
 type TabBarProps = {
-  // このセルの識別子。タブの増減では変わらないので、FLIP の照合に使う。
+  // タブの増減では変わらないので、FLIP の照合に使う。
   leafId: string;
-  // このセルのタブ。並びが正で、active は currentPaneId。
+  // 並びが正で、active は currentPaneId。
   tabs: readonly TabItem[];
-  // このセルの active。フォーカスの有無とは別に、セルの中で選ばれているタブ。
+  // フォーカスの有無とは別に、セルの中で選ばれているタブ。
   currentPaneId: string;
   // current を含むセルか。選択面の強さを変える。
   focused: boolean;
