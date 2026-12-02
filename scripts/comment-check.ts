@@ -1,7 +1,7 @@
 // 検査の目的と返済の手順は docs/comments.md。ここには検査に要るものだけを置く。
 export const MIN_BODY_LINES = 5;
 // 設定ファイルへ出さない。差分に出ないと、返済の PR で下げ忘れても気付けない。
-export const LONG_COMMENT_BUDGET = 15;
+export const LONG_COMMENT_BUDGET = 2;
 
 const ROOTS = "{src,e2e,claude-mod,scripts}";
 const EXTENSIONS = "{ts,tsx,mjs}";

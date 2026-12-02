@@ -89,11 +89,10 @@ export function createModelSwitcher(
   // 応答が載ったら使わない。
   const switched = new Map<string, Switched>();
 
-  // 確認ダイアログが開いたままなら閉じる。開いたままだと、hwc からは答えられず、端末へ戻るしか
-  // なくなる。Esc は blocked のときだけ、さらに頼んだ後に新しい発言か応答待ちが現れていないときだけ
-  // 送る（docs/adr/agent-input.md）。blocked には権限確認や質問の待ちも含まれ、待っている間に
-  // 別のクライアントが発言して権限確認に入っていると、その確認を Esc で拒否してしまう。
-  // 質問への回答が pending を照合してから Esc を送るのと同じく、確かめられないときは送らない。
+  // 確認ダイアログが開いたままなら閉じる。開いたままだと、hwc からは答えられず端末へ戻るしかなくなる。
+  // Esc は blocked のときだけ、さらに頼んだ後に新しい発言か応答待ちが現れていないときだけ送る
+  // （docs/adr/agent-input.md）。blocked には権限確認や質問の待ちも含まれ、別のクライアントの発言で
+  // 権限確認に入っていると、その確認を Esc で拒否してしまう。確かめられないときは送らない（質問への回答と同じ）。
   const dismissDialog = async (input: SwitchInput, since: number) => {
     if (!input.blocked()) return;
     try {
