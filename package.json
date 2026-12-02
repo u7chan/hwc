@@ -10,6 +10,7 @@
     "fmt": "oxfmt .",
     "fmt:check": "oxfmt --check .",
     "test": "bun test",
+    "comment:check": "bun scripts/comment-check.ts",
     "e2e:serve": "bun e2e/serve.ts"
   },
   "dependencies": {
