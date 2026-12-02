@@ -9,8 +9,7 @@ import { TabBar, type TabItem } from "../TabBar";
 import type { PaneOutputHandle } from "../commands";
 import type { PermissionDecision } from "../../shared/confirmation";
 import type { ConfirmationAttempt } from "../confirmation";
-import type { FileTreeIcons } from "../file-tree-display";
-import type { FileTreeSide } from "../file-tree-side";
+import type { FileTreeAppearance } from "../file-tree-display";
 import { findPane, findPaneContext, type PaneContext } from "../select";
 import {
   PREVIEW_TAB,
@@ -45,11 +44,7 @@ export type CellContext = {
   suppressFocusActivation: RefObject<boolean>;
   clearFocusSuppression: () => void;
   scheme: "light" | "dark";
-  treeSide: FileTreeSide;
-  treeWidth: number;
-  onTreeWidthChange: (width: number) => void;
-  onTreeWidthCommit: (width: number) => void;
-  treeIcons: FileTreeIcons;
+  treeAppearance: FileTreeAppearance;
   launches: ReadonlyMap<string, PaneLaunch>;
   now: number;
   workingSince: ReadonlyMap<string, number>;
@@ -133,11 +128,7 @@ function PaneBody(props: {
       context={where}
       compact={compact}
       scheme={context.scheme}
-      treeSide={context.treeSide}
-      treeWidth={context.treeWidth}
-      onTreeWidthChange={context.onTreeWidthChange}
-      onTreeWidthCommit={context.onTreeWidthCommit}
-      treeIcons={context.treeIcons}
+      treeAppearance={context.treeAppearance}
       current={current}
       // 親ペインの印はセル見出しに出す。
       parentPaneIds={context.parentPaneIds}
@@ -147,11 +138,17 @@ function PaneBody(props: {
       // PR を引く鍵はセルでも要る。表示用の sync とは別に渡し、分割表示のまま
       // push してもチップが引き直せるようにする。
       upstreamBranch={where.sync?.upstreamBranch ?? null}
-      workspaceMenuOpen={
-        menu?.open === true &&
-        menu.target.kind === "workspace" &&
-        menu.target.id === where.workspaceId
-      }
+      spaceMenu={{
+        open:
+          menu?.open === true &&
+          menu.target.kind === "workspace" &&
+          menu.target.id === where.workspaceId,
+        onOpen: (trigger) => actions.openWorkspaceMenu(where.workspaceId, trigger),
+      }}
+      paneMenu={{
+        open: menu?.open === true && menu.listScope === null && menuPaneId === item.id,
+        onOpen: (trigger) => actions.openPaneMenu(item.id, trigger),
+      }}
       waitingMs={item.agentStatus === "working" ? workingMs(workingSince, item.id, now) : null}
       now={now}
       running={processes.get(item.id)?.running === true}
@@ -162,10 +159,7 @@ function PaneBody(props: {
       onConfirmFolderTrust={(id) => actions.confirmFolderTrust(item.id, id)}
       onConfirmPermission={(id, decision) => actions.confirmPermission(item.id, id, decision)}
       onDismissConfirmation={(id) => actions.dismissConfirmation(item.id, id)}
-      menuOpen={menu?.open === true && menu.listScope === null && menuPaneId === item.id}
       outputRef={(handle) => actions.outputRef(item.id, handle)}
-      onOpenMenu={actions.openPaneMenu}
-      onOpenWorkspaceMenu={actions.openWorkspaceMenu}
       onSubmit={(text, attachments) => actions.send(item.id, text, attachments)}
       onStop={() => actions.stop(item.id)}
       onStartAgent={() => actions.startAgent(item.id)}

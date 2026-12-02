@@ -9,6 +9,18 @@ export type FileTreeSize = "small" | "normal" | "large";
 // 行の左に種類の印を出すか。既定は出さない（設定を足す前の見た目）。
 export type FileTreeIcons = "none" | "color";
 
+// セルのツリーが使う見え方。幅の変更口は、並べたツリーの境目を動かすために添える。
+export type FileTreeAppearance = {
+  // 広いセルでツリーを会話の左右どちらに並べるか。狭いセルでは重ねるので効かない。
+  side: FileTreeSide;
+  // CSS px。幅は端末ごとの 1 つで、全セルが同じ値を使う。
+  width: number;
+  icons: FileTreeIcons;
+  // 境目をドラッグしている間と、離したとき。
+  onWidthChange: (width: number) => void;
+  onWidthCommit: (width: number) => void;
+};
+
 // 行の高さは変えない（--tap の下限）。変わるのは 1 行に入る文字数だけ。標準は従来の --text-body
 // そのもので、画面幅で変わる（900px 以上は 0.9375rem）。小と大はその倍率にして、どの幅でも
 // 標準との比が同じになるようにする。固定の rem にすると、広い画面で標準との差が揃わない。
