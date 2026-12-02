@@ -16,6 +16,7 @@ import {
   toPaneInteraction,
   toPaneRead,
   toSpaceError,
+  toHandoffResult,
   toStartError,
 } from "./panes";
 import { createApiClient, paneParam } from "../api";
@@ -288,4 +289,22 @@ test("a space error keeps the ids only when the space already exists", () => {
     paneId: null,
   });
   expect(toSpaceError(null)).toEqual({ error: "failed", workspaceId: null, paneId: null });
+});
+
+test("the handoff outcome tells sent, skipped and unknown apart", () => {
+  expect(toHandoffResult({ ok: true, handoff: { result: "sent" } })).toEqual({ result: "sent" });
+  expect(toHandoffResult({ ok: true, handoff: { result: "skipped", reason: "rejected" } })).toEqual(
+    { result: "skipped", reason: "rejected" },
+  );
+  expect(toHandoffResult({ ok: true, handoff: { result: "unknown" } })).toEqual({
+    result: "unknown",
+  });
+});
+
+test("an unreadable handoff outcome is treated as unknown, never as not sent", () => {
+  expect(toHandoffResult({ ok: true })).toEqual({ result: "unknown" });
+  expect(toHandoffResult({ ok: true, handoff: { result: "skipped" } })).toEqual({
+    result: "unknown",
+  });
+  expect(toHandoffResult(null)).toEqual({ result: "unknown" });
 });

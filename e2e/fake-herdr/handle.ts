@@ -166,8 +166,19 @@ export function createHandle(
           send(socket, { id, error: { code: "agent_blocked", message: paneId } });
           return;
         }
-        if (params.text !== "/quit") {
-          send(socket, { id, error: { code: "invalid_params", message: "text" } });
+        const text = typeof params.text === "string" ? params.text : "";
+        // `/quit` 以外は、起動直後の引継ぎ文。通常の送信と同じく会話へ追記する。
+        if (text !== "/quit") {
+          if (text === "") {
+            send(socket, { id, error: { code: "invalid_params", message: "text" } });
+            return;
+          }
+          if (!(await claude.appendUser(paneId, text))) {
+            await startCodexThread(paneId);
+            await appendUserEntry(paneId, text);
+          }
+          send(socket, { id, result: { type: "ok" } });
+          broadcast("pane.updated", { pane_id: paneId });
           return;
         }
         setAgentStatus(paneId, "idle");
@@ -445,6 +456,18 @@ export function createHandle(
           refreshAggregates(target);
           broadcast("pane.updated", { pane_id: paneId });
         }
+        return;
+      }
+      // 起動の完了判定を進める照会。架空 Herdr の起動は agent.start の応答で完了している。
+      case "agent.get": {
+        const target = typeof params.target === "string" ? params.target : "";
+        const agent = snapshot.agents?.find((item) => item.pane_id === target);
+        send(
+          socket,
+          agent === undefined
+            ? { id, error: { code: "agent_not_found", message: target } }
+            : { id, result: { type: "agent_info", agent } },
+        );
         return;
       }
       case "pane.get": {

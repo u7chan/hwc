@@ -36,6 +36,16 @@ export function createNewSessions(
     stopIfEmpty();
   };
 
+  // 待ちを解かずに見るだけ。古いセッションを読んだ呼び出しが、今のセッションの待ちを消さない。
+  const waiting = (paneId: string, source: ChatSource): boolean => {
+    const reset = resets.get(paneId);
+    return (
+      reset !== undefined &&
+      sameChatSource(reset.source, source) &&
+      (reset.fallbackAt === null || now() < reset.fallbackAt)
+    );
+  };
+
   return {
     retain,
     sent(paneId: string, source: ChatSource | null, text: string, attachmentCount: number): void {
@@ -65,13 +75,10 @@ export function createNewSessions(
         reset.fallbackAt = now() + FOLLOWUP_TIMEOUT_MS;
       }
     },
+    waiting,
     apply(paneId: string, source: ChatSource, snapshot: ChatSnapshot): ChatSnapshot {
-      const reset = resets.get(paneId);
-      if (reset === undefined) return snapshot;
-      if (
-        !sameChatSource(reset.source, source) ||
-        (reset.fallbackAt !== null && now() >= reset.fallbackAt)
-      ) {
+      if (!resets.has(paneId)) return snapshot;
+      if (!waiting(paneId, source)) {
         resets.delete(paneId);
         stopIfEmpty();
         return snapshot;

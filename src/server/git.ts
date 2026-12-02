@@ -150,6 +150,13 @@ export type GitClient = {
   pull: (checkoutPath: string) => Promise<void>;
   // detached HEAD のチェックアウトを、デフォルトブランチへ戻す。
   switchToDefaultBranch: (checkoutPath: string) => Promise<SwitchResult>;
+  // 照合に使うので、readRepo のキャッシュを通さない。repoRoot は linked worktree で
+  // 共通のリポジトリを指すため、チェックアウトの同一性には使えない。
+  readToplevel: (path: string) => Promise<string | null>;
+  // 読めなければ null。diffStat は HEAD が無い（最初のコミット前）ときに null。
+  readWorkingTree: (
+    toplevel: string,
+  ) => Promise<{ status: string; diffStat: string | null } | null>;
 };
 
 export const GIT_READ_TIMEOUT_MS = 5_000;
@@ -240,6 +247,53 @@ export function createGitClient(
     return repo;
   };
 
+  const readToplevel: GitClient["readToplevel"] = async (path) => {
+    if (!isAbsolute(path)) return null;
+    try {
+      const base = await realpath(path).catch(() => path);
+      const output = await runRead(path, [
+        "rev-parse",
+        "--show-toplevel",
+        "--absolute-git-dir",
+        "--git-common-dir",
+      ]);
+      // git はパスの空白も改行もそのまま出す。終端の改行だけを外し、3 行に分かれないパスは
+      // 照合できないものとして扱う。trim すると別のチェックアウトと同じに見える。
+      const lines = output.endsWith("\n") ? output.slice(0, -1).split("\n") : [];
+      const top = lines.length === 3 ? lines[0]! : "";
+      return top === "" || parseGitRepo(output, base) === null ? null : resolve(base, top);
+    } catch {
+      return null;
+    }
+  };
+
+  const readWorkingTree: GitClient["readWorkingTree"] = async (toplevel) => {
+    if (!isAbsolute(toplevel)) return null;
+    let status: string;
+    try {
+      status = await runRead(toplevel, ["status", "--short"]);
+    } catch {
+      return null;
+    }
+    try {
+      // 最初のコミット前は空で終わる。読めないときの失敗と区別するため、rev-parse の終了コードに頼らない。
+      const head = await runRead(toplevel, ["rev-list", "-n1", "--ignore-missing", "HEAD", "--"]);
+      if (head.trim() === "") return { status, diffStat: null };
+      // diff は GIT_OPTIONAL_LOCKS を見ずに index の stat を書き戻すので、設定で止める。
+      const diffStat = await runRead(toplevel, [
+        "-c",
+        "diff.autoRefreshIndex=false",
+        "diff",
+        "--stat",
+        "HEAD",
+        "--",
+      ]);
+      return { status, diffStat };
+    } catch {
+      return null;
+    }
+  };
+
   const invalidate = (checkoutPath: string) => {
     generation += 1;
     repoCache.delete(checkoutPath);
@@ -288,6 +342,8 @@ export function createGitClient(
     fetch: (checkoutPath) => runAction(checkoutPath, ["fetch"]),
     pull: (checkoutPath) => runAction(checkoutPath, ["pull", "--ff-only"]),
     switchToDefaultBranch,
+    readToplevel,
+    readWorkingTree,
   };
 }
 
@@ -349,7 +405,8 @@ export async function readIgnoredPaths(
 async function readGit(checkoutPath: string, args: string[]): Promise<string> {
   const child = Bun.spawn(["git", ...args], {
     cwd: checkoutPath,
-    env: gitEnv(),
+    // 読み取りで index を書き戻さない。status は既定で index.lock を取り、利用者の git と競合する。
+    env: { ...gitEnv(), GIT_OPTIONAL_LOCKS: "0" },
     stdin: "ignore",
     stdout: "pipe",
     stderr: "ignore",

@@ -1,4 +1,5 @@
 import type { AppState } from "../../server/herdr/state";
+import type { HandoffResult } from "../../shared/handoff";
 import type { StartAgentOutcome } from "../requests/panes";
 import { findPane } from "../select";
 import { launchPhase, type LaunchIntent, type PaneLaunch } from "../starting";
@@ -23,6 +24,7 @@ export function recordLaunch(
     effort: intent.effort,
     request: "waiting",
     waitForShell: intent.waitForShell,
+    handoffFrom: intent.handoffFrom,
     error: null,
   });
   return next;
@@ -102,5 +104,16 @@ function intentOf(launch: PaneLaunch): LaunchIntent {
     model: launch.model,
     effort: launch.effort,
     waitForShell: launch.waitForShell,
+    handoffFrom: launch.handoffFrom,
   };
+}
+
+// 送らなかった・分からなかった引継ぎだけを、新しいペインの通知として残す。送れたものは会話に出る。
+export function recordHandoff(
+  current: ReadonlyMap<string, HandoffResult>,
+  paneId: string,
+  outcome: StartAgentOutcome,
+): ReadonlyMap<string, HandoffResult> {
+  if (!outcome.ok || outcome.handoff === null || outcome.handoff.result === "sent") return current;
+  return new Map(current).set(paneId, outcome.handoff);
 }

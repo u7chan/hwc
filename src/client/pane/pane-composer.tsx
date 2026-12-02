@@ -50,6 +50,7 @@ export type ComposerView = {
     compact: ComposerCommand;
     modelSwitch: ComposerCommand | null;
   } | null;
+  handoff: ComposerCommand | null;
   mentions: {
     // 語が変わるたびに一覧を作り直す鍵。
     query: string | null;
@@ -359,6 +360,7 @@ export function PaneComposer(props: PaneComposerProps) {
             <ComposerAdd
               full={view.attachments.length >= MAX_ATTACHMENTS}
               commands={view.commands}
+              handoff={view.handoff}
               templateCount={view.templateCount}
               templateBlock={view.templateBlock}
               onFiles={(files) => composer.takeFiles(dropActionFrom(files))}

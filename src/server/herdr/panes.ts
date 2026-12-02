@@ -99,6 +99,8 @@ export type PaneClient = {
   split: (options: SplitOptions) => Promise<{ paneId: string }>;
   startAgent: (options: AgentStartOptions) => Promise<void>;
   rename: (options: RenameOptions) => Promise<void>;
+  // agent.prompt で送る。シェルや要対応の画面には Herdr が拒否を返す（send と違う）。
+  prompt: (options: { paneId: string; text: string }) => Promise<void>;
 };
 
 // 上限は注記を組み立てた後の本文で測る。文字数ではなくバイト数。
@@ -328,6 +330,10 @@ export function createPaneClient(options: { path?: string; call?: Caller } = {})
           await new Promise((resolve) => setTimeout(resolve, AGENT_PANE_RETRY_MS));
         }
       }
+    },
+    async prompt({ paneId, text }) {
+      await reconcileAgentLaunch(call, paneId, path);
+      await call("agent.prompt", { target: paneId, text }, { path });
     },
     async rename({ paneId, label }) {
       // 作成直後の名付けと、メニューからの付け直しの両方で使う。

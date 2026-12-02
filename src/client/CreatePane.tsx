@@ -29,6 +29,8 @@ import type { LaunchIntent } from "./starting";
 // 相対パス。
 export type CreateTarget =
   | { kind: "split" }
+  // split と同じく分割し、起動の後に paneId の会話を BFF が送る。シェルは選べない。
+  | { kind: "handoff" }
   | { kind: "start" }
   | { kind: "worktree"; workspaceId: string }
   | { kind: "space"; path: string };
@@ -47,6 +49,7 @@ type Mode = "agent" | "shell";
 
 const TITLES: Record<CreateTarget["kind"], string> = {
   split: "新しいペイン",
+  handoff: "別のエージェントで続ける",
   start: "エージェントを起動",
   worktree: "新しいワークツリー",
   space: "新しいスペース",
@@ -132,7 +135,15 @@ export function CreatePane(props: CreatePaneProps) {
   };
 
   const intent = (waitForShell: boolean): LaunchIntent | null =>
-    mode === "agent" ? { agent, model, effort, waitForShell } : null;
+    mode === "agent"
+      ? {
+          agent,
+          model,
+          effort,
+          waitForShell,
+          handoffFrom: target.kind === "handoff" ? props.paneId : null,
+        }
+      : null;
 
   const submit = async () => {
     if (busy || !open || !launchable) return;
@@ -205,6 +216,10 @@ export function CreatePane(props: CreatePaneProps) {
           シェルペイン <span class="hwc-dialog-id">{props.paneId}</span>{" "}
           の上で、作業ディレクトリと履歴を保ったまま起動します。
         </p>
+      ) : target.kind === "handoff" ? (
+        <p class="hwc-dialog-text">
+          同じ作業ディレクトリに新しいペインを作って起動し、この会話の抜粋と作業ツリーの状態を最初のメッセージとして送ります。
+        </p>
       ) : target.kind === "worktree" ? (
         <p class="hwc-dialog-text">ブランチ名と保存先は Herdr が自動で決めます。</p>
       ) : target.kind === "space" ? (
@@ -231,7 +246,7 @@ export function CreatePane(props: CreatePaneProps) {
         </label>
       )}
 
-      {start ? null : (
+      {start || target.kind === "handoff" ? null : (
         <Segmented
           label="ペインの種類"
           value={mode}
@@ -338,7 +353,7 @@ export function CreatePane(props: CreatePaneProps) {
                   <span class="hwc-spinner" aria-hidden="true" />
                   {start
                     ? "起動中…"
-                    : target.kind === "split" && mode === "agent"
+                    : (target.kind === "split" || target.kind === "handoff") && mode === "agent"
                       ? "起動中…"
                       : "作成中…"}
                 </>

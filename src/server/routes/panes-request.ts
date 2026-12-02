@@ -108,7 +108,10 @@ export function parseCreateSpaceBody(body: unknown): Parsed<{ path: string; name
 }
 
 // 既存のシェルペインで起動する要求。名前は付け直さないので受け取らない。
-export function parseStartBody(body: unknown): Parsed<StartRequest> {
+// handoffFrom は引継ぎ元のペイン id。起動した後に、そのペインの会話を引継ぎ文にして送る。
+export function parseStartBody(
+  body: unknown,
+): Parsed<StartRequest & { handoffFrom: string | null }> {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
     return { ok: false, status: 400, error: "body must be an object" };
   }
@@ -131,7 +134,15 @@ export function parseStartBody(body: unknown): Parsed<StartRequest> {
     return { ok: false, status: 400, error: "waitForShell must be a boolean" };
   }
 
-  return { ok: true, value: { agent, ...selection.value, waitForShell } };
+  const handoffFrom = record.handoffFrom ?? null;
+  if (
+    handoffFrom !== null &&
+    (typeof handoffFrom !== "string" || handoffFrom === "" || handoffFrom.length > 128)
+  ) {
+    return { ok: false, status: 400, error: "handoffFrom must be a pane id" };
+  }
+
+  return { ok: true, value: { agent, ...selection.value, waitForShell, handoffFrom } };
 }
 
 // モデルと effort の整合は、分割で作る場合と既存のシェルで起動する場合で同じ。

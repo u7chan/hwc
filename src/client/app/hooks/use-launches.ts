@@ -5,7 +5,9 @@ import { startAgent } from "../../requests/panes";
 import { findPane } from "../../select";
 import { type LaunchIntent, type PaneLaunch } from "../../starting";
 import { serverClockNow } from "../../time";
+import type { HandoffResult } from "../../../shared/handoff";
 import {
+  recordHandoff,
   recordLaunch,
   recordLaunchResult,
   recordRetry,
@@ -25,6 +27,9 @@ export type LaunchHandle = {
   beginLaunch: (paneId: string, intent: LaunchIntent | null) => void;
   retryLaunch: (paneId: string) => void;
   useShell: (paneId: string) => void;
+  // 送らなかった・分からなかった引継ぎ。利用者が閉じるまで新しいペインに出す。
+  handoffs: ReadonlyMap<string, HandoffResult>;
+  dismissHandoff: (paneId: string) => void;
 };
 
 export function useLaunches(source: LaunchSource): LaunchHandle {
@@ -35,6 +40,7 @@ export function useLaunches(source: LaunchSource): LaunchHandle {
   // 要求済みの記録。再試行で記録が置き換わっても、前の要求の完了が新しい要求の
   // 番人を消さないよう、ペイン id ではなく記録そのもので覚える。
   const launchRequests = useRef(new Set<PaneLaunch>());
+  const [handoffs, setHandoffs] = useState<ReadonlyMap<string, HandoffResult>>(() => new Map());
 
   // ダイアログが決めた起動の指定を預かる。新しいペインはスナップショットに現れてから、
   // ペインごとに 1 回だけ起動を頼む。起動したかどうかの正はスナップショットに置く。
@@ -56,8 +62,10 @@ export function useLaunches(source: LaunchSource): LaunchHandle {
         model: launch.model,
         effort: launch.effort,
         waitForShell: launch.waitForShell,
+        handoffFrom: launch.handoffFrom,
       });
       launchRequests.current.delete(launch);
+      setHandoffs((current) => recordHandoff(current, launch.paneId, outcome));
       setLaunches((current) =>
         recordLaunchResult(current, launch, outcome, serverClockNow(Date.now(), skew.current)),
       );
@@ -87,5 +95,13 @@ export function useLaunches(source: LaunchSource): LaunchHandle {
   // 起動を諦め、残ったシェルとして使う。入力欄もシェルの形に戻る。
   const useShell = (paneId: string) => setLaunches((current) => withoutLaunch(current, paneId));
 
-  return { launches, beginLaunch, retryLaunch, useShell };
+  const dismissHandoff = (paneId: string) =>
+    setHandoffs((current) => {
+      if (!current.has(paneId)) return current;
+      const next = new Map(current);
+      next.delete(paneId);
+      return next;
+    });
+
+  return { launches, beginLaunch, retryLaunch, useShell, handoffs, dismissHandoff };
 }

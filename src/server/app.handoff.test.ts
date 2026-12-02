@@ -1,0 +1,353 @@
+import { expect, test } from "bun:test";
+import type { ChatMessage, ChatSnapshot } from "./chat/contract";
+import type { GitClient } from "./git";
+import { HANDOFF_NOTE } from "./handoff-text";
+import type { AgentStatus, AppState, PaneState } from "./herdr/state";
+import { HerdrError } from "./herdr/socket";
+import { createFakeStore, createTestApp, emptyChat, pane, state } from "./app.test-helpers";
+
+// 引継ぎ元 w1:p1（会話を持つ Claude）と、分割したばかりのシェル w1:p2。
+function handoffState(
+  status: AgentStatus = "idle",
+  agent: "claude" | "opencode" = "claude",
+): AppState {
+  const source: PaneState = { ...pane, agent, agentStatus: status, chat: true };
+  const target: PaneState = { ...pane, id: "w1:p2", focused: false };
+  return {
+    ...state,
+    workspaces: [
+      {
+        ...state.workspaces[0]!,
+        tabs: [{ ...state.workspaces[0]!.tabs[0]!, panes: [source, target] }],
+      },
+    ],
+  };
+}
+
+const conversation: ChatMessage[] = [
+  { id: "u1", role: "user", text: "ログイン画面を直して", at: 1 },
+  { id: "a1", role: "agent", text: "フォームを直しています", at: 2 },
+  { id: "e1", role: "error", text: "usage limit reached", at: 3 },
+];
+
+type Setup = {
+  agent?: "claude" | "opencode";
+  status?: AgentStatus;
+  directories?: Record<string, string>;
+  toplevels?: Record<string, string | null>;
+  messages?: ChatMessage[];
+  snapshot?: () => Promise<ChatSnapshot>;
+  prompt?: (options: { paneId: string; text: string }) => Promise<void>;
+  // agent.start の間に起きたことを写す。
+  duringStart?: (store: ReturnType<typeof createFakeStore>) => void;
+  duringGit?: () => Promise<void>;
+  startFails?: boolean;
+};
+
+function setup(options: Setup = {}) {
+  const agent = options.agent ?? "claude";
+  const store = createFakeStore(handoffState(options.status, agent));
+  store.setChatSource("w1:p1", { agent, sessionId: "session-a" });
+  const calls: string[] = [];
+  const prompts: Array<{ paneId: string; text: string }> = [];
+  const directories = { "w1:p1": "/work/acme/src", "w1:p2": "/work/acme", ...options.directories };
+  const defaults: Record<string, string> = {
+    "/work/acme/src": "/work/acme",
+    "/work/acme": "/work/acme",
+  };
+  // テストが起動の途中で差し替えられるよう、読むたびに引く。
+  const toplevelOf = (path: string) =>
+    options.toplevels !== undefined && path in options.toplevels
+      ? options.toplevels[path]
+      : defaults[path];
+  const git: GitClient = {
+    read: async () => null,
+    readRepo: async () => null,
+    invalidate: () => {},
+    fetch: async () => {},
+    pull: async () => {},
+    switchToDefaultBranch: async () => ({ ok: true }),
+    readToplevel: async (path) => toplevelOf(path) ?? null,
+    readWorkingTree: async (toplevel) => {
+      calls.push(`git:${toplevel}`);
+      await options.duringGit?.();
+      return { status: " M src/login.ts\n", diffStat: " src/login.ts | 4 ++--\n" };
+    },
+  };
+  const { app } = createTestApp({
+    store,
+    git,
+    [agent]: {
+      snapshot:
+        options.snapshot ??
+        (async () => ({ ...emptyChat, messages: options.messages ?? conversation })),
+    },
+    panes: {
+      directory: async ({ paneId }) => directories[paneId as keyof typeof directories] ?? "/",
+      startAgent: async () => {
+        calls.push("start");
+        options.duringStart?.(store);
+        if (options.startFails) throw new HerdrError("agent_spawn_failed", "codex");
+      },
+      prompt: async (input) => {
+        calls.push("prompt");
+        prompts.push(input);
+        await options.prompt?.(input);
+      },
+      send: async () => {
+        calls.push("send");
+      },
+    },
+  });
+  const start = (body: Record<string, unknown> = { handoffFrom: "w1:p1" }) =>
+    app.request("/api/panes/w1:p2/agent", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ agent: "codex", waitForShell: true, ...body }),
+    });
+  const input = (text: string) =>
+    app.request("/api/panes/w1:p1/input", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text, submit: true }),
+    });
+  const chat = () => app.request("/api/panes/w1:p1/chat");
+  return { store, calls, prompts, start, input, chat };
+}
+
+test("the handoff is sent once to the new agent after it starts", async () => {
+  const { calls, prompts, start } = setup();
+
+  const response = await start();
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ ok: true, handoff: { result: "sent" } });
+  expect(calls).toEqual(["start", "git:/work/acme", "prompt"]);
+  expect(prompts).toHaveLength(1);
+  const { paneId, text } = prompts[0]!;
+  expect(paneId).toBe("w1:p2");
+  expect(text.startsWith(HANDOFF_NOTE)).toBe(true);
+  expect(text).toContain(" M src/login.ts");
+  expect(text).toContain(" src/login.ts | 4 ++--");
+  expect(text).toContain("ログイン画面を直して");
+  expect(text).toContain("フォームを直しています");
+  expect(text).not.toContain("usage limit reached");
+});
+
+test("a start without a handoff source behaves as before", async () => {
+  const { calls, start } = setup();
+
+  const response = await start({});
+
+  expect(await response.json()).toEqual({ ok: true });
+  expect(calls).toEqual(["start"]);
+});
+
+test("a failed start reports the start failure and sends nothing", async () => {
+  const { calls, start } = setup({ startFails: true });
+
+  const response = await start();
+
+  expect(response.status).toBe(502);
+  expect(await response.json()).toEqual({ error: "agent_start_failed" });
+  expect(calls).toEqual(["start"]);
+});
+
+test.each<[string, Setup, string]>([
+  ["the source is outside git", { toplevels: { "/work/acme/src": null } }, "not_git"],
+  [
+    "the new pane opened in another checkout",
+    {
+      directories: { "w1:p2": "/work/acme-feat" },
+      toplevels: { "/work/acme-feat": "/work/acme-feat" },
+    },
+    "different_checkout",
+  ],
+  [
+    "the new pane is outside git",
+    { toplevels: { "/work/acme": null, "/work/acme/src": "/work/acme" } },
+    "not_git",
+  ],
+  ["the source is still working", { status: "working" }, "source_working"],
+  [
+    "the conversation cannot be read",
+    {
+      snapshot: async () => {
+        throw new Error("transcript missing");
+      },
+    },
+    "unreadable",
+  ],
+  [
+    "the conversation has nothing to hand over",
+    { messages: [{ id: "e1", role: "error", text: "usage limit reached", at: 1 }] },
+    "empty_chat",
+  ],
+  [
+    "the source started working while the agent launched",
+    {
+      duringStart: (store) => store.push(handoffState("working"), true),
+    },
+    "changed",
+  ],
+  [
+    "the source moved to another session while the agent launched",
+    {
+      duringStart: (store) =>
+        store.setChatSource("w1:p1", { agent: "claude", sessionId: "session-b" }),
+    },
+    "changed",
+  ],
+])("nothing is sent when %s", async (_name, options, reason) => {
+  const { calls, start } = setup(options);
+
+  const response = await start();
+
+  expect(response.status).toBe(200);
+  const body = (await response.json()) as { handoff: unknown };
+  expect(body.handoff).toEqual({ result: "skipped", reason });
+  expect(calls).toContain("start");
+  expect(calls).not.toContain("prompt");
+  expect(calls).not.toContain("send");
+});
+
+test("a source that changed checkout before the send is not handed over", async () => {
+  const toplevels: Record<string, string> = {
+    "/work/acme/src": "/work/acme",
+    "/work/acme": "/work/acme",
+  };
+  const { calls, start } = setup({
+    toplevels,
+    duringStart: () => {
+      // 起動を待つ間に、引継ぎ元のシェルが別のチェックアウトへ移った。新しいペインは元のまま。
+      toplevels["/work/acme/src"] = "/work/other";
+    },
+  });
+
+  const response = await start();
+
+  expect(await response.json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "changed" },
+  });
+  expect(calls).not.toContain("prompt");
+});
+
+test("the new pane that moved to another checkout while the text was built is not handed over", async () => {
+  const toplevels: Record<string, string> = { "/work/acme": "/work/acme" };
+  const { calls, start } = setup({
+    toplevels,
+    snapshot: async () => {
+      // 会話を読む間に、新しいペインのシェルが別のチェックアウトへ移った。
+      toplevels["/work/acme"] = "/work/other";
+      return { ...emptyChat, messages: conversation };
+    },
+  });
+
+  expect(await (await start()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "changed" },
+  });
+  expect(calls).not.toContain("prompt");
+});
+
+test("the old conversation is not handed over after /new, before the new session is reported", async () => {
+  const { calls, start, input } = setup({ agent: "opencode" });
+  expect((await input("/new")).status).toBe(200);
+
+  expect(await (await start()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "empty_chat" },
+  });
+  expect(calls).not.toContain("prompt");
+});
+
+test("a /new in the source while the working tree is read stops the handoff", async () => {
+  let current: ReturnType<typeof setup> | null = null;
+  const handoff = setup({
+    agent: "opencode",
+    duringGit: async () => void (await current!.input("/new")),
+  });
+  current = handoff;
+
+  expect(await (await handoff.start()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "changed" },
+  });
+  expect(handoff.calls).not.toContain("prompt");
+});
+
+test("a handoff that read an older session keeps the /new wait of the current one", async () => {
+  let current: ReturnType<typeof setup> | null = null;
+  const handoff = setup({
+    agent: "opencode",
+    snapshot: async () => {
+      // 旧セッションを読む間に、同じペインが新しいセッションへ移り、そこでも /new が通った。
+      current!.store.setChatSource("w1:p1", { agent: "opencode", sessionId: "session-b" });
+      await current!.input("/new");
+      return { ...emptyChat, messages: conversation };
+    },
+  });
+  current = handoff;
+
+  expect(await (await handoff.start()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "changed" },
+  });
+  expect(await (await handoff.chat()).json()).toMatchObject({ messages: [] });
+});
+
+test("a source without a conversation is not handed over", async () => {
+  const { store, calls, start } = setup();
+  store.setChatSource("w1:p1", null);
+
+  expect(await (await start()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "no_chat" },
+  });
+  expect(calls).toEqual(["start"]);
+});
+
+test("the source cannot be the new pane itself", async () => {
+  const { calls, start } = setup();
+
+  const response = await start({ handoffFrom: "w1:p2" });
+
+  expect(await response.json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "same_pane" },
+  });
+  expect(calls).toEqual(["start"]);
+});
+
+test("a refusal from the new agent is reported once and never falls back to plain input", async () => {
+  const { calls, start } = setup({
+    prompt: async () => {
+      throw new HerdrError("agent_not_ready", "first screen");
+    },
+  });
+
+  const response = await start();
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "rejected" },
+  });
+  expect(calls.filter((call) => call === "prompt")).toHaveLength(1);
+  expect(calls).not.toContain("send");
+});
+
+test("an unknown outcome is reported as unknown and not retried", async () => {
+  const { calls, start } = setup({
+    prompt: async () => {
+      throw new Error("agent.prompt: timed out after 8000ms");
+    },
+  });
+
+  const response = await start();
+
+  expect(await response.json()).toEqual({ ok: true, handoff: { result: "unknown" } });
+  expect(calls.filter((call) => call === "prompt")).toHaveLength(1);
+  expect(calls).not.toContain("send");
+});

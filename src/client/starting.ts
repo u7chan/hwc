@@ -16,6 +16,7 @@ export type PaneLaunch = {
   // waiting: 新しいペインがスナップショットに現れるのを待っている。started / failed: 応答済み。
   request: "waiting" | "started" | "failed";
   waitForShell: boolean;
+  handoffFrom: string | null;
   error: StartAgentFailure | null;
 };
 
@@ -28,6 +29,8 @@ export type LaunchIntent = {
   model: AgentModel | null;
   effort: string | null;
   waitForShell: boolean;
+  // 起動の後に引継ぎ文を送る元のペイン。送るのは BFF で、再試行しても同じ元から送る。
+  handoffFrom: string | null;
 };
 
 export type PaneLaunchView = {

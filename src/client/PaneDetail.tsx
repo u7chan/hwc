@@ -137,6 +137,11 @@ type PaneDetailProps = {
   onStop: () => Promise<boolean>;
   // シェルのペインでエージェントを起動する。
   onStartAgent: () => void;
+  // このペインの会話を、新しいペインの別のエージェントへ引き継ぐダイアログを開く。
+  onHandoff: () => void;
+  // このペインへの引継ぎ文を送らなかった・届いたか分からないときの通知。
+  handoffNotice: string | null;
+  onDismissHandoffNotice: () => void;
   // ツリーのフォルダを作業ディレクトリにしたスペースを作る。path はツリーの根からの相対パス。
   onCreateSpace: (path: string) => void;
   // 起動に失敗したペインで、同じ指定でもう一度頼む。
@@ -775,6 +780,23 @@ export function PaneDetail(props: PaneDetailProps) {
         }
       : null;
 
+  // 会話ビューの要件は引継ぎ元だけに課す。Codex と Antigravity の新しいペインは、最初の送信まで
+  // 会話 ID が無い。無効化は案内で、送る直前の照合は BFF が行う。
+  const handoffWorking = pane.agentStatus === "working";
+  const handoff =
+    pane.agent !== null && pane.chat
+      ? {
+          label: "別のエージェントで続ける",
+          available: !handoffWorking,
+          hint: handoffWorking
+            ? "実行中は使えません"
+            : "新しいペインに、会話の抜粋と作業ツリーの状態を渡す",
+          run: () => {
+            if (!handoffWorking) props.onHandoff();
+          },
+        }
+      : null;
+
   const composerCommands = isCommandPane(pane)
     ? {
         newSession: {
@@ -1100,6 +1122,22 @@ export function PaneDetail(props: PaneDetailProps) {
             />
           ) : null}
 
+          {props.handoffNotice === null ? null : (
+            <div class="hwc-send-notice" role="alert">
+              <span class="hwc-send-notice-mark">
+                <StatusMark tone="attention" size={12} />
+              </span>
+              <span class="hwc-send-notice-text">{props.handoffNotice}</span>
+              <button
+                type="button"
+                class="hwc-launch-action"
+                onClick={props.onDismissHandoffNotice}
+              >
+                閉じる
+              </button>
+            </div>
+          )}
+
           {composer.notice === null ? null : (
             <p class="hwc-send-notice" role="status">
               <span class="hwc-send-notice-mark">
@@ -1118,16 +1156,24 @@ export function PaneDetail(props: PaneDetailProps) {
           ) : inputDisabled ? (
             // 質問・承認の待ちは TUI のダイアログが入力を受け取る。入力欄ごと閉じる。質問は
             // カードから答えられる。承認と、待ちが読めないときは端末で行う
-            // （docs/adr/claude-integration.md / docs/adr/pi-integration.md）。
-            <p class="hwc-terminal-note" role="status">
-              {pendingView?.kind === "question" && !showTerminal
-                ? `${waitingAgentName(pane.agent)} の質問です。カードから答えると、入力欄が戻ります。`
-                : pane.agent === "pi"
-                  ? "pi の応答待ちです。回答は Herdr のターミナルで行ってください。"
-                  : pane.agent === "agy"
-                    ? "Antigravity の質問です。回答は Herdr のターミナルで行ってください。"
-                    : "Claude の応答待ちです。承認と、カードに出ない質問への回答は Herdr のターミナルで行ってください。"}
-            </p>
+            // （docs/adr/claude-integration.md / docs/adr/pi-integration.md）。引継ぎは元の
+            // ペインへ入力しないので、入口だけは残す。
+            <div class="hwc-terminal-note">
+              <p class="hwc-terminal-note-text" role="status">
+                {pendingView?.kind === "question" && !showTerminal
+                  ? `${waitingAgentName(pane.agent)} の質問です。カードから答えると、入力欄が戻ります。`
+                  : pane.agent === "pi"
+                    ? "pi の応答待ちです。回答は Herdr のターミナルで行ってください。"
+                    : pane.agent === "agy"
+                      ? "Antigravity の質問です。回答は Herdr のターミナルで行ってください。"
+                      : "Claude の応答待ちです。承認と、カードに出ない質問への回答は Herdr のターミナルで行ってください。"}
+              </p>
+              {handoff?.available ? (
+                <button type="button" class="hwc-launch-action" onClick={handoff.run}>
+                  {handoff.label}
+                </button>
+              ) : null}
+            </div>
           ) : (
             <PaneComposer
               composer={composer}
@@ -1143,6 +1189,7 @@ export function PaneDetail(props: PaneDetailProps) {
                 editTarget,
                 candidates,
                 commands: composerCommands,
+                handoff,
                 mentions: { query: composer.mention?.query ?? null, suggestions, suggested },
                 attachments,
                 templateCount: templates === null ? null : templates.length,
