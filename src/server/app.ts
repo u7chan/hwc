@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { createAppContext, type CreateAppOptions } from "./routes/context";
 import { createAgentSkillsHandlers } from "./routes/agent-skills";
+import { createAuthHandlers } from "./routes/auth";
 import { createChatHandlers } from "./routes/chat";
 import { createEditMessageHandlers } from "./routes/edit-message";
 import { createFilesHandlers } from "./routes/files";
@@ -28,6 +29,7 @@ const requireJson = createMiddleware(async (c, next) => {
 export function createApp(options: CreateAppOptions) {
   const ctx = createAppContext(options);
   const agentSkillsHandlers = createAgentSkillsHandlers(ctx);
+  const authHandlers = createAuthHandlers(ctx);
   const chatHandlers = createChatHandlers(ctx);
   const editMessageHandlers = createEditMessageHandlers(ctx);
   const filesHandlers = createFilesHandlers(ctx);
@@ -41,6 +43,13 @@ export function createApp(options: CreateAppOptions) {
 
   return (
     new Hono()
+      // ゲートの外に置く口。Hono は登録順に走り、応答を返した口の後ろには進まない。
+      .get("/api/auth/session", authHandlers.session)
+      .post("/api/auth/login", requireJson, authHandlers.login)
+      // プレビューの HTML は不透明なオリジンで動き、その相対参照の要求には Cookie が付かない。
+      // 認証を求めると mock.css などが 401 で落ちる（docs/adr/authentication.md）。
+      .get("/api/panes/:id/preview/:root/:path{.+}", filesHandlers.preview)
+      .use("/api/*", authHandlers.requireSession)
       .get("/api/health", stateHandlers.health)
       .get("/api/restart", restartHandlers.get)
       .put("/api/restart", requireJson, restartHandlers.put)
@@ -93,7 +102,6 @@ export function createApp(options: CreateAppOptions) {
       // エージェントが書いた HTML と、そこから相対参照されるファイル。パス形式にして、
       // `<link href="./app.css">` のような参照をそのまま解決させる。先頭の番号は根の番号で、
       // 相対参照でも保たれる（同名ファイルが別の根にあっても取り違えない）。
-      .get("/api/panes/:id/preview/:root/:path{.+}", filesHandlers.preview)
       .get("/api/panes/:id/output", panesHandlers.output)
       .post("/api/panes/:id/clear-output", requireJson, panesHandlers.clearOutput)
       .post("/api/panes/:id/confirm-folder-trust", requireJson, panesHandlers.confirmFolderTrust)

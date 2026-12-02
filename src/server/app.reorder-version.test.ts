@@ -7,6 +7,7 @@ import {
   createFakeWorkspaces,
   createFakeWorktrees,
   createSseReader,
+  openAuth,
 } from "./app.test-helpers";
 import type { HerdrSnapshot } from "./herdr/contract";
 import { createStateStore, type AppState } from "./herdr/state";
@@ -28,6 +29,7 @@ function reorderApp(options: { failRefreshAfterMove?: boolean } = {}) {
     activeOrder: { get: () => saved },
   });
   const app = createApp({
+    auth: openAuth,
     store,
     chat: createFakeChat(),
     panes: createFakePanes(),

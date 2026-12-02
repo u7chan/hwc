@@ -33,6 +33,7 @@ import type { ClaudeModelLabelsReader } from "../claude-model-labels";
 import { createModelSwitcher, hasLocalCommandOutputs } from "../model-switch";
 import type { ClaudeSettingsProvider } from "../create-pane";
 import { defaultAttachmentsRoot } from "../attachments";
+import type { Auth } from "../auth";
 import { createActiveOrderStore, type ActiveOrderStore } from "../active-order";
 import { createNewSessions } from "../new-session";
 
@@ -53,6 +54,8 @@ export type AppContext = ReturnType<typeof createAppContext>;
 
 // 既定が実物（実ファイル・実プロセス・実ネットワーク）の項目は、テストが触れないよう差し替える。
 export type CreateAppOptions = {
+  // 省略すると認証が外れてしまうので、既定は置かない。
+  auth: Auth;
   store: StateStore;
   panes: PaneClient;
   worktrees: WorktreeClient;
@@ -108,6 +111,7 @@ export type CreateAppOptions = {
 
 export function createAppContext(options: CreateAppOptions) {
   const {
+    auth,
     store,
     panes,
     worktrees,
@@ -213,6 +217,7 @@ export function createAppContext(options: CreateAppOptions) {
   };
 
   return {
+    auth,
     store,
     panes,
     worktrees,

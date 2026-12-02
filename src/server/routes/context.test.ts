@@ -7,6 +7,7 @@ import {
   createFakeWorktrees,
   createFakeWorkspaces,
   type FakeStore,
+  openAuth,
   pane,
   state,
 } from "../app.test-helpers";
@@ -21,6 +22,7 @@ const contextFor = (paneId: string) =>
 
 const createContext = (store: FakeStore) =>
   createAppContext({
+    auth: openAuth,
     store,
     panes: createFakePanes(),
     worktrees: createFakeWorktrees(),

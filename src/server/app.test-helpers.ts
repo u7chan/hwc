@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "./app";
+import type { Auth } from "./auth";
 import type { ChatClient } from "./chat/pi";
 import type { ChatSnapshot } from "./chat/contract";
 import type { PaneClient } from "./herdr/panes";
@@ -15,6 +16,13 @@ import {
   NO_TIMES,
 } from "./herdr/state";
 import { createRestartSettingsStore, type RestartRunner } from "./restart";
+
+// 認証を見たいテスト以外は、ゲートを通った状態の BFF を叩く。
+export const openAuth: Auth = {
+  generatedPin: null,
+  login: () => ({ ok: false, reason: "wrong_pin" }),
+  isAuthenticated: () => true,
+};
 
 export const pane: PaneState = {
   id: "w1:p1",
@@ -395,6 +403,7 @@ export type TestAppOptions = {
 } & Partial<
   Pick<
     Parameters<typeof createApp>[0],
+    | "auth"
     | "models"
     | "modelLabels"
     | "opencode"
@@ -437,6 +446,7 @@ export function createTestApp(options: TestAppOptions = {}) {
   } = options;
   const fakeStore = store ?? createFakeStore(initial, storeFailure);
   const app = createApp({
+    auth: openAuth,
     store: fakeStore,
     // 既定の exit は /quit に従う。従わない画面は、テストが exit を差し替えて写す。
     panes: createFakePanes({

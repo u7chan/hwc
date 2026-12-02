@@ -101,7 +101,7 @@ export function createFilesHandlers(ctx: AppContext) {
     if (bytes === null) return c.json({ error: "not_found" }, 404);
 
     // 保存した名前から決めた型で返し、中身を見て解釈させない。内容は変わらないので
-    // 長く持たせる。認証が無い LAN 公開なので private にする。
+    // 長く持たせる。Cookie で認証した応答なので private にする。
     return new Response(bytes, {
       headers: {
         "content-type": attachmentContentType(name) ?? "application/octet-stream",

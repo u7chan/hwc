@@ -1,0 +1,29 @@
+/* PIN の入力画面。入力欄とボタンは設定のフォームと同じ部品を使う。 */
+
+.hwc-pin {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: var(--space-4);
+}
+
+.hwc-pin-form {
+  width: min(20rem, 100%);
+  gap: var(--space-3);
+}
+
+.hwc-pin-title {
+  margin: 0;
+  font-size: var(--text-page);
+  line-height: var(--line-tight);
+  text-align: center;
+}
+
+.hwc-pin-input {
+  text-align: center;
+}
+
+/* 字間は入力した桁にだけ付ける。プレースホルダまで空くと間延びして読みにくい。 */
+.hwc-pin-input:not(:placeholder-shown) {
+  letter-spacing: 0.3em;
+}
