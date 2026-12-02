@@ -73,7 +73,13 @@ function PinForm(props: { onSignedIn: () => void }) {
           // disabled にするとフォーカスが外れ、スマホではキーボードが閉じて打ち直せない。
           readonly={busy}
           autofocus
-          onInput={(event) => setPin(event.currentTarget.value.replace(/\D/g, ""))}
+          onInput={(event) => {
+            const digits = event.currentTarget.value.replace(/\D/g, "");
+            // 入力欄にも返す。digits が前の値と同じだと再描画されず、足した文字が欄に残って
+            // 次の桁が入らなくなる。
+            event.currentTarget.value = digits;
+            setPin(digits);
+          }}
         />
         {message === null ? null : (
           <p class="hwc-setting-result" data-ok="false" role="alert">

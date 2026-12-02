@@ -92,6 +92,7 @@ const revision = readRevision();
 
 const app = createApp({
   auth,
+  stateRoot,
   store,
   panes,
   worktrees: createWorktreeClient(),

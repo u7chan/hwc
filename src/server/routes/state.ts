@@ -4,7 +4,7 @@ import type { AppState } from "../herdr/state";
 import type { AppContext, PlainContext } from "./context";
 
 export function createStateHandlers(ctx: AppContext) {
-  const { store, revision, sseHeartbeatMs, current, resolveState, activeOrder } = ctx;
+  const { store, revision, sseHeartbeatMs, current, resolveState, activeOrder, sessionOf } = ctx;
 
   // 「今」は状態ではなく送信時に決める。状態に持たせると、キャッシュされた状態に古い時刻が
   // 残り、状態が動かない間は経過が止まって見える。クライアントはこの now で時計を合わせる。
@@ -43,8 +43,12 @@ export function createStateHandlers(ctx: AppContext) {
       const version = store.republish()?.version ?? null;
       return c.json({ ok: true, version });
     },
-    events: (c: PlainContext) =>
-      streamSSE(c, async (stream) => {
+    events: (c: PlainContext) => {
+      // 接続のときに通った Cookie の期限を、配信している間も見る。見ないと、期限を越えても
+      // 切らずに繋いだままの接続へ、状態が届き続ける。
+      const session = sessionOf(c);
+      const active = () => session?.isActive() === true;
+      return streamSSE(c, async (stream) => {
         const write = (event: string | null, data: string) =>
           stream.writeSSE(event ? { event, data } : { data }).catch(() => {
             // 切断済みのクライアントへの書き込みは失敗する。購読解除は切断の検出側で行う。
@@ -55,6 +59,7 @@ export function createStateHandlers(ctx: AppContext) {
         let ready = false;
         let buffered: AppState | null = null;
         const unsubscribe = store.onChange((state) => {
+          if (!active()) return;
           if (ready) send(state);
           else buffered = state;
         });
@@ -74,6 +79,10 @@ export function createStateHandlers(ctx: AppContext) {
           // 状態の変化が無い間も書き続ける。無名イベントのコメント行は EventSource が
           // 読み飛ばすので、状態を受ける onmessage は反応しない。
           const heartbeat = setInterval(() => {
+            if (!active()) {
+              detach();
+              return;
+            }
             void stream.write(": ping\n\n");
           }, sseHeartbeatMs);
 
@@ -88,6 +97,7 @@ export function createStateHandlers(ctx: AppContext) {
           }
           stream.onAbort(detach);
         });
-      }),
+      });
+    },
   };
 }

@@ -14,6 +14,8 @@ bun run e2e:serve
 
 画面は PIN の入力欄から始まる。PIN は起動のたびに作り直される架空の値で、起動ログの `hwc pin: <6 桁>` に出る（[認証](adr/authentication.md)）。入力欄に入れて Enter を押すと、ペインの一覧が開く。誤った PIN の確認は、直前の試行から 1 秒以上空ける。それより早いと 429 になる。
 
+状態ディレクトリは `<root>/state`。BFF は状態ディレクトリの配下を、プレビューの根と重なっていても配らない（`auth.json` が PIN の外から読めてしまうため）。`<root>` 自体を状態ディレクトリにすると、チェックアウトの fixture まで配られなくなるので分けている。
+
 ## 実環境との分離
 
 | 対象                                                                                     | 実環境                                                                         | E2E                                                                                                                                                                                                           |
@@ -145,7 +147,7 @@ Codex のモデル一覧と会話は架空 App Server の JSON-RPC を通す。�
 エージェントがいれば `agent_info` を返す。引継ぎ文の git の状態は、偽 git の `status --short`・`rev-list`・
 `diff --stat HEAD` が fixture に登録したチェックアウトにだけ固定の出力を返す。
 
-`frontend` の user メッセージの 1 通は `<attached_files>` 注記を持ち、`empty-state-reference.zip` が履歴のチップに出る。大きさは fixture が `<root>/attachments/w1:p1/` に置いた 2MB の実ファイルから BFF が `stat` で引くので、チップは `2.0MB` になる。
+`frontend` の user メッセージの 1 通は `<attached_files>` 注記を持ち、`empty-state-reference.zip` が履歴のチップに出る。大きさは fixture が `<root>/state/attachments/w1:p1/` に置いた 2MB の実ファイルから BFF が `stat` で引くので、チップは `2.0MB` になる。
 
 `pane.send_input` は送信 text を端末出力へ追記し、`agent_session`（`kind: "path"`）を持つペインでは架空セッションの JSONL にも追記する。`frontend` の架空セッションには末尾に `hwc-capabilities` を置き、`/hwc-rewind <entryId> <requestId>` は user メッセージではなく、対象メッセージの親を `leafId` にした `hwc-rewind` の marker を追記する。その後に送る編集後の本文は marker の子になる。追記するのは user メッセージ 1 行だけで、それまでの葉を `parentId` にする。確定後の送信カードを画面で確かめるために要る。セッションがまだ無いペインでは、この追記の前にヘッダと `model_change` / `thinking_level_change` を書く。
 

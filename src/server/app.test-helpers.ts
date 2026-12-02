@@ -21,7 +21,7 @@ import { createRestartSettingsStore, type RestartRunner } from "./restart";
 export const openAuth: Auth = {
   generatedPin: null,
   login: () => ({ ok: false, reason: "wrong_pin" }),
-  isAuthenticated: () => true,
+  session: () => ({ isActive: () => true }),
 };
 
 export const pane: PaneState = {
@@ -417,6 +417,7 @@ export type TestAppOptions = {
     | "revision"
     | "sseHeartbeatMs"
     | "attachmentsRoot"
+    | "stateRoot"
     | "previewRoots"
     | "notificationSettings"
     | "discordSender"

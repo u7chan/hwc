@@ -1,14 +1,13 @@
 import { createMiddleware } from "hono/factory";
-import { getCookie, setCookie } from "hono/cookie";
+import { setCookie } from "hono/cookie";
 import { SESSION_COOKIE, SESSION_MAX_AGE_MS } from "../auth";
 import type { AppContext, PlainContext } from "./context";
 
 export function createAuthHandlers(ctx: AppContext) {
-  const { auth } = ctx;
+  const { auth, sessionOf } = ctx;
 
   return {
-    session: (c: PlainContext) =>
-      c.json({ authenticated: auth.isAuthenticated(getCookie(c, SESSION_COOKIE)) }),
+    session: (c: PlainContext) => c.json({ authenticated: sessionOf(c) !== null }),
     login: async (c: PlainContext) => {
       const body: unknown = await c.req.json().catch(() => null);
       const pin =
@@ -33,9 +32,7 @@ export function createAuthHandlers(ctx: AppContext) {
       return c.json({ ok: true });
     },
     requireSession: createMiddleware(async (c, next) => {
-      if (!auth.isAuthenticated(getCookie(c, SESSION_COOKIE))) {
-        return c.json({ error: "unauthorized" }, 401);
-      }
+      if (sessionOf(c) === null) return c.json({ error: "unauthorized" }, 401);
       await next();
     }),
   };

@@ -78,7 +78,7 @@ curl -s "http://localhost:30000$B" | grep -c isUserScrollDuringGrowth
 journalctl --user -u hwc | grep 'hwc pin'
 ```
 
-忘れたときは、状態ディレクトリの `auth.json` の `pin` を読む。変えたいとき、またはすべての端末を締め出したいときは、`auth.json` を消して再起動する。PIN も Cookie の署名鍵も作り直され、発行済みの Cookie はすべて失効する。新しい PIN は起動ログに出る。
+忘れたときは、状態ディレクトリの `auth.json` の `pin` を読む。`auth.json` があるのに読めない・形が違うと、起動が止まって原因がログに出る。直すか、消して再起動する。変えたいとき、またはすべての端末を締め出したいときは、`auth.json` を消して再起動する。PIN も Cookie の署名鍵も作り直され、発行済みの Cookie はすべて失効する。新しい PIN は起動ログに出る。
 
 入力の成否は、起動ログの `auth: login ok at ...` / `auth: login failed at ...` に残る。PIN は書かない。失敗が見慣れない時刻に続いていたら、LAN の誰かが試している。方式の判断は [ADR](adr/authentication.md) を参照する。
 

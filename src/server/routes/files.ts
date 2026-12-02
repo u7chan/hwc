@@ -49,7 +49,7 @@ function previewNotFound(c: PreviewContext, requested: string): Response {
 }
 
 export function createFilesHandlers(ctx: AppContext) {
-  const { store, previewRoots, attachmentsRoot, resolvePane } = ctx;
+  const { store, previewRoots, attachmentsRoot, stateRoot, resolvePane } = ctx;
 
   // 根の番号は /files と /preview で共通。片方だけ順を変えると、チップと配信が
   // 別の実体を指す。番号は 0 がチェックアウト、1 以上が追加根（無い場合は 0 から）。
@@ -127,7 +127,11 @@ export function createFilesHandlers(ctx: AppContext) {
       const root = roots[rootIndex];
       if (root === undefined) return c.json({ error: "not_found" }, 404);
 
-      const file = await resolveMessageFile({ root, path: c.req.query("path") ?? "" });
+      const file = await resolveMessageFile({
+        root,
+        path: c.req.query("path") ?? "",
+        excluded: stateRoot,
+      });
       if (file === null) return c.json({ error: "not_found" }, 404);
       const bytes = await readMessageFile(file);
       if (bytes === null) return c.json({ error: "not_found" }, 404);
@@ -172,7 +176,7 @@ export function createFilesHandlers(ctx: AppContext) {
       const root = roots[rootIndex];
       if (root === undefined) return previewNotFound(c, requested);
 
-      const file = await resolvePreviewFile({ root, path: requested });
+      const file = await resolvePreviewFile({ root, path: requested, excluded: stateRoot });
       const bytes = file === null ? null : await readMessageFile(file);
       if (file === null || bytes === null) return previewNotFound(c, requested);
 

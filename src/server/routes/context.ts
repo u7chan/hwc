@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import type { Context, Env } from "hono";
+import { getCookie } from "hono/cookie";
 import type { SessionChatClient } from "../chat/contract";
 import { createFolderTrust } from "../folder-trust";
 import { createPaneDialogs } from "../pane-dialog";
@@ -32,8 +33,8 @@ import type { AgentModelsClient } from "../agent-models";
 import type { ClaudeModelLabelsReader } from "../claude-model-labels";
 import { createModelSwitcher, hasLocalCommandOutputs } from "../model-switch";
 import type { ClaudeSettingsProvider } from "../create-pane";
-import { defaultAttachmentsRoot } from "../attachments";
-import type { Auth } from "../auth";
+import { defaultAttachmentsRoot, defaultStateRoot } from "../attachments";
+import { SESSION_COOKIE, type Auth } from "../auth";
 import { createActiveOrderStore, type ActiveOrderStore } from "../active-order";
 import { createNewSessions } from "../new-session";
 
@@ -88,6 +89,8 @@ export type CreateAppOptions = {
   revision?: string;
   sseHeartbeatMs?: number;
   attachmentsRoot?: string;
+  // hwc が書き出すものの根。プレビューの根と重なっても、この下は配らない。
+  stateRoot?: string;
   // エージェントが示したファイルを配信してよい追加の根（チェックアウトの外）。
   // 既定は /tmp と HWC_PREVIEW_ROOTS（docs/adr/file-serving.md）。
   previewRoots?: string[];
@@ -131,6 +134,7 @@ export function createAppContext(options: CreateAppOptions) {
     revision = "dev",
     sseHeartbeatMs = SSE_HEARTBEAT_MS,
     attachmentsRoot = defaultAttachmentsRoot(),
+    stateRoot = defaultStateRoot(),
     previewRoots = defaultPreviewRoots(),
     notificationSettings = createNotificationSettingsStore({ read: () => null, write: () => {} }),
     discordSender = createDiscordSender(),
@@ -145,6 +149,8 @@ export function createAppContext(options: CreateAppOptions) {
     skillsHome = homeDirectory,
     loadPiDefaults: readPiDefaults = loadPiDefaults,
   } = options;
+
+  const sessionOf = (c: Context) => auth.session(getCookie(c, SESSION_COOKIE));
 
   const current = async (): Promise<AppState | null> =>
     store.get() ??
@@ -218,6 +224,7 @@ export function createAppContext(options: CreateAppOptions) {
 
   return {
     auth,
+    sessionOf,
     store,
     panes,
     worktrees,
@@ -236,6 +243,7 @@ export function createAppContext(options: CreateAppOptions) {
     revision,
     sseHeartbeatMs,
     attachmentsRoot,
+    stateRoot,
     previewRoots,
     notificationSettings,
     discordSender,
