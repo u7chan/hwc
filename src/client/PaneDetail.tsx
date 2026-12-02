@@ -104,15 +104,15 @@ type PaneDetailProps = {
   pane: PaneState;
   context: PaneContext;
   compact: boolean;
-  // 端末出力の ANSI 色を補正する基準。テーマの解決結果を App から受け取る。
+  // 端末出力の ANSI 色を補正する基準。
   scheme: "light" | "dark";
   // 広いセルでツリーを会話の左右どちらに並べるか。狭いセルでは重ねるので効かない。
   treeSide: FileTreeSide;
+  // CSS px。幅は端末ごとの 1 つ。
   treeWidth: number;
-  // 並べたツリーの境目をドラッグしている間と、離したとき。幅は端末ごとの 1 つ。
+  // 並べたツリーの境目をドラッグしている間と、離したとき。
   onTreeWidthChange: (width: number) => void;
   onTreeWidthCommit: (width: number) => void;
-  // 行の左に種類の印を出すか。
   treeIcons: FileTreeIcons;
   // 枠線がハイライトしている、操作の対象になっているセルか。キーの対象を 1 つに絞る。
   current: boolean;
@@ -122,9 +122,11 @@ type PaneDetailProps = {
   branch: string | null;
   // 上流との差。ブランチの横に添える。
   sync: GitSync | null;
-  // push 先のブランチ名。sync は分割セルで null になるが、PR を引く鍵はセルでも要る。
+  // push 先のブランチ名。PR を引く鍵。
   upstreamBranch: string | null;
+  // このセルのスペースの操作メニューが開いているか。
   workspaceMenuOpen: boolean;
+  // working になってからの経過ミリ秒。working でないか、開始を観測していないときは null。
   waitingMs: number | null;
   // サーバーの時計で刻んだ「今」。キャッシュの残り時間を描画のたびにここから引く。
   now: number;
@@ -138,6 +140,7 @@ type PaneDetailProps = {
   onConfirmFolderTrust: (id: string) => void;
   onConfirmPermission: (id: string, decision: PermissionDecision) => void;
   onDismissConfirmation: (id: string) => void;
+  // このペインの操作メニューが開いているか。一覧から開いたものは含めない。
   menuOpen: boolean;
   // クリア後の読み直しだけ、この詳細の実行口を一覧から使う。
   outputRef: Ref<PaneOutputHandle>;

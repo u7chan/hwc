@@ -44,7 +44,6 @@ export type CellContext = {
   // タブを外した直後の、ブラウザによる自動フォーカス移動を無視する目印。
   suppressFocusActivation: RefObject<boolean>;
   clearFocusSuppression: () => void;
-  // 端末出力の ANSI 色を補正する基準。テーマの解決結果。
   scheme: "light" | "dark";
   treeSide: FileTreeSide;
   treeWidth: number;

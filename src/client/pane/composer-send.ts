@@ -47,7 +47,7 @@ export function canSubmitComposer(gate: SubmitGate): boolean {
 export type SendButtonView = {
   // 押すと停止になるか。停止の応答待ちと送信中は、送信ボタンのまま無効にする。
   stopButton: boolean;
-  // 押せるか。押せない間は「起動中」などのまま何も起きない。
+  // true の間は、「起動中」などのまま何も起きない。
   disabled: boolean;
 };
 
@@ -56,9 +56,9 @@ export type SendButtonGate = {
   stop: boolean;
   // 送信中か、停止の応答待ち。
   busy: boolean;
-  // 起動の待ち・失敗。
+  // SubmitGate.launchBlocked と同じ。
   launchBlocked: boolean;
-  // 送信できるか（canSubmitComposer）。
+  // Enter と同じ判定（canSubmitComposer）でなければならない。
   canSubmit: boolean;
 };
 

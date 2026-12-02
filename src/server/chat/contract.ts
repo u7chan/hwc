@@ -1,9 +1,9 @@
 import type { ChatLinkKind, MessageFileKind } from "../../shared/message-files";
 import type { PaneActivity } from "../../shared/activity";
 
+// ファイルを指す名前（name と outsideFile）は、このファイルのどの型でも絶対パスにしない。
 export type ChatFile = {
-  // 配信の根（ワークスペースのチェックアウト、またはプレビュー用の追加根）からの
-  // 相対パス。絶対パスは渡さない。
+  // 配信の根（ワークスペースのチェックアウト、またはプレビュー用の追加根）からの相対パス。
   name: string;
   // mtime とサイズ。URL のキャッシュ破棄に使う。
   version: string;
@@ -23,7 +23,7 @@ export type ChatFile = {
 // ではない。この表記と一致したリンクだけをクライアントがリンクにする。
 export type ChatLink = {
   href: string;
-  // 配信の根からの相対パス。絶対パスは渡さない（ChatFile と同じく）。
+  // ChatFile.name と同じ。
   name: string;
   version: string;
   // html と image はチップと同じで、text は生の中身を新しいタブで開く。
@@ -32,7 +32,7 @@ export type ChatLink = {
   rootLabel?: string;
 };
 
-// ユーザーが送った添付 1 件。name は保存名で、絶対パスは渡さない。
+// ユーザーが送った添付 1 件。name は保存名。
 // size は保存済みファイルのバイト数で、チップの表示にだけ使う。会話を読む側はファイルの
 // 実在を知らないので null を置き、BFF が状態ディレクトリを見て埋める。
 export type ChatAttachment = { name: string; size: number | null };
@@ -45,13 +45,13 @@ export type ChatMessage = {
   role: "user" | "agent" | "error" | "task";
   text: string;
   at: number;
-  // task の完了状態（completed / failed / stopped など）。CLI が書いた文字列のまま持つ。
+  // CLI が書いた文字列のまま持つ（completed / failed / stopped など）。
   taskStatus?: string;
   // task の要約のほかに通知が運んだ本文（Monitor が拾った行や CLI の注記）。
   taskDetail?: string;
   // 同一文言の失敗が連続したときの試行回数。1 のときは持たない。
   count?: number;
-  // ペイン配下のファイル名だけを持つ。絶対パスはクライアントへ渡さない。
+  // ペイン配下のファイル名だけを持つ。
   attachments?: ChatAttachment[];
   // エージェントの本文が指していたファイル。ユーザーの添付とは別の一覧。
   files?: ChatFile[];
@@ -59,13 +59,13 @@ export type ChatMessage = {
   // destination の表記で照合する。
   links?: ChatLink[];
   // 本文が指していたが、配信の根（チェックアウトと追加根）の外にあったファイル名。
-  // プレビューできないことを 1 行で伝えるためだけに持つ。絶対パスは渡さない。
+  // プレビューできないことを 1 行で伝えるためだけに持つ。
   outsideFile?: string;
   // ask_user（pi）と AskUserQuestion（Claude）の回答から作った表示用の Q&A。会話の実体ではないので編集しない。
   synthetic?: true;
   // mypi の pending 質問 id。回答直後の控えと同じ質問かを照合するためにだけ使う。
   askId?: string;
-  // 質問の選択肢。合成した質問にだけ載せ、選択済み・推奨を表示する。
+  // 合成した質問にだけ載せる。選択済み・推奨の表示に使う。
   askOptions?: ChatAskOption[];
   // 合成した回答が選択肢か自由入力か。回答バブルの種別表示に使う。
   answerKind?: "option" | "text";
@@ -118,7 +118,7 @@ export type ChatPending =
       // ask_user は mypi の 1 問だけの質問。AskUserQuestion とは回答の経路が違う
       // （docs/adr/pi-integration.md）。
       tool: "ask_user";
-      // 選択肢があっても自由入力を受け付ける。pending の freeText をそのまま載せる。
+      // 選択肢があっても自由入力を受け付ける。
       freeText: boolean;
       questions: ChatPendingQuestion[];
     }
