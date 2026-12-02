@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import type { HerdrSnapshot } from "../../src/server/herdr/contract";
 import { AGY_ASK_QUESTIONS, AGY_ASK_START, renderAgyAsk } from "./agy-question";
 import { AGY_PERMISSION_SCREEN, AGY_PERMISSION_SESSION } from "./agy-permission";
+import { CODEX_PERMISSION_SCREEN, CODEX_PERMISSION_THREAD } from "./codex-permission";
 import { AGY_TRUST_SCREEN, FOLDER_TRUST_SCREEN, PI_TRUST_SCREEN } from "./folder-trust";
 
 export type Scenario = {
@@ -764,6 +765,24 @@ export async function createScenario(root: string): Promise<Scenario> {
         ],
       },
     ]),
+    writeCodexThread(root, CODEX_PERMISSION_THREAD, "beam-small", [
+      {
+        id: "turn_permission",
+        startedAt: 1767258100,
+        items: [
+          {
+            type: "userMessage",
+            id: "u2",
+            content: [{ type: "text", text: "架空の PR を作成してください。" }],
+          },
+          {
+            type: "agentMessage",
+            id: "a2",
+            text: "承認をもらってから、デモ用の PR を作成します。",
+          },
+        ],
+      },
+    ]),
     writeFile(
       join(root, "bin", "claude"),
       `#!/bin/sh\nexec "${process.execPath}" "${fileURLToPath(new URL("../fake-claude.ts", import.meta.url))}" "$@"\n`,
@@ -1212,6 +1231,22 @@ export async function createScenario(root: string): Promise<Scenario> {
         },
       },
       {
+        pane_id: "w3:p10",
+        workspace_id: "w3",
+        tab_id: "w3:t1",
+        cwd: scratch,
+        label: "codex-permission",
+        // 承認のダイアログが出ている間、実 Herdr はペインを blocked にする。
+        agent_status: "blocked",
+        focused: false,
+        agent_session: {
+          agent: "codex",
+          source: "herdr:codex",
+          kind: "id",
+          value: CODEX_PERMISSION_THREAD,
+        },
+      },
+      {
         pane_id: "w5:p1",
         workspace_id: "w5",
         tab_id: "w5:t1",
@@ -1351,6 +1386,13 @@ export async function createScenario(root: string): Promise<Scenario> {
         agent: "agy",
         terminal_title_stripped: "scratch",
       },
+      {
+        pane_id: "w3:p10",
+        workspace_id: "w3",
+        cwd: scratch,
+        agent: "codex",
+        terminal_title_stripped: "scratch",
+      },
     ],
   };
 
@@ -1375,6 +1417,7 @@ export async function createScenario(root: string): Promise<Scenario> {
       "w3:p7": AGY_TRUST_SCREEN,
       "w3:p8": renderAgyAsk(AGY_ASK_START),
       "w3:p9": AGY_PERMISSION_SCREEN,
+      "w3:p10": CODEX_PERMISSION_SCREEN,
       "w5:p1": "$ git status\nOn branch feat/plain\nnothing to commit\n$",
       "w5:p2": "› Ask pi to do anything\n",
       "w6:p1": "$ ",

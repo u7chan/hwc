@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { AGY_PERMISSION_SCREEN } from "../../e2e/fixtures/agy-permission";
+import { CODEX_PERMISSION_SCREEN } from "../../e2e/fixtures/codex-permission";
 import { AGY_TRUST_SCREEN, FOLDER_TRUST_SCREEN } from "../../e2e/fixtures/folder-trust";
 import type { PaneClient } from "./herdr/panes";
 import type { PaneState } from "./herdr/state";
@@ -87,6 +88,7 @@ test("agents without a known dialog are not read", async () => {
 test("a trust confirmation, an approval and a question each stop input after one read", async () => {
   for (const [target, screen] of [
     [{ ...base, agent: "codex" }, FOLDER_TRUST_SCREEN],
+    [{ ...base, agent: "codex", chat: true }, CODEX_PERMISSION_SCREEN],
     [agy(), AGY_TRUST_SCREEN],
     [agy({ chat: true }), AGY_PERMISSION_SCREEN],
     [agy({ chat: true }), QUESTION_DIALOG],
@@ -95,6 +97,16 @@ test("a trust confirmation, an approval and a question each stop input after one
     expect(await dialogs.shown(target)).toBe(true);
     expect(reads).toHaveLength(1);
   }
+});
+
+test("a Codex approval is shown to the client while the conversation stays readable", async () => {
+  const { dialogs } = setup(CODEX_PERMISSION_SCREEN);
+  const target = { ...base, agent: "codex" as const, chat: true };
+  expect(await dialogs.interaction(target)).toMatchObject({
+    kind: "permission",
+    agent: "codex",
+  });
+  expect(await dialogs.shown(target)).toBe(true);
 });
 
 test("a question is shown to input but is not an interaction for the client", async () => {

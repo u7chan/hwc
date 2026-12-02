@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { type PermissionAgent, supportsPermission } from "../shared/agents";
 import type {
   PaneInteraction,
   PermissionDecision,
@@ -21,6 +22,16 @@ const CANCEL = /^esc to cancel\b/;
 // 残っているだけか、別のプロンプトを読んでいる。
 const MAX_LINES_BELOW_STATUS = 2;
 
+// Codex の承認（permission prompt）の画面（docs/adr/codex-integration.md）。2 番の
+// 「今後は確認しない」はコマンドのパスが入って折り返されるので、行頭と末尾の形だけを読む。
+const CODEX_TITLE = "Would you like to run the following command?";
+const CODEX_APPROVE = "› 1. Yes, proceed (y)";
+const CODEX_ALWAYS = "2. Yes, and don't ask again for commands that start with `";
+const CODEX_ALWAYS_END = "` (p)";
+const CODEX_DENY = "3. No, and tell Codex what to do differently (esc)";
+const CODEX_FOOTER = "Press enter to confirm or esc to cancel";
+const CODEX_REASON = "Reason: ";
+
 // 承認を送ってから画面が変わるまでの読み間隔と、待つ上限。コマンドの実行が始まれば
 // ダイアログは消えるが、描き直しの途中で読むことがあるので少しだけ待つ。
 const POLL_INTERVAL_MS = 100;
@@ -28,14 +39,16 @@ const SETTLE_TIMEOUT_MS = 3_000;
 
 export type PermissionAnswerResult = "done" | "changed" | "send_failed" | "unconfirmed";
 
-export type AgyPermissionPrompt = {
+export type PermissionPrompt = {
   // 承認対象のコマンド。表示用。
   command: string;
+  // Codex の画面が出す理由。agy の画面からは読まない。表示用。
+  reason: string | null;
 };
 
 // 端末に出ている承認のダイアログを読む。`> 1. Yes, run command` にカーソルがあるときだけ
 // 承認として読む（Enter が選ぶのはカーソルのある項目で、2 番以降では別の意味になる）。
-export function parseAgyPermissionPrompt(text: string): AgyPermissionPrompt | null {
+export function parseAgyPermissionPrompt(text: string): PermissionPrompt | null {
   const lines = text
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -61,7 +74,49 @@ export function parseAgyPermissionPrompt(text: string): AgyPermissionPrompt | nu
   if (request === -1) return null;
   const command = flatText(lines.slice(request + 1, title).join(" "));
   if (command === "") return null;
-  return { command };
+  return { command, reason: null };
+}
+
+// Codex の承認のダイアログを読む。選択中の 1 番、2 番の形、3 番、フッターが揃い、その下に
+// 何も続かないときだけ承認として読む。見えない項目を選ばないよう、1 番以外の位置では読まない。
+export function parseCodexPermissionPrompt(text: string): PermissionPrompt | null {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+  const title = lines.lastIndexOf(CODEX_TITLE);
+  if (title === -1) return null;
+  const approve = lines.indexOf(CODEX_APPROVE, title + 1);
+  if (approve === -1) return null;
+  const deny = lines.indexOf(CODEX_DENY, approve + 1);
+  if (deny === -1) return null;
+
+  // 2 番はコマンドのパスで折り返され得る。行の並びと、行頭・末尾の形だけを確かめる。
+  const always = lines.slice(approve + 1, deny).join(" ");
+  if (!always.startsWith(CODEX_ALWAYS) || !always.endsWith(CODEX_ALWAYS_END)) return null;
+  // フッターの下に出力が続くなら、回答済みのダイアログが会話に残っているだけ。
+  if (lines[deny + 1] !== CODEX_FOOTER || lines.length !== deny + 2) return null;
+
+  const dollar = lines.findLastIndex((line, index) => index < approve && line.startsWith("$ "));
+  if (dollar <= title) return null;
+  const command = flatText(
+    [lines[dollar]!.slice(2), ...lines.slice(dollar + 1, approve)].join(" "),
+  );
+  if (command === "") return null;
+
+  const reasonLine = lines.findIndex(
+    (line, index) => index > title && index < dollar && line.startsWith(CODEX_REASON),
+  );
+  const reason =
+    reasonLine === -1
+      ? null
+      : flatText(
+          [
+            lines[reasonLine]!.slice(CODEX_REASON.length),
+            ...lines.slice(reasonLine + 1, dollar),
+          ].join(" "),
+        ) || null;
+  return { command, reason };
 }
 
 // 端末幅で折り返すと、コマンドの途中に空白が入る。空白を全部落とすと、折り返し位置が
@@ -70,7 +125,17 @@ function withoutBreaks(text: string): string {
   return text.replace(/\s+/g, "");
 }
 
-type Observation = { id: string; command: string; submitted: boolean };
+type Observation = {
+  id: string;
+  agent: PermissionAgent;
+  command: string;
+  reason: string | null;
+  submitted: boolean;
+};
+
+function parsePermission(agent: PermissionAgent, text: string): PermissionPrompt | null {
+  return agent === "agy" ? parseAgyPermissionPrompt(text) : parseCodexPermissionPrompt(text);
+}
 
 export function createPermissionPrompts(
   panes: Pick<PaneClient, "read" | "sendKeys">,
@@ -109,7 +174,7 @@ export function createPermissionPrompts(
     pane: PaneState,
     screen: DetectionScreen,
   ): Promise<PermissionInteraction | PaneInteraction | null> => {
-    if (pane.agent !== "agy") {
+    if (!supportsPermission(pane.agent)) {
       observations.delete(pane.id);
       return null;
     }
@@ -117,37 +182,55 @@ export function createPermissionPrompts(
     // 読み切れない画面は、ダイアログが無いとは言えない。信頼確認と同じく端末へ倒し、
     // 送信も止める（記録は残す。消すと次の読み取りで新しい id と submitted: false が振られる）。
     if (read.truncated) return { kind: "terminal" };
-    const parsed = parseAgyPermissionPrompt(read.text);
+    const parsed = parsePermission(pane.agent, read.text);
     if (parsed === null) {
       // 空の画面は再描画の途中。はっきり別の画面に変わったときだけ記録を捨てる。
       if (read.text.trim() !== "") observations.delete(pane.id);
       return null;
     }
     let observation = observations.get(pane.id);
-    if (observation === undefined) {
-      observation = { id: randomUUID(), command: parsed.command, submitted: false };
+    if (observation === undefined || observation.agent !== pane.agent) {
+      observation = {
+        id: randomUUID(),
+        agent: pane.agent,
+        command: parsed.command,
+        reason: parsed.reason,
+        submitted: false,
+      };
       observations.set(pane.id, observation);
     } else if (withoutBreaks(observation.command) === withoutBreaks(parsed.command)) {
       // 折り返し位置で文字列は変わる。同じダイアログが続いている限り id と submitted は
-      // 保ち、表示に使うコマンドだけを更新する。
+      // 保ち、表示に使うコマンドと理由だけを更新する。
       observation.command = parsed.command;
+      observation.reason = parsed.reason;
     } else {
       // 別のコマンドの承認に変わった。古い id では答えさせない。
-      observation = { id: randomUUID(), command: parsed.command, submitted: false };
+      observation = {
+        id: randomUUID(),
+        agent: pane.agent,
+        command: parsed.command,
+        reason: parsed.reason,
+        submitted: false,
+      };
       observations.set(pane.id, observation);
     }
     return {
       kind: "permission",
       id: observation!.id,
-      agent: "agy",
+      agent: observation!.agent,
       command: observation!.command,
+      reason: observation!.reason,
       submitted: observation!.submitted,
     };
   };
 
   // ダイアログが画面から消えるまで待つ。消えなければ、キーが届いたか確かめられない。
   // 読み切れない画面は「閉じた」とみなさない（確かめられないままなら unconfirmed）。
-  const waitUntilClosed = async (paneId: string, command: string): Promise<boolean> => {
+  const waitUntilClosed = async (
+    paneId: string,
+    agent: PermissionAgent,
+    command: string,
+  ): Promise<boolean> => {
     const answered = withoutBreaks(command);
     const deadline = now() + settleTimeoutMs;
     for (;;) {
@@ -155,7 +238,7 @@ export function createPermissionPrompts(
         const read = await panes.read({ paneId, source: "detection" });
         // 空の画面は再描画の途中で、ダイアログが消えたとは限らない。inspect と同じ扱いにする。
         if (!read.truncated && read.text.trim() !== "") {
-          const parsed = parseAgyPermissionPrompt(read.text);
+          const parsed = parsePermission(agent, read.text);
           // ダイアログが消えたか、別の承認に変わった（答えた方のダイアログは閉じている）。
           if (parsed === null || withoutBreaks(parsed.command) !== answered) return true;
         }
@@ -182,8 +265,9 @@ export function createPermissionPrompts(
         inspect(pane, behind ? detectionScreen(panes, pane.id) : screen),
       );
     },
-    // カーソルは必ず 1 番（Yes, run command）にあるので、Enter が承認、Esc が取り消しになる。
-    // 2 番・3 番の「常に許可」は送らない。押したあとが分からなくなったら再送しない。
+    // どちらの画面もカーソルは 1 番（1 回だけの承認）にあるので、Enter が承認、Esc が
+    // 取り消しになる。「常に許可」「今後は確認しない」と settings への保存は送らない。
+    // 押したあとが分からなくなったら再送しない。
     answer: (pane: PaneState, id: string, decision: PermissionDecision) =>
       serialize(pane.id, async (): Promise<PermissionAnswerResult> => {
         // 回答は自分で画面を読む。別の時点の画面を使うと、閉じたダイアログへキーを送る。
@@ -200,7 +284,9 @@ export function createPermissionPrompts(
         } catch {
           return "send_failed";
         }
-        return (await waitUntilClosed(pane.id, interaction.command)) ? "done" : "unconfirmed";
+        return (await waitUntilClosed(pane.id, interaction.agent, interaction.command))
+          ? "done"
+          : "unconfirmed";
       }),
   };
 }

@@ -20,6 +20,7 @@ Codex は未登録のフォルダを開くと `Folder access` の確認で止ま
 - モデル候補は同じ App Server の `config/read`（`model_provider`）と `model/list`、effort 候補は選んだモデルの `supportedReasoningEfforts` から読む
 - 入力・停止・コマンドは Herdr 経由のまま。App Server からプロンプトを送ったりスレッドを変更したりしない
 - `Folder access` には「Trust and continue」だけを Web から答える。既知の注意文・選択肢・フッターが揃い、「Trust and continue」が選択中で、信頼対象の完全なパスを読めるときだけ答える。答え方は [入力](agent-input.md) に従う
+- コマンドの承認（`Would you like to run the following command?`）だけを Web から答える。`pane.read` の `detection` にタイトル、`› 1. Yes, proceed (y)`（選択中）、2 番の選択肢、`3. No, and tell Codex what to do differently (esc)`、フッター `Press enter to confirm or esc to cancel` がこの順で揃い、その下に出力が続かず、`$ ` の行からコマンドを読めるときだけ承認待ちとする。2 番はコマンドのパスで折り返されるので、行頭と末尾の形だけを確かめる。承認は Enter、拒否は Esc を 1 回だけ送り、2 番（今後は確認しない）は送らない。送ったあと、ダイアログが画面から消えるか別の承認に変わるまで待ち、確かめられなければ再送しない。答え方は [入力](agent-input.md) に従う
 
 ## Consequences
 
@@ -27,10 +28,12 @@ Codex は未登録のフォルダを開くと `Folder access` の確認で止ま
 - hwc の外で起動した Codex や、`--no-daemon` 以前から動いているペインは、会話 ID が報告されず端末出力のままになる
 - 取得のたびにプロセスを起動するコストを負う。ストリーミングの delta は購読しないので、保存済み item への反映とポーリングの間隔だけ表示が遅れる。圧縮の区切りも、完了した item が保存されてから出る
 - 起動直後は SessionStart フックがまだ session id を報告しないため、最初のターンを送るまで会話ビューにならない（端末出力のまま）
-- 読み取り API と画面の文言は CLI の版で変わり得る。読めなければ端末出力へ戻り、確認画面は推測で答えない
+- コマンドの承認は、画面を読めたときだけ Web のカードから答えられる。「今後は確認しない」と、ネットワーク・MCP などのほかの承認は端末で行う
+- 読み取り API と画面の文言は CLI の版で変わり得る。読めなければ端末出力へ戻り、確認画面と承認は推測で答えない
 
 ## Alternatives
 
 - **JSONL を直接読む**: プロセスを起動しないが、paginated の本文を取りこぼす
 - **共有 App Server に接続し続ける**: 起動コストは減るが、常駐の管理が増え、会話 ID の報告の問題も残る
 - **App Server からプロンプトを送る**: TUI と hwc のどちらが正か曖昧になる
+- **「今後は確認しない」も Web から選ぶ**: 押したあとの影響が会話と CLI の設定に残り、取り消し方の説明が要る。まず 1 回だけの承認に限る

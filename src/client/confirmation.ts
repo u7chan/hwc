@@ -1,5 +1,5 @@
 import type { PaneState } from "../server/herdr/state";
-import { supportsFolderTrust } from "../shared/agents";
+import { supportsFolderTrust, supportsPermission } from "../shared/agents";
 import type { PaneInteraction } from "../shared/confirmation";
 
 export type ConfirmationAttempt = "sending" | "waiting" | "failed";
@@ -30,8 +30,13 @@ export function confirmationView(props: {
   if (props.interaction?.kind === "permission") {
     // 承認は画面から読めたものだけが interaction になる。読めていれば、端末へ倒さず
     // カードから答えられる。ターミナルへ切り替えた確認は同じ間だけ端末へ倒す。
-    // 承認を扱えるのは agy だけ。ペインの種別が変わっていたら送らない。
-    if (props.failed || props.pane.agent !== "agy") return "terminal";
+    // 種別が変わったペインへ、前のエージェントの承認を送らない。
+    if (
+      props.failed ||
+      !supportsPermission(props.pane.agent) ||
+      props.interaction.agent !== props.pane.agent
+    )
+      return "terminal";
     return props.interaction.id === props.dismissedId ? "terminal" : "permission";
   }
   // 質問カードは会話から読める。端末出力の取得に失敗しても、カードがあるなら会話を出す。

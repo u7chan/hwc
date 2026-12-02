@@ -4,7 +4,17 @@ import {
   AGY_PERMISSION_COMMAND,
   AGY_PERMISSION_SCREEN,
 } from "../../e2e/fixtures/agy-permission";
-import { createPermissionPrompts, parseAgyPermissionPrompt } from "./permission-prompt";
+import {
+  CODEX_PERMISSION_CLEARED,
+  CODEX_PERMISSION_COMMAND,
+  CODEX_PERMISSION_REASON,
+  CODEX_PERMISSION_SCREEN,
+} from "../../e2e/fixtures/codex-permission";
+import {
+  createPermissionPrompts,
+  parseAgyPermissionPrompt,
+  parseCodexPermissionPrompt,
+} from "./permission-prompt";
 import type { PaneClient } from "./herdr/panes";
 import type { PaneState } from "./herdr/state";
 
@@ -18,9 +28,12 @@ const pane: PaneState = {
   chat: true,
 };
 
+const codexPane: PaneState = { ...pane, agent: "codex" };
+
 test("the approve prompt reads the command from the screen", () => {
   expect(parseAgyPermissionPrompt(AGY_PERMISSION_SCREEN)).toEqual({
     command: AGY_PERMISSION_COMMAND,
+    reason: null,
   });
 });
 
@@ -112,6 +125,7 @@ test("inspection issues a stable id while the same prompt stays on screen", asyn
     kind: "permission",
     agent: "agy",
     command: AGY_PERMISSION_COMMAND,
+    reason: null,
     submitted: false,
   });
   expect((await promptOf(client, pane)).id).toBe(first.id);
@@ -121,11 +135,69 @@ test("inspection issues a stable id while the same prompt stays on screen", asyn
   ]);
 });
 
-test("only an agy pane is inspected", async () => {
+test("the Codex prompt folds the wrapped command and reason into one line", () => {
+  expect(parseCodexPermissionPrompt(CODEX_PERMISSION_SCREEN)).toEqual({
+    command: CODEX_PERMISSION_COMMAND,
+    reason: CODEX_PERMISSION_REASON,
+  });
+  // 理由も折り返される。続きは空白 1 つでつないで 1 行にする。
+  expect(
+    parseCodexPermissionPrompt(
+      CODEX_PERMISSION_SCREEN.replace(
+        CODEX_PERMISSION_REASON,
+        "架空の PR を作成して、\n  Web の通知の表示を確認します。",
+      ),
+    ),
+  ).toMatchObject({ reason: "架空の PR を作成して、 Web の通知の表示を確認します。" });
+});
+
+test("a Codex prompt whose cursor is not on the approve item is not read", () => {
+  const moved = CODEX_PERMISSION_SCREEN.replace("› 1. Yes, proceed (y)", "  1. Yes, proceed (y)");
+  expect(parseCodexPermissionPrompt(moved)).toBeNull();
+});
+
+test("a Codex prompt without the full option list, footer, or command is not read", () => {
+  expect(
+    parseCodexPermissionPrompt(CODEX_PERMISSION_SCREEN.replace(/^ {2}3\. .*$/m, "")),
+  ).toBeNull();
+  expect(
+    parseCodexPermissionPrompt(
+      CODEX_PERMISSION_SCREEN.replace(
+        /^ {2}2\. Yes, and don't ask again[\s\S]*?\(p\)$/m,
+        "",
+      ),
+    ),
+  ).toBeNull();
+  expect(
+    parseCodexPermissionPrompt(
+      CODEX_PERMISSION_SCREEN.replace("Press enter to confirm or esc to cancel", ""),
+    ),
+  ).toBeNull();
+  expect(
+    parseCodexPermissionPrompt(CODEX_PERMISSION_SCREEN.replace(/^ {2}\$ .*$/m, "")),
+  ).toBeNull();
+  // 2 番の選択肢は、行頭と末尾が揃っていなければ読まない。
+  expect(
+    parseCodexPermissionPrompt(
+      CODEX_PERMISSION_SCREEN.replace("2. Yes, and don't ask again", "2. Yes, and ask again"),
+    ),
+  ).toBeNull();
+});
+
+test("a Codex screen with output below the footer is not a live prompt", () => {
+  expect(parseCodexPermissionPrompt(`${CODEX_PERMISSION_SCREEN}done`)).toBeNull();
+  expect(parseCodexPermissionPrompt(CODEX_PERMISSION_CLEARED)).toBeNull();
+});
+
+test("only the supported agents are inspected", async () => {
   const { client, reads } = setup();
-  expect(await client.inspect({ ...pane, agent: "codex" })).toBeNull();
+  expect(await client.inspect({ ...pane, agent: "pi" })).toBeNull();
   expect(await client.inspect({ ...pane, agent: null })).toBeNull();
   expect(reads).toEqual([]);
+
+  // agy の画面は codex のダイアログとして読まない。
+  expect(await client.inspect(codexPane)).toBeNull();
+  expect(reads).toHaveLength(1);
 });
 
 test("approving sends Enter once and clears the prompt", async () => {
@@ -139,6 +211,38 @@ test("approving sends Enter once and clears the prompt", async () => {
   expect(await client.answer(pane, prompt.id, "approve")).toBe("done");
   expect(keys).toEqual([["enter"]]);
   expect(await client.inspect(pane)).toBeNull();
+});
+
+test("a Codex approval sends Enter once and clears the prompt", async () => {
+  const { client, keys, setScreen } = setup(
+    {
+      sendKeys: async (options) => {
+        keys.push([...options.keys]);
+        setScreen(CODEX_PERMISSION_CLEARED);
+      },
+    },
+    CODEX_PERMISSION_SCREEN,
+  );
+  const prompt = await promptOf(client, codexPane);
+  expect(prompt).toMatchObject({ agent: "codex", command: CODEX_PERMISSION_COMMAND });
+  expect(await client.answer(codexPane, prompt.id, "approve")).toBe("done");
+  expect(keys).toEqual([["enter"]]);
+  expect(await client.inspect(codexPane)).toBeNull();
+});
+
+test("rejecting a Codex approval sends Escape once", async () => {
+  const { client, keys, setScreen } = setup(
+    {
+      sendKeys: async (options) => {
+        keys.push([...options.keys]);
+        setScreen(CODEX_PERMISSION_CLEARED);
+      },
+    },
+    CODEX_PERMISSION_SCREEN,
+  );
+  const prompt = await promptOf(client, codexPane);
+  expect(await client.answer(codexPane, prompt.id, "reject")).toBe("done");
+  expect(keys).toEqual([["esc"]]);
 });
 
 test("rejecting sends Escape, and a second answer for the same prompt is refused", async () => {

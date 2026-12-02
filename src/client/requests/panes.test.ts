@@ -158,19 +158,27 @@ test("confirmation snapshots validate their identity, scope and submitted state"
   }
 });
 
-test("an approval snapshot keeps only agy prompts with a command and id", () => {
+test("an approval snapshot keeps only the supported agents with a command and id", () => {
   const permission = {
     kind: "permission" as const,
     id: "permission-1",
     agent: "agy" as const,
     command: "/opt/demo/bin/gh-demo.sh pr.create",
+    reason: null,
     submitted: false,
   };
   expect(toPaneInteraction(permission)).toEqual(permission);
+  const codex = {
+    ...permission,
+    agent: "codex" as const,
+    reason: "E2E の画面を確認します。",
+  };
+  expect(toPaneInteraction(codex)).toEqual(codex);
   for (const value of [
-    { ...permission, agent: "codex" },
+    { ...permission, agent: "pi" },
     { ...permission, id: "" },
     { ...permission, command: "" },
+    { ...permission, reason: 42 },
     { ...permission, submitted: null },
   ]) {
     expect(toPaneInteraction(value)).toEqual({ kind: "terminal" });

@@ -259,6 +259,18 @@ Antigravity の承認（permission prompt）は、`scratch` の `agy-permission`
 6. 承認のダイアログが出ている間に通常の入力を送っても、409 `confirmation_pending` で拒否される。
 7. 画面の文言を変えた版（fixture の `Run this command?` や `> 1. Yes, run command` を変える）ではカードが出ず、閲覧のみの表示になる。
 
+## Codex の承認
+
+Codex のコマンドの承認は、`scratch` の `codex-permission`（`w3:p10`、要対応）で確かめる（[Codex 連携](adr/codex-integration.md)）。fixture は実機（Codex CLI 0.173.0 / Herdr 0.9.5）の画面を写したもので、`Would you like to run the following command?` の下に `Environment`、`Reason`、`$` のコマンド、`› 1. Yes, proceed (y)` と 2・3 番の選択肢、`Press enter to confirm or esc to cancel` を置く。コマンド・理由・2 番の選択肢は折り返した形にし、BFF が 1 行に戻すことを確かめる。架空 Herdr は `pane.send_keys` の `enter` か `esc` を受けるとダイアログを消し、承認済みの行に変えて `idle` に戻す。
+
+1. `すべて` から `scratch` を開き、`codex-permission` を開く。会話の末尾に「承認が必要です」「このコマンドを実行しますか？」と理由、コマンドの全文、`ターミナルで操作` / `拒否` / `承認` が出て、入力欄は閉じている。
+2. `/api/panes/w3:p10/output` の `interaction` は `{ kind: "permission", agent: "codex", command: "…", reason: "…" }` になり、折り返しは 1 行に戻る。
+3. `承認` を押す。架空 Herdr が Enter を受けると画面が承認済みの行に変わり、カードが消えて入力欄が戻る（ペインは `idle`）。
+4. 同じ id でもう一度押しても、キーは送られず 409 `confirmation_changed` になる。
+5. 拒否を確かめるときは e2e サーバーを起動し直し、`拒否` を押す。架空 Herdr が Esc を受けて同じようにカードが消える。
+6. ダイアログが出ている間の通常入力と停止は、409 `confirmation_pending` になる。
+7. 画面の文言を変えた版（fixture の `› 1. Yes, proceed (y)` やフッターを変える）ではカードが出ず、閲覧のみの表示になる。
+
 ## Claude の実行中の段階
 
 Claude の帯は transcript の進行行から導く（[Claude 連携](adr/claude-integration.md)）。`quickstart`（`w2:p2`、待機）で確かめる。フィクスチャ専用の入力 `/activity` は実 Herdr には無い。送るとペインを `working` にし、架空の transcript へ 2 秒後に prompt と `api-request`、16 秒後に assistant の本文と `tool_use`、20 秒後に `tool_result` を追記する。prompt の 6 秒後から 500ms ごとに mod と同じ形の速度（`68.4`）を `<root>/claude/live/<session id>.json` へ上書きし、16 秒後に消す（[Claude 連携](adr/claude-integration.md)）。実在の `~/.claude` は読まない。

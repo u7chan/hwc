@@ -4,26 +4,35 @@ import {
   AGY_PERMISSION_COMMAND,
   AGY_PERMISSION_SCREEN,
 } from "../../e2e/fixtures/agy-permission";
+import {
+  CODEX_PERMISSION_CLEARED,
+  CODEX_PERMISSION_COMMAND,
+  CODEX_PERMISSION_REASON,
+  CODEX_PERMISSION_SCREEN,
+} from "../../e2e/fixtures/codex-permission";
 import type { AppState } from "./herdr/state";
 import { createFakeStore, createTestApp, pane, state } from "./app.test-helpers";
 
 function permissionApp(
   options: {
+    agent?: "agy" | "codex";
     dialogAfterFirstRead?: boolean;
     status?: "blocked" | "idle";
     readThrows?: boolean;
     truncated?: boolean;
   } = {},
 ) {
-  let screen: string = AGY_PERMISSION_SCREEN;
+  const agent = options.agent ?? "agy";
+  let screen: string = agent === "codex" ? CODEX_PERMISSION_SCREEN : AGY_PERMISSION_SCREEN;
+  const cleared = agent === "codex" ? CODEX_PERMISSION_CLEARED : AGY_PERMISSION_CLEARED;
   let reads = 0;
   let keys = 0;
   let inputs = 0;
   let stops = 0;
-  // 会話を持つ agy。Herdr の状態は承認待ちなので blocked。
+  // 会話を持つエージェント。Herdr の状態は承認待ちなので blocked。
   const agentPane = {
     ...pane,
-    agent: "agy",
+    agent,
     chat: true,
     agentStatus: options.status ?? ("blocked" as const),
   };
@@ -53,7 +62,7 @@ function permissionApp(
       sendKeys: async ({ keys: sent }) => {
         keys += 1;
         // 実機では Enter で承諾するとダイアログが消え、コマンドの実行に変わる。
-        if (sent.includes("enter") || sent.includes("esc")) screen = AGY_PERMISSION_CLEARED;
+        if (sent.includes("enter") || sent.includes("esc")) screen = cleared;
       },
       send: async () => {
         inputs += 1;
@@ -68,8 +77,10 @@ function permissionApp(
       interaction: {
         id?: string;
         kind: string;
+        agent?: string;
         submitted?: boolean;
         command?: string;
+        reason?: string | null;
         directory?: string;
       } | null;
     };
@@ -236,5 +247,47 @@ test("an unreadable screen falls back to the terminal and still refuses input", 
     body: JSON.stringify({ text: "hello", submit: true }),
   });
   expect(input.status).toBe(409);
+  expect(fixture.counts()).toEqual({ keys: 0, inputs: 0, stops: 0 });
+});
+
+test("a Codex approval reports its command and reason", async () => {
+  const fixture = permissionApp({ agent: "codex" });
+  expect((await fixture.inspect()).interaction).toMatchObject({
+    kind: "permission",
+    agent: "codex",
+    command: CODEX_PERMISSION_COMMAND,
+    reason: CODEX_PERMISSION_REASON,
+    submitted: false,
+  });
+  expect(fixture.counts()).toEqual({ keys: 0, inputs: 0, stops: 0 });
+});
+
+test("approving and rejecting a Codex prompt each send one key and clear it", async () => {
+  for (const decision of ["approve", "reject"] as const) {
+    const fixture = permissionApp({ agent: "codex" });
+    const { interaction } = await fixture.inspect();
+    expect((await fixture.confirm(interaction!.id, decision)).status).toBe(200);
+    expect(fixture.counts().keys).toBe(1);
+    expect((await fixture.inspect()).interaction).toBeNull();
+    // 同じ画面が消えたあとの再送は、新しい承認として扱わない。
+    expect((await fixture.confirm(interaction!.id, decision)).status).toBe(409);
+  }
+});
+
+test("normal input and stop are refused while a Codex approval is on screen", async () => {
+  const fixture = permissionApp({ agent: "codex" });
+  expect((await fixture.inspect()).interaction).toMatchObject({ kind: "permission" });
+  const input = await fixture.app.request("/api/panes/w1:p1/input", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: "hello", submit: true }),
+  });
+  expect(input.status).toBe(409);
+  const stop = await fixture.app.request("/api/panes/w1:p1/stop", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  });
+  expect(stop.status).toBe(409);
   expect(fixture.counts()).toEqual({ keys: 0, inputs: 0, stops: 0 });
 });
