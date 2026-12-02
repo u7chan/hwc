@@ -75,6 +75,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 - 生成中は、会話の下に「生成中の端末出力」が自動で開く。出力はターンが終わるまで保存されないので、画面の発言 `›` と進捗行（`• <見出し> (… esc to interrupt)`。見出しは推論の要約に差し替わる）の間だけを出す。保留メッセージの節、起動画面、古いターン、入力欄、ステータス行は出さない。出力が画面を埋めて進捗行が消えたときは、見えている末尾を出す。ツールの実行結果などは混ざり得るが、履歴には載らない。完了や停止で閉じる
 - 背景ターミナルが走っている間、入力欄の上に `N background terminal running · /ps to view · /stop to close` が出る。hwc はその N を読み、一覧・アクティブ一覧・タブ列で「背景で実行中」と出す（[Codex 連携](adr/codex-integration.md)）
 - フォルダ信頼確認は専用ビューへ切り替える。会話中のコマンドの承認（`Would you like to run the following command?`）は、画面を読めれば会話の末尾のカードから「承認」（Enter）か「拒否」（Esc）を答える。「今後は確認しない」は端末で選ぶ（[Codex 連携](adr/codex-integration.md)）
+- 起動時の更新確認（`Update available`）は、hwc から起動したペインでは出さない（`--config check_for_update_on_startup=false`）。更新は端末で明示的に行う。hwc の外で起動した Codex に出たときは、Web からは答えられず端末で答える（[Codex 連携](adr/codex-integration.md)）
 
 ### OpenCode
 

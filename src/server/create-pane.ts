@@ -129,7 +129,8 @@ export async function setupPane(
       }
       if (request.agent === "codex") {
         // 共有デーモンのフックは別ペインの環境を引き継ぎ、会話 ID を誤ったペインに報告する。
-        args = ["--no-daemon", ...(args ?? [])];
+        // 更新の確認は起動を止めたままになり、hwc の端末出力からは答えられない。
+        args = ["--no-daemon", "--config", "check_for_update_on_startup=false", ...(args ?? [])];
       }
       if (request.agent === "claude" && claudeSettings !== undefined) {
         // 応答待ちを読むための hook と、生成中の速度・使用量を書く mod。足せなくても起動は続け、
