@@ -352,6 +352,40 @@ test("exit still prompts when the launch lookup fails", async () => {
   ]);
 });
 
+test("prompt reconciles the launch and sends the text through the guarded agent API", async () => {
+  const { calls, call } = recordingCaller({
+    "agent.get": new HerdrError("agent_not_found", "no agent"),
+  });
+  const client = createPaneClient({ path: "/tmp/test.sock", call });
+
+  await client.prompt({ paneId: "w1:p2", text: "[引継ぎ]\n続けて" });
+
+  expect(calls).toEqual([
+    {
+      method: "agent.get",
+      params: { target: "w1:p2" },
+      options: { path: "/tmp/test.sock", timeoutMs: 2_000 },
+    },
+    {
+      method: "agent.prompt",
+      params: { target: "w1:p2", text: "[引継ぎ]\n続けて" },
+      options: { path: "/tmp/test.sock" },
+    },
+  ]);
+});
+
+test("prompt reports a refusal instead of falling back to plain input", async () => {
+  const { calls, call } = recordingCaller({
+    "agent.prompt": new HerdrError("agent_not_ready", "first screen"),
+  });
+  const client = createPaneClient({ call });
+
+  await expect(client.prompt({ paneId: "w1:p2", text: "続けて" })).rejects.toThrow(
+    "agent_not_ready",
+  );
+  expect(calls.map((call) => call.method)).toEqual(["agent.get", "agent.prompt"]);
+});
+
 const paneLayoutReply = {
   type: "pane_layout",
   layout: {

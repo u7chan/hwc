@@ -2,7 +2,9 @@ import type { ComponentChildren, RefObject } from "preact";
 import type { ChatFile } from "../../server/chat/contract";
 import type { AppState, PaneState } from "../../server/herdr/state";
 import { messageFileLabel } from "../../shared/message-files";
+import type { HandoffResult } from "../../shared/handoff";
 import type { PaneProcess } from "../../shared/panes";
+import { handoffNotice } from "../handoff";
 import { PaneDetail } from "../PaneDetail";
 import { Preview } from "../Preview";
 import { TabBar, type TabItem } from "../TabBar";
@@ -46,6 +48,7 @@ export type CellContext = {
   scheme: "light" | "dark";
   treeAppearance: FileTreeAppearance;
   launches: ReadonlyMap<string, PaneLaunch>;
+  handoffs: ReadonlyMap<string, HandoffResult>;
   now: number;
   workingSince: ReadonlyMap<string, number>;
   inputsInFlight: ReadonlySet<string>;
@@ -70,6 +73,8 @@ export type CellActions = {
   send: (paneId: string, text: string, attachments: string[]) => Promise<boolean>;
   stop: (paneId: string) => Promise<boolean>;
   startAgent: (paneId: string) => void;
+  handoff: (paneId: string) => void;
+  dismissHandoff: (paneId: string) => void;
   createSpace: (paneId: string, path: string) => void;
   retryLaunch: (paneId: string) => void;
   useShell: (paneId: string) => void;
@@ -120,7 +125,8 @@ function PaneBody(props: {
   actions: CellActions;
 }) {
   const { pane: item, where, compact, current, context, actions } = props;
-  const { menu, menuPaneId, processes, launches, now, workingSince } = context;
+  const { menu, menuPaneId, processes, launches, handoffs, now, workingSince } = context;
+  const handoff = handoffs.get(item.id);
   return (
     <PaneDetail
       key={item.id}
@@ -160,6 +166,9 @@ function PaneBody(props: {
       onSubmit={(text, attachments) => actions.send(item.id, text, attachments)}
       onStop={() => actions.stop(item.id)}
       onStartAgent={() => actions.startAgent(item.id)}
+      onHandoff={() => actions.handoff(item.id)}
+      handoffNotice={handoff === undefined ? null : handoffNotice(handoff)}
+      onDismissHandoffNotice={() => actions.dismissHandoff(item.id)}
       onCreateSpace={(path) => actions.createSpace(item.id, path)}
       onRetryLaunch={() => actions.retryLaunch(item.id)}
       onUseShell={() => actions.useShell(item.id)}

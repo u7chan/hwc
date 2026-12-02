@@ -2,8 +2,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 // 実リポジトリ・実リモートには触れない。BFF が読む `remote -v` / `for-each-ref` /
-// `symbolic-ref` と、メニューから呼ぶ `fetch` / `pull --ff-only` / `switch`、
-// プロジェクト候補の `ls-files` だけを、fixture の状態に対して返す。
+// `symbolic-ref`、引継ぎ文の `status --short` / `diff --stat HEAD` と、メニューから呼ぶ
+// `fetch` / `pull --ff-only` / `switch`、プロジェクト候補の `ls-files` だけを、fixture の状態に対して返す。
 type Entry = {
   upstream: string | null;
   ahead: number;
@@ -104,6 +104,16 @@ switch (args[0]) {
     // fast-forward したことにする。次の状態公開で behind が 0 になる。
     entry.behind = 0;
     writeFileSync(statePath!, JSON.stringify(state, null, 2));
+    process.exit(0);
+  case "status":
+    if (entry === undefined || args[1] !== "--short") process.exit(2);
+    process.stdout.write(" M src/App.tsx\n?? notes/handoff.md\n");
+    process.exit(0);
+  case "diff":
+    if (entry === undefined || args[1] !== "--stat" || args[2] !== "HEAD") process.exit(2);
+    process.stdout.write(
+      " src/App.tsx | 4 ++--\n 1 file changed, 2 insertions(+), 2 deletions(-)\n",
+    );
     process.exit(0);
   case "ls-files":
     process.stdout.write((projectFiles[cwd] ?? []).join("\0"));

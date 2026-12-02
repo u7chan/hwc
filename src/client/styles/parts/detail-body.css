@@ -455,6 +455,17 @@
   font-size: var(--text-secondary);
 }
 
+/* 閉じるボタンを右端へ寄せる。文言は折り返す。 */
+.hwc-send-notice-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.hwc-send-notice > .hwc-launch-action {
+  flex: none;
+  white-space: nowrap;
+}
+
 .hwc-send-notice-mark {
   flex: none;
   display: grid;

@@ -150,6 +150,13 @@ export type GitClient = {
   pull: (checkoutPath: string) => Promise<void>;
   // detached HEAD のチェックアウトを、デフォルトブランチへ戻す。
   switchToDefaultBranch: (checkoutPath: string) => Promise<SwitchResult>;
+  // 照合に使うので、readRepo のキャッシュを通さない。repoRoot は linked worktree で
+  // 共通のリポジトリを指すため、チェックアウトの同一性には使えない。
+  readToplevel: (path: string) => Promise<string | null>;
+  // 読めなければ null。diffStat は HEAD が無い（最初のコミット前）ときに null。
+  readWorkingTree: (
+    toplevel: string,
+  ) => Promise<{ status: string; diffStat: string | null } | null>;
 };
 
 export const GIT_READ_TIMEOUT_MS = 5_000;
@@ -240,6 +247,36 @@ export function createGitClient(
     return repo;
   };
 
+  const readToplevel: GitClient["readToplevel"] = async (path) => {
+    if (!isAbsolute(path)) return null;
+    try {
+      const base = await realpath(path).catch(() => path);
+      const output = await runRead(path, [
+        "rev-parse",
+        "--show-toplevel",
+        "--absolute-git-dir",
+        "--git-common-dir",
+      ]);
+      const top = output.split("\n")[0]?.trim() ?? "";
+      return top === "" || parseGitRepo(output, base) === null ? null : resolve(base, top);
+    } catch {
+      return null;
+    }
+  };
+
+  const readWorkingTree: GitClient["readWorkingTree"] = async (toplevel) => {
+    if (!isAbsolute(toplevel)) return null;
+    let status: string;
+    try {
+      status = await runRead(toplevel, ["status", "--short"]);
+    } catch {
+      return null;
+    }
+    // status が読めた後の失敗は、HEAD が無い場合として統計だけを省く。
+    const diffStat = await runRead(toplevel, ["diff", "--stat", "HEAD"]).catch(() => null);
+    return { status, diffStat };
+  };
+
   const invalidate = (checkoutPath: string) => {
     generation += 1;
     repoCache.delete(checkoutPath);
@@ -288,6 +325,8 @@ export function createGitClient(
     fetch: (checkoutPath) => runAction(checkoutPath, ["fetch"]),
     pull: (checkoutPath) => runAction(checkoutPath, ["pull", "--ff-only"]),
     switchToDefaultBranch,
+    readToplevel,
+    readWorkingTree,
   };
 }
 

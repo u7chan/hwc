@@ -651,3 +651,71 @@ test("a place without git ignores nothing", async () => {
   await mkdir(join(root, "node_modules"));
   expect([...(await readIgnoredPaths(root, ["node_modules"]))]).toEqual([]);
 });
+
+test("the toplevel is read every time and is the checkout itself, not the shared repo", async () => {
+  const calls: string[][] = [];
+  const client = createGitClient({
+    runRead: async (_path, args) => {
+      calls.push(args);
+      return "/work/repo-feat\n/work/repo/.git/worktrees/feat\n/work/repo/.git\n";
+    },
+  });
+
+  expect(await client.readToplevel("/work/repo-feat/src")).toBe("/work/repo-feat");
+  expect(await client.readToplevel("/work/repo-feat/src")).toBe("/work/repo-feat");
+  expect(calls).toEqual([
+    ["rev-parse", "--show-toplevel", "--absolute-git-dir", "--git-common-dir"],
+    ["rev-parse", "--show-toplevel", "--absolute-git-dir", "--git-common-dir"],
+  ]);
+});
+
+test("a place outside git has no toplevel", async () => {
+  const client = createGitClient({
+    runRead: async () => {
+      throw new Error("not a repository");
+    },
+  });
+
+  expect(await client.readToplevel("/tmp/plain")).toBeNull();
+  expect(await client.readToplevel("relative")).toBeNull();
+});
+
+test("the working tree is the short status and the diff stat against HEAD", async () => {
+  const calls: Array<{ path: string; args: string[] }> = [];
+  const client = createGitClient({
+    runRead: async (path, args) => {
+      calls.push({ path, args });
+      return args[0] === "status" ? " M a.ts\n" : " a.ts | 1 +\n";
+    },
+  });
+
+  expect(await client.readWorkingTree("/repo")).toEqual({
+    status: " M a.ts\n",
+    diffStat: " a.ts | 1 +\n",
+  });
+  expect(calls).toEqual([
+    { path: "/repo", args: ["status", "--short"] },
+    { path: "/repo", args: ["diff", "--stat", "HEAD"] },
+  ]);
+});
+
+test("a checkout without HEAD keeps the status and has no diff stat", async () => {
+  const client = createGitClient({
+    runRead: async (_path, args) => {
+      if (args[0] === "diff") throw new Error("bad revision 'HEAD'");
+      return "?? a.ts\n";
+    },
+  });
+
+  expect(await client.readWorkingTree("/repo")).toEqual({ status: "?? a.ts\n", diffStat: null });
+});
+
+test("an unreadable status leaves no working tree", async () => {
+  const client = createGitClient({
+    runRead: async () => {
+      throw new Error("not a repository");
+    },
+  });
+
+  expect(await client.readWorkingTree("/repo")).toBeNull();
+});

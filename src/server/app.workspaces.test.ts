@@ -168,6 +168,8 @@ function createFakeGit(overrides: Partial<GitClient> = {}): GitClient {
     fetch: async () => {},
     pull: async () => {},
     switchToDefaultBranch: async () => ({ ok: true }),
+    readToplevel: async () => null,
+    readWorkingTree: async () => null,
     ...overrides,
   };
 }

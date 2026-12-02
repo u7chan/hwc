@@ -556,6 +556,8 @@ function fakeGit(overrides: Partial<GitClient> = {}): GitClient {
     fetch: async () => {},
     pull: async () => {},
     switchToDefaultBranch: async () => ({ ok: true }),
+    readToplevel: async () => null,
+    readWorkingTree: async () => null,
     ...overrides,
   };
 }
@@ -730,6 +732,8 @@ test("a readable upstream ends up on the workspace", async () => {
       fetch: async () => {},
       pull: async () => {},
       switchToDefaultBranch: async () => ({ ok: true }),
+      readToplevel: async () => null,
+      readWorkingTree: async () => null,
     },
   });
 
@@ -759,6 +763,8 @@ test("a git failure leaves the sync empty without stopping the state", async () 
       fetch: async () => {},
       pull: async () => {},
       switchToDefaultBranch: async () => ({ ok: true }),
+      readToplevel: async () => null,
+      readWorkingTree: async () => null,
     },
   });
 
@@ -778,6 +784,8 @@ test("invalidateGit clears the checkout of the workspace", async () => {
       fetch: async () => {},
       pull: async () => {},
       switchToDefaultBranch: async () => ({ ok: true }),
+      readToplevel: async () => null,
+      readWorkingTree: async () => null,
     },
   });
 

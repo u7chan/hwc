@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { type AppState, NO_TIMES, type PaneState } from "../../server/herdr/state";
 import {
+  recordHandoff,
   recordLaunch,
   recordLaunchResult,
   recordRetry,
@@ -53,6 +54,7 @@ const launch = (overrides: Partial<PaneLaunch> = {}): PaneLaunch => ({
   effort: null,
   request: "started",
   waitForShell: true,
+  handoffFrom: null,
   error: null,
   ...overrides,
 });
@@ -65,7 +67,7 @@ test("a launch records the chosen agent and waits for the pane to appear", () =>
   const next = recordLaunch(
     new Map(),
     "w1:p2",
-    { agent: "pi", model: OPUS, effort: "high", waitForShell: true },
+    { agent: "pi", model: OPUS, effort: "high", waitForShell: true, handoffFrom: null },
     AT,
   );
   expect(next.get("w1:p2")).toEqual({
@@ -76,6 +78,7 @@ test("a launch records the chosen agent and waits for the pane to appear", () =>
     effort: "high",
     request: "waiting",
     waitForShell: true,
+    handoffFrom: null,
     error: null,
   });
 });
@@ -90,7 +93,12 @@ test("closing the dialog without launching drops the record", () => {
 // 起動要求が通ったら、あとはスナップショットが起動完了を決める。時刻は応答の時刻に進める。
 test("a started launch keeps waiting for the snapshot with the reply time", () => {
   const pending = launch({ request: "waiting" });
-  const next = recordLaunchResult(recorded([pending]), pending, { ok: true }, AT + 500);
+  const next = recordLaunchResult(
+    recorded([pending]),
+    pending,
+    { ok: true, handoff: null },
+    AT + 500,
+  );
   expect(next.get("w1:p2")?.request).toBe("started");
   expect(next.get("w1:p2")?.at).toBe(AT + 500);
   expect(next.get("w1:p2")?.error).toBeNull();
@@ -125,7 +133,7 @@ test("a failed launch records why it failed and can be retried", () => {
 test("a late reply does not overwrite the record the retry made", () => {
   const pending = launch({ request: "waiting" });
   const retried = recordRetry(recorded([pending]), "w1:p2", AT + 100);
-  const next = recordLaunchResult(retried, pending, { ok: true }, AT + 200);
+  const next = recordLaunchResult(retried, pending, { ok: true, handoff: null }, AT + 200);
   expect(next).toBe(retried);
   expect(next.get("w1:p2")?.request).toBe("waiting");
 });
@@ -142,6 +150,7 @@ test("a retry asks again with the same choices", () => {
     effort: "high",
     request: "waiting",
     waitForShell: true,
+    handoffFrom: null,
     error: null,
   });
 });
@@ -199,4 +208,27 @@ test("records for other panes are left alone", () => {
   const next = withoutSettledLaunches(current, shown, AT + STARTING_SETTLE_MS);
   expect(next.has("w1:p2")).toBe(false);
   expect(next.get("w1:p3")).toBe(other);
+});
+
+// 再試行でも同じ引継ぎ元から送る。起動に失敗した要求は何も送っていない。
+test("a retry keeps the pane to hand over from", () => {
+  const failed = launch({ request: "failed", error: "agent_start_failed", handoffFrom: "w1:p1" });
+  expect(recordRetry(recorded([failed]), "w1:p2", AT + 100).get("w1:p2")?.handoffFrom).toBe(
+    "w1:p1",
+  );
+});
+
+test("only a handoff that was not sent, or may not have been, leaves a notice", () => {
+  const skipped = { result: "skipped", reason: "rejected" } as const;
+  expect(recordHandoff(new Map(), "w1:p2", { ok: true, handoff: skipped }).get("w1:p2")).toEqual(
+    skipped,
+  );
+  expect(
+    recordHandoff(new Map(), "w1:p2", { ok: true, handoff: { result: "unknown" } }).get("w1:p2"),
+  ).toEqual({ result: "unknown" });
+  const none = new Map();
+  expect(recordHandoff(none, "w1:p2", { ok: true, handoff: { result: "sent" } })).toBe(none);
+  expect(recordHandoff(none, "w1:p2", { ok: true, handoff: null })).toBe(none);
+  // 起動の失敗は起動の行が伝える。引継ぎの通知は重ねない。
+  expect(recordHandoff(none, "w1:p2", { ok: false, error: "agent_start_failed" })).toBe(none);
 });

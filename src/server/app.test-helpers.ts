@@ -340,6 +340,7 @@ export function createFakePanes(overrides: Partial<PaneClient> = {}): PaneClient
     split: async ({ paneId }) => ({ paneId }),
     startAgent: async () => {},
     rename: async () => {},
+    prompt: async () => {},
     ...overrides,
   };
 }

@@ -784,6 +784,11 @@ export function App() {
     setCreating({ paneId, target: { kind: "start" } });
   };
 
+  // 会話を持つペインの + メニューから開く。分割先はこのペインのタブで、引継ぎ元もこのペイン。
+  const openHandoffDialog = (paneId: string) => {
+    setCreating({ paneId, target: { kind: "handoff" } });
+  };
+
   // ツリーで選んだフォルダを作業ディレクトリにしたスペースを作る。モデル一覧は
   // 起点のペインの cwd で読み、起動時の再検証は新しい root pane の cwd で BFF が行う。
   const openCreateSpaceDialog = (paneId: string, path: string) => {
@@ -804,7 +809,11 @@ export function App() {
   };
 
   // 起動の記録と要求は hook が持つ。ここは、いま表示しているペインの起動の段階だけを読む。
-  const { launches, beginLaunch, retryLaunch, useShell } = useLaunches({ state, now, skew });
+  const { launches, beginLaunch, retryLaunch, useShell, handoffs, dismissHandoff } = useLaunches({
+    state,
+    now,
+    skew,
+  });
 
   // タブから外す操作は、対象のタブが縮むアニメーションを見せてから履歴に反映する。
   // 先に別のタブを外したときは、前の対象をすぐ反映して 1 つだけ動かす。
@@ -1114,6 +1123,7 @@ export function App() {
       onWidthCommit: saveTreeWidth,
     },
     launches,
+    handoffs,
     now,
     workingSince,
     inputsInFlight: inputsInFlight.current,
@@ -1139,6 +1149,8 @@ export function App() {
     send: sendToPane,
     stop: stopPane,
     startAgent: openStartAgentDialog,
+    handoff: openHandoffDialog,
+    dismissHandoff,
     createSpace: openCreateSpaceDialog,
     retryLaunch,
     useShell,

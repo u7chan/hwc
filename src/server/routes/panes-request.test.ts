@@ -264,25 +264,46 @@ test.each([
   expect(parseSplitBody({ agent: "pi", model }).ok).toBe(false);
 });
 
+test("parseStartBody keeps the pane to hand over from", () => {
+  expect(parseStartBody({ agent: "codex", waitForShell: true, handoffFrom: "w1:p1" })).toEqual({
+    ok: true,
+    value: { agent: "codex", model: null, effort: null, waitForShell: true, handoffFrom: "w1:p1" },
+  });
+});
+
+test.each([1, "", "x".repeat(129)])("parseStartBody rejects a handoff source of %j", (value) => {
+  expect(parseStartBody({ agent: "codex", handoffFrom: value })).toEqual({
+    ok: false,
+    status: 400,
+    error: "handoffFrom must be a pane id",
+  });
+});
+
 test("parseStartBody keeps the agent and its model selection without a name", () => {
   expect(parseStartBody({ agent: "pi" })).toEqual({
     ok: true,
-    value: { agent: "pi", model: null, effort: null, waitForShell: false },
+    value: { agent: "pi", model: null, effort: null, waitForShell: false, handoffFrom: null },
   });
   const model = { provider: "example", id: "beam" };
   expect(parseStartBody({ agent: "codex", model, effort: "low" })).toEqual({
     ok: true,
-    value: { agent: "codex", model, effort: "low", waitForShell: false },
+    value: { agent: "codex", model, effort: "low", waitForShell: false, handoffFrom: null },
   });
   const alias = { provider: "claude", id: "opus" };
   expect(parseStartBody({ agent: "claude", model: alias, effort: "high" })).toEqual({
     ok: true,
-    value: { agent: "claude", model: alias, effort: "high", waitForShell: false },
+    value: {
+      agent: "claude",
+      model: alias,
+      effort: "high",
+      waitForShell: false,
+      handoffFrom: null,
+    },
   });
   // 分割直後のペインだけ、シェルの準備待ちを含める。
   expect(parseStartBody({ agent: "pi", waitForShell: true })).toEqual({
     ok: true,
-    value: { agent: "pi", model: null, effort: null, waitForShell: true },
+    value: { agent: "pi", model: null, effort: null, waitForShell: true, handoffFrom: null },
   });
 });
 

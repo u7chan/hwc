@@ -13,6 +13,7 @@ import {
   PlusIcon,
   RepoIcon,
   SettingsIcon,
+  SplitIcon,
   TemplateIcon,
 } from "./icons";
 import { Menu } from "./Menu";
@@ -35,6 +36,9 @@ type ComposerAddProps = {
     // 実行中の Claude のモデルと effort を切り替える。Claude だけが持つ。
     modelSwitch: ComposerCommand | null;
   } | null;
+  // 新しいペインの別のエージェントへ会話を引き継ぐ。会話ビューの無いペインでは null。
+  // コマンドを持たない agent（Antigravity）にも出すので commands とは分ける。
+  handoff: ComposerCommand | null;
   // 読めていないときは null。押せる側に倒し、ダイアログが読み直して失敗を出す。
   templateCount: number | null;
   // 定型文を引用できない理由。件数以外の理由（圧縮の指示中）を 1 つだけ出す。
@@ -125,8 +129,11 @@ export function ComposerAdd(props: ComposerAddProps) {
               {props.commands.modelSwitch === null
                 ? null
                 : command(props.commands.modelSwitch, <SettingsIcon size={18} />)}
-              <hr class="hwc-menu-separator" />
             </>
+          )}
+          {props.handoff === null ? null : command(props.handoff, <SplitIcon size={18} />)}
+          {props.commands === null && props.handoff === null ? null : (
+            <hr class="hwc-menu-separator" />
           )}
           <button
             type="button"

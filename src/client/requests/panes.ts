@@ -1,6 +1,7 @@
 import type { ChatFile } from "../../server/chat/contract";
 import type { PaneRead } from "../../server/herdr/contract";
 import type { AnswerRequest } from "../../shared/answer";
+import type { HandoffResult, HandoffSkip } from "../../shared/handoff";
 import type { PaneCloseAction } from "../../shared/pane-close";
 import { parseProjectList, type ProjectList } from "../../shared/projects";
 import {
@@ -525,6 +526,8 @@ export type StartAgentRequest = {
   model: AgentModel | null;
   effort: string | null;
   waitForShell: boolean;
+  // 起動の後に、このペインの会話を引継ぎ文にして BFF が送る。
+  handoffFrom: string | null;
 };
 
 export type StartAgentFailure =
@@ -536,7 +539,10 @@ export type StartAgentFailure =
   | "timeout"
   | "failed";
 
-export type StartAgentOutcome = { ok: true } | { ok: false; error: StartAgentFailure };
+// handoff は引継ぎ元を指定したときだけ持つ。
+export type StartAgentOutcome =
+  | { ok: true; handoff: HandoffResult | null }
+  | { ok: false; error: StartAgentFailure };
 
 const START_FAILURES: readonly StartAgentFailure[] = [
   "agent_start_failed",
@@ -548,6 +554,16 @@ const START_FAILURES: readonly StartAgentFailure[] = [
 
 export function toStartError(value: unknown): StartAgentFailure {
   return toKnownError(value, START_FAILURES);
+}
+
+// 起動は成功した。引継ぎの結果が読めないときは、送ったか分からないものとして扱う。
+export function toHandoffResult(value: unknown): HandoffResult {
+  const handoff = asRecord(asRecord(value)?.handoff);
+  if (handoff?.result === "sent") return { result: "sent" };
+  if (handoff?.result === "skipped" && typeof handoff.reason === "string") {
+    return { result: "skipped", reason: handoff.reason as HandoffSkip };
+  }
+  return { result: "unknown" };
 }
 
 export type CreatePaneFailure =
@@ -629,7 +645,7 @@ export async function startAgent(
     const response = await client.api.panes[":id"].agent.$post(input, { init: { signal } });
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok) return { ok: false, error: toStartError(body) };
-    return { ok: true };
+    return { ok: true, handoff: request.handoffFrom === null ? null : toHandoffResult(body) };
   } catch {
     // 起動したか確認できない。ペインは残るので、状態を見てからやり直してもらう。
     return { ok: false, error: signal.aborted ? "timeout" : "failed" };

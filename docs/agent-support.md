@@ -10,6 +10,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 - △: 条件付き、または一部だけ
 - ×: 非対応（端末出力で操作する）
 - –: そのエージェントに概念がない
+- 未確認: 実装はあるが、実 Herdr + 実 CLI で確かめていない
 
 | 機能                                     | Pi                       | Claude                  | Codex         | OpenCode        | Antigravity     |
 | ---------------------------------------- | ------------------------ | ----------------------- | ------------- | --------------- | --------------- |
@@ -32,6 +33,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 | 応答待ち（質問・承認）の表示             | △（mypi 拡張、質問のみ） | ○（hwc 起動）           | △（承認のみ） | ×               | ○（質問と承認） |
 | 質問への回答                             | ○（mypi 拡張）           | ○（hwc 起動）           | ×             | ×               | ○（質問のみ）   |
 | ライブ activity                          | △（pi 拡張）             | △（hwc 起動は速度付き） | ×             | ×               | ×               |
+| 別のエージェントへの引継ぎ（送信先）     | 未確認                   | 未確認                  | 未確認        | 未確認          | 未確認          |
 
 - 添付ファイルの UI 自体はエージェントのペインで使える（最初のプロンプトまで会話 ID が付かない Antigravity や Codex でも最初の送信から添付できる）が、hwc は実体を CLI へ渡さず、本文に `<attached_files>` のパス注記を足すだけ。Pi はこの経路を前提にしている（[添付](adr/attachments.md)）。Codex と OpenCode は、それぞれの CLI がそのパスを読めるか次第（[OpenCode 連携](adr/opencode-integration.md)、[Codex 連携](adr/codex-integration.md)）。Claude の注記は `$HWC_STATE_DIR/attachments/<pane-id>/` を指し、チェックアウトの外なので、CLI が読むときに権限確認が出たら端末で承認する（[添付](adr/attachments.md)）。
 - Pi と Codex、Antigravity のフォルダ信頼確認は、専用ビューで「信頼して続行」だけを回答できる（[Codex 連携](adr/codex-integration.md)、[pi 連携](adr/pi-integration.md)、[Antigravity 連携](adr/antigravity-integration.md)）。それ以外の選択肢は端末で行う。
@@ -44,6 +46,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 - ライブ activity は、pi は拡張がセッションの隣に sidecar を書く場合だけ（[pi 連携](adr/pi-integration.md)）、Claude は transcript の進行行から導く（[Claude 連携](adr/claude-integration.md)）。pi は拡張が無いペイン、Claude は形式が読めない版のペインでは表示されない。Claude の生成中の `tok/s` は、hwc が `--plugin-dir` で渡す mod が状態ディレクトリへ書いた速度を重ねる（hwc 起動のペインだけ。[Claude 連携](adr/claude-integration.md)）。
 - Claude のコンテキスト使用量は、同じ mod が書く `{ tokens, window }` を会話のスナップショットに重ねる（hwc 起動のペインだけ。usage の内訳は出さない。[Claude 連携](adr/claude-integration.md)）。1h プロンプトキャッシュの残り時間は、transcript の完了応答から導く（hwc 起動・hwc 外を問わない。[Claude 連携](adr/claude-integration.md)）。入力欄のモデル・エフォートの隣に出す（幅ごとの表示と出さない条件は [Claude の要点](#claude)）
 - 過去の発言の編集は、mypi がセッションに `hwc-capabilities` を残した pi ペインだけ。対象はテキストだけの発言で、添付付き・最後の発言は編集できない（[pi 連携](adr/pi-integration.md)）。
+- 別のエージェントへの引継ぎは、会話ビューを持つペインの + メニュー「別のエージェントで続ける」から始める。同じタブを分割して選んだエージェントを起動し、BFF が中断の注記・`git status --short`・`git diff --stat HEAD`・会話の抜粋（user と agent の本文、16 KiB 以内）を 1 メッセージにして `agent.prompt` で送る（[入力](adr/agent-input.md)、[起動](adr/agent-launch.md)）。会話ビューの要件は引継ぎ元だけに課し、送信先は最初の送信まで会話 ID の無い Codex と Antigravity も選べる。引継ぎ元が `working` の間は項目が無効になる。送るのは、引継ぎ元と新しいペインが同じ Git のチェックアウトで、起動の間に引継ぎ元が変わっていないときだけ。非 Git のチェックアウトでは送らない。送らなかったときと、届いたか分からないとき（再送しない）は、新しいペインに通知を出す。送信先が初回の確認画面で止まると Herdr が拒否し、送らない。表の○は、実機で起動直後の送信が通ったことを確かめた送信先にだけ付ける
 - コマンド候補のガードは会話スナップショットに依存する。Codex は context が無いため履歴の小ささは効かないが、compaction の区切りは取れるので圧縮済みの判定は効く。Claude は compaction の区切りが取れるので圧縮済みの判定が効き、hwc 起動時だけ context があるので履歴の小ささも効く。空の会話では `/new` と `/compact` の候補が消える。OpenCode は圧縮済みの判定がほぼ効かない（[pi 連携](adr/pi-integration.md)、[Claude 連携](adr/claude-integration.md)）。
 
 ## エージェント別の要点
@@ -125,6 +128,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 | フォルダ信頼確認（Codex / Pi）          | `src/client/confirmation.ts`、`src/server/folder-trust.ts`                                                                                                                                             |
 | 承認（permission prompt）のカード       | `src/server/permission-prompt.ts`、`src/client/PanePermission.tsx`                                                                                                                                     |
 | 過去の発言の編集                        | `src/server/routes/edit-message.ts`、`src/client/edit.ts`、`src/shared/rewind.ts`                                                                                                                      |
+| 別のエージェントへの引継ぎ              | `src/server/handoff.ts`、`src/server/handoff-text.ts`、`src/shared/handoff.ts`、`src/client/handoff.ts`                                                                                                |
 | 添付・引用・activity の UI 分岐         | `src/client/PaneDetail.tsx`                                                                                                                                                                            |
 | E2E の架空データ                        | `e2e/fixtures/scenario.ts`、`e2e/fake-*.ts`、[docs/e2e.md](e2e.md)                                                                                                                                     |
 

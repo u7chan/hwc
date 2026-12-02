@@ -2,6 +2,7 @@ import { composeInputText } from "../../shared/attachments";
 import { attachmentExists, attachmentFilePath } from "../attachments";
 import { createPaneCloser } from "../close-pane";
 import { createExitCleanup } from "../exit-cleanup";
+import { createHandoff, type HandoffBaseline } from "../handoff";
 import { createPane, startAgentInPane } from "../create-pane";
 import { exceedsTextLimit, TEXT_TOO_LONG, TEXT_WITH_ATTACHMENTS_TOO_LONG } from "../herdr/panes";
 import {
@@ -38,7 +39,19 @@ export function createPanesHandlers(ctx: AppContext) {
     resolvePane,
     resolveState,
     paneFailure,
+    git,
+    chat,
+    opencode,
+    codex,
+    agy,
   } = ctx;
+
+  const handoff = createHandoff({
+    store,
+    panes,
+    git,
+    chats: { pi: chat, claude, codex, opencode, agy },
+  });
 
   const exitCleanup = createExitCleanup(store, panes, (paneId) => {
     launchModels.forget(paneId);
@@ -406,6 +419,11 @@ export function createPanesHandlers(ctx: AppContext) {
       // 画面が古い・TUI から先に起動された場合の取りこぼしを、Herdr を呼ぶ前に止める。
       if (pane.agent !== null) return c.json({ error: "pane_not_shell" }, 409);
 
+      // 引継ぎ元は起動の前に読む。起動を待つ間の変化を、送信の直前に見つけるため。
+      const { handoffFrom } = request.value;
+      let baseline: HandoffBaseline | null = null;
+      if (handoffFrom !== null) baseline = await handoff.baseline(handoffFrom, paneId);
+
       try {
         const failure = await startAgentInPane(
           panes,
@@ -423,8 +441,17 @@ export function createPanesHandlers(ctx: AppContext) {
           request.value.model,
           request.value.effort ?? null,
         );
-        // 取り直しは pane.updated に任せる。
-        return c.json({ ok: true });
+        if (baseline === null) {
+          // 取り直しは pane.updated に任せる。
+          return c.json({ ok: true });
+        }
+        const result = await handoff.send(paneId, baseline);
+        if (result.result === "sent") {
+          // 送信と同じく、transcript ができた可能性を受けて見つからない記憶を捨てる。
+          const source = store.chatSource(paneId);
+          if (source?.agent === "claude") claude?.forgetMissing?.(source.sessionId);
+        }
+        return c.json({ ok: true, handoff: result });
       } catch (error) {
         // 前景でコマンドが動いている。クライアントの 3 秒ポーリングが古い場合に届く。
         if (error instanceof HerdrError && error.code === "agent_pane_busy") {
