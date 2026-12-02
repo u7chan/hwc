@@ -3,8 +3,10 @@ import { parseAnsi } from "./ansi";
 const COMPOSER = /^›(?: |$)/u;
 const ENTRY = /^• /u;
 const HEADER = /^ {2}>_ OpenAI Codex\b/u;
-const WORKING = /^• Working \(\d+[hms](?: \d+[hms])* • esc to interrupt\)/u;
+// 見出しは推論の要約に差し替わり、折り返すことがある。割り込みの案内は出ない版もある。
+const PROGRESS = /^• .+ \(\d+[hms](?: \d+[hms])*(?: • esc to interrupt)?\)(?: · .*)?$/u;
 const COMPLETED = /^ {2}Worked for \d+[hms]/u;
+const PENDING = /^• (?:Messages to be submitted\b|Queued follow-up inputs\b)/u;
 const HINTS = "for shortcuts";
 
 function visible(line: string): string {
@@ -57,25 +59,31 @@ function samePrompt(echo: readonly string[], prompt: string): boolean {
   return shown !== "" && normalized(prompt).startsWith(shown);
 }
 
-// 出力が画面を埋めると進捗行は消えるので、あるときだけ末尾から外す。狭い画面では
-// 進捗行も折り返すため、2 字下げの続きもまとめて外す。
-function progressEnd(lines: readonly string[], composer: number): number {
+// 進捗行と、その下に描かれる保留メッセージの節。どちらも 2 字下げの続きを伴う。
+function trimIndented(
+  lines: readonly string[],
+  end: number,
+  header: RegExp,
+  blanks: boolean,
+): number {
+  if (end > 0 && header.test(lines[end - 1]!)) return end - 1;
+  let top = end;
+  while (top > 0 && (lines[top - 1] === "" ? blanks : /^ {2}\S/u.test(lines[top - 1]!))) top -= 1;
+  return top < end && top > 0 && header.test(lines[top - 1]!) ? top - 1 : end;
+}
+
+// 出力が画面を埋めると進捗行は消えるので、あるときだけ末尾から外す。完了行・進捗行・
+// 保留メッセージはこの順で積み重なる。
+function chromeEnd(lines: readonly string[], composer: number): number {
   let end = composer;
-  while (end > 0 && lines[end - 1] === "") end -= 1;
-  if (end > 0 && COMPLETED.test(lines[end - 1]!)) {
-    end -= 1;
+  for (;;) {
     while (end > 0 && lines[end - 1] === "") end -= 1;
-    return end;
+    const before = end;
+    if (end > 0 && COMPLETED.test(lines[end - 1]!)) end -= 1;
+    else end = trimIndented(lines, end, PENDING, true);
+    if (end === before) end = trimIndented(lines, end, PROGRESS, false);
+    if (end === before) return end;
   }
-  if (end > 0 && WORKING.test(lines[end - 1]!)) {
-    end -= 1;
-  } else {
-    let top = end;
-    while (top > 0 && /^ {2}\S/u.test(lines[top - 1]!)) top -= 1;
-    if (top < end && top > 0 && WORKING.test(lines[top - 1]!)) end = top - 1;
-  }
-  while (end > 0 && lines[end - 1] === "") end -= 1;
-  return end;
 }
 
 export function codexLiveOutput(screen: string, prompt: string): string | null {
@@ -84,7 +92,7 @@ export function codexLiveOutput(screen: string, prompt: string): string | null {
   const composer = composerStart(lines);
   if (composer < 0) return null;
 
-  let end = progressEnd(lines, composer);
+  let end = chromeEnd(lines, composer);
 
   const anchor = lines.findLastIndex((line, index) => index < end && COMPOSER.test(line));
   let start = 0;

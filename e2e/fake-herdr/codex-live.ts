@@ -11,7 +11,7 @@ const COMPOSER = [
   "  ← for agents · ? for shortcuts",
 ];
 
-// 実 Codex は生成中の本文を保存せず、画面にだけ出す（docs/adr/codex-integration.md）。
+// 実 Codex は生成中の本文を保存せず、画面にだけ出す（docs/agent-support.md）。
 // この fixture は画面の本文だけを進め、確定した応答はテストの最後に thread へ書く。
 function screen(prompt: string, body: string, working: boolean): string {
   return [
@@ -20,7 +20,14 @@ function screen(prompt: string, body: string, working: boolean): string {
     "",
     "",
     ...(body === "" ? [] : [body, ""]),
-    ...(working ? ["", "• Working (2s • esc to interrupt)"] : []),
+    ...(working
+      ? [
+          "",
+          "• 灯台を確認しています。 (2s • esc to interrupt)",
+          "• Messages to be submitted after next tool call",
+          "  ↳ 追加の指示です。",
+        ]
+      : []),
     "",
     "",
     ...COMPOSER,

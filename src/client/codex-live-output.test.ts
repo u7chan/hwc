@@ -30,6 +30,56 @@ test("the reply is shown while the output has filled the transcript and the prog
   expect(codexLiveOutput(screen(answer, false), "港の様子を教えてください")).toBe(answer);
 });
 
+test("a progress line whose header is a reasoning summary is not part of the reply", () => {
+  const header = "• Checking the lighthouse. (3s • esc to interrupt)";
+  const answer = "• 灯台の明かりを確認しています。";
+  expect(
+    codexLiveOutput(
+      screen(answer).replace("• Working (3s • esc to interrupt)", header),
+      "港の様子を教えてください",
+    ),
+  ).toBe(answer);
+});
+
+test("a reasoning summary alone is not shown as the reply", () => {
+  const header = "• Checking the lighthouse. (3s • esc to interrupt)";
+  const frame = screen("").replace("• Working (3s • esc to interrupt)", header);
+  expect(codexLiveOutput(frame, "港の様子を教えてください")).toBeNull();
+});
+
+test("a pending message below the progress line is not part of the reply", () => {
+  const answer = "• 灯台の明かりを確認しています。";
+  const pending = [
+    "• Working (12s • esc to interrupt)",
+    "• Messages to be submitted after next tool call",
+    "  ↳ 追加の指示です。",
+  ].join("\n");
+  const frame = screen(answer).replace("• Working (3s • esc to interrupt)", pending);
+  expect(codexLiveOutput(frame, "港の様子を教えてください")).toBe(answer);
+});
+
+test("a pending message without a visible progress line is not part of the reply", () => {
+  const answer = "• 灯台の明かりを確認しています。";
+  const pending = [
+    "• Messages to be submitted at end of turn",
+    "  ↳ 追加の指示です。",
+    "  ↳ もう一つの指示です。",
+  ].join("\n");
+  const frame = screen(answer, false).replace("\n\n" + COMPOSER, `\n\n${pending}\n\n${COMPOSER}`);
+  expect(codexLiveOutput(frame, "港の様子を教えてください")).toBe(answer);
+});
+
+test("queued follow-up inputs are not part of the reply", () => {
+  const answer = "• 灯台の明かりを確認しています。";
+  const queued = [
+    "• Working (12s • esc to interrupt) · 1 background terminal running",
+    "• Queued follow-up inputs",
+    "  ↳ 追加の指示です。",
+  ].join("\n");
+  const frame = screen(answer).replace("• Working (3s • esc to interrupt)", queued);
+  expect(codexLiveOutput(frame, "港の様子を教えてください")).toBe(answer);
+});
+
 test("a completion line after the reply is not part of the reply", () => {
   const answer = "• 灯台の明かりを確認しました。";
   const frame = [
