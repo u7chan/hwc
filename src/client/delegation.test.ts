@@ -74,6 +74,7 @@ function workspacesState(
     focusedTabId: first === undefined ? null : `${first.id}:t1`,
     focusedPaneId: first?.tabs[0]?.[0]?.id ?? null,
     activeOrder: [],
+    version: 1,
     workspaces: layers,
     times: { workingSince: {}, finishedAt: {} },
   };

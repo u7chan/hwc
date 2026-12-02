@@ -9,6 +9,7 @@ function stateWith(pane: PaneState | null): AppState {
     focusedTabId: "w1:t1",
     focusedPaneId: "w1:p1",
     activeOrder: [],
+    version: 1,
     times: NO_TIMES,
     workspaces: [
       {

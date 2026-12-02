@@ -48,6 +48,7 @@ test("targets come from the snapshot and skip spaces without a branch", () => {
     focusedTabId: null,
     focusedPaneId: null,
     activeOrder: [],
+    version: 1,
     times: NO_TIMES,
     workspaces: [
       workspace({}),

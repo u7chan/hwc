@@ -226,7 +226,7 @@ test("PUT /api/active-order saves the order and shares it with every client", as
   });
 
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ ok: true });
+  expect(await response.json()).toEqual({ ok: true, version: 1 });
   expect(saved).toEqual([["w2", "w1"]]);
   // Herdr の状態ではないので読み直さず、手元の状態を配り直す。
   expect(store.republishCount()).toBe(1);

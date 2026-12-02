@@ -31,6 +31,7 @@ export const state: AppState = {
   focusedTabId: "w1:t1",
   focusedPaneId: "w1:p1",
   activeOrder: [],
+  version: 1,
   times: NO_TIMES,
   workspaces: [
     {
@@ -245,8 +246,9 @@ export function createFakeStore(
     breakObservation: () => {},
     republish: () => {
       republishes += 1;
-      if (current === null) return;
+      if (current === null) return null;
       for (const listener of listeners) listener(current, false);
+      return current;
     },
     chatSource: (paneId) => sources.get(paneId) ?? null,
     workspaceRoot: () => null,

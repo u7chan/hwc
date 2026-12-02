@@ -83,6 +83,7 @@ function app(...workspaces: WorkspaceState[]): AppState {
     focusedTabId: null,
     focusedPaneId: null,
     activeOrder: [],
+    version: 1,
     times: NO_TIMES,
     workspaces,
   };
@@ -338,6 +339,7 @@ test("the saved order rules the bands and spaces it does not know follow the sta
     ),
     // 閉じたスペースの id が残っていても、一覧には出ているスペースだけを並べる。
     activeOrder: ["w3", "gone", "w1"],
+    version: 1,
   };
 
   expect(activeGroups(state).map((group) => group.workspace.id)).toEqual(["w3", "w1", "w2"]);

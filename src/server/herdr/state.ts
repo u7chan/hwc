@@ -26,6 +26,8 @@ export type AppState = SnapshotState & {
   times: PaneTimes;
   // アクティブ一覧の帯の表示順。空なら Herdr の順で並ぶ。全端末で共有する hwc の状態。
   activeOrder: readonly string[];
+  // 公開した版。購読者へ流すたびに 1 つ進み、中身が同じなら進まない。BFF の起動ごとに数え直す。
+  version: number;
 };
 
 // BFF の複数のモジュールから引くので、状態の型の隣に置く。
@@ -137,7 +139,8 @@ export type StateStore = {
   get: () => AppState | null;
   refresh: () => Promise<AppState>;
   // アクティブ一覧の並びだけが変わったときに配り直す。Herdr は読み直さない。
-  republish: () => void;
+  // 状態をまだ取得していなければ何もせず null。
+  republish: () => AppState | null;
   // 観測の切れ目を立てる。次の publish が 1 回だけ消費し、その遷移は記録しない。
   // 購読が切れた後と取得に失敗した後に、落ちた遷移を観測したことにしないために使う。
   breakObservation: () => void;
@@ -284,6 +287,7 @@ export function createStateStore(options: {
   // 最後に購読者へ流した状態。cwd とブランチを追う取り直しでは、内容が変わらないことが
   // 多い。同じ状態を SSE に流し直すと、端末が間隔ごとに全体を描き直す（docs/adr/herdr-socket.md）。
   let published: string | null = null;
+  let version = 0;
   let times: PaneTimes = NO_TIMES;
   // ターンの観測状態。クライアントへは渡さず、永続化もしない（docs/adr/claude-integration.md）。
   let turns = new Map<string, PaneTurn>();
@@ -339,6 +343,17 @@ export function createStateStore(options: {
     return order.filter((id) => known.has(id));
   };
 
+  // 版は中身と対で決める。同じ中身なら前に公開した版を使い、送るときに数え直さない。
+  const stamp = (content: Omit<AppState, "version">): { state: AppState; changed: boolean } => {
+    const serialized = JSON.stringify(content);
+    const changed = serialized !== published;
+    if (changed) {
+      published = serialized;
+      version += 1;
+    }
+    return { state: { ...content, version }, changed };
+  };
+
   const publish = async (): Promise<AppState> => {
     // 切れ目は取得の前に消費する。取得中に立った切れ目は、次の取得が消費する。
     const observing = !breakPending;
@@ -357,11 +372,11 @@ export function createStateStore(options: {
     saveTimes(next);
     const repo = await withRepo(next, options.git, roots);
     const branched = await withBranches(repo, options.branch, roots);
-    const state: AppState = {
+    const { state, changed } = stamp({
       ...(await withSync(branched, options.git, roots)),
       times,
       activeOrder: readOrder(next),
-    };
+    });
     if (retryTimer) {
       clearTimeout(retryTimer);
       retryTimer = null;
@@ -371,9 +386,7 @@ export function createStateStore(options: {
     sources = toChatSources(snapshot);
     workspacePaths = roots;
     paneRoots = toPaneRoots(snapshot, roots);
-    const serialized = JSON.stringify(state);
-    if (serialized === published) return state;
-    published = serialized;
+    if (!changed) return state;
     for (const listener of listeners) listener(state, observing);
     return state;
   };
@@ -413,14 +426,13 @@ export function createStateStore(options: {
     get: () => current,
     refresh,
     republish: () => {
-      if (current === null) return;
+      if (current === null) return null;
       // 中身は同じで並びだけが変わる。遷移を観測していないものとして流す。
-      const state: AppState = { ...current, activeOrder: readOrder(current) };
-      const serialized = JSON.stringify(state);
-      if (serialized === published) return;
+      const { version: _version, ...content } = current;
+      const { state, changed } = stamp({ ...content, activeOrder: readOrder(current) });
       current = state;
-      published = serialized;
-      for (const listener of listeners) listener(state, false);
+      if (changed) for (const listener of listeners) listener(state, false);
+      return state;
     },
     breakObservation: () => {
       breakPending = true;

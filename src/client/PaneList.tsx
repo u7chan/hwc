@@ -1,11 +1,20 @@
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { ChevronLeftIcon } from "./icons";
 import { ActivePaneList, NoPanes, spaceId } from "./list/active";
-import type { ListFeedback } from "./list/types";
-import { moveToTopPlan, orderUnits, unitIndex } from "./order";
+import { orderSections, sectionOffsets, slideSections } from "./list/reorder-flip";
+import { moveToTopPlan, orderUnits } from "./order";
 import { ScopeBar } from "./list/scope";
 import { TreePaneList } from "./list/tree";
-import type { PaneListProps } from "./list/types";
+import type { PaneListProps, ReorderRequest } from "./list/types";
+import {
+  afterResponse,
+  intendedGroups,
+  intendedWorkspaces,
+  isSettled,
+  newIntent,
+  orderShifted,
+  type ReorderIntent,
+} from "./reorder";
 import { activeGroups, type ActiveGroup, type ListScope } from "./scope";
 import { revealScrollDelta } from "./scroll";
 import { countPanes, groupWorkspaces } from "./select";
@@ -36,132 +45,142 @@ export function PaneList(props: PaneListProps) {
   const positions = useRef(new Map<ListScope, number>());
 
   // 一覧の知らせは両方のスコープで 1 か所に出す。並べ替えの失敗も先頭移動の失敗も
-  // 同じ面に落とす。ツリーもアクティブもドラッグから書く。
+  // 同じ面に落とす。
   const [notice, setNotice] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
-  const feedback: ListFeedback = { onNotice: setNotice, onAnnounce: setAnnouncement };
 
-  // メニューの「先頭へ移動」で、状態が新しい順序で描かれる前の位置を控える。
-  const pendingMove = useRef<{
-    order: string;
-    workspaceId: string;
+  // 並べ替えの意図。一覧ごとに 1 つだけ持ち、スコープを切り替えても残す。描くときは
+  // 最新のスナップショットに当て、外すまで次の並べ替えを受け付けない。
+  const [treeIntent, setTreeIntent] = useState<ReorderIntent | null>(null);
+  const [activeIntent, setActiveIntent] = useState<ReorderIntent | null>(null);
+  const stream = props.stream;
+  const shownWorkspaces =
+    treeIntent === null || isSettled(treeIntent, stream)
+      ? null
+      : intendedWorkspaces(props.state, treeIntent);
+  const serverGroups = activeGroups(props.state);
+  const shownGroups =
+    activeIntent === null || isSettled(activeIntent, stream)
+      ? null
+      : intendedGroups(serverGroups, activeIntent);
+  // 外した意図は捨てる。当てられなくなった帯が後で戻っても、意図は戻さない。
+  if (treeIntent !== null && shownWorkspaces === null) setTreeIntent(null);
+  if (activeIntent !== null && shownGroups === null) setActiveIntent(null);
+  const listState =
+    shownWorkspaces === null ? props.state : { ...props.state, workspaces: shownWorkspaces };
+  const groups = shownGroups ?? serverGroups;
+
+  // 確定の直前の位置。確定した後の最初の描画で、ここから新しい位置へ滑らせる。
+  const committed = useRef<{
     offsets: ReadonlyMap<string, number>;
+    liftedKey: string;
+    revealFirst: boolean;
   } | null>(null);
-  const handledMove = useRef(0);
-  const orderKey = props.state.workspaces.map((workspace) => workspace.id).join("\n");
 
-  const readOffsets = (): ReadonlyMap<string, number> => {
-    const offsets = new Map<string, number>();
-    for (const node of scroll.current?.querySelectorAll<HTMLElement>("[data-order-key]") ?? []) {
-      const key = node.dataset.orderKey;
-      if (key !== undefined) offsets.set(key, node.offsetTop);
-    }
-    return offsets;
+  const startReorder = (scope: ListScope, request: ReorderRequest, revealFirst = false) => {
+    const pending = scope === "all" ? shownWorkspaces : shownGroups;
+    const node = scroll.current;
+    if (pending !== null || node === null) return;
+    const setIntent = scope === "all" ? setTreeIntent : setActiveIntent;
+    const mine = newIntent(request.moved, request.before, stream);
+    committed.current = {
+      offsets: sectionOffsets(orderSections(node)),
+      liftedKey: request.liftedKey,
+      revealFirst,
+    };
+    setIntent(mine);
+    setNotice(null);
+    void request.send().then((outcome) => {
+      // 遅れて返った応答で、別の意図を書き換えない。
+      setIntent((current) => (current === mine ? afterResponse(mine, outcome) : current));
+      if (outcome.ok) setAnnouncement(request.announce);
+      else setNotice("並べ替えを保存できませんでした。");
+    });
   };
 
   // 送る単位はドラッグと同じリポジトリ束。メニューはワークスペースを指すが、
   // 1 つだけ動かすと「すべて」の束が割れる。
+  const handledMove = useRef(0);
   useLayoutEffect(() => {
     const request = props.moveToTop;
     if (request === null || handledMove.current === request.token) return;
     handledMove.current = request.token;
-    const plan = moveToTopPlan(
-      orderUnits(groupWorkspaces(props.state.workspaces), props.state.workspaces),
-      request.workspaceId,
-    );
-    if (plan === null) {
-      props.onMoveToTopHandled();
-      return;
-    }
-    const label =
-      props.state.workspaces.find((workspace) => workspace.id === request.workspaceId)?.label ?? "";
-    pendingMove.current = {
-      order: orderKey,
-      workspaceId: request.workspaceId,
-      offsets: readOffsets(),
-    };
     // 要求は 1 回で使い切る。一覧が作り直されたときに、古い要求で動かさない。
     props.onMoveToTopHandled();
-    setNotice(null);
-    void props.onMoveWorkspaces(plan.ids, plan.beforeWorkspaceId).then(
-      (ok) => {
-        if (ok) setAnnouncement(`${label} を先頭に移動しました`);
-        else {
-          pendingMove.current = null;
-          setNotice("並べ替えを保存できませんでした。");
-        }
+    const units = orderUnits(groupWorkspaces(listState.workspaces), listState.workspaces);
+    const plan = moveToTopPlan(units, request.workspaceId);
+    if (plan === null) return;
+    const label =
+      listState.workspaces.find((workspace) => workspace.id === request.workspaceId)?.label ?? "";
+    startReorder(
+      "all",
+      {
+        moved: plan.ids,
+        before: plan.beforeWorkspaceId,
+        liftedKey: units.find((unit) => unit.ids === plan.ids)?.key ?? "",
+        announce: `${label} を先頭に移動しました`,
+        send: () => props.onMoveWorkspaces(plan.ids, plan.beforeWorkspaceId),
       },
-      () => {
-        pendingMove.current = null;
-        setNotice("並べ替えを保存できませんでした。");
-      },
+      true,
     );
   }, [props.moveToTop]);
 
-  // 先頭へ動いた束を、動く前の位置から新しい位置へ滑らせる。行と同じく、
-  // 位置は offsetTop なのでスクロール位置に影響されない。
+  // 演出するのは、意図を置いたときと外したときだけ。意図を保ったまま届いた更新では
+  // 動かさない。外したときは、残ったブロックの順が変わった場合だけ滑らせる。
+  const shown = props.scope === "all" ? shownWorkspaces : shownGroups;
+  const flip = useRef<{
+    scope: ListScope;
+    pending: boolean;
+    order: readonly string[];
+    offsets: ReadonlyMap<string, number> | null;
+    liftedKey: string | null;
+  } | null>(null);
   useLayoutEffect(() => {
-    const pending = pendingMove.current;
-    if (pending === null || pending.order === orderKey) return;
-
-    const units = orderUnits(groupWorkspaces(props.state.workspaces), props.state.workspaces);
-    const index = unitIndex(units, pending.workspaceId);
-    // 移動した束が消えたら、もう動かせない。保留を捨てる。
-    if (index === null) {
-      pendingMove.current = null;
-      return;
-    }
-    // まだ先頭でないなら、作成・削除など別の変化で順序が変わっただけ。ここで保留を
-    // 消すと、同じ移動の結果が届いたときに FLIP が出ない。位置を控え直して待つ。
-    if (index > 0) {
-      pendingMove.current = { ...pending, order: orderKey, offsets: readOffsets() };
-      return;
-    }
-    pendingMove.current = null;
     const node = scroll.current;
-    const bodyNode = body.current;
-    if (node === null || bodyNode === null) return;
+    if (node === null) return;
+    const sections = orderSections(node);
+    const order = sections.map((section) => section.dataset.orderKey ?? "");
+    const pending = shown !== null;
+    const previous = flip.current?.scope === props.scope ? flip.current : null;
+    // 「先頭へ移動」は layout effect から確定するので、意図を描く前の描画でも控えが立っている。
+    // 意図を描いた描画まで残す。
+    const start = pending ? committed.current : null;
+    if (pending) committed.current = null;
+    let liftedKey = previous?.liftedKey ?? null;
 
-    const sections = Array.from(node.querySelectorAll<HTMLElement>("[data-order-key]"));
-    const first = sections[0];
-    // メニューを押した帯があれば、そのカードを浮かせる。ツリーでは動いたブロックが先頭。
-    const liftedNode =
-      sections.find((section) => section.dataset.orderKey === pending.workspaceId) ?? first;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // 先頭へ移った束は、スクロールしていると画面の外に残る。先頭に寄せて結果を見せる。
-    if (first !== undefined && first.offsetTop < node.scrollTop) {
-      const padding = Number.parseFloat(getComputedStyle(bodyNode).paddingTop) || 0;
-      node.scrollTo({
-        top: Math.max(0, first.offsetTop - padding),
-        behavior: reduced ? "auto" : "smooth",
-      });
+    if (previous?.pending === false && start !== null) {
+      liftedKey = start.liftedKey;
+      if (start.revealFirst) revealFirst(node, sections[0]);
+      slideSections(sections, start.offsets, liftedKey);
+    } else if (
+      previous?.pending === true &&
+      !pending &&
+      previous.offsets !== null &&
+      orderShifted(previous.order, order)
+    ) {
+      slideSections(sections, previous.offsets, liftedKey);
     }
-    if (reduced) return;
 
-    for (const section of sections) {
-      const key = section.dataset.orderKey;
-      const before = key === undefined ? undefined : pending.offsets.get(key);
-      if (before === undefined) continue;
-      const delta = before - section.offsetTop;
-      if (Math.abs(delta) < 1 || typeof section.animate !== "function") continue;
-
-      const lifted = section === liftedNode;
-      section.style.position = "relative";
-      section.style.zIndex = lifted ? "2" : "1";
-      if (lifted) section.dataset.reorderLifted = "true";
-      const cleanup = () => {
-        section.style.position = "";
-        section.style.zIndex = "";
-        delete section.dataset.reorderLifted;
-      };
-      const animation = section.animate(
-        [{ transform: `translateY(${delta}px)` }, { transform: "none" }],
-        { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" },
-      );
-      animation.onfinish = cleanup;
-      animation.oncancel = cleanup;
-    }
+    flip.current = {
+      scope: props.scope,
+      pending,
+      order,
+      offsets: pending ? sectionOffsets(sections) : null,
+      liftedKey: pending ? liftedKey : null,
+    };
   });
+
+  // 先頭へ移った束は、スクロールしていると画面の外に残る。先頭に寄せて結果を見せる。
+  const revealFirst = (node: HTMLDivElement, first: HTMLElement | undefined) => {
+    const bodyNode = body.current;
+    if (first === undefined || bodyNode === null || first.offsetTop >= node.scrollTop) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const padding = Number.parseFloat(getComputedStyle(bodyNode).paddingTop) || 0;
+    node.scrollTo({
+      top: Math.max(0, first.offsetTop - padding),
+      behavior: reduced ? "auto" : "smooth",
+    });
+  };
 
   const changeScope = (next: ListScope) => {
     if (scroll.current) positions.current.set(props.scope, scroll.current.scrollTop);
@@ -275,9 +294,6 @@ export function PaneList(props: PaneListProps) {
 
   if (countPanes(props.state) === 0) return <NoPanes />;
 
-  // 件数は一覧に出ている帯（スペース）の数。行を数え直さず、同じ束をそのまま使う。
-  const groups = activeGroups(props.state);
-
   // 帯からの移動は、いまの active の位置を控えてからスコープを切り替える。
   const revealWorkspace = (workspaceId: string) => {
     changeScope("all");
@@ -314,7 +330,11 @@ export function PaneList(props: PaneListProps) {
           <p class="hwc-visually-hidden" role="status">
             {announcement}
           </p>
-          {renderList({ ...props, onRevealWorkspace: revealWorkspace }, groups, feedback)}
+          {renderList(
+            { ...props, state: listState, onRevealWorkspace: revealWorkspace },
+            groups,
+            (request) => startReorder(props.scope, request),
+          )}
         </div>
       </div>
     </>
@@ -322,11 +342,15 @@ export function PaneList(props: PaneListProps) {
 }
 
 // 並べ方の分岐はここ 1 か所。active の行はツリーと前提が違う。
-function renderList(props: PaneListProps, groups: readonly ActiveGroup[], feedback: ListFeedback) {
+function renderList(
+  props: PaneListProps,
+  groups: readonly ActiveGroup[],
+  onReorder: (request: ReorderRequest) => void,
+) {
   switch (props.scope) {
     case "active":
-      return <ActivePaneList {...props} groups={groups} {...feedback} />;
+      return <ActivePaneList {...props} groups={groups} onReorder={onReorder} />;
     case "all":
-      return <TreePaneList {...props} {...feedback} />;
+      return <TreePaneList {...props} onReorder={onReorder} />;
   }
 }
