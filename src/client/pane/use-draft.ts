@@ -9,12 +9,10 @@ export type UseDraft = {
 
 type PendingDraft = { owner: symbol; text: string };
 
-// 同一セッション内で、まだ localStorage に書いていない最新の下書き。ペインを切り替えると
-// 入力欄はアンマウントされ、Preact の passive cleanup は新しいインスタンスの render より
-// 後に走る。cleanup の書き込みだけに任せると、開き直したインスタンスが古い値（空）を
-// 読む。入力のたびにメモリへ置き、次のインスタンスはここから復元する。
-// owner は書いたインスタンス。遅れて届いた送信成功の clearDraft が、開き直した別の
-// インスタンスの下書きを消さないようにする。
+// まだ localStorage に書いていない最新の下書き。ペインを切り替えると、Preact の passive cleanup は
+// 新しいインスタンスの render より後に走る。cleanup の書き込みだけに任せると、開き直した
+// インスタンスが古い値（空）を読む。owner は書いたインスタンスで、遅れて届いた送信成功の
+// clearDraft が、開き直した別のインスタンスの下書きを消さないための照合に使う。
 const pendingDrafts = new Map<string, PendingDraft>();
 
 // 下書きはペインごとに残す。書きかけのまま一覧へ戻っても消えない。
