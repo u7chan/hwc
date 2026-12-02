@@ -95,6 +95,21 @@ test("claude は対象の種類と複数形で語が変わる", () => {
   expect(parseBackgroundTasks("claude", "  ⏵⏵ auto mode on · 2 background tasks")).toBe(2);
 });
 
+test("claude は種類が混ざるとき、区切って並んだ数を合計する", () => {
+  // バイナリの footer は種類ごとの pill を ", " でつなぐ。シェルとモニターが同時に走ると
+  // `2 shells, 1 monitor` になり、片方だけの形では読めない。
+  expect(
+    parseBackgroundTasks("claude", "  ⏵⏵ auto mode on · 2 shells, 1 monitor · ↓ to manage"),
+  ).toBe(3);
+  expect(parseBackgroundTasks("claude", "  ⏵⏵ auto mode on · 1 shell, 1 monitor")).toBe(2);
+  expect(
+    parseBackgroundTasks(
+      "claude",
+      "  ⏵⏵ auto mode on · 2 background agents, 1 background task · ↓ to manage",
+    ),
+  ).toBe(3);
+});
+
 test("codex の background terminal の行から読む", () => {
   expect(parseBackgroundTasks("codex", CODEX_RUNNING)).toBe(1);
   // 実機（0.173.0）で 2 つ走らせたときの行。数に合わせて複数形になる。
