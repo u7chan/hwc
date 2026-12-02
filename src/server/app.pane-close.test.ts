@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { HerdrError } from "./herdr/socket";
+import type { AppState } from "./herdr/state";
 import {
   state,
   workingState,
@@ -8,6 +9,7 @@ import {
   twoChatPanesState,
   createFakeStore,
   createTestApp,
+  removeAgent,
 } from "./app.test-helpers";
 
 test("POST /api/panes/:id/close closes the pane by id", async () => {
@@ -55,29 +57,36 @@ test.each([state, chatState, workingState])(
   },
 );
 
-test.each(["close", "exit"])(
-  "%s refreshes before checking the action, but not after sending it",
-  async (action) => {
-    let refreshes = 0;
-    const initial = action === "close" ? twoChatPanesState : chatState;
-    const store = createFakeStore(initial);
-    const { app } = createTestApp({
-      store: {
-        ...store,
-        refresh: async () => {
-          refreshes += 1;
-          return initial;
-        },
+test("close refreshes before checking the action, but not after sending it", async () => {
+  let refreshes = 0;
+  const store = createFakeStore(twoChatPanesState);
+  const { app } = createTestApp({
+    store: {
+      ...store,
+      refresh: async () => {
+        refreshes += 1;
+        return twoChatPanesState;
       },
-    });
-    const response = await app.request(`/api/panes/w1:p1/${action}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-    });
-    expect(response.status).toBe(200);
-    expect(refreshes).toBe(1);
-  },
-);
+    },
+  });
+  const response = await app.request("/api/panes/w1:p1/close", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+  });
+  expect(response.status).toBe(200);
+  expect(refreshes).toBe(1);
+});
+
+test("exit refreshes before checking the action, then once more to see the agent gone", async () => {
+  const store = createFakeStore(chatState);
+  const { app } = createTestApp({ store });
+  const response = await app.request("/api/panes/w1:p1/exit", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+  });
+  expect(response.status).toBe(200);
+  expect(store.refreshCount()).toBe(2);
+});
 
 test("close rechecks a stale snapshot and refuses what is now the last pane", async () => {
   const seen: string[] = [];
@@ -192,6 +201,7 @@ test("exit requests agent shutdown while leaving the last pane and selection int
     panes: {
       exit: async (options) => {
         seen.push(options);
+        removeAgent(store, options.paneId);
       },
     },
   });
@@ -201,16 +211,18 @@ test("exit requests agent shutdown while leaving the last pane and selection int
   });
   expect(response.status).toBe(200);
   expect(seen).toEqual([{ paneId: "w1:p1" }]);
-  expect(store.get()).toEqual(chatState);
+  const after = store.get()!;
+  expect(after.focusedPaneId).toBe(chatState.focusedPaneId);
+  expect(after.workspaces[0]!.tabs[0]!.panes.map((item) => [item.id, item.agent])).toEqual([
+    ["w1:p1", null],
+  ]);
 });
 
-test("exit clears the old agent screen after the pane is back to a shell", async () => {
-  const store = createFakeStore(chatState);
+test("exit clears the old agent screen once the agent has left", async () => {
   const cleared: string[] = [];
   const { app } = createTestApp({
-    store,
+    state: chatState,
     panes: {
-      exit: async () => {},
       clear: async ({ paneId }) => {
         cleared.push(paneId);
       },
@@ -221,26 +233,92 @@ test("exit clears the old agent screen after the pane is back to a shell", async
     headers: { "content-type": "application/json" },
   });
   expect(response.status).toBe(200);
+  expect(cleared).toEqual(["w1:p1"]);
+});
+
+test("an exit that could not be confirmed is a 504", async () => {
+  const { app } = createTestApp({
+    state: chatState,
+    panes: {
+      exit: async () => {
+        throw new HerdrError("agent_exit_unconfirmed", "still running");
+      },
+    },
+  });
+  const response = await app.request("/api/panes/w1:p1/exit", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+  });
+  expect(response.status).toBe(504);
+  expect(await response.json()).toEqual({ error: "agent_exit_unconfirmed" });
+});
+
+test("an accepted /quit still clears the old screen when reading the state to confirm fails", async () => {
+  const store = createFakeStore(chatState);
+  let readable = true;
+  const cleared: string[] = [];
+  const { app } = createTestApp({
+    store: {
+      ...store,
+      refresh: async () => {
+        if (!readable) throw new Error("socket closed");
+        return store.refresh();
+      },
+    },
+    panes: {
+      exit: async () => {
+        readable = false;
+      },
+      clear: async ({ paneId }) => {
+        cleared.push(paneId);
+      },
+    },
+  });
+  const response = await app.request("/api/panes/w1:p1/exit", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+  });
+  expect(response.status).toBe(502);
   expect(cleared).toEqual([]);
 
-  store.push(
-    {
-      ...chatState,
-      workspaces: [
-        {
-          ...chatState.workspaces[0]!,
-          tabs: [
-            {
-              ...chatState.workspaces[0]!.tabs[0]!,
-              panes: [{ ...chatPane, agent: null, chat: false }],
-            },
-          ],
-        },
-      ],
-    },
-    true,
-  );
+  removeAgent(store, "w1:p1");
   expect(cleared).toEqual(["w1:p1"]);
+});
+
+// 終了を頼んだ相手が消えて別のエージェントが起動したなら、あとでその画面を消さない。
+test("an exit does not watch an agent that took over the pane while /quit was being answered", async () => {
+  const withAgent = (agent: string | null): AppState => ({
+    ...chatState,
+    workspaces: chatState.workspaces.map((workspace) => ({
+      ...workspace,
+      tabs: workspace.tabs.map((tab) => ({
+        ...tab,
+        panes: tab.panes.map((item) => ({ ...item, agent, chat: agent !== null })),
+      })),
+    })),
+  });
+  const store = createFakeStore(withAgent("agy"));
+  const cleared: string[] = [];
+  const { app } = createTestApp({
+    store,
+    panes: {
+      exit: async () => {
+        store.push(withAgent("pi"), true);
+      },
+      clear: async ({ paneId }) => {
+        cleared.push(paneId);
+      },
+    },
+  });
+  const response = await app.request("/api/panes/w1:p1/exit", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+  });
+  expect(response.status).toBe(200);
+
+  // 終了を頼んでいない pi が、あとで終了しても画面は消さない。
+  store.push(withAgent(null), true);
+  expect(cleared).toEqual([]);
 });
 
 test.each([state, twoChatPanesState])(

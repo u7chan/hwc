@@ -36,7 +36,9 @@ test("a failed close says what is left to do for the action that was asked", () 
   expect(closeFailureNotice("close")).toBe(CLOSE_FAILED_NOTICE);
   expect(closeFailureNotice("exit")).toBe(EXIT_FAILED_NOTICE);
   expect(CLOSE_FAILED_NOTICE).toBe("閉じられませんでした。もう一度お試しください。");
-  expect(EXIT_FAILED_NOTICE).toBe("終了を要求できませんでした。Herdr 側の状態を確認してください。");
+  expect(EXIT_FAILED_NOTICE).toBe(
+    "終了を確認できませんでした。もう一度お試しいただくか、Herdr 側の状態を確認してください。",
+  );
 });
 
 // 閉じる・削除の失敗は、残るもの（ペイン・スペース・チェックアウト）で文言が分かれる。

@@ -25,6 +25,7 @@ import type { PreviewWarning } from "../../shared/message-files";
 import { parsePaneProcess, type PaneProcess } from "../../shared/panes";
 import {
   CLOSE_TIMEOUT_MS,
+  EXIT_TIMEOUT_MS,
   type CloseOutcome,
   asRecord,
   closeOutcome,
@@ -482,7 +483,7 @@ export async function closePane(paneId: string, action: PaneCloseAction): Promis
   try {
     const response = await client.api.panes[":id"][action].$post(paneParam(paneId), {
       headers: { "content-type": "application/json" },
-      init: { signal: AbortSignal.timeout(CLOSE_TIMEOUT_MS) },
+      init: { signal: AbortSignal.timeout(action === "exit" ? EXIT_TIMEOUT_MS : CLOSE_TIMEOUT_MS) },
     });
     return closeOutcome(response.status);
   } catch {
