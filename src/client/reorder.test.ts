@@ -93,6 +93,21 @@ test("members of a moved repository block that are still open move together", ()
   expect(ids(intendedWorkspaces(state, moving))).toEqual(["w2", "w3", "w1"]);
 });
 
+test("a space that joins the moved block after the commit moves with it", () => {
+  // acme を末尾へ動かしている間に、acme の新しいワークツリー w4 ができ、その後ろに w5 が増えた。
+  const state = stateOf([
+    workspace("w2"),
+    workspace("w4", { repo: "acme", linked: true }),
+    workspace("w1", { repo: "acme" }),
+    workspace("w3"),
+    workspace("w5"),
+  ]);
+
+  const moving = intent({ moved: ["w1"], before: null });
+
+  expect(ids(intendedWorkspaces(state, moving))).toEqual(["w2", "w3", "w5", "w4", "w1"]);
+});
+
 test("an intent whose block and anchor end up in one block is dropped", () => {
   // 落とし先の w3 が、動かしている acme の束に入った。前後を決められない。
   const state = stateOf([

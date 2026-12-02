@@ -6,6 +6,7 @@ import {
   createFakePanes,
   createFakeWorkspaces,
   createFakeWorktrees,
+  createSseReader,
 } from "./app.test-helpers";
 import type { HerdrSnapshot } from "./herdr/contract";
 import { createStateStore, type AppState } from "./herdr/state";
@@ -116,4 +117,32 @@ test("an active order saved before any state answers without a version", async (
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ ok: true, version: null });
   expect(store.get()).toBeNull();
+});
+
+test("the versions a move and a saved order answer with are the ones the stream delivered", async () => {
+  const { app } = reorderApp();
+  await readState(app);
+  const controller = new AbortController();
+  const response = await app.request("/api/events", { signal: controller.signal });
+  if (!response.body) throw new Error("response has no body");
+  const events = createSseReader(response.body);
+  const initial = await events.next();
+
+  const moved = await app.request(
+    "/api/workspaces/move",
+    post({ workspaceIds: ["w3"], beforeWorkspaceId: "w1" }),
+  );
+  const afterMove = await events.next();
+  const saved = await app.request("/api/active-order", post({ workspaceIds: ["w2", "w1"] }, "PUT"));
+  const afterSave = await events.next();
+
+  expect(afterMove.workspaces.map((workspace) => workspace.id)).toEqual(["w3", "w1", "w2"]);
+  expect(((await moved.json()) as { version: number }).version).toBe(afterMove.version);
+  expect(afterSave.activeOrder).toEqual(["w2", "w1"]);
+  expect(((await saved.json()) as { version: number }).version).toBe(afterSave.version);
+  expect(afterMove.version).toBeGreaterThan(initial.version);
+  expect(afterSave.version).toBeGreaterThan(afterMove.version);
+
+  await events.cancel();
+  controller.abort();
 });

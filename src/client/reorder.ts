@@ -68,22 +68,22 @@ export function moveIds(
   return [...rest.slice(0, at), ...block, ...rest.slice(at)];
 }
 
-// 「すべて」に意図を当てたワークスペース順。動かす束と落とし先が同じ束に入ったら、
-// 前後を決められないので当てない。
+// 「すべて」に意図を当てたワークスペース順。動かすのは、確定時の id を含むいまの束の全員。
+// 確定後に束へ加わったスペースを残すと、その位置に束が描かれる。動かす束と落とし先が
+// 同じ束に入ったら、前後を決められないので当てない。
 export function intendedWorkspaces(
   state: AppState,
   intent: ReorderIntent,
 ): WorkspaceState[] | null {
   const units = orderUnits(groupWorkspaces(state.workspaces), state.workspaces);
-  const target =
-    intent.before === null
-      ? null
-      : units.find((unit) => unit.ids.includes(intent.before as string));
-  if (target?.ids.some((id) => intent.moved.includes(id)) === true) return null;
+  const moving = units.filter((unit) => unit.ids.some((id) => intent.moved.includes(id)));
+  const block = new Set(moving.flatMap((unit) => unit.ids));
+  if (intent.before !== null && block.has(intent.before)) return null;
 
+  const ids = state.workspaces.map((workspace) => workspace.id);
   const order = moveIds(
-    state.workspaces.map((workspace) => workspace.id),
-    intent.moved,
+    ids,
+    ids.filter((id) => block.has(id)),
     intent.before,
   );
   if (order === null) return null;

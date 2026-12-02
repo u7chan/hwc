@@ -13,6 +13,16 @@ export function sectionOffsets(sections: readonly HTMLElement[]): Map<string, nu
   return offsets;
 }
 
+// 滑っている途中のブロック。次の演出はこの見た目の位置から始め、古い演出を置き換える。
+const sliding = new WeakMap<HTMLElement, Animation>();
+
+// offsetTop は進行中の transform を含まない。見た目の位置には、いまのずれを足す。
+function currentShift(section: HTMLElement): number {
+  if (!sliding.has(section)) return 0;
+  const transform = getComputedStyle(section).transform;
+  return transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42;
+}
+
 // 前の位置との差分を transform で戻してから滑らせる。動いたブロックは浮かせて見せる。
 export function slideSections(
   sections: readonly HTMLElement[],
@@ -24,22 +34,27 @@ export function slideSections(
     const key = section.dataset.orderKey;
     const before = key === undefined ? undefined : from.get(key);
     if (before === undefined) continue;
-    const delta = before - section.offsetTop;
+    const delta = before + currentShift(section) - section.offsetTop;
+    sliding.get(section)?.cancel();
     if (Math.abs(delta) < 1 || typeof section.animate !== "function") continue;
 
     const lifted = key === liftedKey;
     section.style.position = "relative";
     section.style.zIndex = lifted ? "2" : "1";
     if (lifted) section.dataset.reorderLifted = "true";
-    const cleanup = () => {
-      section.style.position = "";
-      section.style.zIndex = "";
-      delete section.dataset.reorderLifted;
-    };
     const animation = section.animate(
       [{ transform: `translateY(${delta}px)` }, { transform: "none" }],
       { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" },
     );
+    sliding.set(section, animation);
+    // 置き換えた古い演出の終わりで、新しい演出の浮きを消さない。
+    const cleanup = () => {
+      if (sliding.get(section) !== animation) return;
+      sliding.delete(section);
+      section.style.position = "";
+      section.style.zIndex = "";
+      delete section.dataset.reorderLifted;
+    };
     animation.onfinish = cleanup;
     animation.oncancel = cleanup;
   }
