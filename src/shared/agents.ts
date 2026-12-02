@@ -64,6 +64,13 @@ export function supportsFolderTrust(agent: unknown): agent is FolderTrustAgent {
   return agent === "pi" || agent === "codex" || agent === "agy";
 }
 
+// 画面から読んだ承認（permission prompt）に答えられるエージェント。
+export type PermissionAgent = "codex" | "agy";
+
+export function supportsPermission(agent: unknown): agent is PermissionAgent {
+  return agent === "codex" || agent === "agy";
+}
+
 export function isAgentModel(value: unknown): value is AgentModel {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const { provider, id } = value as Partial<AgentModel>;

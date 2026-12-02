@@ -160,13 +160,14 @@ test("Antigravity shows the confirmation while its blocked trust prompt is on sc
   ).toBe("normal");
 });
 
-test("an approval prompt from agy is answered on the card, not in the terminal", () => {
+test("an approval prompt is answered on the card, not in the terminal", () => {
   const agyPane = { agent: "agy" as const, chat: true, agentStatus: "blocked" as const };
   const permission: PaneInteraction = {
     kind: "permission",
     id: "permission-1",
     agent: "agy",
     command: "/opt/demo/bin/gh-demo.sh pr.create",
+    reason: null,
     submitted: false,
   };
   const base = {
@@ -184,8 +185,30 @@ test("an approval prompt from agy is answered on the card, not in the terminal",
   expect(confirmationView({ ...base, dismissedId: "permission-1" })).toBe("terminal");
   expect(confirmationView({ ...base, dismissedId: "older" })).toBe("permission");
   expect(confirmationView({ ...base, failed: true })).toBe("terminal");
-  // 承認を扱えるのは agy だけ。ペインが別のエージェントへ変わっていたら端末へ倒す。
-  expect(confirmationView({ ...base, pane: { ...agyPane, agent: "codex" } })).toBe("terminal");
   // 画面が読めない承認は interaction にならない。agy は blocked のまま端末へ倒す。
   expect(confirmationView({ ...base, interaction: null })).toBe("terminal");
+});
+
+test("a Codex approval is answered on the card, and a stale agent's prompt is not", () => {
+  const codexPane = { agent: "codex" as const, chat: true, agentStatus: "blocked" as const };
+  const permission: PaneInteraction = {
+    kind: "permission",
+    id: "permission-2",
+    agent: "codex",
+    command: "bun run e2e:serve",
+    reason: "E2E の画面を確認します。",
+    submitted: false,
+  };
+  const base = {
+    pane: codexPane,
+    interaction: permission,
+    dismissedId: null,
+    failed: false,
+    pending: false,
+  };
+  expect(confirmationView(base)).toBe("permission");
+  expect(confirmationView({ ...base, dismissedId: "permission-2" })).toBe("terminal");
+  // ペインが別のエージェントへ変わっていたら、記録の残った承認を送らない。
+  expect(confirmationView({ ...base, pane: { ...codexPane, agent: "agy" } })).toBe("terminal");
+  expect(confirmationView({ ...base, pane: { ...codexPane, agent: "pi" } })).toBe("terminal");
 });

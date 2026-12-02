@@ -12,6 +12,7 @@ import {
 import type { Agy } from "./agy";
 import type { AgyPermission } from "./agy-permission";
 import type { Claude } from "./claude";
+import type { CodexPermission } from "./codex-permission";
 import type { FakeContext } from "./context";
 import type { Layout } from "./layout";
 import type { Pi } from "./pi";
@@ -30,6 +31,7 @@ export function createHandle(
   claude: Claude,
   agy: Agy,
   agyPermission: AgyPermission,
+  codexPermission: CodexPermission,
 ) {
   const {
     root,
@@ -354,6 +356,10 @@ export function createHandle(
           return;
         }
         if (await agyPermission.keys(paneId, keys)) {
+          send(socket, { id, result: { type: "ok" } });
+          return;
+        }
+        if (await codexPermission.keys(paneId, keys)) {
           send(socket, { id, result: { type: "ok" } });
           return;
         }

@@ -1,4 +1,4 @@
-import type { FolderTrustAgent } from "./agents";
+import type { FolderTrustAgent, PermissionAgent } from "./agents";
 
 export type FolderTrustInteraction = {
   kind: "folder-trust";
@@ -16,11 +16,13 @@ export type PermissionDecision = "approve" | "reject";
 export type PermissionInteraction = {
   kind: "permission";
   id: string;
-  // Web から答えられるエージェント。今は agy だけ（docs/adr/antigravity-integration.md）。
-  agent: "agy";
-  // 実行しようとしているコマンド。画面の `Requesting permission for:` から読んだ、
-  // 折り返しを 1 行にしたもの。表示専用で、送るキーはここから作らない。
+  // 画面のダイアログを読めたエージェント（docs/adr/agent-input.md）。
+  agent: PermissionAgent;
+  // 実行しようとしているコマンド。画面から読み、折り返しを 1 行にしたもの。
+  // 表示専用で、送るキーはここから作らない。
   command: string;
+  // Codex が付ける理由。agy の画面からは読まない。表示専用。
+  reason: string | null;
   submitted: boolean;
 };
 

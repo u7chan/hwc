@@ -2,7 +2,7 @@
 
 hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 ページで把握するための表。仕様の正は実装と ADR で、この表は俯瞰用。実装や ADR を変えたら、同じ変更でこの表も更新する。
 
-最終確認: 2026-11-23（Herdr 0.9.5、`bun run e2e:serve` の架空 Herdr）。Codex は 2026-11-27 に実 Herdr + Codex CLI 0.172.0（gpt-6-luna）、OpenCode は 2026-11-27 に実 Herdr + OpenCode 2.4.2 で、Antigravity は 2026-11-29 に実 Herdr + agy 1.5.19（起動・停止・会話の読み取り・添付・信頼確認）、質問への回答は agy 1.5.20 で確認
+最終確認: 2026-11-23（Herdr 0.9.5、`bun run e2e:serve` の架空 Herdr）。Codex は 2026-12-02 に実 Herdr + Codex CLI 0.172.0 / 0.173.0（gpt-6-luna、承認への回答を含む）、OpenCode は 2026-11-27 に実 Herdr + OpenCode 2.4.2 で、Antigravity は 2026-11-29 に実 Herdr + agy 1.5.19（起動・停止・会話の読み取り・添付・信頼確認）、質問への回答は agy 1.5.20 で確認
 
 凡例:
 
@@ -29,12 +29,13 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 | 過去の発言の編集                         | ○（mypi 拡張）           | ×                       | ×             | ×               | ×               |
 | `/new` `/compact` の候補                 | ○                        | △                       | △             | △               | ×               |
 | 起動時の信頼確認                         | ○                        | ×                       | ○             | –               | ○               |
-| 応答待ち（質問・承認）の表示             | △（mypi 拡張、質問のみ） | ○（hwc 起動）           | ×             | ×               | ○（質問と承認） |
+| 応答待ち（質問・承認）の表示             | △（mypi 拡張、質問のみ） | ○（hwc 起動）           | △（承認のみ） | ×               | ○（質問と承認） |
 | 質問への回答                             | ○（mypi 拡張）           | ○（hwc 起動）           | ×             | ×               | ○（質問のみ）   |
 | ライブ activity                          | △（pi 拡張）             | △（hwc 起動は速度付き） | ×             | ×               | ×               |
 
 - 添付ファイルの UI 自体はエージェントのペインで使える（最初のプロンプトまで会話 ID が付かない Antigravity や Codex でも最初の送信から添付できる）が、hwc は実体を CLI へ渡さず、本文に `<attached_files>` のパス注記を足すだけ。Pi はこの経路を前提にしている（[添付](adr/attachments.md)）。Codex と OpenCode は、それぞれの CLI がそのパスを読めるか次第（[OpenCode 連携](adr/opencode-integration.md)、[Codex 連携](adr/codex-integration.md)）。Claude の注記は `$HWC_STATE_DIR/attachments/<pane-id>/` を指し、チェックアウトの外なので、CLI が読むときに権限確認が出たら端末で承認する（[添付](adr/attachments.md)）。
 - Pi と Codex、Antigravity のフォルダ信頼確認は、専用ビューで「信頼して続行」だけを回答できる（[Codex 連携](adr/codex-integration.md)、[pi 連携](adr/pi-integration.md)、[Antigravity 連携](adr/antigravity-integration.md)）。それ以外の選択肢は端末で行う。
+- Codex のコマンドの承認は、会話の末尾にカードを出し、1 回だけの承認（Enter）と拒否（Esc）を答える。「今後は確認しない」と、ネットワーク・MCP などのほかの承認は端末で行う。画面を読めないときは端末出力のままになる（[Codex 連携](adr/codex-integration.md)）。
 - Claude の `blocked` 中（起動時の信頼確認・質問・権限確認の待ち）は、hwc の入力欄を閉じる。待ちが読めないとき（起動時の信頼確認、hwc 外で起動した Claude など）は、本文は端末出力のままで、応答は Herdr のターミナルで行う。hwc から起動した Claude の質問は、待ちが読めればカードから答えられ（下）、権限確認（承認）は端末で行う。入力欄が戻れば `blocked` は解けている。Pi と Codex、Antigravity の信頼確認は、これまでどおり専用ビューで「信頼して続行」を答える。
 - Claude の質問・承認の応答待ちは、hwc から起動したペインだけ、`blocked` の間に会話の末尾へカードを出す（[Claude 連携](adr/claude-integration.md)）。hwc が起動時に渡す hook が待ちを状態ディレクトリへ書き、会話を読むときに重ねる。待ちが読めれば会話を維持し、入力欄・引用・添付・コマンドを閉じる。質問は、カードの選択肢か「その他（自由入力）」で全問に答えて「この内容で答える」を押す。質問が 2 つ以上のときは 1 問ずつのページ（タブ）に分かれ、最後の「確認」ページで答えを見直してから押す。単一選択は選ぶと次のページへ自動で進み、確認から直したときは確認へ戻る。hwc は Esc でダイアログを閉じ、transcript に tool_result が現れてから、選んだ内容を通常の発言として送る（[Claude 連携](adr/claude-integration.md)）。閉じたと確かめられなければ本文は送らず、「端末で答えてください」を出す。承認は hwc からは送らない。カードの「端末出力を見る」で端末の画面を見て、「会話に戻る」で戻る。待ちが読めないとき（hwc 外で起動した Claude など）は今までどおり端末出力になり、応答は端末で行う。回答後は、Web でも TUI でも、質問と回答が会話のバブルとして残る。質問には選択肢と選択済みが付き、回答には選択肢か自由入力かの種別が付く。
 - pi の `ask_user` は、mypi 拡張があるペインで、セッションの隣の pending ファイル（`<session path>.ask.json`）を会話の末尾のカードにする（[pi 連携](adr/pi-integration.md)）。Herdr が `blocked` の間だけカードを出し、入力欄・引用・添付・コマンド・過去発言の編集を閉じる。選択肢は推奨を先頭に並べ、その説明に `推奨💡` を付ける。選択肢がある質問は 1 つ選ぶか、`freeText` が true なら「その他（自由入力）」から textarea に答え、自由入力だけの質問は最初から textarea に答える。「この内容で答える」を押すと、押した間だけスピナーを出し、pending が消えるまでカードを無効のまま残す。hwc はキーも本文も送らず、answer ファイル（`<session path>.ask.answer.json`）を書く。pending が消えるとカードが閉じる。`blocked` が解けると入力欄が戻る。pending が消えても `blocked` のままなら端末出力になり、入力欄は戻らない。回答を書けなかったときはカードに失敗を出し、端末で答える。mypi の無いペインは pending が無いので、このカードは出ない。回答後は、セッションの ask_user の tool call / tool result から、質問と回答が会話のバブルとして残る。質問には選択肢・選択済み・推奨が付き、回答には選択肢か自由入力かの種別が付く。
@@ -66,7 +67,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 - 会話は App Server の `thread/read` と `thread/turns/list` から読む（[Codex 連携](adr/codex-integration.md)）。hwc から `--no-daemon` で起動し、SessionStart フックが session id を報告できたペインが対象。既存の Codex や hwc 外で起動した Codex は端末出力になる
 - 読み取り API がコンテキスト使用量を返さないため、使用量は `null`。圧縮は `contextCompaction` の item を区切りにし、要約と圧縮前の tokens は出さない。モデルと effort は表示できる
 - 起動直後は SessionStart フックがまだ session id を報告しないため、最初のメッセージを送るまで端末出力になる
-- フォルダ信頼確認だけ専用ビューへ切り替える（[Codex 連携](adr/codex-integration.md)）
+- フォルダ信頼確認は専用ビューへ切り替える。会話中のコマンドの承認（`Would you like to run the following command?`）は、画面を読めれば会話の末尾のカードから「承認」（Enter）か「拒否」（Esc）を答える。「今後は確認しない」は端末で選ぶ（[Codex 連携](adr/codex-integration.md)）
 
 ### OpenCode
 
@@ -121,6 +122,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 | コマンド文字列・候補とガード            | `src/shared/agent-commands.ts`、`src/client/commands.ts`                                                                                                                                               |
 | ライブ activity                         | `src/server/chat/activity.ts`（pi）、`src/server/chat/claude.ts`、`src/server/chat/claude-live.ts`（Claude）                                                                                           |
 | フォルダ信頼確認（Codex / Pi）          | `src/client/confirmation.ts`、`src/server/folder-trust.ts`                                                                                                                                             |
+| 承認（permission prompt）のカード       | `src/server/permission-prompt.ts`、`src/client/PanePermission.tsx`                                                                                                                                     |
 | 過去の発言の編集                        | `src/server/routes/edit-message.ts`、`src/client/edit.ts`、`src/shared/rewind.ts`                                                                                                                      |
 | 添付・引用・activity の UI 分岐         | `src/client/PaneDetail.tsx`                                                                                                                                                                            |
 | E2E の架空データ                        | `e2e/fixtures/scenario.ts`、`e2e/fake-*.ts`、[docs/e2e.md](e2e.md)                                                                                                                                     |

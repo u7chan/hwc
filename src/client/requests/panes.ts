@@ -18,6 +18,7 @@ import {
   type AgentModel,
   isAgentEffort,
   supportsFolderTrust,
+  supportsPermission,
 } from "../../shared/agents";
 import { parseFileTree, type FileTreeListing } from "../../shared/file-tree";
 import type { ModelSwitchRequest } from "../../shared/model-switch";
@@ -141,22 +142,25 @@ export function toPaneInteraction(value: unknown): PaneInteraction | null {
       id?: unknown;
       agent?: unknown;
       command?: unknown;
+      reason?: unknown;
       submitted?: unknown;
     };
-    // 承認を扱えるのは agy だけ。知らないエージェントは端末へ倒す。
+    // 知らないエージェントと、読めなかった理由は端末へ倒す。
     if (
-      permission.agent === "agy" &&
+      supportsPermission(permission.agent) &&
       typeof permission.id === "string" &&
       permission.id !== "" &&
       typeof permission.command === "string" &&
       permission.command !== "" &&
+      (permission.reason === null || typeof permission.reason === "string") &&
       typeof permission.submitted === "boolean"
     ) {
       return {
         kind: "permission",
         id: permission.id,
-        agent: "agy",
+        agent: permission.agent,
         command: permission.command,
+        reason: permission.reason,
         submitted: permission.submitted,
       };
     }
