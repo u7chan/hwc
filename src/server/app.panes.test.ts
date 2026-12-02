@@ -270,9 +270,11 @@ test.each(jsonPaneActions)(
 test.each(jsonPaneActions.filter((action) => action !== "confirm-folder-trust"))(
   "POST /api/panes/:id/%s accepts JSON media types regardless of case or parameters",
   async (action) => {
-    const { app } = createTestApp({ state: action === "close" ? twoChatPanesState : workingState });
-
     for (const contentType of ["application/json", "Application/JSON; Charset=utf-8"]) {
+      // exit は 1 回で agent が消えるので、リクエストごとに作り直す。
+      const { app } = createTestApp({
+        state: action === "close" ? twoChatPanesState : workingState,
+      });
       const response = await app.request(`/api/panes/w1:p1/${action}`, {
         method: "POST",
         headers: { "content-type": contentType },

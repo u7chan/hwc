@@ -49,12 +49,17 @@ export function createPanesHandlers(ctx: AppContext) {
       if (result === "changed") return c.json({ error: "pane_action_changed" }, 409);
       launchModels.forget(paneId);
       piDefaults.forget(paneId);
-      // シェルに戻ったのを観測してから、終了したエージェントの画面を消す。
+      // 終了を確かめたペインの旧画面を消す。
       if (action === "exit") exitCleanup(paneId);
       return c.json({ ok: true });
     } catch (error) {
       if (error instanceof HerdrError && error.code === "agent_exit_unsafe") {
         return c.json({ error: error.code }, 409);
+      }
+      if (error instanceof HerdrError && error.code === "agent_exit_unconfirmed") {
+        // 失敗と伝えたあとに終わることもある。そのときの旧画面は消す。
+        exitCleanup(paneId);
+        return c.json({ error: error.code }, 504);
       }
       return paneFailure(c, error);
     }

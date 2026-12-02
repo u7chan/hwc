@@ -51,6 +51,9 @@ export function closeOutcome(status: number): CloseOutcome {
 // BFF に届いた場合は Herdr 側の期限で終わるが、届かないと fetch が返らない。
 export const CLOSE_TIMEOUT_MS = 8_000;
 
+// 終了は、エージェントが消えるまで BFF が待つ。送り直しを含めても収まる長さにする。
+export const EXIT_TIMEOUT_MS = 20_000;
+
 // 既知の error コードだけを通し、それ以外は既定へ落とす。既知の一覧は応答ごとに違う。
 export function toKnownError<F extends string>(value: unknown, known: readonly F[]): F | "failed" {
   const error = asRecord(value)?.error;

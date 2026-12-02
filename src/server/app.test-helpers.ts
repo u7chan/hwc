@@ -281,6 +281,29 @@ export function createFakeStore(
   };
 }
 
+// /quit に従ったエージェントを写す。ペインとスペースは残り、agent だけが状態から消える。
+export function removeAgent(store: FakeStore, paneId: string) {
+  const current = store.get();
+  if (current === null) return;
+  store.push(
+    {
+      ...current,
+      workspaces: current.workspaces.map((workspace) => ({
+        ...workspace,
+        tabs: workspace.tabs.map((tab) => ({
+          ...tab,
+          panes: tab.panes.map((item) =>
+            item.id === paneId
+              ? { ...item, agent: null, agentStatus: "unknown", chat: false }
+              : item,
+          ),
+        })),
+      })),
+    },
+    true,
+  );
+}
+
 export function createFakeChat(overrides: Partial<ChatClient> = {}): ChatClient {
   return {
     snapshot: async () => emptyChat,
@@ -412,7 +435,11 @@ export function createTestApp(options: TestAppOptions = {}) {
   const fakeStore = store ?? createFakeStore(initial, storeFailure);
   const app = createApp({
     store: fakeStore,
-    panes: createFakePanes(panes),
+    // 既定の exit は /quit に従う。従わない画面は、テストが exit を差し替えて写す。
+    panes: createFakePanes({
+      exit: async ({ paneId }) => removeAgent(fakeStore, paneId),
+      ...panes,
+    }),
     worktrees: createFakeWorktrees(worktrees),
     workspaces: createFakeWorkspaces(workspaces),
     chat: createFakeChat(chat),

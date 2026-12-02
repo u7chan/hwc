@@ -1,7 +1,7 @@
 import type { PaneClient } from "./herdr/panes";
 import { type AppState, findPane, type StateStore } from "./herdr/state";
 
-// 終了要求は `/quit` を送れたことしか保証しない。シェルに戻るまで待ち、
+// 終了を確かめられなかった要求も、あとから終わることがある。シェルに戻るまで待ち、
 // 終了したエージェントの最後の画面を消す。待ち続けないよう上限を置く。
 export const EXIT_CLEAR_TIMEOUT_MS = 30_000;
 
