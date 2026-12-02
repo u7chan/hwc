@@ -157,6 +157,8 @@ type Observation = {
 
 // 承認のダイアログが出ているのに答えられない画面と、ダイアログが消えた画面を区別する。
 // 画面の下端にメニューが残っているものだけを対象にし、回答済みの古いメニューは含めない。
+// メニューの末尾は、選択肢の行のうち最後のもの。コマンド本文に同じ行があっても、実メニュー
+// の選択肢の方が後ろにあるので、本文の行は使わない。
 function looksLikePermission(agent: PermissionAgent, text: string): boolean {
   const lines = text
     .split(/\r?\n/)
@@ -165,31 +167,36 @@ function looksLikePermission(agent: PermissionAgent, text: string): boolean {
   if (agent === "agy") {
     const title = lines.lastIndexOf(TITLE);
     if (title === -1) return false;
-    const status = lines.findIndex((line, index) => index > title && CANCEL.test(line));
+    const tail = lines.findLastIndex(
+      (line, index) =>
+        index > title &&
+        (line === APPROVE || line === DENY || line.startsWith("2. ") || line.startsWith("3. ")),
+    );
+    if (tail === -1) return false;
+    const status = lines.findIndex((line, index) => index > tail && CANCEL.test(line));
     if (status !== -1) return lines.length - status - 1 <= MAX_LINES_BELOW_STATUS;
-    // status line が欠けた部分描画。タイトルより下に選択肢らしき行があれば承認らしい。
-    return lines
-      .slice(title + 1)
-      .some(
-        (line) =>
-          line === APPROVE || line === DENY || line.startsWith("2. ") || line.startsWith("3. "),
-      );
+    // status line が欠けた部分描画。選択肢かフッターが画面の末尾にある。
+    const last = lines.at(-1) ?? "";
+    return tail === lines.length - 1 || FOOTER.test(last) || CANCEL.test(last);
   }
   const title = lines.lastIndexOf(CODEX_TITLE);
   if (title === -1) return false;
-  const footer = lines.lastIndexOf(CODEX_FOOTER);
-  // フッターの下に出力があるものは、回答済みのメニューがスクロールバックに残っているだけ。
-  if (footer > title) return footer === lines.length - 1;
-  // フッターが欠けた部分描画。タイトルより下に選択肢らしき行があれば承認らしい。
-  return lines
-    .slice(title + 1)
-    .some(
-      (line) =>
-        line === CODEX_APPROVE ||
+  const tail = lines.findLastIndex(
+    (line, index) =>
+      index > title &&
+      (line === CODEX_APPROVE ||
         line === CODEX_APPROVE_PLAIN ||
         line === CODEX_DENY ||
-        line.startsWith("2. Yes, and don't ask again"),
-    );
+        line.startsWith("2. Yes, and don't ask again") ||
+        line.endsWith(CODEX_ALWAYS_END)),
+  );
+  if (tail === -1) return false;
+  // コマンド本文にあるフッターを、実メニューのフッターと誤認しない。実メニューの選択肢より
+  // 後ろのフッターだけを見る。
+  const footer = lines.findIndex((line, index) => index > tail && line === CODEX_FOOTER);
+  if (footer !== -1) return footer === lines.length - 1;
+  // フッターが欠けた部分描画。実メニューの選択肢が画面の末尾にある。
+  return tail === lines.length - 1;
 }
 
 function parsePermission(agent: PermissionAgent, text: string): PermissionPrompt | null {

@@ -42,3 +42,21 @@ export const CODEX_PERMISSION_SCREEN = [
   "  Press enter to confirm or esc to cancel",
   "",
 ].join("\n");
+
+// コマンド本文（heredoc）に、承認メニューのフッターと同じ行が入った画面。実メニューの
+// フッターは末尾にある。実メニューのフッターだけを欠いた部分描画では、本文のフッターを
+// 実メニューのものと誤認しないことを確かめる。
+export const CODEX_PERMISSION_BODY_FOOTER_SCREEN = [
+  "  Would you like to run the following command?",
+  "  Environment: local",
+  "  Reason: heredoc の承認",
+  "  $ cat <<'EOF'",
+  "  Press enter to confirm or esc to cancel",
+  "  EOF",
+  "",
+  "› 1. Yes, proceed (y)",
+  "  2. Yes, and don't ask again for commands that start with `cat <<'EOF'` (p)",
+  "  3. No, and tell Codex what to do differently (esc)",
+  "",
+  "  Press enter to confirm or esc to cancel",
+].join("\n");

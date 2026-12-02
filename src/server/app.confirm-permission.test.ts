@@ -5,6 +5,7 @@ import {
   AGY_PERMISSION_SCREEN,
 } from "../../e2e/fixtures/agy-permission";
 import {
+  CODEX_PERMISSION_BODY_FOOTER_SCREEN,
   CODEX_PERMISSION_CLEARED,
   CODEX_PERMISSION_COMMAND,
   CODEX_PERMISSION_REASON,
@@ -321,6 +322,24 @@ test("a Codex dialog that cannot be answered still blocks input and falls back t
 test("a Codex dialog with a missing footer still blocks input", async () => {
   const fixture = permissionApp({ agent: "codex" });
   fixture.setScreen(CODEX_PERMISSION_SCREEN.replace("Press enter to confirm or esc to cancel", ""));
+  expect((await fixture.inspect()).interaction).toEqual({ kind: "terminal" });
+  const input = await fixture.app.request("/api/panes/w1:p1/input", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: "hello", submit: true }),
+  });
+  expect(input.status).toBe(409);
+  expect(fixture.counts()).toEqual({ keys: 0, inputs: 0, stops: 0 });
+});
+
+test("a footer in the command body does not hide a missing menu footer", async () => {
+  const fixture = permissionApp({ agent: "codex" });
+  fixture.setScreen(
+    CODEX_PERMISSION_BODY_FOOTER_SCREEN.replace(
+      /\n\n {2}Press enter to confirm or esc to cancel$/,
+      "",
+    ),
+  );
   expect((await fixture.inspect()).interaction).toEqual({ kind: "terminal" });
   const input = await fixture.app.request("/api/panes/w1:p1/input", {
     method: "POST",

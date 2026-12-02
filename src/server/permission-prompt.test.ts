@@ -5,6 +5,7 @@ import {
   AGY_PERMISSION_SCREEN,
 } from "../../e2e/fixtures/agy-permission";
 import {
+  CODEX_PERMISSION_BODY_FOOTER_SCREEN,
   CODEX_PERMISSION_CLEARED,
   CODEX_PERMISSION_COMMAND,
   CODEX_PERMISSION_REASON,
@@ -436,6 +437,43 @@ test("a Codex dialog without a footer keeps the submitted marker and blocks inpu
   expect(await client.inspect(codexPane)).toMatchObject({ id: prompt.id, submitted: true });
   expect(await client.answer(codexPane, prompt.id, "approve")).toBe("changed");
   expect(keys).toEqual([["enter"]]);
+});
+
+test("a footer in the command body does not hide a missing menu footer", async () => {
+  const { client, keys, setScreen } = setup(
+    {
+      sendKeys: async (options) => {
+        keys.push([...options.keys]);
+        throw new Error("unknown outcome");
+      },
+    },
+    CODEX_PERMISSION_BODY_FOOTER_SCREEN,
+  );
+  const prompt = await promptOf(client, codexPane);
+  expect(await client.answer(codexPane, prompt.id, "approve")).toBe("send_failed");
+  // 実メニューのフッターだけを欠いた部分描画。本文には同じフッター行が残っている。
+  setScreen(
+    CODEX_PERMISSION_BODY_FOOTER_SCREEN.replace(
+      /\n\n {2}Press enter to confirm or esc to cancel$/,
+      "",
+    ),
+  );
+  expect(await client.inspect(codexPane)).toEqual({ kind: "terminal" });
+  setScreen(CODEX_PERMISSION_BODY_FOOTER_SCREEN);
+  expect(await client.inspect(codexPane)).toMatchObject({ id: prompt.id, submitted: true });
+  expect(await client.answer(codexPane, prompt.id, "approve")).toBe("changed");
+  expect(keys).toEqual([["enter"]]);
+});
+
+test("an agy status line in the command body does not hide a missing menu status line", async () => {
+  const { client, setScreen } = setup();
+  setScreen(
+    AGY_PERMISSION_SCREEN.replace(
+      "   /opt/hwc-demo/bin/gh-demo.sh",
+      "   /opt/hwc-demo/bin/gh-demo.sh\nesc to cancel              auto · Gemini 4 Beam · low",
+    ).replace(/\nesc to cancel[^\n]*\n?$/, "\n"),
+  );
+  expect(await client.inspect(pane)).toEqual({ kind: "terminal" });
 });
 
 test("a command line that keeps its whitespace in the raw screen cannot reuse the old id", async () => {
