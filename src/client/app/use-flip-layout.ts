@@ -3,11 +3,9 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 // タブは列のスクロールを含めた位置で控える。
 type TabPoint = { left: number; top: number };
 
-// ドロップで位置が変わったセルを、前の位置から滑らせる。分割で増えたセルは
-// フェードで入れる。初回表示とウィンドウのリサイズでは動かさない。
-// タブは同じセルの中の並べ替えだけを滑らせる。セルをまたぐ移動は列の原点が
-// 違うので、移動先で新しく現れたものとして扱う。
-// 変更の直前に capture を呼び、変更後の描画で滑らせる。
+// 変更の直前に capture を呼び、変更後の描画で滑らせる。初回表示とウィンドウのリサイズでは動かさない。
+// タブは同じセルの中の並べ替えだけを滑らせる。セルをまたぐ移動は列の原点が違うので、
+// 移動先で新しく現れたものとして扱う。
 export function useFlipLayout(splitKey: string): () => void {
   const flipRects = useRef<Map<string, DOMRect> | null>(null);
   const flipTabRects = useRef<Map<string, Map<string, TabPoint>> | null>(null);

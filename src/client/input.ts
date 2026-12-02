@@ -24,11 +24,10 @@ export function projectMentionAllowed(match: (query: string) => boolean): boolea
   return !match("(pointer: coarse)");
 }
 
-// 入力欄を閉じるか。Claude は質問・承認の待ちで、pi は質問の待ちで blocked になり、
-// その間の TUI はダイアログが入力を受け取る。hwc の本文がダイアログへ流れないよう、
-// 入力欄ごと閉じる。readOnly（folder trust）と違い、本文は端末出力のままにする
-// （Issue #335、docs/adr/pi-integration.md）。agy の質問は Herdr の blocked に頼れないので、
-// カードが出ている間（waiting）を閉じる条件にする（docs/adr/antigravity-integration.md）。
+// blocked の間は TUI のダイアログが入力を受け取る（Claude は質問・承認、pi は質問）。hwc の本文が
+// ダイアログへ流れないよう入力欄ごと閉じる。readOnly（folder trust）と違い、本文は端末出力のままにする
+// （docs/adr/pi-integration.md）。agy の質問は Herdr の blocked に頼れないので、カードが出ている間
+// （waiting）で閉じる（docs/adr/antigravity-integration.md）。
 export function composerDisabled(pane: PaneState, readOnly: boolean, waiting = false): boolean {
   return (
     readOnly ||

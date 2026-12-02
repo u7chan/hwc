@@ -124,11 +124,10 @@ export function useOutputFollow(options: {
     };
     lastHeight.current = now.scrollHeight;
     lastClientHeight.current = now.clientHeight;
-    // 高さが変わっただけなら、底を詰めた副作用。読み返しの意思とはみなさない。
-    // 縮んだ結果ブラウザが底へ寄せた場合に備え、追従の判断は今の位置で取り直す。
-    // ただし縦に伸びたときは、伸びる前の底から離れた位置なら利用者が動かしたと
-    // みなす。逐次表示は 150ms ごとに高さが変わるので、これが無いと上へ
-    // スクロールしても高さの変化と誤認してすぐ底へ戻される。
+    // 高さが変わっただけなら、底を詰めた副作用で、読み返しの意思とはみなさない。縮んでブラウザが
+    // 底へ寄せた場合に備え、追従の判断は今の位置で取り直す。ただし縦に伸びたときは、伸びる前の
+    // 底から離れた位置なら利用者が動かしたとみなす。逐次表示は 150ms ごとに高さが変わるので、
+    // これが無いと上へスクロールしても高さの変化と誤認され、すぐ底へ戻される。
     if (isLayoutShift(now, last)) {
       if (isUserScrollDuringGrowth(now, last)) {
         setPinned(isNearBottom(now));

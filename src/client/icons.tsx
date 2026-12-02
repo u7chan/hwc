@@ -425,10 +425,8 @@ export function OpenCodeIcon({ size = 18 }: IconProps) {
   );
 }
 
-// 本家の press kit の Full Color。本家は青・赤・黄・緑のぼかした楕円を、マークの形で切り抜いて重ねている。
+// 本家の press kit の Full Color。ぼかした楕円を、マークの形で切り抜いて重ねている。
 // 1 色に潰さず、その構成のまま描く。180 四方の余白は、マークの外接に合わせて切り詰めている。
-// 並べたときに mask と filter の id が重複すると、先頭の要素が display:none の中にあるとき残りが
-// 描けなくなるので、id はインスタンスごとに作る。
 // 各行は x, y, width, height, ぼかしの標準偏差。
 const ANTIGRAVITY_BLUR: [number, number, number, number, number][] = [
   [4.09591, -44.1761, 111.037, 98.4416, 6.25234],
@@ -541,6 +539,8 @@ const ANTIGRAVITY_SHAPE =
   "M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z";
 
 export function AntigravityIcon({ size = 18 }: IconProps) {
+  // 並べたときに mask と filter の id が重複すると、先頭の要素が display:none の中にあるとき
+  // 残りが描けなくなる。id はインスタンスごとに作る。
   const id = useId();
   return (
     <svg width={size} height={size} viewBox="12 24 156 136" fill="none" aria-hidden="true">

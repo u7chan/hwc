@@ -2,11 +2,9 @@ import type { AppState } from "../server/herdr/state";
 import type { PullRequest } from "../shared/pull-request";
 import { readPullRequest } from "./requests/workspaces";
 
-// 同じスペースの PR は、一覧・メニュー・ペイン詳細で同じ結果を出す。表示ごとに引くと
-// 初回の GET が 2 回になり、可視復帰で片方だけが更新されて open のチップが残る。
-// 取得結果と進行中の取得を鍵ごとに 1 つにまとめ、表示側は購読して読む。BFF のキャッシュは
-// そのまま使い、PR を状態のスナップショット（SSE）に載せない方針も変えない
-// （docs/adr/git-github.md）。
+// 同じスペースの PR は、一覧・メニュー・ペイン詳細で同じ結果を出す。表示ごとに引くと、初回の
+// GET が 2 回になり、可視復帰で片方だけが更新されて open のチップが残る。BFF のキャッシュは
+// そのまま使い、PR を SSE のスナップショットに載せない方針も変えない（docs/adr/git-github.md）。
 
 export type PullRequestTarget = {
   workspaceId: string;
