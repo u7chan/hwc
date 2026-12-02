@@ -114,8 +114,6 @@ type PaneDetailProps = {
   branch: string | null;
   // 上流との差。ブランチの横に添える。
   sync: GitSync | null;
-  // push 先のブランチ名。PR を引く鍵。
-  upstreamBranch: string | null;
   spaceMenu: HeadMenu;
   // open は、一覧から開いたメニューを含めない。
   paneMenu: HeadMenu;
@@ -162,7 +160,6 @@ export function PaneDetail(props: PaneDetailProps) {
     parentPaneIds,
     branch,
     sync,
-    upstreamBranch,
     spaceMenu,
     paneMenu,
     waitingMs,
@@ -245,7 +242,7 @@ export function PaneDetail(props: PaneDetailProps) {
   );
   // 分割セルも含め、見出しの PR は一覧と同じ取得結果を共有する。同じスペースを複数の
   // セルに出しても GET は 1 回で、可視復帰で更新された値がそのままチップにも出る。
-  const pullRequest = usePullRequest(context.workspaceId, branch, upstreamBranch);
+  const pullRequest = usePullRequest(context.workspaceId, branch, sync?.upstreamBranch ?? null);
   const resetting = sessionReset !== null && newSessionPending(sessionReset, serverSnapshot);
   const snapshot = resetting ? newSessionSnapshot(serverSnapshot) : serverSnapshot;
   const replying = pane.agentStatus === "working";
