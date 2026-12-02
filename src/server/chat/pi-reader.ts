@@ -214,9 +214,3 @@ function clear(reader: ChatReader): void {
   reader.leafId = null;
   reader.canRewind = false;
 }
-
-export function isEnoent(error: unknown): boolean {
-  return (
-    typeof error === "object" && error !== null && (error as { code?: unknown }).code === "ENOENT"
-  );
-}

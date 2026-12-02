@@ -7,6 +7,9 @@ export function handoffNotice(result: HandoffResult): string | null {
   if (result.result === "unknown") {
     return "引継ぎ文が届いたか確認できませんでした。重複を避けるため再送はしません。会話を見て、届いていなければ入力欄から伝えてください。";
   }
+  if (result.reason === "no_pending") {
+    return "引継ぎ文は送りませんでした。送り直せる引継ぎ文が残っていません。もう送られているか、新しいペインの状態が起動のときと変わっています。";
+  }
   const why = (() => {
     switch (result.reason) {
       case "rejected":
@@ -16,13 +19,19 @@ export function handoffNotice(result: HandoffResult): string | null {
         return "引継ぎ元と同じ Git のチェックアウトで開けたことを確かめられませんでした。";
       case "source_working":
       case "changed":
-        return "引継ぎ元の状態が起動の間に変わりました。";
+        return "引継ぎ元か新しいペインの状態が、起動のときと変わっています。";
       case "empty_chat":
       case "no_chat":
         return "引継ぎ元に渡せる会話がありませんでした。";
       default:
-        return "引継ぎ元の会話か作業ツリーを読めませんでした。";
+        return "会話か作業ツリーを読めませんでした。";
     }
   })();
   return `引継ぎ文は送っていません。${why}エージェントは起動しています。`;
+}
+
+// 拒否は Herdr が送る前に断ったと分かる場合だけ。期限切れなど、届いたか分からない
+// 結果では送り直させない（重複を避ける）。
+export function canRetryHandoff(result: HandoffResult): boolean {
+  return result.result === "skipped" && result.reason === "rejected";
 }

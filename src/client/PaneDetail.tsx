@@ -141,6 +141,9 @@ type PaneDetailProps = {
   onHandoff: () => void;
   // このペインへの引継ぎ文を送らなかった・届いたか分からないときの通知。
   handoffNotice: string | null;
+  // 拒否された引継ぎ文を、同じ内容でもう一度送れるか。
+  canRetryHandoff: boolean;
+  onRetryHandoff: () => void;
   onDismissHandoffNotice: () => void;
   // ツリーのフォルダを作業ディレクトリにしたスペースを作る。path はツリーの根からの相対パス。
   onCreateSpace: (path: string) => void;
@@ -1123,18 +1126,25 @@ export function PaneDetail(props: PaneDetailProps) {
           ) : null}
 
           {props.handoffNotice === null ? null : (
-            <div class="hwc-send-notice" role="alert">
+            <div class="hwc-send-notice hwc-send-notice-actions" role="alert">
               <span class="hwc-send-notice-mark">
                 <StatusMark tone="attention" size={12} />
               </span>
               <span class="hwc-send-notice-text">{props.handoffNotice}</span>
-              <button
-                type="button"
-                class="hwc-launch-action"
-                onClick={props.onDismissHandoffNotice}
-              >
-                閉じる
-              </button>
+              <span class="hwc-launch-actions">
+                {props.canRetryHandoff ? (
+                  <button type="button" class="hwc-launch-action" onClick={props.onRetryHandoff}>
+                    もう一度送る
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  class="hwc-launch-action"
+                  onClick={props.onDismissHandoffNotice}
+                >
+                  閉じる
+                </button>
+              </span>
             </div>
           )}
 

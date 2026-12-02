@@ -1,16 +1,9 @@
 import { type FileHandle, open, readFile } from "node:fs/promises";
 import type { ChatSnapshot, SessionChatClient } from "./contract";
+import { isEnoent } from "./errors";
 import { loadPiModelWindows, type PiModelWindow } from "./pi-models";
 import { snapshotOf } from "./pi-projection";
-import {
-  consume,
-  createReader,
-  forget,
-  isEnoent,
-  readHeader,
-  reset,
-  type ChatReader,
-} from "./pi-reader";
+import { consume, createReader, forget, readHeader, reset, type ChatReader } from "./pi-reader";
 import { createWindowResolver, type WindowResolver } from "./pi-window";
 
 export type ChatClient = SessionChatClient;

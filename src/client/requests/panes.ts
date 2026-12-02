@@ -652,6 +652,23 @@ export async function startAgent(
   }
 }
 
+// 拒否された引継ぎ文を送り直す。agent.prompt の再照会（最大 2 秒）と送信を待つ。
+export const HANDOFF_RETRY_TIMEOUT_MS = 15_000;
+
+export async function retryHandoff(paneId: string): Promise<HandoffResult> {
+  try {
+    const response = await client.api.panes[":id"]["retry-handoff"].$post(paneParam(paneId), {
+      headers: { "content-type": "application/json" },
+      init: { signal: AbortSignal.timeout(HANDOFF_RETRY_TIMEOUT_MS) },
+    });
+    const body: unknown = await response.json().catch(() => null);
+    // 応答が読めなければ、届いたか分からないものとして扱う。
+    return response.ok ? toHandoffResult(body) : { result: "unknown" };
+  } catch {
+    return { result: "unknown" };
+  }
+}
+
 export type CreateSpaceFailure =
   | "pane_rename_failed"
   | "pane_not_found"

@@ -1,12 +1,12 @@
 import { beforeEach, expect, test } from "bun:test";
-import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createClaudeChatClient } from "./claude";
 import { LIVE_TTL_MS } from "./claude-live";
 import { SIDECAR_TTL_MS } from "./claude-sidecar";
 import type { ChatPending } from "./contract";
-import { ChatUnavailableError } from "./errors";
+import { ChatMissingError, ChatUnavailableError } from "./errors";
 import { MAX_CHAT_MESSAGES } from "./limit";
 
 const SESSION = "5f0c2f6e-8b1a-4c0d-9d7e-2a6f1c3b4d5e";
@@ -665,8 +665,9 @@ test("a session id is resolved under any project directory", async () => {
 test("a missing transcript is reported so the caller falls back to the terminal", async () => {
   await withRoot(async () => {
     const client = createClaudeChatClient();
-    await expect(client.snapshot(SESSION)).rejects.toBeInstanceOf(ChatUnavailableError);
-    // ディレクトリを跨ぐ id はファイル名にしない。
+    // 最初の送信まで transcript は無い。読めない・壊れているとは別に伝える。
+    await expect(client.snapshot(SESSION)).rejects.toBeInstanceOf(ChatMissingError);
+    // ディレクトリを跨ぐ id はファイル名にしない。形の違う id は未作成と区別する。
     await expect(client.snapshot("../../etc/passwd")).rejects.toBeInstanceOf(ChatUnavailableError);
   });
 });
@@ -773,6 +774,43 @@ test("an unreadable transcript is reported instead of an empty conversation", as
     await expect(createClaudeChatClient().snapshot(SESSION)).rejects.toBeInstanceOf(
       ChatUnavailableError,
     );
+  });
+});
+
+test("a transcript that cannot be opened is not treated as missing", async () => {
+  await withRoot(async (root) => {
+    const directory = join(root, "projects", "demo");
+    await mkdir(directory, { recursive: true });
+    const path = join(directory, `${SESSION}.jsonl`);
+    await writeFile(path, "this is not a transcript\n");
+    await chmod(path, 0o000);
+    try {
+      const error = await createClaudeChatClient()
+        .snapshot(SESSION)
+        .catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(ChatUnavailableError);
+      // 権限の失敗を「まだ無い」と取り違えると、空の会話として引継ぎを送ってしまう。
+      expect(error).not.toBeInstanceOf(ChatMissingError);
+    } finally {
+      await chmod(path, 0o600);
+    }
+  });
+});
+
+test("a projects directory that cannot be read is not treated as missing", async () => {
+  await withRoot(async (root) => {
+    const directory = join(root, "projects");
+    await mkdir(directory, { recursive: true });
+    await chmod(directory, 0o000);
+    try {
+      const error = await createClaudeChatClient()
+        .snapshot(SESSION)
+        .catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(ChatUnavailableError);
+      expect(error).not.toBeInstanceOf(ChatMissingError);
+    } finally {
+      await chmod(directory, 0o700);
+    }
   });
 });
 

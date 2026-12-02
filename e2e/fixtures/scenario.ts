@@ -486,6 +486,10 @@ async function writeClaudeTranscript(root: string, sessionId: string, entries: C
 // 起動に失敗する架空モデル。新しいペインやワークツリーの部分成功を、実 CLI に触れずに確かめる。
 export const START_FAILS_MODEL_ID = "@demo/start-fails";
 
+// 初回の確認画面で止まる架空モデル。起動は成功するが、最初の agent.prompt だけを拒否し、
+// 引継ぎの拒否と、断られた本文の送り直しを実 CLI に触れずに確かめる。
+export const HANDOFF_FAILS_MODEL_ID = "@demo/handoff-fails";
+
 export const STARTUP_MODELS = [
   {
     provider: "example",
@@ -516,6 +520,11 @@ export const STARTUP_MODELS = [
   {
     provider: "example",
     id: START_FAILS_MODEL_ID,
+    efforts: { pi: [], codex: [], opencode: [], agy: [] },
+  },
+  {
+    provider: "example",
+    id: HANDOFF_FAILS_MODEL_ID,
     efforts: { pi: [], codex: [], opencode: [], agy: [] },
   },
 ];

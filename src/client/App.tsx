@@ -821,11 +821,8 @@ export function App() {
   };
 
   // 起動の記録と要求は hook が持つ。ここは、いま表示しているペインの起動の段階だけを読む。
-  const { launches, beginLaunch, retryLaunch, useShell, handoffs, dismissHandoff } = useLaunches({
-    state,
-    now,
-    skew,
-  });
+  const { launches, beginLaunch, retryLaunch, useShell, handoffs, retryHandoff, dismissHandoff } =
+    useLaunches({ state, now, skew });
 
   // タブから外す操作は、対象のタブが縮むアニメーションを見せてから履歴に反映する。
   // 先に別のタブを外したときは、前の対象をすぐ反映して 1 つだけ動かす。
@@ -1162,6 +1159,7 @@ export function App() {
     stop: stopPane,
     startAgent: openStartAgentDialog,
     handoff: openHandoffDialog,
+    retryHandoff,
     dismissHandoff,
     createSpace: openCreateSpaceDialog,
     retryLaunch,

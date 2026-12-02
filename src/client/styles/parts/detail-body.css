@@ -469,13 +469,24 @@
   font-size: var(--text-secondary);
 }
 
-/* 閉じるボタンを右端へ寄せる。文言は折り返す。 */
+/* 文言は折り返す。 */
 .hwc-send-notice-text {
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.hwc-send-notice > .hwc-launch-action {
+/* 引継ぎの通知だけ、文言とボタンを狭い画面で折り返す。ボタンが 2 つ並ぶと、折り返す
+   文言が細い列に押し込まれるため。他の通知はアイコンと文言を 1 行に保つ。 */
+.hwc-send-notice-actions {
+  flex-wrap: wrap;
+}
+
+.hwc-send-notice-actions .hwc-send-notice-text {
+  flex-basis: 240px;
+}
+
+/* 閉じると送り直すボタンを右端にまとめる。ボタンの中は折り返さない。 */
+.hwc-send-notice > .hwc-launch-actions {
   flex: none;
   white-space: nowrap;
 }

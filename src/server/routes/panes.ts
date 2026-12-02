@@ -54,9 +54,17 @@ export function createPanesHandlers(ctx: AppContext) {
     newSessions,
   });
 
+  // 会話が見つからない記憶は、送信で transcript ができる可能性を受けて捨てる
+  // （docs/adr/claude-integration.md）。
+  const forgetClaudeMissing = (paneId: string) => {
+    const source = store.chatSource(paneId);
+    if (source?.agent === "claude") claude?.forgetMissing?.(source.sessionId);
+  };
+
   const exitCleanup = createExitCleanup(store, panes, (paneId) => {
     launchModels.forget(paneId);
     piDefaults.forget(paneId);
+    handoff.forget(paneId);
   });
   const closePane = createPaneCloser(store, panes, exitCleanup);
   const requestClose = async (c: IdContext, action: PaneCloseAction) => {
@@ -69,6 +77,7 @@ export function createPanesHandlers(ctx: AppContext) {
       if (action === "close") {
         launchModels.forget(paneId);
         piDefaults.forget(paneId);
+        handoff.forget(paneId);
       }
       return c.json({ ok: true });
     } catch (error) {
@@ -267,14 +276,16 @@ export function createPanesHandlers(ctx: AppContext) {
       } catch (error) {
         return paneFailure(c, error);
       }
+      // 手動の入力が通ったら、拒否された引継ぎ文はもう要らない。Herdr が会話 ID や
+      // working を報告するまでに送り直すと、同じペインへ二重に届く。
+      handoff.forget(paneId);
       // 送信は通った。transcript は最初の送信でできるので、見つからない記憶を捨て、
       // 次の poll で会話ビューへ切り替える（ENTER を送らない入力ではできない。docs/adr/claude-integration.md）。
       if (input.value.submit) {
         if (sourceBefore?.agent === agent) {
           newSessions.sent(paneId, sourceBefore, input.value.text, paths.length);
         }
-        const source = store.chatSource(paneId);
-        if (source?.agent === "claude") claude?.forgetMissing?.(source.sessionId);
+        forgetClaudeMissing(paneId);
       }
       return c.json({ ok: true });
     },
@@ -408,6 +419,18 @@ export function createPanesHandlers(ctx: AppContext) {
         return paneFailure(c, error);
       }
     },
+    retryHandoff: async (c: IdContext) => {
+      try {
+        // ペインが消えていても、送り直せる本文が無いという結果で返す。画面の通知を
+        // 消し忘れた端末に、404 では理由を伝えられない。
+        const paneId = c.req.param("id") ?? "";
+        const result = await handoff.retry(paneId);
+        if (result.result === "sent") forgetClaudeMissing(paneId);
+        return c.json({ ok: true, handoff: result });
+      } catch (error) {
+        return paneFailure(c, error);
+      }
+    },
     agent: async (c: IdContext) => {
       // 既存のシェルペインで起動する。名前は付け直さないので body に含めない。
       const body = await c.req.json().catch(() => null);
@@ -446,12 +469,8 @@ export function createPanesHandlers(ctx: AppContext) {
           // 取り直しは pane.updated に任せる。
           return c.json({ ok: true });
         }
-        const result = await handoff.send(paneId, baseline);
-        if (result.result === "sent") {
-          // 送信と同じく、transcript ができた可能性を受けて見つからない記憶を捨てる。
-          const source = store.chatSource(paneId);
-          if (source?.agent === "claude") claude?.forgetMissing?.(source.sessionId);
-        }
+        const result = await handoff.send(paneId, baseline, request.value.agent);
+        if (result.result === "sent") forgetClaudeMissing(paneId);
         return c.json({ ok: true, handoff: result });
       } catch (error) {
         // 前景でコマンドが動いている。クライアントの 3 秒ポーリングが古い場合に届く。

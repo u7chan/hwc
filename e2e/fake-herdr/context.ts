@@ -25,6 +25,8 @@ export type FakeContext = {
   revisions: Map<string, number>;
   pendingPiSessions: Map<string, PendingPiSession>;
   pendingCodexThreads: Map<string, PendingCodexThread>;
+  // 初回の確認画面で止まるエージェント。次の agent.prompt を 1 回だけ拒否する。
+  handoffNotReady: Set<string>;
   sockets: Set<net.Socket>;
   subscribers: Set<net.Socket>;
   timers: Set<ReturnType<typeof setTimeout>>;
@@ -56,6 +58,7 @@ export function createContext(options: { root: string; scenario: Scenario }): Fa
   // 実 Codex は最初のターンで thread を作る（SessionStart フックもその時点で走る）。
   // 起動直後に会話 ID が無い状態を E2E でも再現する。
   const pendingCodexThreads = new Map<string, PendingCodexThread>();
+  const handoffNotReady = new Set<string>();
   const sockets = new Set<net.Socket>();
   const subscribers = new Set<net.Socket>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -139,6 +142,7 @@ export function createContext(options: { root: string; scenario: Scenario }): Fa
     revisions,
     pendingPiSessions,
     pendingCodexThreads,
+    handoffNotReady,
     sockets,
     subscribers,
     timers,

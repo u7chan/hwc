@@ -6,6 +6,7 @@ import { ATTACHED_FILES_OPEN } from "../../src/shared/attachments";
 import {
   DEFAULT_PI_EFFORT,
   DEFAULT_PI_MODEL,
+  HANDOFF_FAILS_MODEL_ID,
   START_FAILS_MODEL_ID,
   STARTUP_MODELS,
 } from "../fixtures/scenario";
@@ -159,6 +160,10 @@ export function createHandle(
         const pane = findPane(paneId);
         const agent = snapshot.agents?.find((item) => item.pane_id === paneId);
         if (pane === null || !isAgentKind(agent?.agent)) {
+          send(socket, { id, error: { code: "agent_not_ready", message: paneId } });
+          return;
+        }
+        if (ctx.handoffNotReady.delete(paneId)) {
           send(socket, { id, error: { code: "agent_not_ready", message: paneId } });
           return;
         }
@@ -540,6 +545,11 @@ export function createHandle(
         if (args.some((arg) => arg.endsWith(START_FAILS_MODEL_ID))) {
           send(socket, { id, error: { code: "agent_spawn_failed", message: kind } });
           return;
+        }
+        // 初回の確認画面で止まるエージェントを模す。最初の agent.prompt だけを拒否する
+        // （docs/e2e.md の引継ぎ）。
+        if (args.some((arg) => arg.endsWith(HANDOFF_FAILS_MODEL_ID))) {
+          ctx.handoffNotReady.add(paneId);
         }
         outputs.set(paneId, `$ ${kind}${args.length === 0 ? "" : ` ${args.join(" ")}`}\n`);
         const modelIndex = args.indexOf("--model");

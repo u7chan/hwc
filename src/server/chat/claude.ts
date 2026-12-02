@@ -13,7 +13,7 @@ import {
   type TranscriptEntry,
 } from "./claude-transcript";
 import type { ChatSnapshot, SessionActivity, SessionChatClient } from "./contract";
-import { ChatUnavailableError } from "./errors";
+import { ChatMissingError, ChatUnavailableError, isEnoent } from "./errors";
 
 // poll のたびに projects/* を readdir しない。見つからなかった id は短くだけ覚える。
 // 期限は実行中の poll（2 秒）2 回分。5 秒覚えると、2 秒ごとの poll では次の探索が 6 秒後に
@@ -63,7 +63,7 @@ export function createClaudeChatClient(
     if (cached !== undefined) {
       if ("path" in cached) return cached.path;
       if (cached.missingUntil > now()) {
-        throw new ChatUnavailableError("claude session was not found");
+        throw new ChatMissingError("claude session was not found");
       }
       locations.delete(key);
     }
@@ -73,7 +73,7 @@ export function createClaudeChatClient(
     if (path === null) {
       // 検索中に送信があったら、このミスは送信前の結果。覚えずに次の poll で探し直す。
       if (epoch === searchEpoch) locations.set(key, { missingUntil: now() + MISSING_TTL_MS });
-      throw new ChatUnavailableError("claude session was not found");
+      throw new ChatMissingError("claude session was not found");
     }
     locations.set(key, { path });
     return path;
@@ -169,6 +169,9 @@ export function createClaudeChatClient(
       const key = locationKey(configRoot(), sessionId);
       const cached = locations.get(key);
       if (cached !== undefined && "missingUntil" in cached) locations.delete(key);
+      // 進行中の探索も捨てる。捨てないと、次の取得が送信前の探索に相乗りし、まだ無いという
+      // 結果をそのまま受け取る（TUI で入力済みでも空と読む）。
+      running.delete(sessionId);
     },
     async snapshot(sessionId) {
       const projection = await shared(sessionId);
@@ -208,15 +211,20 @@ async function findTranscript(root: string, sessionId: string): Promise<string |
   let directories;
   try {
     directories = await readdir(projects, { withFileTypes: true });
-  } catch {
-    return null;
+  } catch (error) {
+    // projects がまだ無いだけなら、セッションもまだ無い。読めないなら未作成とは言えない。
+    if (isEnoent(error)) return null;
+    throw new ChatUnavailableError("claude projects are not readable");
   }
 
   const matches: string[] = [];
   for (const directory of directories) {
     if (!directory.isDirectory()) continue;
     const candidate = join(projects, directory.name, `${sessionId}.jsonl`);
-    const info = await stat(candidate).catch(() => null);
+    const info = await stat(candidate).catch((error: unknown) => {
+      if (isEnoent(error)) return null;
+      throw new ChatUnavailableError("claude transcript is not readable");
+    });
     if (info?.isFile() === true) matches.push(candidate);
   }
 
