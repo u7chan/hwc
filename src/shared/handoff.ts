@@ -8,7 +8,9 @@ export type HandoffSkip =
   | "empty_chat"
   | "unreadable"
   | "changed"
-  | "rejected";
+  | "rejected"
+  // 利用者が送り直そうとしたときだけ返る。BFF に送り直せる本文が残っていない。
+  | "no_pending";
 
 // unknown は送ったか分からない（期限切れなど）。自動で再送しない。
 export type HandoffResult =

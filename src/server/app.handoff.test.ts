@@ -36,6 +36,9 @@ type Setup = {
   directories?: Record<string, string>;
   toplevels?: Record<string, string | null>;
   messages?: ChatMessage[];
+  // 新しいペインの会話。送り直しのときに読む。
+  targetMessages?: ChatMessage[];
+  targetSnapshot?: () => Promise<ChatSnapshot>;
   snapshot?: () => Promise<ChatSnapshot>;
   prompt?: (options: { paneId: string; text: string }) => Promise<void>;
   // agent.start の間に起きたことを写す。
@@ -82,6 +85,12 @@ function setup(options: Setup = {}) {
         options.snapshot ??
         (async () => ({ ...emptyChat, messages: options.messages ?? conversation })),
     },
+    // 送信先は codex。送り直しで、新しいペインの会話が空かを読む。
+    codex: {
+      snapshot:
+        options.targetSnapshot ??
+        (async () => ({ ...emptyChat, messages: options.targetMessages ?? [] })),
+    },
     panes: {
       directory: async ({ paneId }) => directories[paneId as keyof typeof directories] ?? "/",
       startAgent: async () => {
@@ -112,7 +121,12 @@ function setup(options: Setup = {}) {
       body: JSON.stringify({ text, submit: true }),
     });
   const chat = () => app.request("/api/panes/w1:p1/chat");
-  return { store, calls, prompts, start, input, chat };
+  const retry = () =>
+    app.request("/api/panes/w1:p2/retry-handoff", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+    });
+  return { store, calls, prompts, start, input, chat, retry };
 }
 
 test("the handoff is sent once to the new agent after it starts", async () => {
@@ -350,4 +364,161 @@ test("an unknown outcome is reported as unknown and not retried", async () => {
   expect(await response.json()).toEqual({ ok: true, handoff: { result: "unknown" } });
   expect(calls.filter((call) => call === "prompt")).toHaveLength(1);
   expect(calls).not.toContain("send");
+});
+
+// 起動が終わったばかりの新しいペイン。会話はまだ空。
+function startedTarget(change: Partial<PaneState> = {}): AppState {
+  const base = handoffState();
+  const tab = base.workspaces[0]!.tabs[0]!;
+  const panes = tab.panes.map((item) =>
+    item.id === "w1:p2" ? { ...item, agent: "codex" as const, chat: true, ...change } : item,
+  );
+  return {
+    ...base,
+    workspaces: [{ ...base.workspaces[0]!, tabs: [{ ...tab, panes }] }],
+  };
+}
+
+// 断られたあと、新しいペインが起動のときのまま（会話は空）なら、同じ本文を送り直せる。
+test("a refused handoff is sent again by hand, with the same text", async () => {
+  let refused = true;
+  const { store, calls, prompts, start, retry } = setup({
+    prompt: async () => {
+      if (!refused) return;
+      refused = false;
+      throw new HerdrError("agent_not_ready", "first screen");
+    },
+  });
+
+  expect(await (await start()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "rejected" },
+  });
+  store.push(startedTarget(), true);
+  store.setChatSource("w1:p2", { agent: "codex", sessionId: "session-b" });
+
+  const response = await retry();
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ ok: true, handoff: { result: "sent" } });
+  expect(prompts).toHaveLength(2);
+  expect(prompts[1]).toEqual(prompts[0]);
+  expect(calls.filter((call) => call === "prompt")).toHaveLength(2);
+  expect(calls).not.toContain("send");
+});
+
+test("the handoff is not sent again once the new pane has its own conversation", async () => {
+  const { store, prompts, start, retry } = setup({
+    prompt: async () => {
+      throw new HerdrError("agent_not_ready", "first screen");
+    },
+    targetMessages: [{ id: "u1", role: "user", text: "こんにちは", at: 1 }],
+  });
+  await start();
+  store.push(startedTarget(), true);
+  store.setChatSource("w1:p2", { agent: "codex", sessionId: "session-b" });
+
+  expect(await (await retry()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "changed" },
+  });
+  expect(prompts).toHaveLength(1);
+});
+
+test("the handoff is not sent again after another agent took the new pane", async () => {
+  const { store, prompts, start, retry } = setup({
+    prompt: async () => {
+      throw new HerdrError("agent_not_ready", "first screen");
+    },
+  });
+  await start();
+  store.push(startedTarget({ agent: "pi" }), true);
+
+  expect(await (await retry()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "changed" },
+  });
+  expect(prompts).toHaveLength(1);
+});
+
+test("the handoff is not sent again while the new agent is working", async () => {
+  const { store, prompts, start, retry } = setup({
+    prompt: async () => {
+      throw new HerdrError("agent_not_ready", "first screen");
+    },
+  });
+  await start();
+  store.push(startedTarget({ agentStatus: "working" }), true);
+  store.setChatSource("w1:p2", { agent: "codex", sessionId: "session-b" });
+
+  expect(await (await retry()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "changed" },
+  });
+  expect(prompts).toHaveLength(1);
+});
+
+test("a retry without a refused handoff says there is nothing left", async () => {
+  const { prompts, retry } = setup();
+
+  expect(await (await retry()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "no_pending" },
+  });
+  expect(prompts).toHaveLength(0);
+});
+
+test("a sent handoff leaves nothing to retry", async () => {
+  const { store, start, retry } = setup();
+  expect(await (await start()).json()).toEqual({ ok: true, handoff: { result: "sent" } });
+  store.push(startedTarget(), true);
+  store.setChatSource("w1:p2", { agent: "codex", sessionId: "session-b" });
+
+  expect(await (await retry()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "no_pending" },
+  });
+});
+
+test("an unknown retry is reported as unknown and not sent again", async () => {
+  let refused = true;
+  const { store, prompts, start, retry } = setup({
+    prompt: async () => {
+      if (refused) {
+        refused = false;
+        throw new HerdrError("agent_not_ready", "first screen");
+      }
+      throw new Error("agent.prompt: timed out after 8000ms");
+    },
+  });
+  await start();
+  store.push(startedTarget(), true);
+  store.setChatSource("w1:p2", { agent: "codex", sessionId: "session-b" });
+
+  expect(await (await retry()).json()).toEqual({ ok: true, handoff: { result: "unknown" } });
+  expect(await (await retry()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "no_pending" },
+  });
+  expect(prompts).toHaveLength(2);
+});
+
+test("a conversation that cannot be read stops the retry", async () => {
+  const { store, prompts, start, retry } = setup({
+    prompt: async () => {
+      throw new HerdrError("agent_not_ready", "first screen");
+    },
+    targetSnapshot: async () => {
+      throw new Error("transcript missing");
+    },
+  });
+  await start();
+  store.push(startedTarget(), true);
+  store.setChatSource("w1:p2", { agent: "codex", sessionId: "session-b" });
+
+  expect(await (await retry()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "unreadable" },
+  });
+  expect(prompts).toHaveLength(1);
 });

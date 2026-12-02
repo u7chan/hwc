@@ -4,7 +4,7 @@ import type { AppState, PaneState } from "../../server/herdr/state";
 import { messageFileLabel } from "../../shared/message-files";
 import type { HandoffResult } from "../../shared/handoff";
 import type { PaneProcess } from "../../shared/panes";
-import { handoffNotice } from "../handoff";
+import { canRetryHandoff, handoffNotice } from "../handoff";
 import { PaneDetail } from "../PaneDetail";
 import { Preview } from "../Preview";
 import { TabBar, type TabItem } from "../TabBar";
@@ -74,6 +74,7 @@ export type CellActions = {
   stop: (paneId: string) => Promise<boolean>;
   startAgent: (paneId: string) => void;
   handoff: (paneId: string) => void;
+  retryHandoff: (paneId: string) => void;
   dismissHandoff: (paneId: string) => void;
   createSpace: (paneId: string, path: string) => void;
   retryLaunch: (paneId: string) => void;
@@ -168,6 +169,8 @@ function PaneBody(props: {
       onStartAgent={() => actions.startAgent(item.id)}
       onHandoff={() => actions.handoff(item.id)}
       handoffNotice={handoff === undefined ? null : handoffNotice(handoff)}
+      canRetryHandoff={handoff !== undefined && canRetryHandoff(handoff)}
+      onRetryHandoff={() => actions.retryHandoff(item.id)}
       onDismissHandoffNotice={() => actions.dismissHandoff(item.id)}
       onCreateSpace={(path) => actions.createSpace(item.id, path)}
       onRetryLaunch={() => actions.retryLaunch(item.id)}

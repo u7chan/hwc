@@ -1,7 +1,7 @@
 import type { RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { AppState } from "../../../server/herdr/state";
-import { startAgent } from "../../requests/panes";
+import { retryHandoff as requestRetryHandoff, startAgent } from "../../requests/panes";
 import { findPane } from "../../select";
 import { type LaunchIntent, type PaneLaunch } from "../../starting";
 import { serverClockNow } from "../../time";
@@ -29,6 +29,8 @@ export type LaunchHandle = {
   useShell: (paneId: string) => void;
   // 送らなかった・分からなかった引継ぎ。利用者が閉じるまで新しいペインに出す。
   handoffs: ReadonlyMap<string, HandoffResult>;
+  // 拒否された引継ぎ文を、同じ内容でもう一度送る。結果で通知を置き換える。
+  retryHandoff: (paneId: string) => void;
   dismissHandoff: (paneId: string) => void;
 };
 
@@ -41,6 +43,8 @@ export function useLaunches(source: LaunchSource): LaunchHandle {
   // 番人を消さないよう、ペイン id ではなく記録そのもので覚える。
   const launchRequests = useRef(new Set<PaneLaunch>());
   const [handoffs, setHandoffs] = useState<ReadonlyMap<string, HandoffResult>>(() => new Map());
+  // 送り直しの要求中。二度押しで同じ本文が 2 通届かないよう、応答までは 1 回にする。
+  const retrying = useRef(new Set<string>());
 
   // ダイアログが決めた起動の指定を預かる。新しいペインはスナップショットに現れてから、
   // ペインごとに 1 回だけ起動を頼む。起動したかどうかの正はスナップショットに置く。
@@ -95,6 +99,25 @@ export function useLaunches(source: LaunchSource): LaunchHandle {
   // 起動を諦め、残ったシェルとして使う。入力欄もシェルの形に戻る。
   const useShell = (paneId: string) => setLaunches((current) => withoutLaunch(current, paneId));
 
+  // 拒否された引継ぎ文を、同じ内容でもう一度送る。送れたら通知を消し、
+  // また断られたら通知をそのまま残して、もう一度送れる状態にする。
+  const retryHandoff = (paneId: string) => {
+    if (retrying.current.has(paneId)) return;
+    retrying.current.add(paneId);
+    void requestRetryHandoff(paneId).then((result) => {
+      retrying.current.delete(paneId);
+      setHandoffs((current) => {
+        if (!current.has(paneId)) return current;
+        if (result.result === "sent") {
+          const next = new Map(current);
+          next.delete(paneId);
+          return next;
+        }
+        return new Map(current).set(paneId, result);
+      });
+    });
+  };
+
   const dismissHandoff = (paneId: string) =>
     setHandoffs((current) => {
       if (!current.has(paneId)) return current;
@@ -103,5 +126,5 @@ export function useLaunches(source: LaunchSource): LaunchHandle {
       return next;
     });
 
-  return { launches, beginLaunch, retryLaunch, useShell, handoffs, dismissHandoff };
+  return { launches, beginLaunch, retryLaunch, useShell, handoffs, retryHandoff, dismissHandoff };
 }

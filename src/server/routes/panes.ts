@@ -57,6 +57,7 @@ export function createPanesHandlers(ctx: AppContext) {
   const exitCleanup = createExitCleanup(store, panes, (paneId) => {
     launchModels.forget(paneId);
     piDefaults.forget(paneId);
+    handoff.forget(paneId);
   });
   const closePane = createPaneCloser(store, panes, exitCleanup);
   const requestClose = async (c: IdContext, action: PaneCloseAction) => {
@@ -69,6 +70,7 @@ export function createPanesHandlers(ctx: AppContext) {
       if (action === "close") {
         launchModels.forget(paneId);
         piDefaults.forget(paneId);
+        handoff.forget(paneId);
       }
       return c.json({ ok: true });
     } catch (error) {
@@ -408,6 +410,16 @@ export function createPanesHandlers(ctx: AppContext) {
         return paneFailure(c, error);
       }
     },
+    retryHandoff: async (c: IdContext) => {
+      try {
+        // ペインが消えていても、送り直せる本文が無いという結果で返す。画面の通知を
+        // 消し忘れた端末に、404 では理由を伝えられない。
+        const result = await handoff.retry(c.req.param("id") ?? "");
+        return c.json({ ok: true, handoff: result });
+      } catch (error) {
+        return paneFailure(c, error);
+      }
+    },
     agent: async (c: IdContext) => {
       // 既存のシェルペインで起動する。名前は付け直さないので body に含めない。
       const body = await c.req.json().catch(() => null);
@@ -446,7 +458,7 @@ export function createPanesHandlers(ctx: AppContext) {
           // 取り直しは pane.updated に任せる。
           return c.json({ ok: true });
         }
-        const result = await handoff.send(paneId, baseline);
+        const result = await handoff.send(paneId, baseline, request.value.agent);
         if (result.result === "sent") {
           // 送信と同じく、transcript ができた可能性を受けて見つからない記憶を捨てる。
           const source = store.chatSource(paneId);
