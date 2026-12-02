@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  fileUrlPath,
   looksBinary,
   messageLinkKindFromName,
   previewContentType,
@@ -109,4 +110,23 @@ test("treats a NUL in the head as binary", () => {
   const lateNul = new Uint8Array(9000).fill(0x41);
   lateNul[8500] = 0;
   expect(looksBinary(lateNul)).toBe(false);
+});
+
+test("turns a file URL back into the absolute path it points at", () => {
+  expect(fileUrlPath("file:///home/user/app/src/a.tsx")).toBe("/home/user/app/src/a.tsx");
+  expect(fileUrlPath("file://localhost/home/user/a.md")).toBe("/home/user/a.md");
+  expect(fileUrlPath("FILE:///home/user/a.md")).toBe("/home/user/a.md");
+  // エージェントは日本語名をパーセントエンコードして書くことがある。
+  expect(fileUrlPath("file:///home/user/%E8%A8%AD%E8%A8%88.md")).toBe("/home/user/設計.md");
+});
+
+test("does not read a file URL that is not a plain local path", () => {
+  // 別のホストのファイルは、このマシンのパスとして読み替えない。
+  expect(fileUrlPath("file://host.example/share/a.md")).toBeNull();
+  // 行番号のアンカーを落とすと別の場所を開く。リンクにしない。
+  expect(fileUrlPath("file:///home/user/a.ts#L10")).toBeNull();
+  expect(fileUrlPath("file:///home/user/a.ts?x=1")).toBeNull();
+  expect(fileUrlPath("file:///home/user/%E0%A4%A.md")).toBeNull();
+  expect(fileUrlPath("https://example.com/a.md")).toBeNull();
+  expect(fileUrlPath("docs/a.md")).toBeNull();
 });

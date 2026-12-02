@@ -295,7 +295,11 @@ function safeUrl(raw: string): string | null {
 }
 
 // BFF が実在を確かめた表記と一致したときだけリンクになる (docs/adr/client-rendering.md)。
-function isRelativeUrl(value: string): boolean {
+// 相対パスと、ローカルのファイルを指す `file://` が対象。後者は scheme を通さず、絶対パスとして
+// BFF に確かめさせる (`file:` をそのまま href にしても、ブラウザは LAN 越しの端末のファイルを開けない)。
+// 読み替えられない形は BFF の対応表に載らず、描画側が原文へ戻す。
+function isLocalPath(value: string): boolean {
+  if (/^file:\/\//i.test(value)) return true;
   if (value === "" || value.startsWith("//")) return false;
   return !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(value);
 }
@@ -349,9 +353,9 @@ function readLink(
   }
   const href = safeUrl(destination.url);
   if (href === null) {
-    // 相対パスは、BFF が実在を確かめた表記と一致したときだけリンクになる (docs/adr/client-rendering.md)。
+    // ローカルのパスは、BFF が実在を確かめた表記と一致したときだけリンクになる (docs/adr/client-rendering.md)。
     // 一致しなければ描画側が原文へ戻す。`//host` と読めない scheme は literal。
-    if (!isRelativeUrl(destination.url)) {
+    if (!isLocalPath(destination.url)) {
       return { node: { kind: "literal", text: raw }, end: end + 1 };
     }
     return {

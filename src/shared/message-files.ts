@@ -232,3 +232,16 @@ export function previewWarning(html: string): PreviewWarning | null {
   }
   return null;
 }
+
+// ローカルのファイルを `file://` の URL で書くエージェントがいる。BFF が実在を確かめられる
+// 絶対パスへ戻す。ホストは空か localhost だけで、クエリとフラグメントは付いていたら読まない
+// （行番号のアンカーを黙って落として別の場所を開くより、リンクにしない方を選ぶ）。
+export function fileUrlPath(url: string): string | null {
+  const match = /^file:\/\/(?:localhost)?(\/[^?#]*)$/i.exec(url);
+  if (match === null) return null;
+  try {
+    return decodeURIComponent(match[1] ?? "");
+  } catch {
+    return null;
+  }
+}
