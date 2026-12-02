@@ -11,6 +11,7 @@ import {
 } from "../fixtures/scenario";
 import type { Agy } from "./agy";
 import type { AgyPermission } from "./agy-permission";
+import type { CodexLive } from "./codex-live";
 import type { Claude } from "./claude";
 import type { CodexPermission } from "./codex-permission";
 import type { FakeContext } from "./context";
@@ -31,6 +32,7 @@ export function createHandle(
   claude: Claude,
   agy: Agy,
   agyPermission: AgyPermission,
+  codexLive: CodexLive,
   codexPermission: CodexPermission,
 ) {
   const {
@@ -199,6 +201,10 @@ export function createHandle(
           send(socket, { id, result: { type: "ok" } });
           return;
         }
+        if (await codexLive.input(paneId, text, typedKeys)) {
+          send(socket, { id, result: { type: "ok" } });
+          return;
+        }
         outputs.set(paneId, `${outputs.get(paneId) ?? ""}${text}\n`);
         revisions.set(paneId, (revisions.get(paneId) ?? 0) + 1);
         // フィクスチャ専用。実 Herdr と同じく、シェルの cd はスナップショットの cwd を
@@ -360,6 +366,10 @@ export function createHandle(
           return;
         }
         if (await codexPermission.keys(paneId, keys)) {
+          send(socket, { id, result: { type: "ok" } });
+          return;
+        }
+        if (await codexLive.keys(paneId, keys)) {
           send(socket, { id, result: { type: "ok" } });
           return;
         }

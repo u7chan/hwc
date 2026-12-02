@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { PaneBody } from "./chat";
 import { OUTPUT_POLL_MS } from "./requests/panes";
-import { liveOutputTurn, pollDelay } from "./output";
+import { isLiveOutputAgent, liveOutputTurn, pollDelay } from "./output";
 
 test("the visible pane is read again after the polling interval", () => {
   expect(pollDelay("visible")).toBe(OUTPUT_POLL_MS);
@@ -33,6 +33,22 @@ test("only a working agy conversation has a live terminal preview", () => {
   expect(liveOutputTurn({ ...agy, agentStatus: "idle" }, chat, false)).toBeNull();
   expect(liveOutputTurn({ ...agy, agentStatus: "blocked" }, chat, false)).toBeNull();
   expect(liveOutputTurn(agy, chat, true)).toBeNull();
+});
+
+test("a working codex conversation also has a live terminal preview", () => {
+  const codex = { id: "w1:p2", agent: "codex", agentStatus: "working" } as const;
+  expect(liveOutputTurn(codex, chat, false)).not.toBeNull();
+  expect(liveOutputTurn({ ...codex, agentStatus: "blocked" }, chat, false)).toBeNull();
+  expect(liveOutputTurn({ ...codex, agentStatus: "idle" }, chat, false)).toBeNull();
+  expect(liveOutputTurn({ ...codex, agent: "opencode" }, chat, false)).toBeNull();
+});
+
+test("only the agents whose replies stay off disk until a step finishes have a preview", () => {
+  expect(isLiveOutputAgent("agy")).toBe(true);
+  expect(isLiveOutputAgent("codex")).toBe(true);
+  expect(isLiveOutputAgent("pi")).toBe(false);
+  expect(isLiveOutputAgent("claude")).toBe(false);
+  expect(isLiveOutputAgent(null)).toBe(false);
 });
 
 test("an agy question replaces the live terminal preview even if Herdr reports working", () => {

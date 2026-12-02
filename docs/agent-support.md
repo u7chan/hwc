@@ -2,7 +2,7 @@
 
 hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 ページで把握するための表。仕様の正は実装と ADR で、この表は俯瞰用。実装や ADR を変えたら、同じ変更でこの表も更新する。
 
-最終確認: 2026-11-23（Herdr 0.9.5、`bun run e2e:serve` の架空 Herdr）。Codex は 2026-12-02 に実 Herdr + Codex CLI 0.172.0 / 0.173.0（gpt-6-luna、承認への回答を含む）、OpenCode は 2026-11-27 に実 Herdr + OpenCode 2.4.2 で、Antigravity は 2026-11-29 に実 Herdr + agy 1.5.19（起動・停止・会話の読み取り・添付・信頼確認）、質問への回答は agy 1.5.20 で確認
+最終確認: 2026-11-23（Herdr 0.9.5、`bun run e2e:serve` の架空 Herdr）。Codex は 2026-12-02 に実 Herdr + Codex CLI 0.172.0 / 0.173.0（gpt-6-luna、承認への回答を含む）、生成中の端末出力も 2026-12-02 に 0.173.0（gpt-6-luna）で確認。OpenCode は 2026-11-27 に実 Herdr + OpenCode 2.4.2 で、Antigravity は 2026-11-29 に実 Herdr + agy 1.5.19（起動・停止・会話の読み取り・添付・信頼確認）、質問への回答は agy 1.5.20 で確認
 
 凡例:
 
@@ -67,6 +67,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 - 会話は App Server の `thread/read` と `thread/turns/list` から読む（[Codex 連携](adr/codex-integration.md)）。hwc から `--no-daemon` で起動し、SessionStart フックが session id を報告できたペインが対象。既存の Codex や hwc 外で起動した Codex は端末出力になる
 - 読み取り API がコンテキスト使用量を返さないため、使用量は `null`。圧縮は `contextCompaction` の item を区切りにし、要約と圧縮前の tokens は出さない。モデルと effort は表示できる
 - 起動直後は SessionStart フックがまだ session id を報告しないため、最初のメッセージを送るまで端末出力になる
+- 生成中は、会話の下に「生成中の端末出力」が自動で開く。出力はターンが終わるまで保存されないので、画面の発言 `›` と進捗行（`• <見出し> (… esc to interrupt)`。見出しは推論の要約に差し替わる）の間だけを出す。保留メッセージの節、起動画面、古いターン、入力欄、ステータス行は出さない。出力が画面を埋めて進捗行が消えたときは、見えている末尾を出す。ツールの実行結果などは混ざり得るが、履歴には載らない。完了や停止で閉じる
 - フォルダ信頼確認は専用ビューへ切り替える。会話中のコマンドの承認（`Would you like to run the following command?`）は、画面を読めれば会話の末尾のカードから「承認」（Enter）か「拒否」（Esc）を答える。「今後は確認しない」は端末で選ぶ（[Codex 連携](adr/codex-integration.md)）
 
 ### OpenCode

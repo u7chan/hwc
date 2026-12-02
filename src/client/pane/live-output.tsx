@@ -1,7 +1,8 @@
 import { useId, useLayoutEffect, useMemo, useRef } from "preact/hooks";
 import { agyLiveOutput } from "../agy-live-output";
+import { codexLiveOutput } from "../codex-live-output";
 import { ChevronRightIcon } from "../icons";
-import type { LiveOutputTurn } from "../output";
+import type { LiveOutputAgent, LiveOutputTurn } from "../output";
 import { OutputText } from "../OutputText";
 
 type PreviewMode = "hidden" | "collapsed" | "expanded";
@@ -49,20 +50,21 @@ function usePreviewMotion(mode: PreviewMode) {
   return slot;
 }
 
-export function AgyLiveOutput(props: {
+export function LiveOutput(props: {
+  agent: LiveOutputAgent;
   screen: string | null;
   turn: LiveOutputTurn | null;
   scheme: "light" | "dark";
   collapsedTurn: string | null;
   onCollapseChange: (turnKey: string | null) => void;
 }) {
-  const { screen, turn, scheme, collapsedTurn, onCollapseChange } = props;
+  const { agent, screen, turn, scheme, collapsedTurn, onCollapseChange } = props;
   const id = useId();
   const prompt = turn?.prompt ?? null;
-  const text = useMemo(
-    () => (screen === null || prompt === null ? null : agyLiveOutput(screen, prompt)),
-    [screen, prompt],
-  );
+  const text = useMemo(() => {
+    if (screen === null || prompt === null) return null;
+    return agent === "agy" ? agyLiveOutput(screen, prompt) : codexLiveOutput(screen, prompt);
+  }, [agent, screen, prompt]);
   const expanded = collapsedTurn !== turn?.key;
   const mode = text === null ? "hidden" : expanded ? "expanded" : "collapsed";
   const slot = usePreviewMotion(mode);
