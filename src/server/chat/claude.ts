@@ -169,6 +169,9 @@ export function createClaudeChatClient(
       const key = locationKey(configRoot(), sessionId);
       const cached = locations.get(key);
       if (cached !== undefined && "missingUntil" in cached) locations.delete(key);
+      // 進行中の探索も捨てる。捨てないと、次の取得が送信前の探索に相乗りし、まだ無いという
+      // 結果をそのまま受け取る（TUI で入力済みでも空と読む）。
+      running.delete(sessionId);
     },
     async snapshot(sessionId) {
       const projection = await shared(sessionId);
