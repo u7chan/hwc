@@ -20,7 +20,7 @@ Codex は未登録のフォルダを開くと `Folder access` の確認で止ま
 - モデル候補は同じ App Server の `config/read`（`model_provider`）と `model/list`、effort 候補は選んだモデルの `supportedReasoningEfforts` から読む
 - 入力・停止・コマンドは Herdr 経由のまま。App Server からプロンプトを送ったりスレッドを変更したりしない
 - `Folder access` には「Trust and continue」だけを Web から答える。既知の注意文・選択肢・フッターが揃い、「Trust and continue」が選択中で、信頼対象の完全なパスを読めるときだけ答える。答え方は [入力](agent-input.md) に従う
-- コマンドの承認（`Would you like to run the following command?`）だけを Web から答える。`pane.read` の `detection` にタイトル、`› 1. Yes, proceed (y)`（選択中）、2 番の選択肢、`3. No, and tell Codex what to do differently (esc)`、フッター `Press enter to confirm or esc to cancel` がこの順で揃い、その下に出力が続かず、`$ ` の行からコマンドを読めるときだけ承認待ちとする。選択肢はフッターから遡って読み、コマンド本文に同じ文言が入っていても選択肢とみなさない。2 番はコマンドのパスで折り返されるので、行頭と末尾の形だけを確かめる。承認は Enter、拒否は Esc を 1 回だけ送り、2 番（今後は確認しない）は送らない。送ったあと、ダイアログが画面から消えるか別の承認に変わるまで待ち、確かめられなければ再送しない。折り返しなどで画面が変わり、同じ承認と確かめられないときは古い id では答えさせず端末へ倒す。答え方は [入力](agent-input.md) に従う
+- コマンドの承認（`Would you like to run the following command?`）だけを Web から答える。`pane.read` の `detection` にタイトル、`› 1. Yes, proceed (y)`（選択中）、2 番の選択肢、`3. No, and tell Codex what to do differently (esc)`、フッター `Press enter to confirm or esc to cancel` がこの順で揃い、その下に出力が続かず、`$ ` の行からコマンドを読めるときだけ承認待ちとする。選択肢はフッターから遡って読み、コマンド本文に同じ文言が入っていても選択肢とみなさない。2 番はコマンドのパスで折り返されるので、行頭と末尾の形だけを確かめる。承認は Enter、拒否は Esc を 1 回だけ送り、2 番（今後は確認しない）は送らない。送ったあと、ダイアログが画面から消えるか別の承認に変わるまで待ち、確かめられなければ再送しない。id はタイトルからフッターまでの行を、行頭・行末の空白と空行も含めて比べて決める。折り返しなどで画面が変わり、同じ承認と確かめられないときは古い id では答えさせず端末へ倒す。フッターの下に出力が続く回答済みのメニューは、承認待ちにも入力のガードにもしない。答え方は [入力](agent-input.md) に従う
 
 ## Consequences
 

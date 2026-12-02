@@ -317,3 +317,33 @@ test("a Codex dialog that cannot be answered still blocks input and falls back t
   expect(stop.status).toBe(409);
   expect(fixture.counts()).toEqual({ keys: 0, inputs: 0, stops: 0 });
 });
+
+test("a Codex dialog with a missing footer still blocks input", async () => {
+  const fixture = permissionApp({ agent: "codex" });
+  fixture.setScreen(CODEX_PERMISSION_SCREEN.replace("Press enter to confirm or esc to cancel", ""));
+  expect((await fixture.inspect()).interaction).toEqual({ kind: "terminal" });
+  const input = await fixture.app.request("/api/panes/w1:p1/input", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: "hello", submit: true }),
+  });
+  expect(input.status).toBe(409);
+  expect(fixture.counts()).toEqual({ keys: 0, inputs: 0, stops: 0 });
+});
+
+test("an answered Codex menu below output does not block input", async () => {
+  const fixture = permissionApp({ agent: "codex", status: "idle" });
+  fixture.setScreen(
+    `${CODEX_PERMISSION_SCREEN}✔ You approved codex to run /opt/hwc-demo/bin/gh-demo.sh this time\n\n` +
+      "• Ran /opt/hwc-demo/bin/gh-demo.sh pr.create\n\n› Ask Codex to do anything\n",
+  );
+  // 回答済みのメニューがスクロールバックに残っているだけ。端末表示にも入力ガードにもしない。
+  expect((await fixture.inspect()).interaction).toBeNull();
+  const input = await fixture.app.request("/api/panes/w1:p1/input", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: "hello", submit: true }),
+  });
+  expect(input.status).toBe(200);
+  expect(fixture.counts().inputs).toBe(1);
+});

@@ -52,10 +52,12 @@ export type PermissionPrompt = {
 // 端末に出ている承認のダイアログを読む。`> 1. Yes, run command` にカーソルがあるときだけ
 // 承認として読む（Enter が選ぶのはカーソルのある項目で、2 番以降では別の意味になる）。
 export function parseAgyPermissionPrompt(text: string): PermissionPrompt | null {
-  const lines = text
-    .split(/\r?\n/)
+  const raw = text.split(/\r?\n/);
+  const entries = raw
     .map((line) => line.trim())
-    .filter((line) => line !== "");
+    .map((line, index) => ({ line, index }))
+    .filter((entry) => entry.line !== "");
+  const lines = entries.map((entry) => entry.line);
   const title = lines.lastIndexOf(TITLE);
   if (title === -1) return null;
   if (lines[title + 1] !== APPROVE) return null;
@@ -77,16 +79,21 @@ export function parseAgyPermissionPrompt(text: string): PermissionPrompt | null 
   if (request === -1) return null;
   const command = flatText(lines.slice(request + 1, title).join(" "));
   if (command === "") return null;
-  return { command, reason: null, key: lines.slice(request, status + 1).join("\n") };
+  // 同じ描画かは、trim する前の行で比べる。コマンド本文の行頭の空白や空行を落とすと、
+  // 意味の違うコマンドが同じ key になってしまう。
+  const key = raw.slice(entries[request]!.index, entries[status]!.index + 1).join("\n");
+  return { command, reason: null, key };
 }
 
 // Codex の承認のダイアログを読む。フッターから末尾へ遡って選択肢とコマンドを読み、
 // コマンド本文に同じ文言が入っていても選択肢とみなさない。1 番以外の位置では読まない。
 export function parseCodexPermissionPrompt(text: string): PermissionPrompt | null {
-  const lines = text
-    .split(/\r?\n/)
+  const raw = text.split(/\r?\n/);
+  const entries = raw
     .map((line) => line.trim())
-    .filter((line) => line !== "");
+    .map((line, index) => ({ line, index }))
+    .filter((entry) => entry.line !== "");
+  const lines = entries.map((entry) => entry.line);
 
   // フッターの下に出力が続くなら、回答済みのダイアログが会話に残っているだけ。
   const footer = lines.lastIndexOf(CODEX_FOOTER);
@@ -129,7 +136,8 @@ export function parseCodexPermissionPrompt(text: string): PermissionPrompt | nul
             ...lines.slice(reasonLine + 1, dollar),
           ].join(" "),
         ) || null;
-  return { command, reason, key: lines.slice(title, footer + 1).join("\n") };
+  const key = raw.slice(entries[title]!.index, entries[footer]!.index + 1).join("\n");
+  return { command, reason, key };
 }
 
 // 端末幅で折り返すと、コマンドの途中に空白が入る。空白を全部落とすと、折り返し位置が
@@ -147,13 +155,41 @@ type Observation = {
   submitted: boolean;
 };
 
-// ダイアログが出ているのに答えられない画面と、ダイアログが消えた画面を区別する。
-// タイトルとフッター（agy は選択肢か status line）が揃う画面は、端末へ倒して入力も止める。
+// 承認のダイアログが出ているのに答えられない画面と、ダイアログが消えた画面を区別する。
+// 画面の下端にメニューが残っているものだけを対象にし、回答済みの古いメニューは含めない。
 function looksLikePermission(agent: PermissionAgent, text: string): boolean {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
   if (agent === "agy") {
-    return text.includes(TITLE) && (text.includes(APPROVE) || text.includes(DENY));
+    const title = lines.lastIndexOf(TITLE);
+    if (title === -1) return false;
+    const status = lines.findIndex((line, index) => index > title && CANCEL.test(line));
+    if (status !== -1) return lines.length - status - 1 <= MAX_LINES_BELOW_STATUS;
+    // status line が欠けた部分描画。タイトルより下に選択肢らしき行があれば承認らしい。
+    return lines
+      .slice(title + 1)
+      .some(
+        (line) =>
+          line === APPROVE || line === DENY || line.startsWith("2. ") || line.startsWith("3. "),
+      );
   }
-  return text.includes(CODEX_TITLE) && text.includes(CODEX_FOOTER);
+  const title = lines.lastIndexOf(CODEX_TITLE);
+  if (title === -1) return false;
+  const footer = lines.lastIndexOf(CODEX_FOOTER);
+  // フッターの下に出力があるものは、回答済みのメニューがスクロールバックに残っているだけ。
+  if (footer > title) return footer === lines.length - 1;
+  // フッターが欠けた部分描画。タイトルより下に選択肢らしき行があれば承認らしい。
+  return lines
+    .slice(title + 1)
+    .some(
+      (line) =>
+        line === CODEX_APPROVE ||
+        line === CODEX_APPROVE_PLAIN ||
+        line === CODEX_DENY ||
+        line.startsWith("2. Yes, and don't ask again"),
+    );
 }
 
 function parsePermission(agent: PermissionAgent, text: string): PermissionPrompt | null {
