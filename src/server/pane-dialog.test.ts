@@ -27,6 +27,12 @@ const QUESTION_DIALOG = [
   "esc to cancel              auto · Gemini 4 Beam · low",
 ].join("\n");
 
+// 端末側でカーソルを 2 番（今後は確認しない）へ動かした、答えられない承認の画面。
+const CODEX_MOVED_DIALOG = CODEX_PERMISSION_SCREEN.replace(
+  "› 1. Yes, proceed (y)",
+  "  1. Yes, proceed (y)",
+).replace("  2. Yes, and don't ask again", "› 2. Yes, and don't ask again");
+
 function setup(screen: string, truncated = false) {
   const reads: unknown[] = [];
   const panes: Pick<PaneClient, "read" | "sendKeys" | "confirmFolderTrust"> = {
@@ -89,14 +95,26 @@ test("a trust confirmation, an approval and a question each stop input after one
   for (const [target, screen] of [
     [{ ...base, agent: "codex" }, FOLDER_TRUST_SCREEN],
     [{ ...base, agent: "codex", chat: true }, CODEX_PERMISSION_SCREEN],
+    [{ ...base, agent: "codex", chat: true }, CODEX_MOVED_DIALOG],
     [agy(), AGY_TRUST_SCREEN],
     [agy({ chat: true }), AGY_PERMISSION_SCREEN],
+    [
+      agy({ chat: true }),
+      AGY_PERMISSION_SCREEN.replace("> 1. Yes, run command", "  1. Yes, run command"),
+    ],
     [agy({ chat: true }), QUESTION_DIALOG],
   ] as const) {
     const { dialogs, reads } = setup(screen);
     expect(await dialogs.shown(target)).toBe(true);
     expect(reads).toHaveLength(1);
   }
+});
+
+test("an approval that cannot be answered falls back to the terminal but still stops input", async () => {
+  const { dialogs } = setup(CODEX_MOVED_DIALOG);
+  const target = { ...base, agent: "codex" as const, chat: true };
+  expect(await dialogs.interaction(target)).toEqual({ kind: "terminal" });
+  expect(await dialogs.shown(target)).toBe(true);
 });
 
 test("a Codex approval is shown to the client while the conversation stays readable", async () => {

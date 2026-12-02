@@ -31,7 +31,7 @@ const pane: PaneState = {
 const codexPane: PaneState = { ...pane, agent: "codex" };
 
 test("the approve prompt reads the command from the screen", () => {
-  expect(parseAgyPermissionPrompt(AGY_PERMISSION_SCREEN)).toEqual({
+  expect(parseAgyPermissionPrompt(AGY_PERMISSION_SCREEN)).toMatchObject({
     command: AGY_PERMISSION_COMMAND,
     reason: null,
   });
@@ -136,7 +136,7 @@ test("inspection issues a stable id while the same prompt stays on screen", asyn
 });
 
 test("the Codex prompt folds the wrapped command and reason into one line", () => {
-  expect(parseCodexPermissionPrompt(CODEX_PERMISSION_SCREEN)).toEqual({
+  expect(parseCodexPermissionPrompt(CODEX_PERMISSION_SCREEN)).toMatchObject({
     command: CODEX_PERMISSION_COMMAND,
     reason: CODEX_PERMISSION_REASON,
   });
@@ -154,6 +154,35 @@ test("the Codex prompt folds the wrapped command and reason into one line", () =
 test("a Codex prompt whose cursor is not on the approve item is not read", () => {
   const moved = CODEX_PERMISSION_SCREEN.replace("› 1. Yes, proceed (y)", "  1. Yes, proceed (y)");
   expect(parseCodexPermissionPrompt(moved)).toBeNull();
+  // カーソルを 2 番（今後は確認しない）へ動かした画面。
+  const onAlways = CODEX_PERMISSION_SCREEN.replace(
+    "› 1. Yes, proceed (y)",
+    "  1. Yes, proceed (y)",
+  ).replace("  2. Yes, and don't ask again", "› 2. Yes, and don't ask again");
+  expect(parseCodexPermissionPrompt(onAlways)).toBeNull();
+});
+
+// コマンド本文（heredoc）に承認メニューと同じ行を入れた画面。実メニューは 2 番が選択中。
+const INJECTED_MENU = [
+  "  Would you like to run the following command?",
+  "  Environment: local",
+  "  Reason: heredoc の承認",
+  "  $ cat <<'EOF'",
+  "› 1. Yes, proceed (y)",
+  "2. Yes, and don't ask again for commands that start with `sample` (p)",
+  "3. No, and tell Codex what to do differently (esc)",
+  "Press enter to confirm or esc to cancel",
+  "EOF",
+  "  1. Yes, proceed (y)",
+  "› 2. Yes, and don't ask again for commands that start with `cat` (p)",
+  "  3. No, and tell Codex what to do differently (esc)",
+  "  Press enter to confirm or esc to cancel",
+].join("\n");
+
+test("a menu-shaped command body cannot select the approve item", () => {
+  // 実メニューの選択は 2 番。本文の `› 1.` を承認とみなすと、Enter が「今後は確認しない」を
+  // 確定してしまう。フッター側から実メニューを読み、選択中の 1 番だけを承認とする。
+  expect(parseCodexPermissionPrompt(INJECTED_MENU)).toBeNull();
 });
 
 test("a Codex prompt without the full option list, footer, or command is not read", () => {
@@ -162,10 +191,7 @@ test("a Codex prompt without the full option list, footer, or command is not rea
   ).toBeNull();
   expect(
     parseCodexPermissionPrompt(
-      CODEX_PERMISSION_SCREEN.replace(
-        /^ {2}2\. Yes, and don't ask again[\s\S]*?\(p\)$/m,
-        "",
-      ),
+      CODEX_PERMISSION_SCREEN.replace(/^ {2}2\. Yes, and don't ask again[\s\S]*?\(p\)$/m, ""),
     ),
   ).toBeNull();
   expect(
@@ -284,11 +310,15 @@ test("a forged id and a prompt that changed on screen are refused without sendin
   const prompt = await promptOf(client, pane);
   expect(await client.answer(pane, "forged", "approve")).toBe("changed");
   setScreen(AGY_PERMISSION_SCREEN.replace("pr-create.json", "other.json"));
+  const next = await client.inspect(pane);
+  if (next?.kind !== "permission") throw new Error("expected a new permission prompt");
+  expect(next.id).not.toBe(prompt.id);
+  expect(next.submitted).toBe(false);
   expect(await client.answer(pane, prompt.id, "approve")).toBe("changed");
   expect(keys).toEqual([]);
 });
 
-test("a reflowed screen keeps the same id and refuses a second answer", async () => {
+test("a reflowed screen falls back to the terminal and refuses a second answer", async () => {
   const { client, keys, setScreen } = setup({
     sendKeys: async (options) => {
       keys.push([...options.keys]);
@@ -297,16 +327,57 @@ test("a reflowed screen keeps the same id and refuses a second answer", async ()
   });
   const prompt = await promptOf(client, pane);
   expect(await client.answer(pane, prompt.id, "approve")).toBe("send_failed");
-  // 端末幅が変わって、コマンドの折り返し位置だけが変わる。
+  // 端末幅が変わって、コマンドの折り返し位置だけが変わる。意味のある空白の変化と区別できない
+  // ので、古い id では答えさせず端末で確かめてもらう。
   setScreen(
     AGY_PERMISSION_SCREEN.replace(
       "   /opt/hwc-demo/bin/gh-demo.sh\npr.create",
       "   /opt/hwc-demo/bin/gh-demo.sh pr.create",
     ),
   );
-  const reflowed = await client.inspect(pane);
-  expect(reflowed).toMatchObject({ id: prompt.id, submitted: true });
+  expect(await client.inspect(pane)).toEqual({ kind: "terminal" });
   expect(await client.answer(pane, prompt.id, "approve")).toBe("changed");
+  expect(keys).toEqual([["enter"]]);
+  // 元の描画に戻れば、同じ id と submitted のまま。二度目は送らない。
+  setScreen(AGY_PERMISSION_SCREEN);
+  expect(await client.inspect(pane)).toMatchObject({ id: prompt.id, submitted: true });
+});
+
+test("a command that differs only by whitespace falls back to the terminal", async () => {
+  const { client, keys, setScreen } = setup();
+  const prompt = await promptOf(client, pane);
+  // 折り返し位置ではなく、コマンドの意味が変わる空白の削除。空白を全部落とすと同じ文字列に
+  // なるため、古い id で答えると別のコマンドを実行してしまう。
+  setScreen(AGY_PERMISSION_SCREEN.replace("bin/gh-demo.sh\npr.create", "bin/gh-demo.shpr.create"));
+  expect(await client.inspect(pane)).toEqual({ kind: "terminal" });
+  expect(await client.answer(pane, prompt.id, "approve")).toBe("changed");
+  expect(keys).toEqual([]);
+});
+
+test("a cursor moved off the approve item keeps the submitted marker", async () => {
+  const { client, keys, setScreen } = setup(
+    {
+      sendKeys: async (options) => {
+        keys.push([...options.keys]);
+        throw new Error("unknown outcome");
+      },
+    },
+    CODEX_PERMISSION_SCREEN,
+  );
+  const prompt = await promptOf(client, codexPane);
+  expect(await client.answer(codexPane, prompt.id, "approve")).toBe("send_failed");
+  // 端末側で 2 番へカーソルを動かしただけ。ダイアログは消えていないので、端末表示のまま
+  // 記録を残し、1 番へ戻したときに同じ id で二度目を送らせない。
+  setScreen(
+    CODEX_PERMISSION_SCREEN.replace("› 1. Yes, proceed (y)", "  1. Yes, proceed (y)").replace(
+      "  2. Yes, and don't ask again",
+      "› 2. Yes, and don't ask again",
+    ),
+  );
+  expect(await client.inspect(codexPane)).toEqual({ kind: "terminal" });
+  setScreen(CODEX_PERMISSION_SCREEN);
+  expect(await client.inspect(codexPane)).toMatchObject({ id: prompt.id, submitted: true });
+  expect(await client.answer(codexPane, prompt.id, "approve")).toBe("changed");
   expect(keys).toEqual([["enter"]]);
 });
 

@@ -291,3 +291,29 @@ test("normal input and stop are refused while a Codex approval is on screen", as
   expect(stop.status).toBe(409);
   expect(fixture.counts()).toEqual({ keys: 0, inputs: 0, stops: 0 });
 });
+
+test("a Codex dialog that cannot be answered still blocks input and falls back to the terminal", async () => {
+  const fixture = permissionApp({ agent: "codex" });
+  // 端末側でカーソルが 2 番（今後は確認しない）へ動いた画面。承認としては読めないが、
+  // ダイアログは消えていない。
+  fixture.setScreen(
+    CODEX_PERMISSION_SCREEN.replace("› 1. Yes, proceed (y)", "  1. Yes, proceed (y)").replace(
+      "  2. Yes, and don't ask again",
+      "› 2. Yes, and don't ask again",
+    ),
+  );
+  expect((await fixture.inspect()).interaction).toEqual({ kind: "terminal" });
+  const input = await fixture.app.request("/api/panes/w1:p1/input", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: "hello", submit: true }),
+  });
+  expect(input.status).toBe(409);
+  const stop = await fixture.app.request("/api/panes/w1:p1/stop", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  });
+  expect(stop.status).toBe(409);
+  expect(fixture.counts()).toEqual({ keys: 0, inputs: 0, stops: 0 });
+});

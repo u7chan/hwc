@@ -11,7 +11,7 @@ import type { PaneClient } from "./herdr/panes";
 import type { PaneState } from "./herdr/state";
 
 // agy の承認（permission prompt）の画面（docs/adr/antigravity-integration.md）。端末幅で
-// 折り返されるので、行頭の語だけを読む。理由やコマンドの文言は照合しない。
+// 折り返されるので、固定の語だけを行頭で照合する。
 const TITLE = "Run this command?";
 const APPROVE = "> 1. Yes, run command";
 const DENY = "4. No, cancel";
@@ -26,7 +26,8 @@ const MAX_LINES_BELOW_STATUS = 2;
 // 「今後は確認しない」はコマンドのパスが入って折り返されるので、行頭と末尾の形だけを読む。
 const CODEX_TITLE = "Would you like to run the following command?";
 const CODEX_APPROVE = "› 1. Yes, proceed (y)";
-const CODEX_ALWAYS = "2. Yes, and don't ask again for commands that start with `";
+const CODEX_APPROVE_PLAIN = "1. Yes, proceed (y)";
+const CODEX_ALWAYS_HEAD = "2. Yes, and don't ask again for commands that start with";
 const CODEX_ALWAYS_END = "` (p)";
 const CODEX_DENY = "3. No, and tell Codex what to do differently (esc)";
 const CODEX_FOOTER = "Press enter to confirm or esc to cancel";
@@ -44,6 +45,8 @@ export type PermissionPrompt = {
   command: string;
   // Codex の画面が出す理由。agy の画面からは読まない。表示用。
   reason: string | null;
+  // ダイアログの同じ描画かを比べるための行。折り返しやカーソルを含む。表示用ではない。
+  key: string;
 };
 
 // 端末に出ている承認のダイアログを読む。`> 1. Yes, run command` にカーソルがあるときだけ
@@ -74,30 +77,40 @@ export function parseAgyPermissionPrompt(text: string): PermissionPrompt | null 
   if (request === -1) return null;
   const command = flatText(lines.slice(request + 1, title).join(" "));
   if (command === "") return null;
-  return { command, reason: null };
+  return { command, reason: null, key: lines.slice(request, status + 1).join("\n") };
 }
 
-// Codex の承認のダイアログを読む。選択中の 1 番、2 番の形、3 番、フッターが揃い、その下に
-// 何も続かないときだけ承認として読む。見えない項目を選ばないよう、1 番以外の位置では読まない。
+// Codex の承認のダイアログを読む。フッターから末尾へ遡って選択肢とコマンドを読み、
+// コマンド本文に同じ文言が入っていても選択肢とみなさない。1 番以外の位置では読まない。
 export function parseCodexPermissionPrompt(text: string): PermissionPrompt | null {
   const lines = text
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line !== "");
-  const title = lines.lastIndexOf(CODEX_TITLE);
-  if (title === -1) return null;
-  const approve = lines.indexOf(CODEX_APPROVE, title + 1);
-  if (approve === -1) return null;
-  const deny = lines.indexOf(CODEX_DENY, approve + 1);
-  if (deny === -1) return null;
 
-  // 2 番はコマンドのパスで折り返され得る。行の並びと、行頭・末尾の形だけを確かめる。
-  const always = lines.slice(approve + 1, deny).join(" ");
-  if (!always.startsWith(CODEX_ALWAYS) || !always.endsWith(CODEX_ALWAYS_END)) return null;
   // フッターの下に出力が続くなら、回答済みのダイアログが会話に残っているだけ。
-  if (lines[deny + 1] !== CODEX_FOOTER || lines.length !== deny + 2) return null;
+  const footer = lines.lastIndexOf(CODEX_FOOTER);
+  if (footer === -1 || footer !== lines.length - 1) return null;
+  const deny = footer - 1;
+  if (lines[deny] !== CODEX_DENY) return null;
 
-  const dollar = lines.findLastIndex((line, index) => index < approve && line.startsWith("$ "));
+  // 実メニューの 1 番は 2 番の選択肢の直前にある。コマンド本文に同じ行があっても、
+  // 後ろから探した最後の候補だけを読む。カーソルが 2 番以降ならここで弾かれる。
+  const approve = lines.findLastIndex(
+    (line, index) => index < deny && (line === CODEX_APPROVE || line === CODEX_APPROVE_PLAIN),
+  );
+  if (approve === -1 || lines[approve] !== CODEX_APPROVE) return null;
+
+  // 2 番はコマンドのパスで折り返され得る。選択肢の並びと末尾の形だけを確かめる。
+  const always = lines.slice(approve + 1, deny).join(" ");
+  if (!always.startsWith("2. ") || !always.includes(CODEX_ALWAYS_HEAD)) return null;
+  if (!always.endsWith(CODEX_ALWAYS_END)) return null;
+
+  const title = lines.lastIndexOf(CODEX_TITLE, approve - 1);
+  if (title === -1) return null;
+  const dollar = lines.findLastIndex(
+    (line, index) => index > title && index < approve && line.startsWith("$ "),
+  );
   if (dollar <= title) return null;
   const command = flatText(
     [lines[dollar]!.slice(2), ...lines.slice(dollar + 1, approve)].join(" "),
@@ -116,11 +129,11 @@ export function parseCodexPermissionPrompt(text: string): PermissionPrompt | nul
             ...lines.slice(reasonLine + 1, dollar),
           ].join(" "),
         ) || null;
-  return { command, reason };
+  return { command, reason, key: lines.slice(title, footer + 1).join("\n") };
 }
 
 // 端末幅で折り返すと、コマンドの途中に空白が入る。空白を全部落とすと、折り返し位置が
-// 変わっても同じコマンドとして比べられる。
+// 変わっても同じコマンドとして比べられる（ダイアログが閉じたかの待ちにだけ使う）。
 function withoutBreaks(text: string): string {
   return text.replace(/\s+/g, "");
 }
@@ -130,8 +143,18 @@ type Observation = {
   agent: PermissionAgent;
   command: string;
   reason: string | null;
+  key: string;
   submitted: boolean;
 };
+
+// ダイアログが出ているのに答えられない画面と、ダイアログが消えた画面を区別する。
+// タイトルとフッター（agy は選択肢か status line）が揃う画面は、端末へ倒して入力も止める。
+function looksLikePermission(agent: PermissionAgent, text: string): boolean {
+  if (agent === "agy") {
+    return text.includes(TITLE) && (text.includes(APPROVE) || text.includes(DENY));
+  }
+  return text.includes(CODEX_TITLE) && text.includes(CODEX_FOOTER);
+}
 
 function parsePermission(agent: PermissionAgent, text: string): PermissionPrompt | null {
   return agent === "agy" ? parseAgyPermissionPrompt(text) : parseCodexPermissionPrompt(text);
@@ -184,8 +207,12 @@ export function createPermissionPrompts(
     if (read.truncated) return { kind: "terminal" };
     const parsed = parsePermission(pane.agent, read.text);
     if (parsed === null) {
-      // 空の画面は再描画の途中。はっきり別の画面に変わったときだけ記録を捨てる。
-      if (read.text.trim() !== "") observations.delete(pane.id);
+      // ダイアログらしい画面が読めないときは、消えたとみなさない。記録を残して端末へ倒し、
+      // 同じ id で答え直せないようにする（カーソル移動や部分描画で起きる）。
+      if (read.text.trim() !== "") {
+        if (looksLikePermission(pane.agent, read.text)) return { kind: "terminal" };
+        observations.delete(pane.id);
+      }
       return null;
     }
     let observation = observations.get(pane.id);
@@ -195,14 +222,18 @@ export function createPermissionPrompts(
         agent: pane.agent,
         command: parsed.command,
         reason: parsed.reason,
+        key: parsed.key,
         submitted: false,
       };
       observations.set(pane.id, observation);
-    } else if (withoutBreaks(observation.command) === withoutBreaks(parsed.command)) {
-      // 折り返し位置で文字列は変わる。同じダイアログが続いている限り id と submitted は
-      // 保ち、表示に使うコマンドと理由だけを更新する。
+    } else if (observation.key === parsed.key) {
+      // 同じ描画が続いている限り id と submitted は保つ。表示に使う値だけを更新する。
       observation.command = parsed.command;
       observation.reason = parsed.reason;
+    } else if (withoutBreaks(observation.command) === withoutBreaks(parsed.command)) {
+      // 折り返しか、空白だけが違う別のコマンドかを区別できない。古い id では答えさせず、
+      // 端末で確かめてもらう。記録は残し、元の描画に戻れば同じ id と submitted を使う。
+      return { kind: "terminal" };
     } else {
       // 別のコマンドの承認に変わった。古い id では答えさせない。
       observation = {
@@ -210,6 +241,7 @@ export function createPermissionPrompts(
         agent: pane.agent,
         command: parsed.command,
         reason: parsed.reason,
+        key: parsed.key,
         submitted: false,
       };
       observations.set(pane.id, observation);
