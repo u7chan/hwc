@@ -21,12 +21,8 @@ const SKIPPED = "User Skipped";
 
 type Dialog = { view: AgyAskView; answers: string[] };
 
-// 架空の Antigravity の ask_question。ダイアログはキーで操作する（docs/adr/antigravity-integration.md）。
-//   - ↓/↑ でカーソルを動かし、space で複数選択を切り替え、Enter で選ぶ。最後のページの Enter が全体の確定
-//   - 選択肢の次の項目（Write-in）の Enter で入力欄を開き、本文を打って Enter で確定する
-//   - Esc は「スキップ」で、結果は固定の文言になる（質問を取り消さず、モデルは次のターンを続ける）
-// 確定すると、結果の行を transcript へ追記する。Herdr の状態は実機の観測に合わせ、1 つ選ぶページだけを
-// blocked にして、複数選択のページと Write-in の入力中は done にする。
+// 架空の Antigravity の ask_question。実機のダイアログの挙動は docs/adr/antigravity-integration.md、
+// 再現する操作と Herdr の状態は docs/e2e.md の「Antigravity の質問」が持つ。
 export function createAgy(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
   const { root, outputs, revisions, broadcast, findPane, later } = ctx;
   const dialogs = new Map<string, Dialog>();
