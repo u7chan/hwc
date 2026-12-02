@@ -1,5 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -685,7 +694,8 @@ test("the working tree is the short status and the diff stat against HEAD", asyn
   const client = createGitClient({
     runRead: async (path, args) => {
       calls.push({ path, args });
-      return args[0] === "status" ? " M a.ts\n" : " a.ts | 1 +\n";
+      if (args[0] === "status") return " M a.ts\n";
+      return args[0] === "rev-list" ? "0123abcd\n" : " a.ts | 1 +\n";
     },
   });
 
@@ -695,19 +705,20 @@ test("the working tree is the short status and the diff stat against HEAD", asyn
   });
   expect(calls).toEqual([
     { path: "/repo", args: ["status", "--short"] },
-    { path: "/repo", args: ["diff", "--stat", "HEAD"] },
+    { path: "/repo", args: ["rev-list", "-n1", "--ignore-missing", "HEAD"] },
+    { path: "/repo", args: ["-c", "diff.autoRefreshIndex=false", "diff", "--stat", "HEAD"] },
   ]);
 });
 
-test("a checkout without HEAD keeps the status and has no diff stat", async () => {
+test("a diff stat that cannot be read leaves no working tree, even though the status was read", async () => {
   const client = createGitClient({
     runRead: async (_path, args) => {
-      if (args[0] === "diff") throw new Error("bad revision 'HEAD'");
-      return "?? a.ts\n";
+      if (args.includes("diff")) throw new Error("timed out");
+      return args[0] === "rev-list" ? "0123abcd\n" : " M a.ts\n";
     },
   });
 
-  expect(await client.readWorkingTree("/repo")).toEqual({ status: "?? a.ts\n", diffStat: null });
+  expect(await client.readWorkingTree("/repo")).toBeNull();
 });
 
 test("an unreadable status leaves no working tree", async () => {
@@ -718,4 +729,38 @@ test("an unreadable status leaves no working tree", async () => {
   });
 
   expect(await client.readWorkingTree("/repo")).toBeNull();
+});
+
+test("a checkout before its first commit keeps the status and has no diff stat", async () => {
+  const root = await dir();
+  await git(root, "init", "-q");
+  await writeFile(join(root, "a.ts"), "a\n");
+
+  expect(await createGitClient().readWorkingTree(root)).toEqual({
+    status: "?? a.ts\n",
+    diffStat: null,
+  });
+});
+
+test("a toplevel ending in spaces keeps them, so it does not match the checkout without them", async () => {
+  const parent = await dir();
+  const root = join(parent, "repo  ");
+  await mkdir(join(root, "src"), { recursive: true });
+  await git(root, "init", "-q");
+
+  expect(await createGitClient().readToplevel(join(root, "src"))).toBe(await realpath(root));
+});
+
+test("reading the working tree does not rewrite the index", async () => {
+  const root = await dir();
+  await git(root, "init", "-q");
+  await writeFile(join(root, "a.ts"), "a\n");
+  await git(root, "add", "a.ts");
+  await git(root, "commit", "-q", "-m", "init");
+  // 中身は同じで stat だけが古い。既定の status はここで index を書き戻す。
+  await utimes(join(root, "a.ts"), new Date(2000, 0, 1), new Date(2000, 0, 1));
+  const before = await readFile(join(root, ".git", "index"));
+
+  expect(await createGitClient().readWorkingTree(root)).toEqual({ status: "", diffStat: "" });
+  expect(await readFile(join(root, ".git", "index"))).toEqual(before);
 });

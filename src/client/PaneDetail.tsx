@@ -1156,16 +1156,24 @@ export function PaneDetail(props: PaneDetailProps) {
           ) : inputDisabled ? (
             // 質問・承認の待ちは TUI のダイアログが入力を受け取る。入力欄ごと閉じる。質問は
             // カードから答えられる。承認と、待ちが読めないときは端末で行う
-            // （docs/adr/claude-integration.md / docs/adr/pi-integration.md）。
-            <p class="hwc-terminal-note" role="status">
-              {pendingView?.kind === "question" && !showTerminal
-                ? `${waitingAgentName(pane.agent)} の質問です。カードから答えると、入力欄が戻ります。`
-                : pane.agent === "pi"
-                  ? "pi の応答待ちです。回答は Herdr のターミナルで行ってください。"
-                  : pane.agent === "agy"
-                    ? "Antigravity の質問です。回答は Herdr のターミナルで行ってください。"
-                    : "Claude の応答待ちです。承認と、カードに出ない質問への回答は Herdr のターミナルで行ってください。"}
-            </p>
+            // （docs/adr/claude-integration.md / docs/adr/pi-integration.md）。引継ぎは元の
+            // ペインへ入力しないので、入口だけは残す。
+            <div class="hwc-terminal-note">
+              <p class="hwc-terminal-note-text" role="status">
+                {pendingView?.kind === "question" && !showTerminal
+                  ? `${waitingAgentName(pane.agent)} の質問です。カードから答えると、入力欄が戻ります。`
+                  : pane.agent === "pi"
+                    ? "pi の応答待ちです。回答は Herdr のターミナルで行ってください。"
+                    : pane.agent === "agy"
+                      ? "Antigravity の質問です。回答は Herdr のターミナルで行ってください。"
+                      : "Claude の応答待ちです。承認と、カードに出ない質問への回答は Herdr のターミナルで行ってください。"}
+              </p>
+              {handoff?.available ? (
+                <button type="button" class="hwc-launch-action" onClick={handoff.run}>
+                  {handoff.label}
+                </button>
+              ) : null}
+            </div>
           ) : (
             <PaneComposer
               composer={composer}

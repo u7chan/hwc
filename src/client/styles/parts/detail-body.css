@@ -248,9 +248,23 @@
 
 .hwc-terminal-note {
   flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0;
   padding: var(--space-3) var(--space-4) max(var(--space-3), env(safe-area-inset-bottom));
   border-top: 1px solid var(--color-line);
+}
+
+.hwc-terminal-note-text {
+  flex: 1 1 16em;
+  margin: 0;
+}
+
+.hwc-terminal-note > .hwc-launch-action {
+  flex: none;
+  white-space: nowrap;
 }
 
 /* 起動失敗の行。入力欄の中の先頭に置く。面は入力欄と共有する。 */

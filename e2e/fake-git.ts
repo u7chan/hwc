@@ -23,7 +23,9 @@ const statePath = process.env.HWC_E2E_GIT_STATE;
 if (statePath === undefined) process.exit(2);
 
 const cwd = process.cwd();
-const args = process.argv.slice(2);
+// 先頭の `-c <key>=<value>` は設定の上書きなので読み飛ばす。
+const given = process.argv.slice(2);
+const args = given[0] === "-c" ? given.slice(2) : given;
 
 function readState(): State {
   return JSON.parse(readFileSync(statePath!, "utf8")) as State;
@@ -108,6 +110,11 @@ switch (args[0]) {
   case "status":
     if (entry === undefined || args[1] !== "--short") process.exit(2);
     process.stdout.write(" M src/App.tsx\n?? notes/handoff.md\n");
+    process.exit(0);
+  case "rev-list":
+    // HEAD のあるチェックアウトとして、コミットを 1 つ返す。
+    if (entry === undefined) process.exit(2);
+    process.stdout.write("0123456789abcdef0123456789abcdef01234567\n");
     process.exit(0);
   case "diff":
     if (entry === undefined || args[1] !== "--stat" || args[2] !== "HEAD") process.exit(2);

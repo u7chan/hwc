@@ -7,8 +7,11 @@ import { HerdrError } from "./herdr/socket";
 import { createFakeStore, createTestApp, emptyChat, pane, state } from "./app.test-helpers";
 
 // 引継ぎ元 w1:p1（会話を持つ Claude）と、分割したばかりのシェル w1:p2。
-function handoffState(status: AgentStatus = "idle"): AppState {
-  const source: PaneState = { ...pane, agent: "claude", agentStatus: status, chat: true };
+function handoffState(
+  status: AgentStatus = "idle",
+  agent: "claude" | "opencode" = "claude",
+): AppState {
+  const source: PaneState = { ...pane, agent, agentStatus: status, chat: true };
   const target: PaneState = { ...pane, id: "w1:p2", focused: false };
   return {
     ...state,
@@ -28,6 +31,7 @@ const conversation: ChatMessage[] = [
 ];
 
 type Setup = {
+  agent?: "claude" | "opencode";
   status?: AgentStatus;
   directories?: Record<string, string>;
   toplevels?: Record<string, string | null>;
@@ -40,8 +44,9 @@ type Setup = {
 };
 
 function setup(options: Setup = {}) {
-  const store = createFakeStore(handoffState(options.status));
-  store.setChatSource("w1:p1", { agent: "claude", sessionId: "session-a" });
+  const agent = options.agent ?? "claude";
+  const store = createFakeStore(handoffState(options.status, agent));
+  store.setChatSource("w1:p1", { agent, sessionId: "session-a" });
   const calls: string[] = [];
   const prompts: Array<{ paneId: string; text: string }> = [];
   const directories = { "w1:p1": "/work/acme/src", "w1:p2": "/work/acme", ...options.directories };
@@ -70,7 +75,7 @@ function setup(options: Setup = {}) {
   const { app } = createTestApp({
     store,
     git,
-    claude: {
+    [agent]: {
       snapshot:
         options.snapshot ??
         (async () => ({ ...emptyChat, messages: options.messages ?? conversation })),
@@ -98,7 +103,13 @@ function setup(options: Setup = {}) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ agent: "codex", waitForShell: true, ...body }),
     });
-  return { store, calls, prompts, start };
+  const input = (text: string) =>
+    app.request("/api/panes/w1:p1/input", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text, submit: true }),
+    });
+  return { store, calls, prompts, start, input };
 }
 
 test("the handoff is sent once to the new agent after it starts", async () => {
@@ -215,6 +226,35 @@ test("a source that changed checkout before the send is not handed over", async 
   expect(await response.json()).toEqual({
     ok: true,
     handoff: { result: "skipped", reason: "changed" },
+  });
+  expect(calls).not.toContain("prompt");
+});
+
+test("the new pane that moved to another checkout while the text was built is not handed over", async () => {
+  const toplevels: Record<string, string> = { "/work/acme": "/work/acme" };
+  const { calls, start } = setup({
+    toplevels,
+    snapshot: async () => {
+      // 会話を読む間に、新しいペインのシェルが別のチェックアウトへ移った。
+      toplevels["/work/acme"] = "/work/other";
+      return { ...emptyChat, messages: conversation };
+    },
+  });
+
+  expect(await (await start()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "changed" },
+  });
+  expect(calls).not.toContain("prompt");
+});
+
+test("the old conversation is not handed over after /new, before the new session is reported", async () => {
+  const { calls, start, input } = setup({ agent: "opencode" });
+  expect((await input("/new")).status).toBe(200);
+
+  expect(await (await start()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "empty_chat" },
   });
   expect(calls).not.toContain("prompt");
 });

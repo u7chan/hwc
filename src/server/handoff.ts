@@ -4,7 +4,7 @@ import { buildHandoffText } from "./handoff-text";
 import type { PaneClient } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
 import { type AgentStatus, type ChatSource, findPane, type StateStore } from "./herdr/state";
-import { sameChatSource } from "./new-session";
+import { type createNewSessions, sameChatSource } from "./new-session";
 import type { HandoffResult, HandoffSkip } from "../shared/handoff";
 
 type ChatReader = { snapshot: (id: string) => Promise<ChatSnapshot> };
@@ -14,6 +14,7 @@ export type HandoffDeps = {
   panes: Pick<PaneClient, "directory" | "prompt">;
   git: Pick<GitClient, "readToplevel" | "readWorkingTree"> | undefined;
   chats: Partial<Record<ChatSource["agent"], ChatReader>>;
+  newSessions: Pick<ReturnType<typeof createNewSessions>, "apply">;
 };
 
 // 起動の POST を受けた時点（agent.start の前）の引継ぎ元。送信の直前にもう一度読み、
@@ -32,7 +33,7 @@ export type HandoffBaseline =
 const skipped = (reason: HandoffSkip): HandoffResult => ({ result: "skipped", reason });
 
 export function createHandoff(deps: HandoffDeps) {
-  const { store, panes, git, chats } = deps;
+  const { store, panes, git, chats, newSessions } = deps;
 
   // ペインの cwd から解決したチェックアウト。スペース単位の checkoutPaths はペインごとの cwd と
   // 同じ根とは限らないので使わない。
@@ -71,8 +72,10 @@ export function createHandoff(deps: HandoffDeps) {
     const reader = chats[observation.source.agent];
     const id =
       observation.source.agent === "pi" ? observation.source.path : observation.source.sessionId;
-    const snapshot = reader === undefined ? null : await reader.snapshot(id).catch(() => null);
-    if (snapshot === null) return skipped("unreadable");
+    const read = reader === undefined ? null : await reader.snapshot(id).catch(() => null);
+    if (read === null) return skipped("unreadable");
+    // /new の後、新しい ID が報告されるまで旧 ID が残る。会話ビューと同じく空として扱う。
+    const snapshot = newSessions.apply(observation.paneId, observation.source, read);
     const spoken = snapshot.messages.filter(
       (message) =>
         (message.role === "user" || message.role === "agent") && message.text.trim() !== "",
@@ -84,9 +87,13 @@ export function createHandoff(deps: HandoffDeps) {
     const text = buildHandoffText(tree, snapshot.messages);
 
     // 同じ値に戻る遷移と、この照合の後の TUI 操作は防げない（docs/adr/agent-input.md）。
-    const now = await observe(observation.paneId);
+    const [now, targetNow] = await Promise.all([
+      observe(observation.paneId),
+      toplevelOf(targetPaneId),
+    ]);
     if (
       !now.ok ||
+      targetNow !== observation.toplevel ||
       now.observation.toplevel !== observation.toplevel ||
       now.observation.status !== observation.status ||
       !sameChatSource(now.observation.source, observation.source)

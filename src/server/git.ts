@@ -257,7 +257,9 @@ export function createGitClient(
         "--absolute-git-dir",
         "--git-common-dir",
       ]);
-      const top = output.split("\n")[0]?.trim() ?? "";
+      // 行終端だけを外す。パスの末尾の空白は git がそのまま返すので、削ると別のチェックアウトと
+      // 同じに見える。
+      const top = output.split("\n")[0] ?? "";
       return top === "" || parseGitRepo(output, base) === null ? null : resolve(base, top);
     } catch {
       return null;
@@ -272,9 +274,22 @@ export function createGitClient(
     } catch {
       return null;
     }
-    // status が読めた後の失敗は、HEAD が無い場合として統計だけを省く。
-    const diffStat = await runRead(toplevel, ["diff", "--stat", "HEAD"]).catch(() => null);
-    return { status, diffStat };
+    try {
+      // 最初のコミット前は空で終わる。読めないときの失敗と区別するため、rev-parse の終了コードに頼らない。
+      const head = await runRead(toplevel, ["rev-list", "-n1", "--ignore-missing", "HEAD"]);
+      if (head.trim() === "") return { status, diffStat: null };
+      // diff は GIT_OPTIONAL_LOCKS を見ずに index の stat を書き戻すので、設定で止める。
+      const diffStat = await runRead(toplevel, [
+        "-c",
+        "diff.autoRefreshIndex=false",
+        "diff",
+        "--stat",
+        "HEAD",
+      ]);
+      return { status, diffStat };
+    } catch {
+      return null;
+    }
   };
 
   const invalidate = (checkoutPath: string) => {
@@ -388,7 +403,8 @@ export async function readIgnoredPaths(
 async function readGit(checkoutPath: string, args: string[]): Promise<string> {
   const child = Bun.spawn(["git", ...args], {
     cwd: checkoutPath,
-    env: gitEnv(),
+    // 読み取りで index を書き戻さない。status は既定で index.lock を取り、利用者の git と競合する。
+    env: { ...gitEnv(), GIT_OPTIONAL_LOCKS: "0" },
     stdin: "ignore",
     stdout: "pipe",
     stderr: "ignore",

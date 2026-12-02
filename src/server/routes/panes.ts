@@ -51,6 +51,7 @@ export function createPanesHandlers(ctx: AppContext) {
     panes,
     git,
     chats: { pi: chat, claude, codex, opencode, agy },
+    newSessions,
   });
 
   const exitCleanup = createExitCleanup(store, panes, (paneId) => {
