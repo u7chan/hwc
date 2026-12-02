@@ -58,6 +58,8 @@ export function createAgentExit(clients: Clients, options: Options = {}) {
     if (!acceptsInput(stuck)) throw unconfirmed();
 
     await clients.panes.sendKeys({ paneId, keys: ["esc"] });
+    // Esc の応答を待つ間に終わった・入れ替わったなら、送り直さない。
+    if ((await remaining(paneId, agent)) === null) return;
     try {
       await clients.panes.exit({ paneId });
     } catch (error) {

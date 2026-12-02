@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { HerdrError } from "./herdr/socket";
+import type { AppState } from "./herdr/state";
 import {
   state,
   workingState,
@@ -282,6 +283,42 @@ test("an accepted /quit still clears the old screen when reading the state to co
 
   removeAgent(store, "w1:p1");
   expect(cleared).toEqual(["w1:p1"]);
+});
+
+// 終了を頼んだ相手が消えて別のエージェントが起動したなら、あとでその画面を消さない。
+test("an exit does not watch an agent that took over the pane while /quit was being answered", async () => {
+  const withAgent = (agent: string | null): AppState => ({
+    ...chatState,
+    workspaces: chatState.workspaces.map((workspace) => ({
+      ...workspace,
+      tabs: workspace.tabs.map((tab) => ({
+        ...tab,
+        panes: tab.panes.map((item) => ({ ...item, agent, chat: agent !== null })),
+      })),
+    })),
+  });
+  const store = createFakeStore(withAgent("agy"));
+  const cleared: string[] = [];
+  const { app } = createTestApp({
+    store,
+    panes: {
+      exit: async () => {
+        store.push(withAgent("pi"), true);
+      },
+      clear: async ({ paneId }) => {
+        cleared.push(paneId);
+      },
+    },
+  });
+  const response = await app.request("/api/panes/w1:p1/exit", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+  });
+  expect(response.status).toBe(200);
+
+  // 終了を頼んでいない pi が、あとで終了しても画面は消さない。
+  store.push(withAgent(null), true);
+  expect(cleared).toEqual([]);
 });
 
 test.each([state, twoChatPanesState])(

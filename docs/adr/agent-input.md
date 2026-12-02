@@ -17,7 +17,7 @@ Herdr は最後のタブの最後のペインを閉じると、スペースご�
 - 入力欄の文字列は解釈せず、そのまま Herdr の送信で送る。hwc は各 CLI の TUI コマンドの一覧を持たない。例外は hwc が存在を知っている会話コマンド `/new` と `/compact` だけで、送る文字列は `src/shared/agent-commands.ts` の表に固定する。OpenCode は入力した `/` を候補メニューにするため、文字列を送った後に候補が開くのを待って Enter をもう 1 回送る。もう 1 つの例外は Claude のモデルと effort の切り替えで、BFF が候補にある値だけから `/model <alias>` と `/effort <level>` を組み立てて、同じ送信で送る（[Claude](claude-integration.md)）
 - 任意のキーを送る機能は持たない。hwc が送るキーは次に限り、いずれも BFF が直前の状態を確かめてから送る
   - 停止: エージェントには Esc を、`agentStatus === "working"` のときだけ送る。OpenCode は 1 回目の Esc で「esc again to interrupt」の中断確認になるため、2 回送る。シェルには C-c を、前景プロセスがシェルと別のときだけ送る。条件を満たさない要求はキーを送らずに成功として返す
-  - 終了の再送: `/quit` を送ったあと、`/quit` を送った相手（エージェントの種別）が状態から消えるのを上限まで待つ。同じペインで別のエージェントに入れ替わっていれば、消えたものとして扱い、何も送らない。消えず、`agentStatus` が `idle` か `done` のときだけ、Esc を 1 回送ってから `/quit` を 1 回だけ送り直し、もう一度待つ。`working` には `/quit` が待ち行列に入っただけの場合があり、Esc は作業を止めるので送らない。`blocked` と `unknown` は画面を判別できないので送らない
+  - 終了の再送: `/quit` を送ったあと、`/quit` を送った相手（エージェントの種別）が状態から消えるのを上限まで待つ。同じペインで別のエージェントに入れ替わっていれば、消えたものとして扱い、何も送らない。消えず、`agentStatus` が `idle` か `done` のときだけ、Esc を 1 回送り、相手がまだ同じペインにいることを確かめ直してから `/quit` を 1 回だけ送り直し、もう一度待つ。`working` には `/quit` が待ち行列に入っただけの場合があり、Esc は作業を止めるので送らない。`blocked` と `unknown` は画面を判別できないので送らない
   - OpenCode の `/new` `/compact` の確定: 文字列と Enter を送り、TUI が候補メニューを描くのを待ってから Enter を 1 回だけ送る。候補が開かなかった場合に本文を二重に送らないよう、確定の Enter は候補が出るコマンドにだけ送る
   - 既知のフォルダ信頼確認への回答: Enter を 1 回だけ送る。BFF が `pane.read` の `detection` から確認画面を照合して識別子を発行し、回答 API は識別子だけを受ける。照合の条件はエージェントごとの ADR（[Codex](codex-integration.md)、[pi](pi-integration.md)、[Antigravity](antigravity-integration.md)）が定める。同じペインの判定と回答は直列化し、送信結果が不明でも再送しない
   - Claude の AskUserQuestion への回答: Esc でダイアログを閉じ、閉じたことを transcript で確かめてから本文を送る（[Claude](claude-integration.md)）

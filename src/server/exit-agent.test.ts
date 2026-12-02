@@ -39,6 +39,8 @@ function world(options: {
   exitDelayMs?: number;
   // エージェントが消えたあと、同じペインで別のエージェントが起動される。
   replacedBy?: string;
+  // Esc の応答を待つ間にエージェントが消える（replacedBy があれば、入れ替わる）。
+  leavesDuringEsc?: boolean;
   // 2 回目以降の /quit を拒否する。agentLeft なら、拒否と同時にエージェントが消えている。
   refuseResend?: { error: HerdrError; agentLeft: boolean };
 }) {
@@ -75,7 +77,10 @@ function world(options: {
     },
     sendKeys: async ({ keys }: { keys: string[] }) => {
       calls.push(keys.join("+"));
-      if (keys.includes("esc")) overlay = false;
+      if (keys.includes("esc")) {
+        overlay = false;
+        if (options.leavesDuringEsc) exitAt = clock;
+      }
     },
   };
   const store = { refresh: async () => stateWith(agentPane()) };
@@ -160,6 +165,22 @@ test.each(["working", "blocked", "unknown"] as const)(
     expect(calls).toEqual(["quit"]);
   },
 );
+
+test("an agent that left while Esc was being sent is not sent /quit again", async () => {
+  const { calls, run } = world({ overlay: true, leavesDuringEsc: true });
+
+  await run();
+
+  expect(calls).toEqual(["quit", "esc"]);
+});
+
+test("a different agent that took over the pane while Esc was being sent gets no /quit", async () => {
+  const { calls, run } = world({ overlay: true, leavesDuringEsc: true, replacedBy: "pi" });
+
+  await run();
+
+  expect(calls).toEqual(["quit", "esc"]);
+});
 
 test("an agent that still stays after the resend is reported as unconfirmed, not retried again", async () => {
   const { calls, run } = world({ exitDelayMs: 60_000 });
