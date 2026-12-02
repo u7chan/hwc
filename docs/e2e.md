@@ -299,7 +299,7 @@ Claude の帯は transcript の進行行から導く（[Claude 連携](adr/claud
 
 ## 背景タスクの実行中表示
 
-ターンが終わっても CLI の中で背景のコマンドが走っている間、Herdr の状態は `done` のまま変わらない。hwc は対象のペイン（agy / Claude / Codex / OpenCode）の `pane.read`（`detection`）を 2 秒ごとに読み、CLI が画面の下に出す数（agy は `· 1 task(s) · /tasks`、Claude は `· 1 shell · ↓ to manage`、Codex は `1 background terminal running`、OpenCode は `↓ 1 shell`）から、一覧と見出しに「背景で実行中」を出す（[エージェント対応](agent-support.md)）。数が無いときと、読めない画面では出さない。
+ターンが終わっても CLI の中で背景のコマンドが走っている間、Herdr の状態は `done` のまま変わらない。hwc は対象のペイン（agy / Claude / Codex / OpenCode）の `pane.read`（`detection`）を 2 秒ごとに読み、CLI が画面の下に出す数（agy は `· 1 task(s) · /tasks`、Claude は `· 1 shell · ↓ to manage`、Codex は `1 background terminal running`、OpenCode は `↓ 1 shell`）から、一覧と見出しに「背景で実行中」を出す（[エージェント対応](agent-support.md)）。数が無いときは出さない。画面が読めないときは前回の値を保つ。
 
 1. `e2e/fixtures/scenario.ts` を一時的に変える。`w3:p6`（`agy-chat`）の `agent_status` を `done` にし、`outputs` の `w3:p6` を、実機の status line を含む画面（`>` の行と、`? for shortcuts      auto · Gemini 4 Hydrogen · low · 1 task(s) · /tasks`）にする
 2. `bun run e2e:serve` で起動し、`すべて` から `scratch` を開く。`agy-chat` の行が「待機 / 完了」ではなく「背景で実行中」になり、記号が実行中の回転になる

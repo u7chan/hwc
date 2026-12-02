@@ -9,12 +9,13 @@ import type { PaneState, SnapshotState, StateStore } from "./herdr/state";
 const PATTERNS: Partial<Record<AgentKind, RegExp>> = {
   // `auto · Gemini 4 Hydrogen · low · 1 task(s) · /tasks`
   agy: /· *(\d+) task\(s\) · \/tasks *$/,
-  // `⏵⏵ auto mode on · 1 shell · ↓ to manage`
-  claude: /· *(\d+) shell(?: · ↓ to manage)? *$/,
-  // `1 background terminal running · /ps to view · /stop to close`
-  codex: /^(\d+) background terminal running\b/,
-  // `↓ 1 shell · 8.3K (1%)  ctrl+p commands`
-  opencode: /↓ *(\d+) shell\b/,
+  // `⏵⏵ auto mode on · 2 shells · ↓ to manage`。数える対象で語が変わるので、複数形と 4 種類を受ける。
+  claude:
+    /· *(\d+) (?:shells?|monitors?|background agents?|background tasks?)(?: · ↓ to manage)? *$/,
+  // `2 background terminals running · /ps to view · /stop to close`
+  codex: /^(\d+) background terminals? running\b/,
+  // `↓ 2 shells · 8.6K (1%)  ctrl+p commands`
+  opencode: /↓ *(\d+) shells?\b/,
 };
 
 // pi は背景実行の機能そのものが無く、状態も画面ではなく pi 自身が Herdr へ報告する。

@@ -84,13 +84,38 @@ test("claude は footer の shell 数だけを読む（本文の '1 shell still 
   expect(parseBackgroundTasks("claude", history)).toBe(0);
 });
 
+test("claude は対象の種類と複数形で語が変わる", () => {
+  // 実機（2.1.334）で 2 つ走らせたときの footer。
+  const twoShells = "  ⏵⏵ bypass permissions on · 2 shells · ↓ to manage";
+  expect(parseBackgroundTasks("claude", twoShells)).toBe(2);
+  expect(parseBackgroundTasks("claude", "  ⏵⏵ auto mode on · 1 monitor")).toBe(1);
+  expect(
+    parseBackgroundTasks("claude", "  ⏵⏵ auto mode on · 3 background agents · ↓ to manage"),
+  ).toBe(3);
+  expect(parseBackgroundTasks("claude", "  ⏵⏵ auto mode on · 2 background tasks")).toBe(2);
+});
+
 test("codex の background terminal の行から読む", () => {
   expect(parseBackgroundTasks("codex", CODEX_RUNNING)).toBe(1);
+  // 実機（0.173.0）で 2 つ走らせたときの行。数に合わせて複数形になる。
+  expect(
+    parseBackgroundTasks(
+      "codex",
+      "  2 background terminals running · /ps to view · /stop to close",
+    ),
+  ).toBe(2);
   expect(parseBackgroundTasks("codex", CODEX_IDLE)).toBe(0);
 });
 
 test("opencode の footer の shell 数から読む", () => {
   expect(parseBackgroundTasks("opencode", OPENCODE_RUNNING)).toBe(1);
+  // 実機（2.4.3）で 2 つ走らせたときの footer。
+  expect(
+    parseBackgroundTasks(
+      "opencode",
+      "  /tmp/hwc-bg2:main      ↓ 2 shells · 8.6K (1%)  ctrl+p commands    /tmp/hwc-bg2:main",
+    ),
+  ).toBe(2);
   expect(parseBackgroundTasks("opencode", OPENCODE_IDLE)).toBe(0);
 });
 
