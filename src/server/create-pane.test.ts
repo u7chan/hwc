@@ -72,7 +72,9 @@ test.each(["pi", "claude", "codex", "opencode"] as const)(
       paneId: "w1:p3",
       kind: agent,
       name: "hwc-w1-p3",
-      ...(agent === "codex" ? { args: ["--no-daemon"] } : {}),
+      ...(agent === "codex"
+        ? { args: ["--no-daemon", "--config", "check_for_update_on_startup=false"] }
+        : {}),
     });
     expect(panes.directory).not.toHaveBeenCalled();
     expect(models.list).not.toHaveBeenCalled();
@@ -100,7 +102,9 @@ test.each(["pi", "claude", "codex", "opencode"] as const)(
       kind: agent,
       name: "hwc-w1-p3",
       args: [
-        ...(agent === "codex" ? ["--no-daemon"] : []),
+        ...(agent === "codex"
+          ? ["--no-daemon", "--config", "check_for_update_on_startup=false"]
+          : []),
         "--model",
         agent === "codex" ? "beam" : "example/beam",
       ],
@@ -315,7 +319,7 @@ test("an existing shell takes the selected model arguments for the pane's direct
     kind: "codex",
     name: expect.stringMatching(/^hwc-w1-p1-[0-9a-z]{4}$/),
     waitForShell: false,
-    args: ["--no-daemon", "--model", "beam"],
+    args: ["--no-daemon", "--config", "check_for_update_on_startup=false", "--model", "beam"],
   });
 });
 
