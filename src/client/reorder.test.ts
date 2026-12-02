@@ -108,6 +108,21 @@ test("a space that joins the moved block after the commit moves with it", () => 
   expect(ids(intendedWorkspaces(state, moving))).toEqual(["w2", "w3", "w5", "w4", "w1"]);
 });
 
+test("the moved block lands before whichever member now leads the anchor block", () => {
+  // w3 を acme（先頭 w1）の前へ動かしている間に、別の端末で w4 が w1 の前へ動いた。
+  const state = stateOf([
+    workspace("w4", { repo: "acme", linked: true }),
+    workspace("w1", { repo: "acme" }),
+    workspace("w3"),
+  ]);
+
+  expect(ids(intendedWorkspaces(state, intent({ moved: ["w3"], before: "w1" })))).toEqual([
+    "w3",
+    "w4",
+    "w1",
+  ]);
+});
+
 test("an intent whose block and anchor end up in one block is dropped", () => {
   // 落とし先の w3 が、動かしている acme の束に入った。前後を決められない。
   const state = stateOf([

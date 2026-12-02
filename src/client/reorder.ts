@@ -81,10 +81,13 @@ export function intendedWorkspaces(
   if (intent.before !== null && block.has(intent.before)) return null;
 
   const ids = state.workspaces.map((workspace) => workspace.id);
+  // 束は先に現れたメンバーの位置に描かれる。落とし先の束のいまの先頭の前へ入れる。
+  const target = units.find((unit) => intent.before !== null && unit.ids.includes(intent.before));
+  const anchor = target === undefined ? intent.before : ids.find((id) => target.ids.includes(id));
   const order = moveIds(
     ids,
     ids.filter((id) => block.has(id)),
-    intent.before,
+    anchor ?? null,
   );
   if (order === null) return null;
   const byId = new Map(state.workspaces.map((workspace) => [workspace.id, workspace]));

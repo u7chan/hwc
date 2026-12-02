@@ -518,7 +518,8 @@ PC 幅で会話本文を選ぶと、選択範囲の上に「返信」と「コ�
 5. スナップショットの適用を保留させる。CDP の `Animation.setPlaybackRate`（`0.2`）で削除のアニメーションを遅くし、`acme-dashboard (checks)` をメニューから削除する。`[data-removal="leave"]` が出ている間に `scratch` を `↑` で動かす。移動の応答が返っても、保留が解けるまで DOM の並びは意図を重ねたままで、解けた後に演出は増えない。削除 API を直接呼ぶとこの保留を通らないので、画面から削除する。
 6. 別の端末を模して `PUT /api/active-order` を直接呼ぶ。一覧は新しい順で描き直され、演出は出ない。
 7. 止めている間に、動かした束へメンバーを足す（`plain-checkout` に `POST /api/workspaces/w5/create-worktree`）。続けて無関係なスペースを足す（`scratch` の下にフォルダを作り、`POST /api/panes/w3%3Ap1/create-space` に `{"path":"<フォルダ>"}`）。束は増えたメンバーごと意図した位置に留まる。
-8. 移動の応答を約 45ms 後の 502 で返す（`route.fulfill`）。動かしたブロックの `getBoundingClientRect().top` を毎フレーム記録し、初回の演出の途中から跳ねずに元の位置へ戻ること（フレーム間の差が演出 1 回分の幅に収まる）を見る。
+8. 止めている間に、別の端末を模して落とし先の束の中を並べ替える（`scratch` を `↑` で `acme-dashboard` の前へ動かし、`POST /api/workspaces/move` に `{"workspaceIds":["w4"],"beforeWorkspaceId":"w1"}`）。応答までは `scratch` が束の前に留まる。解放後は Herdr が入れた位置（`w4` の後ろ）に従い、束の後ろへ滑る。
+9. 移動の応答を約 45ms 後の 502 で返す（`route.fulfill`）。動かしたブロックの `getBoundingClientRect().top` を毎フレーム記録し、初回の演出の途中から跳ねずに元の位置へ戻ること（フレーム間の差が演出 1 回分の幅に収まる）を見る。
 
 ## 重複したスペース
 
