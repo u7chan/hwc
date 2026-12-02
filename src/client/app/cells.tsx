@@ -135,9 +135,6 @@ function PaneBody(props: {
       // セル見出しはブランチと作成元スペースだけを出す。名前はタブ列が言う。
       branch={where.branch}
       sync={where.sync}
-      // PR を引く鍵はセルでも要る。表示用の sync とは別に渡し、分割表示のまま
-      // push してもチップが引き直せるようにする。
-      upstreamBranch={where.sync?.upstreamBranch ?? null}
       spaceMenu={{
         open:
           menu?.open === true &&
