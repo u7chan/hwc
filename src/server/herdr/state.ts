@@ -278,6 +278,9 @@ export function createStateStore(options: {
   times?: PaneTimesFile;
   // アクティブ一覧の並び。Herdr の並びとは別に hwc が持つ表示順。
   activeOrder?: { get: () => readonly string[] };
+  // 画面から読んだ背景タスク数。Herdr の snapshot には無いので、公開する直前にペインへ
+  // 足す（background-tasks.ts）。
+  background?: { get: () => Readonly<Record<string, number>> };
 }): StateStore {
   const retryDelayMs = options.retryDelayMs ?? 1_000;
   const listeners = new Set<(state: AppState, observed: boolean) => void>();
@@ -343,6 +346,30 @@ export function createStateStore(options: {
     return order.filter((id) => known.has(id));
   };
 
+  // 背景タスク数はペイン単位で、Herdr の snapshot には無い。公開する直前にだけ足し、
+  // 0 になったら消す（前回の写しに残っていても消える）。
+  const withBackground = (state: SnapshotState): SnapshotState => {
+    const counts = options.background?.get() ?? {};
+    return {
+      ...state,
+      workspaces: state.workspaces.map((workspace) => ({
+        ...workspace,
+        tabs: workspace.tabs.map((tab) => ({
+          ...tab,
+          panes: tab.panes.map((pane) => {
+            const count = counts[pane.id] ?? 0;
+            if (count <= 0) {
+              if (pane.backgroundTasks === undefined) return pane;
+              const { backgroundTasks: _dropped, ...rest } = pane;
+              return rest;
+            }
+            return pane.backgroundTasks === count ? pane : { ...pane, backgroundTasks: count };
+          }),
+        })),
+      })),
+    };
+  };
+
   // 版は中身と対で決める。同じ中身なら前に公開した版を使い、送るときに数え直さない。
   const stamp = (content: Omit<AppState, "version">): { state: AppState; changed: boolean } => {
     const serialized = JSON.stringify(content);
@@ -373,7 +400,7 @@ export function createStateStore(options: {
     const repo = await withRepo(next, options.git, roots);
     const branched = await withBranches(repo, options.branch, roots);
     const { state, changed } = stamp({
-      ...(await withSync(branched, options.git, roots)),
+      ...withBackground(await withSync(branched, options.git, roots)),
       times,
       activeOrder: readOrder(next),
     });
@@ -429,7 +456,11 @@ export function createStateStore(options: {
       if (current === null) return null;
       // 中身は同じで並びだけが変わる。遷移を観測していないものとして流す。
       const { version: _version, ...content } = current;
-      const { state, changed } = stamp({ ...content, activeOrder: readOrder(current) });
+      const { state, changed } = stamp({
+        ...withBackground(content),
+        times: content.times,
+        activeOrder: readOrder(current),
+      });
       current = state;
       if (changed) for (const listener of listeners) listener(state, false);
       return state;

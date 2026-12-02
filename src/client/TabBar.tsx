@@ -249,7 +249,7 @@ export function TabBar(props: TabBarProps) {
                   )}
                   <span class="hwc-tab-name">{label.name}</span>
                 </span>
-                <StatusIcon status={row.pane.agentStatus} />
+                <StatusIcon status={row.pane.agentStatus} background={row.pane.backgroundTasks} />
               </button>
               <button
                 type="button"

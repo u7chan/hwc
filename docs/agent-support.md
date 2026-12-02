@@ -19,6 +19,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 | 起動時の effort 指定                     | ○                        | ○                       | ○             | ○（hwc が起動） | ○               |
 | Web での会話表示                         | ○                        | ○                       | ○（hwc 起動） | ○               | ○               |
 | 送信・停止                               | ○                        | ○                       | ○             | ○               | ○               |
+| 背景タスクの実行中表示（ターン終了後）   | –                        | ○                       | ○             | ○               | ○               |
 | モデル・effort の表示                    | ○                        | ○                       | ○             | ○               | ○               |
 | 実行中のモデル・effort の切り替え        | ×                        | ○（hwc 起動）           | ×             | ×               | ×               |
 | コンテキスト使用量・usage                | ○                        | △（hwc 起動）           | ×             | ○               | ×               |
@@ -55,6 +56,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 
 - 会話は `CLAUDE_CONFIG_DIR`（既定 `~/.claude`）配下の `projects/<project>/<session uuid>.jsonl` を読む（[Claude 連携](adr/claude-integration.md)）。Herdr が返す `agent_session` の id から transcript を引き、`parentUuid` を辿った active branch を射影する。圧縮の境界では `logicalParentUuid` を辿り直し、圧縮前の会話も並べる。hwc 外で起動した Claude も、同じユーザー・同じホストなら履歴が出る
 - 出すのは user の本文と assistant の text だけ。tool_use / tool_result / thinking / 内部エントリ / サブエージェントは出さない。例外は、回答済みの AskUserQuestion で、tool_use の質問と答えから、質問と回答のバブルを合成して出す（[Claude 連携](adr/claude-integration.md)）。背景タスクの完了通知（`<task-notification>`）は発話と区別した `task` の行にし、要約と状態だけを畳んだ 1 行で出す。id と出力ファイルのパスは出さない（[Claude 連携](adr/claude-integration.md)）。`<attached_files>` の注記は strip して名前だけのチップにする。Claude Code が貼り付けに付ける `<pasted_content>` の包みは、開きと閉じの id が揃った組だけを外す（[Claude 連携](adr/claude-integration.md)）
+- ターンが終わった後も背景の Bash やエージェントが走っている間、`done` のまま footer に `· N shell · ↓ to manage` が出る。hwc はその `N shell` を読み、一覧と見出しで「背景で実行中」と出す。本文の `N shell still running` は履歴なので数えない（[Claude 連携](adr/claude-integration.md)）
 - 実行中の段階（「考えています」「Read を実行中」など）と方向は、transcript の `api-request` / `tool_use` / `tool_result` から導く（[Claude 連携](adr/claude-integration.md)）。要求と応答の対応が取れない版・形のときは出さない。方向はターン内の最後の assistant 本文（無ければ thinking の末尾）で、ツールのときは対象を 1 行目、方向を 2 行目に置く。方向は会話に載っても帯から外さず、次の本文が来るかターンが終わるまで残す。`input.command` は出さない
 - 生成中の `tok/s` は、hwc が `claude-mod/` を `--plugin-dir` で渡して起動したペインだけ。`--plugin-dir` は 2.1.265 以降、mod は 2.1.287 以降。2.1.265〜2.1.286 は起動できるが速度だけ出ない。2.1.265 未満では起動自体が失敗する。mod が `turn.step` の差分から見えている出力の速度を推定し、`<state root>/claude/live/<session id>.json` に書く。段階が `thinking` / `writing` / `tool-call` で、書き込みが 2.5 秒以内のときだけ BFF が段階に重ねる（[Claude 連携](adr/claude-integration.md)）。数字は画面に流れている出力の推定で、`usage.output_tokens` とは一致しない。thinking が隠れるモデル・設定では請求上の output より小さく出る
 - コンテキスト使用量は、同じ mod が `$.session.usage()` から `{ tokens, window }` を読んで live ファイルへ書き、BFF が会話のスナップショットに重ねる（[Claude 連携](adr/claude-integration.md)）。`window` は CLI が解決した値（1M など）で、hwc はモデル別の表を持たない。速度の鮮度（2.5 秒）が切れても使用量は残るが、圧縮より前に読んだ値は出さない（次のターンが終わるまで不明）。読んだ時刻を書かない版の mod で起動済みのペインは、圧縮後に使用量を出さない。hwc 外で起動したペインでは出ない。usage の内訳は `null` のまま
@@ -71,6 +73,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 - 読み取り API がコンテキスト使用量を返さないため、使用量は `null`。圧縮は `contextCompaction` の item を区切りにし、要約と圧縮前の tokens は出さない。モデルと effort は表示できる
 - 起動直後は SessionStart フックがまだ session id を報告しないため、最初のメッセージを送るまで端末出力になる
 - 生成中は、会話の下に「生成中の端末出力」が自動で開く。出力はターンが終わるまで保存されないので、画面の発言 `›` と進捗行（`• <見出し> (… esc to interrupt)`。見出しは推論の要約に差し替わる）の間だけを出す。保留メッセージの節、起動画面、古いターン、入力欄、ステータス行は出さない。出力が画面を埋めて進捗行が消えたときは、見えている末尾を出す。ツールの実行結果などは混ざり得るが、履歴には載らない。完了や停止で閉じる
+- 背景ターミナルが走っている間、入力欄の上に `N background terminal running · /ps to view · /stop to close` が出る。hwc はその N を読み、一覧と見出しで「背景で実行中」と出す（[Codex 連携](adr/codex-integration.md)）
 - フォルダ信頼確認は専用ビューへ切り替える。会話中のコマンドの承認（`Would you like to run the following command?`）は、画面を読めれば会話の末尾のカードから「承認」（Enter）か「拒否」（Esc）を答える。「今後は確認しない」は端末で選ぶ（[Codex 連携](adr/codex-integration.md)）
 
 ### OpenCode
@@ -81,6 +84,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 - モデルと effort はサービス API の model と variants から選ぶ。サービスが未起動なら、候補を読むときに hwc が `opencode service start` で起動する。起動できなければ候補が出ず、再取得で起動し直す（[起動](adr/agent-launch.md)、[OpenCode 連携](adr/opencode-integration.md)）
 - 添付ファイルの実体は渡さず、本文のパス注記だけを送る
 - `/new` は最初のメッセージを送るまで新しいセッションを作らない。hwc はその間、全端末に空の会話を出し、最初の発言で新しい `agent_session` に追従する。新しいセッションの effort は OpenCode の既定（`default`）に戻る（[入力](adr/agent-input.md)）
+- ターンが終わった後も背景のシェルが走っている間、footer に `↓ N shell` が出る。hwc はその N を読み、一覧と見出しで「背景で実行中」と出す（[OpenCode 連携](adr/opencode-integration.md)）
 - 圧縮は完了したものだけを区切りにし、`tokensBefore` は `null`
 
 ### Antigravity
@@ -94,6 +98,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 - 添付は本文の注記のパスで渡り、agy が読めることを確かめた。`/new` `/compact` の候補、モデルの切り替え、過去の発言の編集、実行中の段階は無い。承認（`Run this command?`）は、画面から承認画面と確かめられるときだけ会話の末尾にカードで出し、1 回だけの承認か取り消しを押せる（「常に許可」と settings への保存は端末で行う）。画面を読めないときは、これまでどおり閲覧のみになる
 - ツールの実行前に agy が承認を求めると、ダイアログが画面にある間だけ会話の末尾にカードを出し、入力欄・引用・添付・コマンドを閉じる。カードには実行しようとしているコマンドと「承認」「拒否」「ターミナルで操作」を出す。承認は Enter、拒否は Esc を 1 回だけ送り、ダイアログが消えるまで待つ。消えたことを確かめられなければ再送しない（502）。「この会話では常に許可」と settings への保存は Web からは選ばない。画面の文言や選択肢が読めない版、折り返しでコマンドを読めない画面では、カードを出さず端末で答える（[Antigravity 連携](adr/antigravity-integration.md)）
 - モデルが `ask_question` で質問すると、ダイアログが画面にある間だけ会話の末尾にカードを出し、入力欄・引用・添付・コマンドを閉じる。質問は 1 問ずつのページで、選択肢（複数選択も）か「その他（自由入力）」で答える。待ちは transcript の末尾の呼び出しと、端末のダイアログを重ねて読む。Herdr は 2 ページ目以降の複数選択や `Write-in` の入力中を `blocked` にしないので、状態は見ない。回答はダイアログを `↓` / space / Enter で操作して行い（Esc は「スキップ」という結果になるので使わない）、結果が transcript に書かれて質問が消えるまで待つ。端末で先にカーソルやページを動かした後は答えられない（409）。そのときも、ダイアログが画面にある間は通常の送信を拒否する。答えた質問は、質問と回答の組として履歴に残る。質問が 4 問、または選択肢が 10 を超える質問、ほかのツールと同じステップで呼ばれる質問、引数が切り詰められた質問はカードにせず、端末で答える（[Antigravity 連携](adr/antigravity-integration.md)）
+- ターンが終わった後も背景タスクが走っている間、`done` のまま status line の末尾に `· N task(s) · /tasks` が出る。hwc はその N を読み、一覧と見出しで「背景で実行中」と出す。項目が無いとき（custom statusLine、狭い幅で切れた画面）は出さない（[Antigravity 連携](adr/antigravity-integration.md)）
 - 設定画面のグローバルスキルは出さない
 
 ### Pi
@@ -103,6 +108,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 - デフォルトモデルで起動したペインは、チャット画面を開いたときと `/new` で会話が空に戻ったときに pi の既定モデルと effort を読む。hwc の画面はモデルを指定して起動するので（[起動](adr/agent-launch.md)）、これはモデル未指定の起動 API を直接呼んだ場合だけ。モデルを指定して起動したペインは起動時の指定で補う。どちらも会話にモデルが載っている間はセッションの値を使う。hwc 以外から起動したペインは対象外（[起動](adr/agent-launch.md)）
 - プロジェクトの `Trust project folder?` は、既定の `Trust` だけを専用ビューで回答する。`.pi` や `.agents/skills` など信頼対象のリソースがあるフォルダでは、起動がこの確認で止まる。他の選択肢は端末で行う（[pi 連携](adr/pi-integration.md)）。hwc は `--approve` を渡さない
 - モデルが `ask_user` で 1 問だけ質問すると、mypi がセッションの隣に pending を書き、Herdr に `blocked` を報告する。hwc は `blocked` の間だけカードを出し、選択肢か自由入力で答える。回答はキーでも本文でもなく、answer ファイルを置く（[pi 連携](adr/pi-integration.md)）。mypi の無いペインや、`freeText` を持たない pending を書く旧版の拡張ではカードは出ず、会話は端末出力のままになる
+- 背景実行の機能が無い（`cmd &` で逃がしても CLI の管理外で、画面にも出ない）。背景実行が入るときは、画面の文字列ではなく Herdr のメタデータ経由で受ける（[#555](https://github.com/u7chan/hwc/issues/555)）
 - Herdr は Pi の信頼確認を `blocked` としないため、一覧の行は `idle` のまま。確認ビューは、開いているペインの画面から出す
 - ライブ activity は pi 拡張の sidecar がある場合だけ（[pi 連携](adr/pi-integration.md)）。Claude は transcript の段階に、hwc 起動時だけ mod の速度を重ねる（[Claude 連携](adr/claude-integration.md)）
 - 過去の自分の発言は、mypi の `/hwc-rewind` と `hwc-capabilities` があるセッションだけ鉛筆で編集できる。押した時点では戻さず、送信時に会話を対象の親へ戻して本文を送り直す（[pi 連携](adr/pi-integration.md)）
@@ -118,6 +124,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 | モデル・effort の切り替え               | `src/server/model-switch.ts`、`src/server/chat/claude-switch.ts`、`src/shared/model-switch.ts`、`src/client/ModelSwitchDialog.tsx`                                                                     |
 | agy の `ask_question` のカードと回答    | `src/server/chat/agy.ts`、`src/server/agy-dialog.ts`、`src/server/answer-agy.ts`、`src/server/answer-dedupe.ts`、`src/client/pane/pending.tsx`                                                         |
 | 応答待ちの hook・sidecar・カード        | `src/server/claude-hook.ts`、`src/server/claude-settings.ts`、`src/server/chat/claude-sidecar.ts`、`src/server/chat/claude-pending.ts`、`src/server/chat/claude-ask.ts`、`src/client/pane/pending.tsx` |
+| 背景タスクの実行中表示                  | `src/server/background-tasks.ts`、`src/client/StatusLabel.tsx`                                                                                                                                         |
 | 各 CLI の会話 reader                    | `src/server/chat/pi.ts`、`claude.ts`、`codex.ts`、`opencode.ts`                                                                                                                                        |
 | 起動引数と部分成功                      | `src/server/create-pane.ts`、`src/server/agent-models.ts`                                                                                                                                              |
 | Claude のモデルラベル                   | `src/server/claude-model-labels.ts`、`src/client/launch-candidates.ts`                                                                                                                                 |

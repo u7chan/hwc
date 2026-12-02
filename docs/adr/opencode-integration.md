@@ -18,6 +18,7 @@ Herdr は OpenCode のペインに `agent_session: { agent: "opencode", source: 
 - 入力の送信は Herdr の `pane.send_input` を使う。サービスの API からメッセージを送らない
 - モデル候補は `GET /api/model?location[directory]=...` の `enabled: true` のモデル、effort 候補はそのモデルの `variants[].id` から読む。モデルを指定した起動は `POST /api/session` で新しいセッションを作り、`--session <id>` で開く
 - 候補を読む操作でサービスが未起動と分かったら（`service.json` が無い、または接続が拒否された）、BFF が `opencode service start` を 1 回実行して読み直す。同時に来た読み取りは 1 回の起動を待ち合わせる。起動はホームディレクトリで、`HERDR_*` を除いて行う。会話の読み取りからは起動しない
+- 背景シェルは、ターンが終わっても footer に `↓ N shell` を残す。hwc はペインが `done` の間だけ `pane.read` の `detection` からその数を読む（[エージェント対応](../agent-support.md)）
 - hwc はサービスを止めない
 
 ## Consequences

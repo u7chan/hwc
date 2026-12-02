@@ -13,6 +13,9 @@ export type PaneState = {
   agentStatus: AgentStatus;
   focused: boolean;
   chat: boolean;
+  // Herdr の snapshot に無い。ターンを終えた後も CLI の中で走っている背景タスクの数で、
+  // BFF が画面から読んで足す。0 のときは省く。
+  backgroundTasks?: number;
 };
 
 export type TabState = {

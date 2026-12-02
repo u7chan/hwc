@@ -334,7 +334,7 @@ export function ActivePaneList(
                       onPointerDown={(event) => props.onDragStart(event, pane.id)}
                       onClick={() => props.onOpen(pane.id)}
                     >
-                      <StatusIcon status={pane.agentStatus} />
+                      <StatusIcon status={pane.agentStatus} background={pane.backgroundTasks} />
                       <span class="hwc-active-main">
                         <span class="hwc-active-title">
                           <span class="hwc-pane-agent" data-agent={agentGlyph(pane.agent)}>

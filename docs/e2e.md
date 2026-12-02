@@ -297,6 +297,16 @@ Claude の帯は transcript の進行行から導く（[Claude 連携](adr/claud
 7. `/compact` を送る（+ のメニューか直接入力）。「会話を圧縮しています」の帯が出て、その下に thinking の 2 行の空きは出ない。`中断` を押すと帯が消えて元の表示に戻る。Claude は `compaction` を返さないので、この表示は中断するまで残る。
 8. 分割セル（2 枚以上）では compact になり、Claude でも 2 行の空きを出さず、段階と経過時間だけになる。単体では `showActivityFrame` を `src/client/activity.test.ts` で確かめる。
 
+## 背景タスクの実行中表示
+
+ターンが終わっても CLI の中で背景のコマンドが走っている間、Herdr の状態は `done` のまま変わらない。hwc は対象のペイン（agy / Claude / Codex / OpenCode）の `pane.read`（`detection`）を 2 秒ごとに読み、CLI が画面の下に出す数（agy は `· 1 task(s) · /tasks`、Claude は `· 1 shell · ↓ to manage`、Codex は `1 background terminal running`、OpenCode は `↓ 1 shell`）から、一覧と見出しに「背景で実行中」を出す（[エージェント対応](agent-support.md)）。数が無いときと、読めない画面では出さない。
+
+1. `e2e/fixtures/scenario.ts` を一時的に変える。`w3:p6`（`agy-chat`）の `agent_status` を `done` にし、`outputs` の `w3:p6` を、実機の status line を含む画面（`>` の行と、`? for shortcuts      auto · Gemini 4 Hydrogen · low · 1 task(s) · /tasks`）にする
+2. `bun run e2e:serve` で起動し、`すべて` から `scratch` を開く。`agy-chat` の行が「待機 / 完了」ではなく「背景で実行中」になり、記号が実行中の回転になる
+3. `アクティブ` を開くと、同じペインの行の記号も「背景で実行中」になる
+4. 画面から `1 task(s)` を消すと、次の読み取り（2 秒以内）で元の状態の表示に戻る
+5. 確認したら fixture の変更は戻す
+
 ## 過去の発言の編集
 
 pi のセッションに `hwc-capabilities` があるときだけ、ユーザーメッセージのメタ行に鉛筆が出る（[pi 連携](adr/pi-integration.md)）。`frontend` の架空セッションには capability を置いてある。
