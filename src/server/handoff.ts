@@ -55,12 +55,21 @@ export type HandoffBaseline =
 
 const skipped = (reason: HandoffSkip): HandoffResult => ({ result: "skipped", reason });
 
+// 会話の在り処が同じか。どちらも無いときだけ同じとみなす。
+function sameSource(a: ChatSource | null, b: ChatSource | null): boolean {
+  if (a === null || b === null) return a === b;
+  return sameChatSource(a, b);
+}
+
 export function createHandoff(deps: HandoffDeps) {
   const { store, panes, git, chats, newSessions } = deps;
 
   // 断られた引継ぎ文は、利用者が同じ内容を送り直せるよう、送り先のペインごとに預かる。
   // 拒否は Herdr が送る前に断ったと分かる場合だけなので、送り直しても二重には届かない。
   const pending = new Map<string, PendingHandoff>();
+  // 取り出して送信中の預かり。送信中に起動が入れ替わった・通常入力が通ったとき、遅れて返る
+  // 拒否で預かりを戻さないために持つ。
+  const sending = new Map<string, PendingHandoff>();
 
   const readChat = async (source: ChatSource): Promise<ChatRead> => {
     const reader = chats[source.agent];
@@ -77,29 +86,34 @@ export function createHandoff(deps: HandoffDeps) {
     }
   };
 
-  // 拒否した起動の相手が終わった、または別のセッションに変わった時点で預かりを捨てる。
-  // 同じ種別で起動し直されたペインに、前の起動の本文を送らないため。購読は預かりがある間だけ
-  // 張る（状態の購読は他と共有できないので、預かりが無い間に listener を増やさない）。
+  // 拒否した起動の相手が終わった・別のエージェントに変わった時点で預かりを捨てる。同じ種別で
+  // 起動し直されたペインに、前の起動の本文を送らないため。会話 ID だけの変化は表示用の状態が
+  // 変わらず onChange が発火しないので、retry が送信直前に読み直す。
+  // 購読は預かりがある間だけ張る（状態の購読は他と共有できないので、無い間は listener を増やさない）。
   let stopWatching: (() => void) | null = null;
+  const watching = () => pending.size > 0 || sending.size > 0;
+  const stopIfIdle = () => {
+    if (watching() || stopWatching === null) return;
+    stopWatching();
+    stopWatching = null;
+  };
   const drop = (paneId: string) => {
     pending.delete(paneId);
-    if (pending.size === 0 && stopWatching !== null) {
-      stopWatching();
-      stopWatching = null;
-    }
+    sending.delete(paneId);
+    stopIfIdle();
+  };
+  const sameAgent = (state: AppState, paneId: string, record: PendingHandoff) => {
+    const pane = findPane(state, paneId);
+    return pane !== null && pane.agent === record.agent;
   };
   const prune = (state: AppState) => {
     for (const [paneId, record] of pending) {
-      const pane = findPane(state, paneId);
-      if (pane === null || pane.agent !== record.agent) {
-        drop(paneId);
-        continue;
-      }
-      if (record.source !== null) {
-        const source = store.chatSource(paneId);
-        if (source === null || !sameChatSource(source, record.source)) drop(paneId);
-      }
+      if (!sameAgent(state, paneId, record)) drop(paneId);
     }
+    for (const [paneId, record] of sending) {
+      if (!sameAgent(state, paneId, record)) drop(paneId);
+    }
+    stopIfIdle();
   };
   const keep = (paneId: string, record: PendingHandoff) => {
     pending.set(paneId, record);
@@ -201,18 +215,25 @@ export function createHandoff(deps: HandoffDeps) {
     const record = pending.get(targetPaneId);
     if (record === undefined) return skipped("no_pending");
 
+    // 古い要求が、同じペインの新しい起動の預かりを消したり、その本文を送ったりしないよう、
+    // 破棄と送信は最初に読んだレコードが今も同じときだけ行う。
+    const owned = () => pending.get(targetPaneId) === record;
+    const invalidate = () => {
+      if (owned()) drop(targetPaneId);
+    };
+
     const state = await store.refresh().catch(() => null);
     const pane = findPane(state, targetPaneId);
-    const source = store.chatSource(targetPaneId);
     // 種別だけでは同じペインの入れ替わりを防げない。拒否したときに報告されていた会話と
     // 比べ、変わっていれば送らない。
+    const source = store.chatSource(targetPaneId);
     if (
       pane === null ||
       pane.agent !== record.agent ||
       pane.agentStatus === "working" ||
-      (record.source !== null && (source === null || !sameChatSource(source, record.source)))
+      !sameSource(source, record.source)
     ) {
-      drop(targetPaneId);
+      invalidate();
       return skipped("changed");
     }
 
@@ -221,7 +242,7 @@ export function createHandoff(deps: HandoffDeps) {
       if (chat.kind === "unreadable") return skipped("unreadable");
       // transcript がまだ無いのは、何も送っていない起動直後の会話。
       if (chat.kind === "ok" && chat.snapshot.messages.length > 0) {
-        drop(targetPaneId);
+        invalidate();
         return skipped("changed");
       }
     }
@@ -230,16 +251,16 @@ export function createHandoff(deps: HandoffDeps) {
     // （docs/adr/agent-input.md）。
     const now = await observe(record.observation.paneId);
     if (!now.ok) {
-      drop(targetPaneId);
+      invalidate();
       return skipped("changed");
     }
     const target = await toplevelOf(targetPaneId);
     if (target === null) {
-      drop(targetPaneId);
+      invalidate();
       return skipped("not_git");
     }
     if (target !== record.observation.toplevel) {
-      drop(targetPaneId);
+      invalidate();
       return skipped("different_checkout");
     }
     if (
@@ -248,20 +269,33 @@ export function createHandoff(deps: HandoffDeps) {
       !sameChatSource(now.observation.source, record.observation.source) ||
       newSessions.waiting(now.observation.paneId, now.observation.source)
     ) {
-      drop(targetPaneId);
+      invalidate();
+      return skipped("changed");
+    }
+
+    // observe の再取得で送り先の会話 ID が変わることがある。表示が変わらないと onChange は
+    // 発火しないので、空と確認した会話が今も同じかをここで読み直す。
+    if (!sameSource(store.chatSource(targetPaneId), source)) {
+      invalidate();
       return skipped("changed");
     }
 
     // 預かりを取ってから送る。同じペインへの再送要求が重なっても、送るのは 1 回だけ。
-    if (!pending.has(targetPaneId)) return skipped("no_pending");
-    drop(targetPaneId);
+    if (!owned()) return skipped("no_pending");
+    pending.delete(targetPaneId);
+    sending.set(targetPaneId, record);
     try {
       await panes.prompt({ paneId: targetPaneId, text: record.text });
+      sending.delete(targetPaneId);
+      stopIfIdle();
       return { result: "sent" };
     } catch (error) {
+      const restorable = sending.get(targetPaneId) === record;
+      sending.delete(targetPaneId);
+      stopIfIdle();
       if (error instanceof HerdrError) {
-        // 送る前に断られた。もう一度送れるよう、預かりを戻す。
-        keep(targetPaneId, record);
+        // 送る前に断られた。送信中に終了・入れ替わり・通常入力が無ければ、預かりを戻す。
+        if (restorable && pending.get(targetPaneId) === undefined) keep(targetPaneId, record);
         return skipped("rejected");
       }
       // 届いたか分からない。重ねて届かないよう、預かりは捨てる。

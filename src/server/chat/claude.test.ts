@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from "bun:test";
-import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createClaudeChatClient } from "./claude";
@@ -774,6 +774,43 @@ test("an unreadable transcript is reported instead of an empty conversation", as
     await expect(createClaudeChatClient().snapshot(SESSION)).rejects.toBeInstanceOf(
       ChatUnavailableError,
     );
+  });
+});
+
+test("a transcript that cannot be opened is not treated as missing", async () => {
+  await withRoot(async (root) => {
+    const directory = join(root, "projects", "demo");
+    await mkdir(directory, { recursive: true });
+    const path = join(directory, `${SESSION}.jsonl`);
+    await writeFile(path, "this is not a transcript\n");
+    await chmod(path, 0o000);
+    try {
+      const error = await createClaudeChatClient()
+        .snapshot(SESSION)
+        .catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(ChatUnavailableError);
+      // 権限の失敗を「まだ無い」と取り違えると、空の会話として引継ぎを送ってしまう。
+      expect(error).not.toBeInstanceOf(ChatMissingError);
+    } finally {
+      await chmod(path, 0o600);
+    }
+  });
+});
+
+test("a projects directory that cannot be read is not treated as missing", async () => {
+  await withRoot(async (root) => {
+    const directory = join(root, "projects");
+    await mkdir(directory, { recursive: true });
+    await chmod(directory, 0o000);
+    try {
+      const error = await createClaudeChatClient()
+        .snapshot(SESSION)
+        .catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(ChatUnavailableError);
+      expect(error).not.toBeInstanceOf(ChatMissingError);
+    } finally {
+      await chmod(directory, 0o700);
+    }
   });
 });
 

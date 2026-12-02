@@ -1,6 +1,6 @@
 import { type FileHandle, open } from "node:fs/promises";
 import { asRecord, nonEmptyText } from "../../shared/json";
-import { ChatMissingError, ChatUnavailableError } from "./errors";
+import { ChatMissingError, ChatUnavailableError, isEnoent } from "./errors";
 
 // transcript は追記され続ける。16MB を超えるセッションは末尾だけを読み、先頭を切ったことを
 // truncated で知らせる。増分読みは、大きなセッションで表示が重いと分かってから別 Issue で足す。
@@ -102,8 +102,9 @@ export async function readTranscript(
   let handle: FileHandle;
   try {
     handle = await open(path, "r");
-  } catch {
-    throw new ChatMissingError("claude transcript was not found");
+  } catch (error) {
+    if (isEnoent(error)) throw new ChatMissingError("claude transcript was not found");
+    throw new ChatUnavailableError("claude transcript is not readable");
   }
 
   try {

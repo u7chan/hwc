@@ -13,7 +13,7 @@ import {
   type TranscriptEntry,
 } from "./claude-transcript";
 import type { ChatSnapshot, SessionActivity, SessionChatClient } from "./contract";
-import { ChatMissingError, ChatUnavailableError } from "./errors";
+import { ChatMissingError, ChatUnavailableError, isEnoent } from "./errors";
 
 // poll のたびに projects/* を readdir しない。見つからなかった id は短くだけ覚える。
 // 期限は実行中の poll（2 秒）2 回分。5 秒覚えると、2 秒ごとの poll では次の探索が 6 秒後に
@@ -208,15 +208,20 @@ async function findTranscript(root: string, sessionId: string): Promise<string |
   let directories;
   try {
     directories = await readdir(projects, { withFileTypes: true });
-  } catch {
-    return null;
+  } catch (error) {
+    // projects がまだ無いだけなら、セッションもまだ無い。読めないなら未作成とは言えない。
+    if (isEnoent(error)) return null;
+    throw new ChatUnavailableError("claude projects are not readable");
   }
 
   const matches: string[] = [];
   for (const directory of directories) {
     if (!directory.isDirectory()) continue;
     const candidate = join(projects, directory.name, `${sessionId}.jsonl`);
-    const info = await stat(candidate).catch(() => null);
+    const info = await stat(candidate).catch((error: unknown) => {
+      if (isEnoent(error)) return null;
+      throw new ChatUnavailableError("claude transcript is not readable");
+    });
     if (info?.isFile() === true) matches.push(candidate);
   }
 

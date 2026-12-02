@@ -5,3 +5,10 @@ export class ChatUnavailableError extends Error {}
 // セッションはあるが、まだ transcript が無い。起動直後の Claude と、最初の送信前の会話が
 // これにあたる。読めない・壊れているとは違うので、呼び出し側は空の会話として扱える。
 export class ChatMissingError extends ChatUnavailableError {}
+
+// ファイルが無いこと（ENOENT）だけを「未作成」として扱う。権限や I/O の失敗は読めない側。
+export function isEnoent(error: unknown): boolean {
+  return (
+    typeof error === "object" && error !== null && (error as { code?: unknown }).code === "ENOENT"
+  );
+}

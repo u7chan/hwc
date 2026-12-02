@@ -1,8 +1,8 @@
 import { type FileHandle, open } from "node:fs/promises";
 import { asRecord } from "../../shared/json";
 import { parseRewindMarker, type RewindMarker } from "../../shared/rewind";
+import { isEnoent } from "./errors";
 import { userText } from "./pi-entry";
-import { isEnoent } from "./pi-reader";
 
 const REWIND_SCAN_BYTES = 256 * 1024;
 

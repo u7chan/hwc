@@ -54,6 +54,13 @@ export function createPanesHandlers(ctx: AppContext) {
     newSessions,
   });
 
+  // 会話が見つからない記憶は、送信で transcript ができる可能性を受けて捨てる
+  // （docs/adr/claude-integration.md）。
+  const forgetClaudeMissing = (paneId: string) => {
+    const source = store.chatSource(paneId);
+    if (source?.agent === "claude") claude?.forgetMissing?.(source.sessionId);
+  };
+
   const exitCleanup = createExitCleanup(store, panes, (paneId) => {
     launchModels.forget(paneId);
     piDefaults.forget(paneId);
@@ -278,8 +285,7 @@ export function createPanesHandlers(ctx: AppContext) {
         if (sourceBefore?.agent === agent) {
           newSessions.sent(paneId, sourceBefore, input.value.text, paths.length);
         }
-        const source = store.chatSource(paneId);
-        if (source?.agent === "claude") claude?.forgetMissing?.(source.sessionId);
+        forgetClaudeMissing(paneId);
       }
       return c.json({ ok: true });
     },
@@ -417,7 +423,9 @@ export function createPanesHandlers(ctx: AppContext) {
       try {
         // ペインが消えていても、送り直せる本文が無いという結果で返す。画面の通知を
         // 消し忘れた端末に、404 では理由を伝えられない。
-        const result = await handoff.retry(c.req.param("id") ?? "");
+        const paneId = c.req.param("id") ?? "";
+        const result = await handoff.retry(paneId);
+        if (result.result === "sent") forgetClaudeMissing(paneId);
         return c.json({ ok: true, handoff: result });
       } catch (error) {
         return paneFailure(c, error);
@@ -462,11 +470,7 @@ export function createPanesHandlers(ctx: AppContext) {
           return c.json({ ok: true });
         }
         const result = await handoff.send(paneId, baseline, request.value.agent);
-        if (result.result === "sent") {
-          // 送信と同じく、transcript ができた可能性を受けて見つからない記憶を捨てる。
-          const source = store.chatSource(paneId);
-          if (source?.agent === "claude") claude?.forgetMissing?.(source.sessionId);
-        }
+        if (result.result === "sent") forgetClaudeMissing(paneId);
         return c.json({ ok: true, handoff: result });
       } catch (error) {
         // 前景でコマンドが動いている。クライアントの 3 秒ポーリングが古い場合に届く。
