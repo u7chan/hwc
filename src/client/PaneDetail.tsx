@@ -46,7 +46,7 @@ import {
   COMPACTED_NOTICE,
   isCompactCommand,
   isCommandPane,
-  isNewSessionCommand,
+  startsNewSession,
   type PaneOutputHandle,
 } from "./commands";
 import { useCopy } from "./copy";
@@ -585,14 +585,8 @@ export function PaneDetail(props: PaneDetailProps) {
   // 外した添付は送らない。進行中のアップロードも止める。保存先のファイルは消さない。
   const removeAttachment = (key: string) => attachmentStore.remove(pane.id, key);
 
-  const startsNewSession = (text: string, names: readonly string[]) =>
-    (pane.chat || serverSnapshot !== null) &&
-    names.length === 0 &&
-    isCommandPane(pane) &&
-    isNewSessionCommand(text);
-
   const submitInput = async (text: string, names: string[]): Promise<boolean> => {
-    const newSession = startsNewSession(text, names);
+    const newSession = startsNewSession(pane, serverSnapshot, text, names);
     if (newSession) setSessionReset(newSessionReset(serverSnapshot, Date.now()));
     const sent = await onSubmit(text, names);
     if (newSession) {
@@ -661,7 +655,7 @@ export function PaneDetail(props: PaneDetailProps) {
     );
     // 添付があると BFF が注記を後ろに付けるので、pi では /compact でもコマンドにならない。
     const compactCommand = attachments.length === 0 && isCompactCommand(send.text);
-    const newCommand = startsNewSession(send.text, send.names);
+    const newCommand = startsNewSession(pane, serverSnapshot, send.text, send.names);
     if (compactCommand && compactDone) {
       composer.setNotice(COMPACTED_NOTICE);
       return;

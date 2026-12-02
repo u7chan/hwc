@@ -16,6 +16,7 @@ import { parseAnswerRequest } from "../../shared/answer";
 import { parseModelSwitchRequest } from "../../shared/model-switch";
 import { findPane } from "../herdr/state";
 import type { AppContext, IdContext, PlainContext } from "./context";
+import { sameChatSource } from "../new-session";
 
 export function createChatHandlers(ctx: AppContext) {
   const {
@@ -34,6 +35,7 @@ export function createChatHandlers(ctx: AppContext) {
     attachmentsRoot,
     launchModels,
     piDefaults,
+    newSessions,
     modelSwitcher,
     resolvePane,
     paneFailure,
@@ -138,7 +140,8 @@ export function createChatHandlers(ctx: AppContext) {
     chat: async (c: IdContext) => {
       const resolved = await resolvePane(c);
       if (!resolved.ok) return resolved.response;
-      const { paneId, pane } = resolved;
+      const { state, paneId, pane } = resolved;
+      newSessions.retain(state);
 
       // セッションの在り処はクライアントから受け取らず、BFF がペイン id から引く。
       const source = store.chatSource(paneId);
@@ -173,11 +176,15 @@ export function createChatHandlers(ctx: AppContext) {
           store.workspaceRoot(paneId),
           previewRoots,
         );
-        c.header("ETag", `"${withFiles.etag}"`);
-        if (matchesEtag(c.req.header("if-none-match"), withFiles.etag)) {
+        if (!sameChatSource(source, store.chatSource(paneId))) {
+          return c.json({ error: "chat_unavailable" }, 502);
+        }
+        const displayed = newSessions.apply(paneId, source, withFiles);
+        c.header("ETag", `"${displayed.etag}"`);
+        if (matchesEtag(c.req.header("if-none-match"), displayed.etag)) {
           return c.body(null, 304);
         }
-        return c.json(withFiles);
+        return c.json(displayed);
       } catch {
         return c.json({ error: "chat_unavailable" }, 502);
       }

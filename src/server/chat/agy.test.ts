@@ -287,6 +287,26 @@ test("the snapshot reads the conversation's transcript and has no context or com
   });
 });
 
+test("message ids distinguish conversations that reuse step numbers", async () => {
+  await withRoot(async (root, write) => {
+    const other = "00000000-0000-4000-8000-000000000002";
+    const logs = join(root, "brain", other, ".system_generated", "logs");
+    const transcript = lines(userRow(0, request("hi")), plannerRow(1, { content: "hello" }));
+    await write(transcript);
+    await mkdir(logs, { recursive: true });
+    await writeFile(join(logs, "transcript.jsonl"), transcript);
+    const client = createAgyChatClient({ root });
+    const first = await client.snapshot(ID);
+    const second = await client.snapshot(other);
+    expect(first.messages.map((message) => message.id)).not.toEqual(
+      second.messages.map((message) => message.id),
+    );
+    expect((await client.snapshot(ID)).messages.map((message) => message.id)).toEqual(
+      first.messages.map((message) => message.id),
+    );
+  });
+});
+
 test("the effort at the end of the reply's model id is split off, as at launch", async () => {
   await withRoot(async (root, write) => {
     await write(lines(userRow(0, request("hi")), plannerRow(1, { content: "hello" })));

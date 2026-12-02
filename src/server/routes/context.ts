@@ -34,6 +34,7 @@ import { createModelSwitcher, hasLocalCommandOutputs } from "../model-switch";
 import type { ClaudeSettingsProvider } from "../create-pane";
 import { defaultAttachmentsRoot } from "../attachments";
 import { createActiveOrderStore, type ActiveOrderStore } from "../active-order";
+import { createNewSessions } from "../new-session";
 
 // Bun.serve は 10 秒間何も書かれない chunked 応答を打ち切る。状態が変わらない間も接続を
 // 保つため、これより短い間隔でハートビートを送る。
@@ -194,6 +195,7 @@ export function createAppContext(options: CreateAppOptions) {
       ? createModelSwitcher({ panes, chat: claude, models, launchModels, root: claudeSwitchRoot })
       : null;
   const piDefaults = createPiDefaults(readPiDefaults);
+  const newSessions = createNewSessions(Date.now, (listener) => store.onChange(listener));
 
   const paneFailure = (c: Context, error: unknown) => {
     if (isPaneNotFound(error)) return c.json({ error: "pane_not_found" }, 404);
@@ -249,6 +251,7 @@ export function createAppContext(options: CreateAppOptions) {
     paneDialogs,
     launchModels,
     piDefaults,
+    newSessions,
     modelSwitcher,
     paneFailure,
     scheduleRestart,

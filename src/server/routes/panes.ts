@@ -34,6 +34,7 @@ export function createPanesHandlers(ctx: AppContext) {
     paneDialogs,
     launchModels,
     piDefaults,
+    newSessions,
     resolvePane,
     resolveState,
     paneFailure,
@@ -163,6 +164,7 @@ export function createPanesHandlers(ctx: AppContext) {
       const state = await current();
       // 入力は TUI のダイアログへ届く。ペインを確認できないまま送らない。
       if (state === null) return c.json({ error: "herdr_unavailable" }, 502);
+      newSessions.retain(state);
       const pane = findPane(state, paneId);
       // 送信直前の状態で決める。下の fresh で上書きする。
       let agent = pane?.agent ?? null;
@@ -237,6 +239,7 @@ export function createPanesHandlers(ctx: AppContext) {
         return paneFailure(c, error);
       }
 
+      const sourceBefore = store.chatSource(paneId);
       try {
         if (
           input.value.submit &&
@@ -253,6 +256,9 @@ export function createPanesHandlers(ctx: AppContext) {
       // 送信は通った。transcript は最初の送信でできるので、見つからない記憶を捨て、
       // 次の poll で会話ビューへ切り替える（ENTER を送らない入力ではできない。docs/adr/claude-integration.md）。
       if (input.value.submit) {
+        if (sourceBefore?.agent === agent) {
+          newSessions.sent(paneId, sourceBefore, input.value.text, paths.length);
+        }
         const source = store.chatSource(paneId);
         if (source?.agent === "claude") claude?.forgetMissing?.(source.sessionId);
       }

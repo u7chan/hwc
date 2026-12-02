@@ -1,4 +1,5 @@
-import { appendFile, readFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import {
   AGY_ASK_QUESTIONS,
   AGY_ASK_START,
@@ -27,6 +28,50 @@ export function createAgy(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
   const { root, outputs, revisions, broadcast, findPane, later } = ctx;
   const dialogs = new Map<string, Dialog>();
   const liveReplies = new Map<string, symbol>();
+  const newSessions = new Map<string, string>();
+
+  const newSessionInput = async (paneId: string, text: string, keys: readonly string[]) => {
+    const pane = findPane(paneId);
+    const session = pane?.agent_session;
+    if (session?.agent !== "agy" || session.kind !== "id" || !keys.includes("enter")) {
+      return false;
+    }
+    if (text.trim() === "/new") {
+      newSessions.set(paneId, crypto.randomUUID());
+      outputs.set(paneId, "> \n");
+      revisions.set(paneId, (revisions.get(paneId) ?? 0) + 1);
+      return true;
+    }
+    const id = newSessions.get(paneId);
+    if (id === undefined || text.trim() === "") return false;
+    const path = agyTranscriptPath(root, id);
+    await mkdir(dirname(path), { recursive: true });
+    const at = new Date().toISOString();
+    const rows = [
+      {
+        step_index: 0,
+        source: "USER_EXPLICIT",
+        type: "USER_INPUT",
+        status: "DONE",
+        created_at: at,
+        content: agyRequest(text),
+      },
+      {
+        step_index: 1,
+        source: "MODEL",
+        type: "PLANNER_RESPONSE",
+        status: "DONE",
+        created_at: at,
+        model: "beam-small-high",
+        content: "新しい会話で受け取りました。",
+      },
+    ];
+    await writeFile(path, rows.map((row) => `${JSON.stringify(row)}\n`).join(""));
+    session.value = id;
+    newSessions.delete(paneId);
+    broadcast("pane.updated", { pane_id: paneId });
+    return true;
+  };
 
   // 実 agy と同じく、生成中は画面だけを更新し、応答が確定してから transcript へ書く。
   const startLiveReply = async (paneId: string, text: string, keys: readonly string[]) => {
@@ -239,9 +284,11 @@ export function createAgy(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
       return true;
     },
     async input(paneId: string, text: string, keys: readonly string[]): Promise<boolean> {
-      if (await startLiveReply(paneId, text, keys)) return true;
       const dialog = dialogOf(paneId);
-      if (dialog === null) return false;
+      if (dialog === null) {
+        if (await newSessionInput(paneId, text, keys)) return true;
+        return startLiveReply(paneId, text, keys);
+      }
       if (dialog.view.writeIn !== null) {
         dialog.view = { ...dialog.view, writeIn: `${dialog.view.writeIn}${text}` };
         show(paneId, dialog);

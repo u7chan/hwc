@@ -11,6 +11,7 @@ import type {
 } from "../server/chat/contract";
 import type { AgentStatus } from "../server/herdr/state";
 import { messageFileLabel } from "../shared/message-files";
+export { newSessionSnapshot } from "../shared/new-session";
 import { CHAT_POLL_ACTIVE_MS, CHAT_POLL_IDLE_MS, readChat } from "./requests/chat";
 import { chatFileUrl, previewTextUrl, previewUrl } from "./requests/panes";
 import { MARKDOWN_MAX_LENGTH, markdownImageHrefs } from "./markdown/parse";
@@ -201,21 +202,6 @@ export function newSessionPending(reset: NewSessionReset, snapshot: ChatSnapshot
     );
   }
   return false;
-}
-
-// 表示だけを先に空にし、取得したスナップショットと条件付き取得の etag は書き換えない。
-// 応答待ちも literal で作り直すので一緒に消える。
-export function newSessionSnapshot(snapshot: ChatSnapshot | null): ChatSnapshot {
-  return {
-    etag: snapshot?.etag ?? "",
-    messages: [],
-    model: snapshot?.model ?? null,
-    effort: snapshot?.effort ?? null,
-    truncated: false,
-    context: null,
-    compaction: null,
-    ...(snapshot?.canRewind === true ? { canRewind: true } : {}),
-  };
 }
 
 // 最後のエージェント側のメッセージ時刻。自分の送信ではバッジを出さない。背景タスクの完了通知は
