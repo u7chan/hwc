@@ -146,6 +146,20 @@ test("the terminal output is shown until the conversation is readable", () => {
   ).toEqual({ kind: "output" });
 });
 
+test("a chosen terminal view replaces a readable conversation, and only that", () => {
+  expect(
+    paneBody({ chat: true, blocked: false, failed: false, snapshot, showTerminal: true }),
+  ).toEqual({ kind: "output" });
+  // 読み込み中も、選んだ端末出力を骨組みで隠さない。
+  expect(
+    paneBody({ chat: true, blocked: false, failed: false, snapshot: null, showTerminal: true }),
+  ).toEqual({ kind: "output" });
+  // 選んでいなければ会話のまま。
+  expect(
+    paneBody({ chat: true, blocked: false, failed: false, snapshot, showTerminal: false }),
+  ).toEqual({ kind: "chat", snapshot });
+});
+
 test("a blocked pane keeps the conversation only while a pending prompt is readable", () => {
   const waiting: ChatSnapshot = {
     ...snapshot,

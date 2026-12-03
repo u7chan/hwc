@@ -122,6 +122,8 @@ URL が下線付きで新しいタブに開くことを目視できる。
 
 `scratch` の `codex-start` は、会話 ID がまだない起動直後の Codex を表す。通常の入力待ちなら端末出力と入力欄が表示され、最初のメッセージを送れることを確認する。
 
+`scratch` の `claude-start` は、セッションは報告されているが transcript がまだ無い起動直後の Claude を表す。会話は「まだ会話はありません」で始まり、起動バナーは出ない。見出しの端末表示ボタンを押すと、バナーと入力欄の例を含む端末出力に切り替わる。メッセージを送ると、架空 Herdr が transcript を作る。
+
 `scratch` の `pi-trust` は、架空の Pi のプロジェクト信頼確認を表示する。会話を持たず `idle` のまま確認待ちになる。入力欄の代わりに確認ビューが出ること、「信頼して続行」の Enter で確認が消えて端末表示と入力欄に戻ること、「ターミナルで操作」では架空 Herdr へのキー送信がなく、確認が残ることを確かめる。表示するパスと注意文は `e2e/fixtures/folder-trust.ts` の `PI_TRUST_SCREEN` だけを使う。
 
 `scratch` の `agy-trust` は、架空の Antigravity のフォルダ信頼確認を表示する。`blocked` で会話を持たない。入力欄の代わりに確認ビューが出ること、「信頼して続行」の Enter で確認が消えて端末表示と入力欄に戻ること、「ターミナルで操作」では架空 Herdr へのキー送信がなく、確認が残ることを確かめる。表示する画面は `e2e/fixtures/folder-trust.ts` の `AGY_TRUST_SCREEN` だけを使う。
@@ -212,7 +214,7 @@ Claude の transcript の射影は、`acme-dashboard (docs)` の `quickstart`（
 1. `すべて` から `acme-dashboard (docs)` を開き、`quickstart` のペインを開く。会話の先頭に「古い会話は省略されています」が出て、本文は transcript の末尾 500 件になる。「クイックスタートの手順を、今のコマンドに合わせて見直してください。」の user 行、同じ `message.id` の text を連結した agent 行（「まず `bun install` …」「そのあと `bun run dev` …」が 1 行）、`quickstart-review.pdf` のチップが出る。`<pasted_content>` で包んだ行は「その 2 点でお願いします。」だけが本文になり、タグと前後の空行は出ない。tool_use / tool_result / thinking / 内部エントリの行は無い。圧縮の区切りの手前に、背景タスクの完了通知が 2 行畳まれて並ぶ（完了の背景コマンドと、`<event>` を持つ失敗の Monitor）。状態の文言と要約の 1 行だけが見え、押すと 220ms ほどで開いて要約の全文と `<event>` の本文が出る。もう一度押すと閉じ、閉じた間は中身に Tab が入らない。id と出力ファイルのパスはどこにも出ない。
 2. 「この行は注記の書式が崩れています。」の行は本文だけで、`<attached_files>` も絶対パスも残らない。チップも出ない。
 3. 同じペインで 2 回目の取得が 304 になることを、DevTools のネットワークで `/api/panes/w2:p2/chat` の応答を見て確かめる。会話が変わらない間は 200 が返らない。
-4. 端末出力へのフォールバックは、起動ログの `hwc e2e fixture: <root>` が示す `<root>/claude/projects/<project>/<session uuid>.jsonl` を消して確かめる。次の取得が 502 になり、本文が `claude · quickstart` の端末出力に切り替わる。ファイルを戻すと会話に戻るが、見つからなかった結果を 4 秒だけ覚えるので、戻した直後は端末出力のままになる（[Claude 連携](adr/claude-integration.md)）。
+4. 端末出力へのフォールバックは、`/api/panes/w2:p2/chat` の応答をブラウザのリクエスト差し替えで 502 にして確かめる（Playwright の `route`。`**/api/panes/*/chat`）。本文が `claude · quickstart` の端末出力に切り替わる。差し替えを外すと、次の取得で会話に戻る。起動ログの `hwc e2e fixture: <root>` が示す `<root>/claude/projects/<project>/<session uuid>.jsonl` を消しても 502 にはならず、空の会話が出る（未作成として扱う）。ファイルを戻すと会話に戻るが、見つからなかった結果を 4 秒だけ覚えるので、戻した直後は空の会話のままになる（[Claude 連携](adr/claude-integration.md)）。
 5. `acme-dashboard (docs)` の `writer`（`w2:t1`）は `blocked` で、質問は hook の sidecar（`<root>/claude/pending/<session uuid>.json`）にあり、transcript には質問の tool_use が無い（実機の Claude Code は待ちの間これを書かない。[Claude 連携](adr/claude-integration.md)）。会話は端末出力へ切り替わらず、末尾に「Claude からの質問」のカードが出る。カードは外側の帯 1 枚（会話の左右へ 16px はみ出す）で、質問が 2 つなので上に質問ごとのタブ（見出し・範囲・確認）が並ぶ。1 ページに 1 問だけが出て、1 問目は質問文・選択肢（label と description）が罫線で区切った行になり、2 問目の複数選択には「複数選べます」が付く。入力欄・引用・添付・`/` の候補は出ず、代わりに「Claude の応答待ちです」の行が出る。transcript にある解決済みの Read の tool_use は、カードにならない。
 6. カードの「端末出力を見る」を押すと body が `claude · docs` の端末出力に変わり、上に「端末で応答してください。」と「会話に戻る」が出る。「会話に戻る」で会話とカードに戻る。再読み込みすると会話に戻る（切替はローカルの状態）。
 7. 解決は transcript の tool_result で知る（Esc は hook を呼ばない）。起動ログの `hwc e2e fixture: <root>` が示す `<root>/claude/projects/<project>/<session uuid>.jsonl` に、`pending-tool-2` の assistant の tool_use と、`tool_use_id` が同じ tool_result の user を 1 行ずつ追記すると、次の取得（5 秒以内）でカードが消える。架空 Herdr の `agent_status` は `blocked` のままなので、カードが消えたあとは端末出力になり、入力欄は閉じたまま（実機では Esc で `idle` に戻り、入力欄が戻る）。sidecar のファイルが残っていても、カードは戻らない。

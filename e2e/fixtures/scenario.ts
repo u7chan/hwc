@@ -141,6 +141,19 @@ export function claudeTranscriptPath(root: string, sessionId: string): string {
 
 export const CLAUDE_CHAT_SESSION = "3f1c0a52-9d4e-4b8a-8c21-5e7d6f0b1a2c";
 export const CLAUDE_PENDING_SESSION = "b7d2e4c1-0a95-4f3e-9c68-2d1b3a4c5e6f";
+// 起動直後の Claude。セッションは報告されているが、最初の送信まで transcript が無い。
+export const CLAUDE_START_SESSION = "6a0e2f84-3b17-4d5c-a9e1-7c8d9b0f1e23";
+// 起動直後の画面。起動バナーと入力欄の例が、端末出力としてそのまま出ることを確かめる。
+const CLAUDE_START_SCREEN = `
+ ▐▛███▜▌  Claude Code v0.0.0
+▝▜█████▛▘ Demo model · Demo plan
+  ▘▘ ▝▝   ~/work/acme-dashboard/scratch
+
+────────────────────────────────────────
+❯ Try "edit app.css to…"
+────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+`;
 // 段階の判定に必要な版（docs/adr/claude-integration.md）。実物と同じく、すべての entry が版を持つ。
 export const CLAUDE_VERSION = "2.1.328";
 
@@ -1294,6 +1307,21 @@ export async function createScenario(root: string): Promise<Scenario> {
         },
       },
       {
+        pane_id: "w3:p12",
+        workspace_id: "w3",
+        tab_id: "w3:t1",
+        cwd: scratch,
+        label: "claude-start",
+        agent_status: "idle",
+        focused: false,
+        agent_session: {
+          agent: "claude",
+          source: "herdr:claude",
+          kind: "id",
+          value: CLAUDE_START_SESSION,
+        },
+      },
+      {
         pane_id: "w5:p1",
         workspace_id: "w5",
         tab_id: "w5:t1",
@@ -1447,6 +1475,13 @@ export async function createScenario(root: string): Promise<Scenario> {
         agent: "codex",
         terminal_title_stripped: "scratch",
       },
+      {
+        pane_id: "w3:p12",
+        workspace_id: "w3",
+        cwd: scratch,
+        agent: "claude",
+        terminal_title_stripped: "scratch",
+      },
     ],
   };
 
@@ -1473,6 +1508,7 @@ export async function createScenario(root: string): Promise<Scenario> {
       "w3:p9": AGY_PERMISSION_SCREEN,
       "w3:p10": CODEX_PERMISSION_SCREEN,
       "w3:p11": "› Ask Codex to do anything\n",
+      "w3:p12": CLAUDE_START_SCREEN,
       "w5:p1": "$ git status\nOn branch feat/plain\nnothing to commit\n$",
       "w5:p2": "› Ask pi to do anything\n",
       "w6:p1": "$ ",

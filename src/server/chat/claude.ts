@@ -225,7 +225,10 @@ async function findTranscript(root: string, sessionId: string): Promise<string |
       if (isEnoent(error)) return null;
       throw new ChatUnavailableError("claude transcript is not readable");
     });
-    if (info?.isFile() === true) matches.push(candidate);
+    if (info === null) continue;
+    // 既にあるパスがファイルでないのは、まだ無いのではなく読めない。
+    if (!info.isFile()) throw new ChatUnavailableError("claude transcript is not a file");
+    matches.push(candidate);
   }
 
   // 同じ id が複数のプロジェクトにあると、どれが会話か決められない。推測しない。

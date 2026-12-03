@@ -662,7 +662,7 @@ test("a session id is resolved under any project directory", async () => {
   });
 });
 
-test("a missing transcript is reported so the caller falls back to the terminal", async () => {
+test("a missing transcript is reported as missing, apart from an unreadable one", async () => {
   await withRoot(async () => {
     const client = createClaudeChatClient();
     // 最初の送信まで transcript は無い。読めない・壊れているとは別に伝える。
@@ -794,6 +794,19 @@ test("a transcript that cannot be opened is not treated as missing", async () =>
     } finally {
       await chmod(path, 0o600);
     }
+  });
+});
+
+test("a transcript path that is not a file is not treated as missing", async () => {
+  await withRoot(async (root) => {
+    await mkdir(join(root, "projects", "demo", `${SESSION}.jsonl`), { recursive: true });
+
+    const error = await createClaudeChatClient()
+      .snapshot(SESSION)
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ChatUnavailableError);
+    expect(error).not.toBeInstanceOf(ChatMissingError);
   });
 });
 
