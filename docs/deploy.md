@@ -72,15 +72,17 @@ curl -s "http://localhost:30000$B" | grep -c isUserScrollDuringGrowth
 
 ## PIN
 
-画面は PIN の入力欄から始まる。PIN は 6 桁で、初回の起動で作られて起動ログに一度だけ出る。入ったあとの Cookie は 30 日有効で、切れたらまた PIN を入れる。
+PIN が決まっていなければ登録画面、決まっていれば PIN の入力欄から始まる。PIN は 6 桁の数字で、最初に開いた端末が登録画面で 2 回入れて決める（BFF は作らない）。入ったあとの Cookie は 30 日有効で、切れたらまた PIN を入れる。
+
+未登録の間は、LAN のどの端末でも最初に PIN を決められる。反映の直後と、`auth.json` を消した直後は、すぐ自分で開いて決める。未登録で起動したかは起動ログで分かる。
 
 ```bash
-journalctl --user -u hwc | grep 'hwc pin'
+journalctl --user -u hwc | grep 'hwc auth'
 ```
 
-忘れたときは、状態ディレクトリの `auth.json` の `pin` を読む。`auth.json` があるのに読めない・形が違うと、起動が止まって原因がログに出る。直すか、消して再起動する。変えたいとき、またはすべての端末を締め出したいときは、`auth.json` を消して再起動する。PIN も Cookie の署名鍵も作り直され、発行済みの Cookie はすべて失効する。新しい PIN は起動ログに出る。
+忘れたとき、変えたいとき、またはすべての端末を締め出したいときは、状態ディレクトリの `auth.json` を消して再起動する。PIN も Cookie の署名鍵も消え、発行済みの Cookie はすべて失効して、また登録画面から始まる。PIN は `auth.json` の `pin` を読んでも分かる。`auth.json` があるのに読めない・形が違うと、起動が止まって原因がログに出る。直すか、消して再起動する。
 
-入力の成否は、起動ログの `auth: login ok at ...` / `auth: login failed at ...` に残る。PIN は書かない。失敗が見慣れない時刻に続いていたら、LAN の誰かが試している。方式の判断は [ADR](adr/authentication.md) を参照する。
+登録と入力の成否は、起動ログの `auth: pin registered at ...` / `auth: login ok at ...` / `auth: login failed at ...` に残る。PIN は書かない。登録した覚えがないときや、失敗が見慣れない時刻に続いているときは、LAN の誰かが触っている。方式の判断は [ADR](adr/authentication.md) を参照する。
 
 ## マシンを作り直すとき
 
@@ -89,7 +91,7 @@ journalctl --user -u hwc | grep 'hwc pin'
 - `~/.local/bin/restart-hwc` — 上のスクリプト。`chmod +x` を忘れない
 - `~/.config/systemd/user/hwc.service` — 常駐の unit。控えを下に置く
 - `HWC_STATE_DIR/restart.json`（既定は `~/.local/state/hwc/restart.json`）— 設定画面の値。設定画面から入れ直す
-- `HWC_STATE_DIR/auth.json` — PIN と Cookie の署名鍵。初回の起動で作り直され、新しい PIN が起動ログに出る
+- `HWC_STATE_DIR/auth.json` — PIN と Cookie の署名鍵。新しい作業機では未登録で始まり、最初に開いた端末の登録画面で決める
 
 unit の控え。mise で入れた bun を使う前提。
 

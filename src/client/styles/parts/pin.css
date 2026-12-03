@@ -1,4 +1,4 @@
-/* PIN の入力画面。入力欄とボタンは設定のフォームと同じ部品を使う。 */
+/* PIN の登録と入力の画面。入力欄とボタンは設定のフォームと同じ部品を使う。 */
 
 .hwc-pin {
   display: grid;
@@ -26,4 +26,8 @@
 /* 字間は入力した桁にだけ付ける。プレースホルダまで空くと間延びして読みにくい。 */
 .hwc-pin-input:not(:placeholder-shown) {
   letter-spacing: 0.3em;
+}
+
+.hwc-pin-note {
+  text-align: center;
 }
