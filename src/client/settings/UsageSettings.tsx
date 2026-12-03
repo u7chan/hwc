@@ -1,25 +1,24 @@
 import { useState } from "preact/hooks";
 import { USAGE_AGENTS, type UsageAgent, type UsageProviders } from "../../shared/usage-providers";
 import { UsageMark } from "../UsageView";
-import { usageName } from "../usage";
+import { usageName, usageSettingsLock } from "../usage";
 
 type UsageSettingsProps = {
   providers: UsageProviders | null;
+  live: boolean;
+  saving: boolean;
   onChange: (agent: UsageAgent, enabled: boolean) => Promise<boolean>;
 };
 
 // CLI の無いエージェントの画面は開けない。契約の有無は CLI の有無と別なので、専用の項目に置く。
 export function UsageSettings(props: UsageSettingsProps) {
   const { providers } = props;
-  const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const lock = usageSettingsLock(providers, props.live, props.saving);
 
   const toggle = async (agent: UsageAgent, enabled: boolean) => {
-    if (busy) return;
-    setBusy(true);
-    const saved = await props.onChange(agent, enabled);
-    setBusy(false);
-    setFailed(!saved);
+    if (lock !== null) return;
+    setFailed(!(await props.onChange(agent, enabled)));
   };
 
   return (
@@ -41,7 +40,7 @@ export function UsageSettings(props: UsageSettingsProps) {
                 aria-checked={on}
                 aria-label={label}
                 data-on={on}
-                disabled={providers === null || busy}
+                disabled={lock !== null}
                 onClick={() => void toggle(agent, !on)}
               >
                 <span class="hwc-switch-knob" />
@@ -50,9 +49,13 @@ export function UsageSettings(props: UsageSettingsProps) {
           );
         })}
       </div>
-      {providers === null ? (
+      {lock === "unread" ? (
         <p class="hwc-section-note" role="alert">
           設定を読み込めていません。
+        </p>
+      ) : lock === "offline" ? (
+        <p class="hwc-section-note" role="alert">
+          接続が切れている間は変更できません。
         </p>
       ) : failed ? (
         <p class="hwc-section-note" role="alert">

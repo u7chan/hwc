@@ -25,6 +25,20 @@ export function usageName(agent: UsageAgent): string {
   return agent === "opencode" ? "OpenCode Go" : AGENT_LABELS[agent];
 }
 
+export type UsageSettingsLock = "unread" | "offline" | "saving";
+
+// 反映は SSE の状態でしか受け取れない。状態を読めていない間と、つながっていない間は、保存しても
+// 結果が見えないので押せなくする。保存の応答は状態に使わないので、保存中も次の保存を待たせる。
+export function usageSettingsLock(
+  providers: UsageProviders | null,
+  live: boolean,
+  saving: boolean,
+): UsageSettingsLock | null {
+  if (providers === null) return "unread";
+  if (!live) return "offline";
+  return saving ? "saving" : null;
+}
+
 // 設定を読めていない間は何も出さない。読めるまでの間に、切ったプロバイダーが一瞬出るよりよい。
 export function visibleUsage(
   providers: ProviderUsage[],

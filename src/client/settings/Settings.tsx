@@ -42,6 +42,7 @@ type SettingsProps = {
   codeSize: CodeFontSize;
   onCodeSizeChange: (size: CodeFontSize) => void;
   usageProviders: UsageProviders | null;
+  usageSaving: boolean;
   onUsageProviderChange: (agent: UsageAgent, enabled: boolean) => Promise<boolean>;
   revision: string | null;
   connection: ConnectionStatus;
@@ -86,7 +87,12 @@ function section(
       return <NotificationSettings onSaved={callbacks.onSaved} />;
     case "usage":
       return (
-        <UsageSettings providers={props.usageProviders} onChange={props.onUsageProviderChange} />
+        <UsageSettings
+          providers={props.usageProviders}
+          live={props.connection === "live"}
+          saving={props.usageSaving}
+          onChange={props.onUsageProviderChange}
+        />
       );
     case "restart":
       return <RestartSettings onSaved={callbacks.onSaved} />;

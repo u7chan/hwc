@@ -44,6 +44,7 @@ import { useLiveUpdate } from "./app/hooks/use-live-update";
 import { useLiveUpdateTick } from "./app/hooks/use-live-update-tick";
 import { useOpenGroups } from "./app/hooks/use-open-groups";
 import { useRevision } from "./app/hooks/use-revision";
+import { useUsageSave } from "./app/hooks/use-usage-save";
 import { useServerClock } from "./app/hooks/use-server-clock";
 import { useSidebarCollapsed } from "./app/hooks/use-sidebar-collapsed";
 import { useSidebarWidth } from "./app/hooks/use-sidebar-width";
@@ -69,7 +70,6 @@ import {
   stopAgent,
 } from "./requests/panes";
 import { INITIAL_CONNECTION, connectionAfter, type ConnectionStatus } from "./connection";
-import { saveUsageProvider } from "./requests/settings";
 import { dummyUsage, visibleUsage } from "./usage";
 import { liveUpdateMs } from "./live-update";
 import { allAgentPaneIds, allPaneIds, applyDelegation, newAgentPanes } from "./delegation";
@@ -408,6 +408,7 @@ export function App() {
   }, []);
 
   const revision = useRevision();
+  const { saving: usageSaving, save: saveUsageProvider } = useUsageSave();
   const { theme, scheme, changeTheme } = useThemePreference();
   const { prefs: splitPrefs, change: changeSplitPrefs } = useSplitPreference();
   const { side: treeSide, change: changeTreeSide } = useFileTreeSide();
@@ -1385,6 +1386,7 @@ export function App() {
               codeSize={codeSize}
               onCodeSizeChange={changeCodeSize}
               usageProviders={usageProviders}
+              usageSaving={usageSaving}
               onUsageProviderChange={saveUsageProvider}
               revision={revision}
               connection={connection}

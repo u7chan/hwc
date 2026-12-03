@@ -3,6 +3,7 @@ import {
   dummyUsage,
   remainingText,
   usageName,
+  usageSettingsLock,
   visibleUsage,
   windowFill,
   windowLabel,
@@ -100,4 +101,14 @@ test("nothing is shown while the settings are unread, and nothing when every pro
   expect(visibleUsage(all, { claude: false, codex: false, opencode: false, agy: false })).toEqual(
     [],
   );
+});
+
+test("the switches stay locked until the result can be seen in the state", () => {
+  const providers = { claude: true, codex: true, opencode: true, agy: true };
+  expect(usageSettingsLock(providers, true, false)).toBeNull();
+  expect(usageSettingsLock(providers, true, true)).toBe("saving");
+  // 保存は通っても、SSE が切れている間は反映を受け取れない。
+  expect(usageSettingsLock(providers, false, false)).toBe("offline");
+  expect(usageSettingsLock(null, true, false)).toBe("unread");
+  expect(usageSettingsLock(null, false, true)).toBe("unread");
 });
