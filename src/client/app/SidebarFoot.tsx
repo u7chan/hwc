@@ -4,11 +4,13 @@ import { ConnectionChip } from "../ConnectionChip";
 import type { ConnectionStatus } from "../connection";
 import { ChevronUpIcon } from "../icons";
 import type { ProviderUsage } from "../../shared/usage";
+import type { UsageDirection } from "../usage-direction";
 import { UsageFooter, UsageItems, UsageRows, UsageSheet } from "../UsageView";
 import { FooterBrand } from "./Placeholders";
 
 type Props = {
   usage: ProviderUsage[];
+  usageDirection: UsageDirection;
   now: number;
   refreshing: boolean;
   onRefreshUsage: () => void;
@@ -45,7 +47,7 @@ export function SidebarFoot(props: Props) {
           inert={!expanded}
         >
           <div>
-            <UsageRows providers={props.usage} now={props.now} />
+            <UsageRows providers={props.usage} now={props.now} direction={props.usageDirection} />
             <UsageFooter
               providers={props.usage}
               now={props.now}
@@ -72,7 +74,11 @@ export function SidebarFoot(props: Props) {
               data-open={wide && expanded ? "true" : undefined}
               onClick={() => (wide ? setExpanded((open) => !open) : setSheetOpen(true))}
             >
-              <UsageItems providers={props.usage} now={props.now} />
+              <UsageItems
+                providers={props.usage}
+                now={props.now}
+                direction={props.usageDirection}
+              />
               {wide ? (
                 <span class="hwc-usage-chevron">
                   <ChevronUpIcon />
@@ -89,6 +95,7 @@ export function SidebarFoot(props: Props) {
         <UsageSheet
           providers={props.usage}
           now={props.now}
+          direction={props.usageDirection}
           refreshing={props.refreshing}
           onRefresh={props.onRefreshUsage}
           onClose={closeSheet}
