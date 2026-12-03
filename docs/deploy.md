@@ -106,7 +106,9 @@ Type=simple
 WorkingDirectory=%h/workspace/hwc
 # HWC は pi / gh / git / codex を子プロセスで起動するので、対話シェルと同じ解決順を渡す。
 # エージェントの CLI が入っているかの判定もこの PATH で行う（docs/adr/agent-launch.md）。
-Environment="PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/local/bin:/usr/bin:/bin"
+# systemd は .bashrc を読まない。OpenCode の installer は ~/.opencode/bin に置いて PATH への追加を
+# .bashrc に書くので、ここへ足さないと入っていても「未導入」になり、サービスの起動もできない。
+Environment="PATH=%h/.local/share/mise/shims:%h/.local/bin:%h/.opencode/bin:/usr/local/bin:/usr/bin:/bin"
 ExecStart=%h/.local/share/mise/shims/bun --watch src/server.ts
 Restart=always
 RestartSec=3
