@@ -12,6 +12,7 @@ import { createPanesHandlers } from "./routes/panes";
 import { createRestartHandlers } from "./routes/restart";
 import { createTemplatesHandlers } from "./routes/templates";
 import { createLaunchDefaultsHandlers } from "./routes/launch-defaults";
+import { createUsageProvidersHandlers } from "./routes/usage-providers";
 import { createStateHandlers } from "./routes/state";
 import { createWorkspacesHandlers } from "./routes/workspaces";
 
@@ -40,6 +41,7 @@ export function createApp(options: CreateAppOptions) {
   const restartHandlers = createRestartHandlers(ctx);
   const templatesHandlers = createTemplatesHandlers(ctx);
   const launchDefaultsHandlers = createLaunchDefaultsHandlers(ctx);
+  const usageProvidersHandlers = createUsageProvidersHandlers(ctx);
   const stateHandlers = createStateHandlers(ctx);
   const workspacesHandlers = createWorkspacesHandlers(ctx);
 
@@ -67,6 +69,7 @@ export function createApp(options: CreateAppOptions) {
       .post("/api/notifications/discord/test", requireJson, notificationsHandlers.testDiscord)
       .get("/api/launch-defaults", launchDefaultsHandlers.get)
       .put("/api/launch-defaults", requireJson, launchDefaultsHandlers.put)
+      .put("/api/usage-providers", requireJson, usageProvidersHandlers.put)
       // 作成ダイアログと設定画面が、CLI の無いエージェントを選べなくするために引く。
       .get("/api/agents", agentInstallsHandlers.get)
       // 設定画面のエージェント詳細に出す、その CLI がグローバルに認識するスキル。

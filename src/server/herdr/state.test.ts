@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DEFAULT_USAGE_PROVIDERS } from "../../shared/usage-providers";
 import type { AgentStatus, HerdrSnapshot } from "./contract";
 import { createBranchReader, type GitClient } from "../git";
 import { type PaneTimesFile, createPaneTimesFile, paneTimesPath } from "./pane-times";
@@ -1028,6 +1029,48 @@ test("republish shares a new order without reading Herdr again", async () => {
   expect(seen).toEqual([
     { order: [], observed: false },
     { order: ["w2", "w1"], observed: false },
+  ]);
+});
+
+test("the Usage setting rides on the state, and every provider is on until one is turned off", async () => {
+  const defaults = createStateStore({ load: async () => snapshot });
+  await defaults.refresh();
+  expect(defaults.get()?.usageProviders).toEqual(DEFAULT_USAGE_PROVIDERS);
+
+  const saved = { ...DEFAULT_USAGE_PROVIDERS, codex: false };
+  const store = createStateStore({
+    load: async () => snapshot,
+    usageProviders: { get: () => saved },
+  });
+  await store.refresh();
+  expect(store.get()?.usageProviders).toEqual(saved);
+});
+
+test("republish shares a changed Usage setting as a new version, without reading Herdr again", async () => {
+  let providers = DEFAULT_USAGE_PROVIDERS;
+  let loads = 0;
+  const store = createStateStore({
+    load: async () => {
+      loads += 1;
+      return snapshot;
+    },
+    usageProviders: { get: () => providers },
+  });
+  const seen: Array<{ codex: boolean; version: number; observed: boolean }> = [];
+  store.onChange((state, observed) =>
+    seen.push({ codex: state.usageProviders.codex, version: state.version, observed }),
+  );
+  await store.refresh();
+
+  providers = { ...providers, codex: false };
+  store.republish();
+  // 変わっていない設定を配り直しても、同じ状態を流し直さない。
+  store.republish();
+
+  expect(loads).toBe(1);
+  expect(seen).toEqual([
+    { codex: true, version: 1, observed: false },
+    { codex: false, version: 2, observed: false },
   ]);
 });
 

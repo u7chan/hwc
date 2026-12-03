@@ -1,3 +1,4 @@
+import { DEFAULT_USAGE_PROVIDERS } from "../../shared/usage-providers";
 import { expect, test } from "bun:test";
 import { type AppState, NO_TIMES, type PaneState, type TabState } from "../../server/herdr/state";
 import { tabRows } from "./tab-rows";
@@ -25,6 +26,7 @@ const state = (workspaces: { id: string; paneIds: string[] }[]): AppState => ({
   focusedTabId: null,
   focusedPaneId: null,
   activeOrder: [],
+  usageProviders: DEFAULT_USAGE_PROVIDERS,
   version: 1,
   times: NO_TIMES,
   workspaces: workspaces.map((workspace) => ({

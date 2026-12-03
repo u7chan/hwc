@@ -1,3 +1,4 @@
+import { DEFAULT_USAGE_PROVIDERS } from "../shared/usage-providers";
 import { expect, test } from "bun:test";
 import {
   type AppState,
@@ -44,6 +45,7 @@ function app(...workspaces: WorkspaceState[]): AppState {
     focusedTabId: null,
     focusedPaneId: null,
     activeOrder: [],
+    usageProviders: DEFAULT_USAGE_PROVIDERS,
     version: 1,
     workspaces,
     times: NO_TIMES,

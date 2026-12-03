@@ -1,3 +1,4 @@
+import { DEFAULT_USAGE_PROVIDERS } from "./usage-providers";
 import { expect, test } from "bun:test";
 import { type AppState, NO_TIMES, type PaneState } from "../server/herdr/state";
 import { AGENT_KINDS } from "./agents";
@@ -19,6 +20,7 @@ function stateFor(tabs: PaneState[][]): AppState {
     focusedTabId: null,
     focusedPaneId: null,
     activeOrder: [],
+    usageProviders: DEFAULT_USAGE_PROVIDERS,
     version: 1,
     times: NO_TIMES,
     workspaces: [

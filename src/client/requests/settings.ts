@@ -21,6 +21,7 @@ import {
 } from "../../shared/notifications";
 import { parseRestartSettings, type RestartSettings } from "../../shared/restart";
 import { parseTemplates, type Template } from "../../shared/templates";
+import type { UsageAgent } from "../../shared/usage-providers";
 import { type BodyResponse, client, paneParam, toErrorText } from "../api";
 
 export function toAgentModels(value: unknown): AgentModel[] | null {
@@ -344,5 +345,16 @@ export async function saveTemplates(templates: Template[]): Promise<TemplateSave
     return { ok: false, error: toErrorText(body, null) };
   } catch {
     return { ok: false, error: null };
+  }
+}
+
+// 応答は状態ではない。新しい設定は SSE で届くので、ここでは成否だけを見る
+// （docs/adr/bff-client-transport.md）。
+export async function saveUsageProvider(agent: UsageAgent, enabled: boolean): Promise<boolean> {
+  try {
+    const response = await client.api["usage-providers"].$put({ json: { agent, enabled } });
+    return response.ok;
+  } catch {
+    return false;
   }
 }

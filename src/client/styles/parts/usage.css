@@ -106,31 +106,29 @@
   grid-area: 1 / 1;
 }
 
-/* 幅は中身から決めず、足元の全幅に広げて中央に寄せる。中身から決めると、縮む棒の幅が最小で確定する。 */
+/* 足元の全幅を、出ているプロバイダーで等分する。オフにして減ると、残りの棒がその分だけ伸びる。
+   320px の 4 つでも歯車に届かないよう、棒の幅は固定せず、アイコンを除いた残りに任せる。 */
 .hwc-usage-items {
   display: flex;
   align-items: center;
-  justify-content: center;
   justify-self: stretch;
   gap: var(--space-2);
   transition: opacity 180ms ease;
 }
 
 .hwc-usage-item {
-  display: inline-flex;
+  flex: 1 1 0;
+  display: flex;
   align-items: center;
   gap: var(--space-1);
   min-width: 0;
 }
 
-/* 上の棒が 5 時間、下の棒が週。幅は 22px を上限に、残りに合わせて縮む。固定にすると、320px の
-   画面で 1 行が設定の歯車の操作領域へはみ出す。flex-basis ではなく width で持つのは、親の
-   最大幅の計算が flex-basis を見ないため。 */
+/* 上の棒が 5 時間、下の棒が週。 */
 .hwc-usage-mini {
+  flex: 1 1 0;
   display: grid;
   gap: 3px;
-  width: 22px;
-  flex: 0 1 auto;
   min-width: 8px;
 }
 
@@ -154,6 +152,12 @@
 .hwc-usage-strip[data-open="true"] .hwc-usage-chevron {
   opacity: 1;
   transition-delay: 90ms;
+}
+
+.hwc-usage-setting-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
 }
 
 /* 広げる行。高さが開く間に、行リストが遅れて浮かび上がる。閉じるときは先に消える。 */

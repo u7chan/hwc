@@ -33,6 +33,7 @@ import {
 import { createRestartSettingsFile, createRestartSettingsStore } from "./server/restart";
 import { createTemplatesFile, createTemplatesStore } from "./server/templates";
 import { createLaunchDefaultsFile, createLaunchDefaultsStore } from "./server/launch-defaults";
+import { createUsageProvidersFile, createUsageProvidersStore } from "./server/usage-providers";
 import { createActiveOrderFile, createActiveOrderStore } from "./server/active-order";
 import index from "../index.html";
 
@@ -46,6 +47,8 @@ const background = createBackgroundTasks({
 });
 // アクティブ一覧の並びは Herdr の状態ではない。SSE の状態と保存の両方から同じものを読む。
 const activeOrder = createActiveOrderStore(createActiveOrderFile(stateRoot));
+// 足元の Usage の表示も、並びと同じく Herdr の状態ではない。SSE の状態と保存の両方から読む。
+const usageProviders = createUsageProvidersStore(createUsageProvidersFile(stateRoot));
 const store = createStateStore({
   load: () => loadSnapshot(),
   branch: createBranchReader(),
@@ -53,6 +56,7 @@ const store = createStateStore({
   // 添付と同じ状態ディレクトリ。実ホームを汚さないよう E2E では HWC_STATE_DIR で振り向ける。
   times: createPaneTimesFile(stateRoot),
   activeOrder,
+  usageProviders,
   background,
 });
 
@@ -117,6 +121,7 @@ const app = createApp({
   restartSettings,
   templates,
   launchDefaults,
+  usageProviders,
   activeOrder,
   // E2E 専用。実ホームのスキルを画面に出さず、架空のホームを読む（docs/e2e.md）。
   skillsHome: process.env.HWC_SKILLS_HOME,

@@ -1,3 +1,4 @@
+import { DEFAULT_USAGE_PROVIDERS } from "../shared/usage-providers";
 import { expect, test } from "bun:test";
 import { createExitCleanup } from "./exit-cleanup";
 import { type AppState, NO_TIMES, type PaneState, type StateStore } from "./herdr/state";
@@ -20,6 +21,7 @@ function stateWith(agent: string | null): AppState {
     focusedTabId: "w1:t1",
     focusedPaneId: "w1:p1",
     activeOrder: [],
+    usageProviders: DEFAULT_USAGE_PROVIDERS,
     version: 1,
     times: NO_TIMES,
     workspaces: [
@@ -48,6 +50,7 @@ const empty: AppState = {
   focusedTabId: null,
   focusedPaneId: null,
   activeOrder: [],
+  usageProviders: DEFAULT_USAGE_PROVIDERS,
   version: 1,
   times: NO_TIMES,
   workspaces: [],

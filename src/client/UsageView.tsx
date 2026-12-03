@@ -1,5 +1,6 @@
 import { AgentGlyphIcon } from "./icons";
 import { Sheet } from "./Sheet";
+import type { UsageAgent } from "../shared/usage-providers";
 import {
   usageName,
   windowFill,
@@ -8,7 +9,6 @@ import {
   windowNote,
   windowTip,
   type ProviderUsage,
-  type UsageAgent,
   type UsageWindow,
 } from "./usage";
 
@@ -19,7 +19,7 @@ function windowsOf(usage: ProviderUsage): [UsageWindow | null, UsageWindow | nul
   return usage.failed ? [null, null] : [usage.fiveHour, usage.week];
 }
 
-function UsageMark(props: { agent: UsageAgent; size: number; failed: boolean }) {
+export function UsageMark(props: { agent: UsageAgent; size: number; failed: boolean }) {
   return (
     <span
       class="hwc-usage-mark"

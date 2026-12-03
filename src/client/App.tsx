@@ -44,6 +44,7 @@ import { useLiveUpdate } from "./app/hooks/use-live-update";
 import { useLiveUpdateTick } from "./app/hooks/use-live-update-tick";
 import { useOpenGroups } from "./app/hooks/use-open-groups";
 import { useRevision } from "./app/hooks/use-revision";
+import { useUsageSave } from "./app/hooks/use-usage-save";
 import { useServerClock } from "./app/hooks/use-server-clock";
 import { useSidebarCollapsed } from "./app/hooks/use-sidebar-collapsed";
 import { useSidebarWidth } from "./app/hooks/use-sidebar-width";
@@ -69,7 +70,7 @@ import {
   stopAgent,
 } from "./requests/panes";
 import { INITIAL_CONNECTION, connectionAfter, type ConnectionStatus } from "./connection";
-import { dummyUsage } from "./usage";
+import { dummyUsage, visibleUsage } from "./usage";
 import { liveUpdateMs } from "./live-update";
 import { allAgentPaneIds, allPaneIds, applyDelegation, newAgentPanes } from "./delegation";
 import type { DelegationOutside } from "./delegation";
@@ -407,6 +408,7 @@ export function App() {
   }, []);
 
   const revision = useRevision();
+  const { saving: usageSaving, failed: usageSaveFailed, save: saveUsageProvider } = useUsageSave();
   const { theme, scheme, changeTheme } = useThemePreference();
   const { prefs: splitPrefs, change: changeSplitPrefs } = useSplitPreference();
   const { side: treeSide, change: changeTreeSide } = useFileTreeSide();
@@ -1028,7 +1030,9 @@ export function App() {
   };
 
   const connChip = <ConnectionChip status={connection} />;
-  const usage = dummyUsage(now);
+  // 状態を受け取るまでは設定が分からない。分からない間は何も出さない。
+  const usageProviders = state?.usageProviders ?? null;
+  const usage = visibleUsage(dummyUsage(now), usageProviders);
 
   // 足元は入口だけ。出口は設定の左上にあり、開いている間はその面の色で示す。
   const actions = (
@@ -1381,6 +1385,10 @@ export function App() {
               onTreeIconsChange={changeTreeIcons}
               codeSize={codeSize}
               onCodeSizeChange={changeCodeSize}
+              usageProviders={usageProviders}
+              usageSaving={usageSaving}
+              usageSaveFailed={usageSaveFailed}
+              onUsageProviderChange={saveUsageProvider}
               revision={revision}
               connection={connection}
               wide={wide}

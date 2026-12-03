@@ -1,3 +1,4 @@
+import { DEFAULT_USAGE_PROVIDERS } from "../shared/usage-providers";
 import { expect, test } from "bun:test";
 import { type AppState, NO_TIMES, type PaneState } from "../server/herdr/state";
 import { decideSnapshotApply, type SnapshotApplyInput } from "./snapshot-apply";
@@ -18,6 +19,7 @@ const state = (paneIds: string[]): AppState => ({
   focusedTabId: "w1:t1",
   focusedPaneId: paneIds[0] ?? null,
   activeOrder: [],
+  usageProviders: DEFAULT_USAGE_PROVIDERS,
   version: 1,
   times: NO_TIMES,
   workspaces: [

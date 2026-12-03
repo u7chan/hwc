@@ -1,3 +1,4 @@
+import { DEFAULT_USAGE_PROVIDERS } from "../shared/usage-providers";
 import { expect, test } from "bun:test";
 import type { AppState, WorkspaceState } from "../server/herdr/state";
 import {
@@ -42,6 +43,7 @@ function stateOf(workspaces: readonly WorkspaceState[], version = 1): AppState {
     workspaces: [...workspaces],
     times: { workingSince: {}, finishedAt: {} },
     activeOrder: [],
+    usageProviders: DEFAULT_USAGE_PROVIDERS,
     version,
   };
 }

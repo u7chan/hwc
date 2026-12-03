@@ -8,6 +8,7 @@ import {
   supportsModelSelection,
 } from "../../shared/agents";
 import type { LaunchDefaults } from "../../shared/launch-defaults";
+import { USAGE_AGENTS, type UsageProviders } from "../../shared/usage-providers";
 import { connectionLabel, type ConnectionStatus } from "../connection";
 import { isAgentInstalled, NOT_INSTALLED_LABEL } from "../launch-choice";
 import { liveUpdateLabel, type LiveUpdateInterval } from "../live-update";
@@ -23,6 +24,7 @@ export type SettingsCategoryId =
   | "live"
   | "templates"
   | "notifications"
+  | "usage"
   | "restart"
   | AgentCategoryId
   | "connection"
@@ -48,6 +50,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   { id: "live", label: "ライブ更新", group: "settings" },
   { id: "templates", label: "定型文", group: "settings" },
   { id: "notifications", label: "通知", group: "settings" },
+  { id: "usage", label: "Usage", group: "settings" },
   { id: "restart", label: "再起動", group: "settings" },
   ...AGENT_KINDS.filter(supportsModelSelection).map((agent): SettingsCategory => ({
     id: `agent-${agent}`,
@@ -79,6 +82,7 @@ export type SettingsCategoryValues = {
   templates: number | null;
   notifications: boolean | null;
   restart: boolean | null;
+  usage: UsageProviders | null;
   launchDefaults: LaunchDefaults | null;
   // 読めていないときは null で、全エージェントを入っているものとして扱う。
   installs: AgentInstalls | null;
@@ -111,6 +115,10 @@ export function settingsCategoryValue(
       return values.templates === null ? null : `${values.templates} 件`;
     case "notifications":
       return values.notifications === null ? null : values.notifications ? "オン" : "オフ";
+    case "usage":
+      return values.usage === null
+        ? null
+        : `${USAGE_AGENTS.filter((agent) => values.usage?.[agent]).length} / ${USAGE_AGENTS.length}`;
     case "restart":
       return values.restart === null ? null : values.restart ? "設定済み" : "未設定";
     case "connection":
