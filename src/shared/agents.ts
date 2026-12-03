@@ -5,6 +5,9 @@ export const AGENT_KINDS = ["pi", "claude", "codex", "opencode", "agy"] as const
 
 export type AgentKind = (typeof AGENT_KINDS)[number];
 
+// CLI が PATH にあるか。表示の補助で、起動の可否は決めない（docs/adr/agent-launch.md）。
+export type AgentInstalls = Record<AgentKind, boolean>;
+
 // hwc が会話を読めるエージェント。
 export type ChatAgentKind = "pi" | "claude" | "codex" | "opencode" | "agy";
 

@@ -1,6 +1,7 @@
 import {
   AGENT_KINDS,
   AGENT_LABELS,
+  type AgentInstalls,
   type ChatAgentKind,
   type ModelLabels,
   modelLabel,
@@ -8,6 +9,7 @@ import {
 } from "../../shared/agents";
 import type { LaunchDefaults } from "../../shared/launch-defaults";
 import { connectionLabel, type ConnectionStatus } from "../connection";
+import { isAgentInstalled, NOT_INSTALLED_LABEL } from "../launch-choice";
 import { liveUpdateLabel, type LiveUpdateInterval } from "../live-update";
 import { themeLabel, type ThemePreference } from "../theme";
 
@@ -78,8 +80,19 @@ export type SettingsCategoryValues = {
   notifications: boolean | null;
   restart: boolean | null;
   launchDefaults: LaunchDefaults | null;
+  // 読めていないときは null で、全エージェントを入っているものとして扱う。
+  installs: AgentInstalls | null;
   modelLabels: ModelLabels | null;
 };
+
+// CLI の入っていないエージェントは、開いても候補を読めず、使える設定が無い。
+export function settingsCategoryDisabled(
+  id: SettingsCategoryId,
+  values: SettingsCategoryValues,
+): boolean {
+  const agent = agentOfCategory(id);
+  return agent !== null && !isAgentInstalled(values.installs, agent);
+}
 
 // 一覧の行に出す現在値。読めていない値は null にして、行には何も出さない。
 // 詳細を開かなくても「いまどうなっているか」だけが分かればよく、内容は繰り返さない。
@@ -106,6 +119,7 @@ export function settingsCategoryValue(
       return values.revision;
     default: {
       const agent = agentOfCategory(id);
+      if (agent !== null && !isAgentInstalled(values.installs, agent)) return NOT_INSTALLED_LABEL;
       if (agent === null || values.launchDefaults === null) return null;
       const saved = values.launchDefaults[agent];
       return saved === undefined ? "未設定" : modelLabel(agent, saved.model, values.modelLabels);
@@ -120,5 +134,6 @@ export function settingsCategoryBadge(
 ): string | null {
   const agent = agentOfCategory(id);
   if (agent === null || values.launchDefaults === null) return null;
+  if (!isAgentInstalled(values.installs, agent)) return null;
   return values.launchDefaults[agent]?.effort ?? null;
 }

@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { createAppContext, type CreateAppOptions } from "./routes/context";
+import { createAgentInstallsHandlers } from "./routes/agent-installs";
 import { createAgentSkillsHandlers } from "./routes/agent-skills";
 import { createAuthHandlers } from "./routes/auth";
 import { createChatHandlers } from "./routes/chat";
@@ -28,6 +29,7 @@ const requireJson = createMiddleware(async (c, next) => {
 
 export function createApp(options: CreateAppOptions) {
   const ctx = createAppContext(options);
+  const agentInstallsHandlers = createAgentInstallsHandlers(ctx);
   const agentSkillsHandlers = createAgentSkillsHandlers(ctx);
   const authHandlers = createAuthHandlers(ctx);
   const chatHandlers = createChatHandlers(ctx);
@@ -65,6 +67,8 @@ export function createApp(options: CreateAppOptions) {
       .post("/api/notifications/discord/test", requireJson, notificationsHandlers.testDiscord)
       .get("/api/launch-defaults", launchDefaultsHandlers.get)
       .put("/api/launch-defaults", requireJson, launchDefaultsHandlers.put)
+      // 作成ダイアログと設定画面が、CLI の無いエージェントを選べなくするために引く。
+      .get("/api/agents", agentInstallsHandlers.get)
       // 設定画面のエージェント詳細に出す、その CLI がグローバルに認識するスキル。
       .get("/api/agents/:agent/skills", agentSkillsHandlers.get)
       // 設定画面の候補。ペインを持たないので、BFF がホームディレクトリで読む。

@@ -82,6 +82,25 @@
   background: var(--color-raised);
 }
 
+/* 開けない行。理由の値は読ませたいので、アイコンと名前だけを薄くする。矢印は幅を残して
+   隠し、ほかの行と値の右端を揃える。 */
+.hwc-settings-nav:disabled {
+  cursor: default;
+}
+
+.hwc-settings-nav:disabled > svg {
+  visibility: hidden;
+}
+
+.hwc-settings-nav:disabled:hover {
+  background: transparent;
+}
+
+.hwc-settings-nav:disabled .hwc-settings-nav-icon,
+.hwc-settings-nav:disabled .hwc-settings-nav-label {
+  opacity: 0.45;
+}
+
 .hwc-settings-nav:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: -2px;

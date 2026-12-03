@@ -19,6 +19,7 @@ import {
   SETTINGS_CATEGORIES,
   SETTINGS_GROUP_LABELS,
   settingsCategoryBadge,
+  settingsCategoryDisabled,
   settingsCategoryValue,
   type SettingsCategory,
   type SettingsCategoryId,
@@ -68,6 +69,7 @@ function CategoryRow(props: {
   badge: string | null;
   status: string | null;
   current: boolean;
+  disabled: boolean;
   onOpen: () => void;
 }) {
   const agent = agentOfCategory(props.category.id);
@@ -77,6 +79,7 @@ function CategoryRow(props: {
       type="button"
       class="hwc-settings-nav"
       aria-current={props.current ? "true" : undefined}
+      disabled={props.disabled}
       onClick={props.onOpen}
     >
       <span class="hwc-settings-nav-icon" data-agent={agent ?? undefined}>
@@ -109,6 +112,7 @@ export function SettingsIndex(props: SettingsIndexProps) {
     notifications: summary.notifications,
     restart: summary.restart,
     launchDefaults: summary.launchDefaults,
+    installs: summary.installs,
     modelLabels: props.labels,
   };
 
@@ -121,6 +125,7 @@ export function SettingsIndex(props: SettingsIndexProps) {
         badge={settingsCategoryBadge(category.id, values)}
         status={props.variant === "page" && category.id === "connection" ? props.connection : null}
         current={props.current === category.id}
+        disabled={settingsCategoryDisabled(category.id, values)}
         onOpen={() => props.onOpen(category.id)}
       />
     ));

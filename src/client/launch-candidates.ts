@@ -1,8 +1,9 @@
 import { useEffect, useState } from "preact/hooks";
-import type { AgentModel, ChatAgentKind, ModelLabels } from "../shared/agents";
+import type { AgentInstalls, AgentModel, ChatAgentKind, ModelLabels } from "../shared/agents";
 import {
   type AgentModelsRead,
   readAgentEfforts,
+  readAgentInstalls,
   readAgentModels,
   readModelLabels,
 } from "./requests/settings";
@@ -45,6 +46,22 @@ export function useModelCandidates(
   return useCandidates<AgentModelsRead>([paneId, agent], (signal) =>
     readAgentModels(paneId, agent, signal),
   );
+}
+
+// 開いたときに 1 回読む。取得中と読めなかったときは、どちらも null（全エージェントを使える
+// ものとして扱う）。
+export function useAgentInstalls(): AgentInstalls | null {
+  const [installs, setInstalls] = useState<AgentInstalls | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void readAgentInstalls(controller.signal).then((read) => {
+      if (!controller.signal.aborted) setInstalls(read);
+    });
+    return () => controller.abort();
+  }, []);
+
+  return installs;
 }
 
 // 候補は alias のまま返し、表示だけを後から差し替える。読めなければ alias のまま。

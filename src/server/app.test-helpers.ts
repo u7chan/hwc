@@ -405,6 +405,7 @@ export type TestAppOptions = {
   Pick<
     Parameters<typeof createApp>[0],
     | "auth"
+    | "agentInstalls"
     | "models"
     | "modelLabels"
     | "opencode"

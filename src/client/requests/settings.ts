@@ -1,5 +1,7 @@
 import type { AgentSkills } from "../../shared/agent-skills";
 import {
+  AGENT_KINDS,
+  type AgentInstalls,
   type AgentModel,
   type ChatAgentKind,
   type ModelLabels,
@@ -109,6 +111,30 @@ export async function readAgentEfforts(
         : await client.api.panes[":id"].efforts.$get({ ...paneParam(paneId), ...query }, { init });
     if (!response.ok) return null;
     return toAgentEfforts(await response.json());
+  } catch {
+    return null;
+  }
+}
+
+export function toAgentInstalls(value: unknown): AgentInstalls | null {
+  if (typeof value !== "object" || value === null) return null;
+  const installs = (value as { installs?: unknown }).installs;
+  if (typeof installs !== "object" || installs === null) return null;
+  const record = installs as Record<string, unknown>;
+  if (!AGENT_KINDS.every((kind) => typeof record[kind] === "boolean")) return null;
+  return Object.fromEntries(AGENT_KINDS.map((kind) => [kind, record[kind]])) as AgentInstalls;
+}
+
+// 読めなかったときは null。呼び出し側は全エージェントを使えるものとして扱う（検出の失敗で
+// 使えるはずの CLI を塞がない）。
+export async function readAgentInstalls(signal: AbortSignal): Promise<AgentInstalls | null> {
+  try {
+    const response = await client.api.agents.$get(
+      {},
+      { init: { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) } },
+    );
+    if (!response.ok) return null;
+    return toAgentInstalls(await response.json());
   } catch {
     return null;
   }

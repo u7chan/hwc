@@ -105,6 +105,7 @@ StartLimitIntervalSec=0
 Type=simple
 WorkingDirectory=%h/workspace/hwc
 # HWC は pi / gh / git / codex を子プロセスで起動するので、対話シェルと同じ解決順を渡す。
+# エージェントの CLI が入っているかの判定もこの PATH で行う（docs/adr/agent-launch.md）。
 Environment="PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/local/bin:/usr/bin:/bin"
 ExecStart=%h/.local/share/mise/shims/bun --watch src/server.ts
 Restart=always
