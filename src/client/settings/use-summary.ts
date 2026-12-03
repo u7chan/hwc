@@ -51,7 +51,8 @@ export function useSettingsSummary(refreshKey: number): SettingsSummary {
       () => apply({ restart: null }),
     );
     void readLaunchDefaults(signal).then((launchDefaults) => apply({ launchDefaults }));
-    // CLI は後から入る。カテゴリを開くたびの引き直しで、入れた直後の一覧も追従する。
+    // CLI は後から入る。カテゴリを開くたびの引き直しで、入れた直後の一覧も追従する。引き直す間は
+    // 前回の値を残す（ほかの値と同じ。消すと、広い画面でカテゴリを移るたびに行が一瞬有効に戻る）。
     void readAgentInstalls(signal).then((installs) => apply({ installs }));
 
     return () => controller.abort();

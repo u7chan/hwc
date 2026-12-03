@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { AGENT_KINDS, AGENT_LABELS, type AgentKind, type AgentModel } from "../shared/agents";
+import { AGENT_KINDS, AGENT_LABELS, type AgentKind } from "../shared/agents";
 import type { LaunchDefaults } from "../shared/launch-defaults";
 import {
   createPane,
@@ -24,6 +24,8 @@ import {
   chooseModel,
   isAgentInstalled,
   NOT_INSTALLED_LABEL,
+  type Picked,
+  pickedFor,
   savedEffortFor,
 } from "./launch-choice";
 import { spaceFailureNotice } from "./space-create";
@@ -116,8 +118,7 @@ export function CreatePane(props: CreatePaneProps) {
   // 利用者が選んだ値だけを持つ。起動するエージェントは、入っている CLI から描画中に導く。
   const [chosenAgent, setChosenAgent] = useState<AgentKind | null>(null);
   // 利用者が選んだ値だけを持つ。起動する値は、既定と候補から描画中に導く。
-  const [chosenModel, setChosenModel] = useState<AgentModel | null>(null);
-  const [chosenEffort, setChosenEffort] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Picked | null>(null);
   // 開いたときの既定のスナップショット。読めなかったときは既定なしとして開く。
   const [defaults, setDefaults] = useState<LaunchDefaults>({});
   const [busy, setBusy] = useState(false);
@@ -136,6 +137,7 @@ export function CreatePane(props: CreatePaneProps) {
 
   const installs = useAgentInstalls();
   const agent = chooseAgent(installs, chosenAgent);
+  const { model: chosenModel, effort: chosenEffort } = pickedFor(agent, picked);
   const agentInstalled = isAgentInstalled(installs, agent);
   const saved = defaults[agent] ?? null;
   const models = useModelCandidates(props.paneId, agent);
@@ -276,10 +278,7 @@ export function CreatePane(props: CreatePaneProps) {
             setMode(next);
             // シェルの側に選ぶモデルとエフォートは無い。残すと、種類を戻したときに
             // 選んでいない値で起動してしまう。
-            if (next === "shell") {
-              setChosenModel(null);
-              setChosenEffort(null);
-            }
+            if (next === "shell") setPicked(null);
           }}
         />
       )}
@@ -300,8 +299,7 @@ export function CreatePane(props: CreatePaneProps) {
                 onSelect={() => {
                   if (kind === agent) return;
                   setChosenAgent(kind);
-                  setChosenModel(null);
-                  setChosenEffort(null);
+                  setPicked(null);
                 }}
                 label={AGENT_LABELS[kind]}
               >
@@ -320,10 +318,7 @@ export function CreatePane(props: CreatePaneProps) {
                 labels={labels}
                 saved={saved}
                 disabled={busy || settled}
-                onChange={(selected) => {
-                  setChosenModel(selected);
-                  setChosenEffort(null);
-                }}
+                onChange={(selected) => setPicked({ agent, model: selected, effort: null })}
                 onRetry={models.reload}
               />
               <CreatePaneEffort
@@ -332,7 +327,7 @@ export function CreatePane(props: CreatePaneProps) {
                 effort={effort}
                 savedEffort={savedEffortFor(model, saved)}
                 disabled={busy || settled}
-                onChange={setChosenEffort}
+                onChange={(next) => setPicked({ agent, model: chosenModel, effort: next })}
                 onRetry={efforts.reload}
               />
             </>

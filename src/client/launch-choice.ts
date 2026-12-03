@@ -28,6 +28,20 @@ export function chooseAgent(installs: AgentInstalls | null, chosen: AgentKind | 
   return AGENT_KINDS.find((kind) => isAgentInstalled(installs, kind)) ?? AGENT_KINDS[0];
 }
 
+// 選んだモデルと effort は、選んだエージェントと一緒に持つ。入っている CLI から導くエージェントが
+// 後から変わっても持ち越さない。effort の語彙はエージェントをまたいで同じなので、持ち越すと切替先の
+// 既定を上書きして作成できてしまう。
+export type Picked = { agent: AgentKind; model: AgentModel | null; effort: string | null };
+
+export function pickedFor(
+  agent: AgentKind,
+  picked: Picked | null,
+): { model: AgentModel | null; effort: string | null } {
+  return picked?.agent === agent
+    ? { model: picked.model, effort: picked.effort }
+    : { model: null, effort: null };
+}
+
 export function sameModel(a: AgentModel, b: AgentModel): boolean {
   return modelKey(a) === modelKey(b);
 }

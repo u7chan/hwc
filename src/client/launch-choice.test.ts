@@ -8,6 +8,7 @@ import {
   chooseModel,
   isAgentInstalled,
   type ModelCandidates,
+  pickedFor,
   savedEffortFor,
 } from "./launch-choice";
 
@@ -132,5 +133,21 @@ describe("the agent to launch", () => {
     expect(chooseAgent(null, null)).toBe("pi");
     expect(chooseAgent(null, "agy")).toBe("agy");
     expect(isAgentInstalled(null, "claude")).toBe(true);
+  });
+});
+
+describe("the model and effort picked by the user", () => {
+  const picked = { agent: "claude" as const, model: sonnet, effort: "high" };
+
+  test("they are used for the agent they were picked for", () => {
+    expect(pickedFor("claude", picked)).toEqual({ model: sonnet, effort: "high" });
+  });
+
+  test("they are not carried over when the agent changes underneath", () => {
+    expect(pickedFor("pi", picked)).toEqual({ model: null, effort: null });
+  });
+
+  test("nothing is used before the user picks anything", () => {
+    expect(pickedFor("pi", null)).toEqual({ model: null, effort: null });
   });
 });
