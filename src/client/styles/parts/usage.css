@@ -82,6 +82,7 @@
   min-width: 0;
   height: var(--tap);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: 0 var(--space-1);
   border: 0;
@@ -105,9 +106,12 @@
   grid-area: 1 / 1;
 }
 
+/* 幅は中身から決めず、足元の全幅に広げて中央に寄せる。中身から決めると、縮む棒の幅が最小で確定する。 */
 .hwc-usage-items {
   display: flex;
   align-items: center;
+  justify-content: center;
+  justify-self: stretch;
   gap: var(--space-2);
   transition: opacity 180ms ease;
 }
@@ -116,13 +120,18 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  min-width: 0;
 }
 
-/* 上の棒が 5 時間、下の棒が週。 */
+/* 上の棒が 5 時間、下の棒が週。幅は 22px を上限に、残りに合わせて縮む。固定にすると、320px の
+   画面で 1 行が設定の歯車の操作領域へはみ出す。flex-basis ではなく width で持つのは、親の
+   最大幅の計算が flex-basis を見ないため。 */
 .hwc-usage-mini {
   display: grid;
   gap: 3px;
   width: 22px;
+  flex: 0 1 auto;
+  min-width: 8px;
 }
 
 .hwc-usage-mini .hwc-usage-bar {

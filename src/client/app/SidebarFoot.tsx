@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useId, useRef, useState } from "preact/hooks";
+import { useCallback, useId, useRef, useState } from "preact/hooks";
 import { ConnectionChip } from "../ConnectionChip";
 import type { ConnectionStatus } from "../connection";
 import { ChevronUpIcon } from "../icons";
@@ -17,7 +17,6 @@ type Props = {
 
 // 一覧の足元。Usage は広い画面ではその場で行リストを広げ、狭い画面ではシートに出す。
 // 広げた状態とシートの開閉は別の状態にして、窓の幅を変えたときに一方がもう一方を呼び出さない。
-// シートは接続が途切れても閉じない。閉じると、つながり直した時に勝手に開き直す。
 export function SidebarFoot(props: Props) {
   const { wide } = props;
   const [expanded, setExpanded] = useState(false);
@@ -27,6 +26,12 @@ export function SidebarFoot(props: Props) {
   // 接続が正常でない間は、古いかもしれない値の代わりに接続の状態を見せる。
   const live = props.connection === "live";
   const showUsage = live && props.usage.length > 0;
+  // 描画のたびに参照が変わると、Sheet は開き直してフォーカスを奪う（時計の更新で毎秒起きる）。
+  const closeSheet = useCallback(() => setSheetOpen(false), []);
+  const returnFocus = useCallback(() => strip.current?.focus(), []);
+  // 開いたまま接続が途切れたらシートを閉じ、足元の「再接続中」を見せる。状態も戻さないと、
+  // つながり直した時に勝手に開き直す。
+  if (sheetOpen && !showUsage) setSheetOpen(false);
 
   return (
     <div class="hwc-sidebar-foot">
@@ -72,12 +77,12 @@ export function SidebarFoot(props: Props) {
         </span>
         <span class="hwc-foot-actions">{props.actions}</span>
       </div>
-      {sheetOpen ? (
+      {sheetOpen && showUsage ? (
         <UsageSheet
           providers={props.usage}
           now={props.now}
-          onClose={() => setSheetOpen(false)}
-          returnFocus={() => strip.current?.focus()}
+          onClose={closeSheet}
+          returnFocus={returnFocus}
         />
       ) : null}
     </div>

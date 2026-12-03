@@ -38,12 +38,12 @@ export function windowFill(window: UsageWindow): number {
   return Math.min(100, Math.max(0, window.percent));
 }
 
-// 単位は数値より弱く描くので、分けて返す。使い切った枠は数値の代わりに「上限」と言う。
+// 単位は数値より弱く描くので、分けて返す。数値は切り捨てる。四捨五入すると、棒が満ちていない
+// のに「上限」と言ったり、橙・赤の境目の手前で境目の数値を出したりする。
 export function windowLabel(window: UsageWindow): { value: string; unit: string } {
   if (window.kind === "unlimited") return { value: "なし", unit: "" };
-  const percent = Math.round(window.percent);
-  if (percent >= 100) return { value: "上限", unit: "" };
-  return { value: String(Math.max(0, percent)), unit: "%" };
+  if (window.percent >= 100) return { value: "上限", unit: "" };
+  return { value: String(Math.max(0, Math.floor(window.percent))), unit: "%" };
 }
 
 export function remainingText(resetsAt: number, now: number): string {

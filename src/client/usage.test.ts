@@ -36,12 +36,19 @@ test("the fill never leaves the track", () => {
   expect(windowFill(limited(130))).toBe(100);
 });
 
-test("the label says the number, and says the limit is reached once it is", () => {
+test("the label says the number, and says the limit is reached only once it is", () => {
   expect(windowLabel(limited(62))).toEqual({ value: "62", unit: "%" });
-  expect(windowLabel(limited(61.6))).toEqual({ value: "62", unit: "%" });
-  expect(windowLabel(limited(99.6))).toEqual({ value: "上限", unit: "" });
+  expect(windowLabel(limited(0))).toEqual({ value: "0", unit: "%" });
   expect(windowLabel(limited(100))).toEqual({ value: "上限", unit: "" });
   expect(windowLabel({ kind: "unlimited" })).toEqual({ value: "なし", unit: "" });
+});
+
+test("a fraction never makes the number cross a boundary the bar has not crossed", () => {
+  expect(windowLabel(limited(61.6))).toEqual({ value: "61", unit: "%" });
+  expect(windowLabel(limited(89.6))).toEqual({ value: "89", unit: "%" });
+  expect(windowLevel(limited(89.6))).toBe("warn");
+  expect(windowLabel(limited(99.6))).toEqual({ value: "99", unit: "%" });
+  expect(windowFill(limited(99.6))).toBe(99.6);
 });
 
 test("the remaining time is spelled in the two largest units that apply", () => {

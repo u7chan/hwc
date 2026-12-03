@@ -61,7 +61,6 @@ function UsageValue(props: { value: UsageWindow | null; label?: string; tip?: st
   );
 }
 
-// 足元の 1 行。数値は出さず、上の棒が 5 時間、下の棒が週。
 export function UsageItems(props: { providers: ProviderUsage[] }) {
   return (
     <span class="hwc-usage-items">
@@ -81,7 +80,6 @@ export function UsageItems(props: { providers: ProviderUsage[] }) {
   );
 }
 
-// 広い画面で足元を広げたときの行。リセットまでの時間は吹き出しだけに出す。
 export function UsageRows(props: { providers: ProviderUsage[]; now: number }) {
   return (
     <div class="hwc-usage-rows" role="group" aria-label="Usage">
@@ -125,7 +123,6 @@ function UsageColumn(props: { label: string; value: UsageWindow | null; now: num
   );
 }
 
-// 狭い画面で足元をタップしたときのシート。リセットまでの時間を常に出す。
 export function UsageSheet(props: {
   providers: ProviderUsage[];
   now: number;
