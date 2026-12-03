@@ -2,6 +2,7 @@ import { AgentGlyphIcon } from "./icons";
 import { Sheet } from "./Sheet";
 import type { UsageAgent } from "../shared/usage-providers";
 import type { ProviderUsage, UsageWindow } from "../shared/usage";
+import type { UsageDirection } from "./usage-direction";
 import {
   fetchedText,
   oldestFetch,
@@ -11,6 +12,7 @@ import {
   windowFill,
   windowLabel,
   windowLevel,
+  windowHeading,
   windowNote,
   windowTip,
 } from "./usage";
@@ -30,13 +32,13 @@ export function UsageMark(props: { agent: UsageAgent; size: number; failed: bool
   );
 }
 
-function UsageBar(props: { value: UsageWindow | null; tip?: string }) {
+function UsageBar(props: { value: UsageWindow | null; direction: UsageDirection; tip?: string }) {
   const { value } = props;
   return (
     <span
       class="hwc-usage-bar"
       data-level={value === null ? "failed" : windowLevel(value)}
-      style={{ "--hwc-usage-fill": `${value === null ? 0 : windowFill(value)}%` }}
+      style={{ "--hwc-usage-fill": `${value === null ? 0 : windowFill(value, props.direction)}%` }}
       title={props.tip}
     >
       <i />
@@ -44,9 +46,14 @@ function UsageBar(props: { value: UsageWindow | null; tip?: string }) {
   );
 }
 
-function UsageValue(props: { value: UsageWindow | null; label?: string; tip?: string }) {
+function UsageValue(props: {
+  value: UsageWindow | null;
+  direction: UsageDirection;
+  label?: string;
+  tip?: string;
+}) {
   const { value } = props;
-  const text = value === null ? { value: "—", unit: "" } : windowLabel(value);
+  const text = value === null ? { value: "—", unit: "" } : windowLabel(value, props.direction);
   return (
     <span
       class="hwc-usage-value"
@@ -63,7 +70,11 @@ function UsageValue(props: { value: UsageWindow | null; label?: string; tip?: st
 // 値の無いプロバイダーは薄いアイコンと「—」。値のある失敗は、前回の値を薄く出す（usageDim）。
 const noValue = (usage: ProviderUsage) => usage.reading === null;
 
-export function UsageItems(props: { providers: ProviderUsage[]; now: number }) {
+export function UsageItems(props: {
+  providers: ProviderUsage[];
+  now: number;
+  direction: UsageDirection;
+}) {
   return (
     <span class="hwc-usage-items">
       {props.providers.map((usage) => {
@@ -76,8 +87,8 @@ export function UsageItems(props: { providers: ProviderUsage[]; now: number }) {
           >
             <UsageMark agent={usage.agent} size={16} failed={noValue(usage)} />
             <span class="hwc-usage-mini">
-              <UsageBar value={fiveHour} />
-              <UsageBar value={week} />
+              <UsageBar value={fiveHour} direction={props.direction} />
+              <UsageBar value={week} direction={props.direction} />
             </span>
           </span>
         );
@@ -86,12 +97,16 @@ export function UsageItems(props: { providers: ProviderUsage[]; now: number }) {
   );
 }
 
-export function UsageRows(props: { providers: ProviderUsage[]; now: number }) {
+export function UsageRows(props: {
+  providers: ProviderUsage[];
+  now: number;
+  direction: UsageDirection;
+}) {
   return (
     <div class="hwc-usage-rows" role="group" aria-label="Usage">
       <div class="hwc-usage-head" aria-hidden="true">
-        <span>{FIVE_HOUR}</span>
-        <span>{WEEK}</span>
+        <span>{windowHeading(FIVE_HOUR, props.direction)}</span>
+        <span>{windowHeading(WEEK, props.direction)}</span>
       </div>
       {props.providers.map((usage) => {
         const [fiveHour, week] = usageWindows(usage, props.now);
@@ -106,10 +121,20 @@ export function UsageRows(props: { providers: ProviderUsage[]; now: number }) {
             data-dim={usageDim(usage, props.now) ? "true" : undefined}
           >
             <UsageMark agent={usage.agent} size={16} failed={noValue(usage)} />
-            <UsageBar value={fiveHour} tip={fiveHourTip} />
-            <UsageValue value={fiveHour} label={FIVE_HOUR} tip={fiveHourTip} />
-            <UsageBar value={week} tip={weekTip} />
-            <UsageValue value={week} label={WEEK} tip={weekTip} />
+            <UsageBar value={fiveHour} direction={props.direction} tip={fiveHourTip} />
+            <UsageValue
+              value={fiveHour}
+              direction={props.direction}
+              label={windowHeading(FIVE_HOUR, props.direction)}
+              tip={fiveHourTip}
+            />
+            <UsageBar value={week} direction={props.direction} tip={weekTip} />
+            <UsageValue
+              value={week}
+              direction={props.direction}
+              label={windowHeading(WEEK, props.direction)}
+              tip={weekTip}
+            />
           </div>
         );
       })}
@@ -139,14 +164,19 @@ export function UsageFooter(props: {
   );
 }
 
-function UsageColumn(props: { label: string; value: UsageWindow | null; now: number }) {
+function UsageColumn(props: {
+  label: string;
+  value: UsageWindow | null;
+  direction: UsageDirection;
+  now: number;
+}) {
   return (
     <div class="hwc-usage-column">
       <div class="hwc-usage-column-top">
-        <span>{props.label}</span>
-        <UsageValue value={props.value} />
+        <span>{windowHeading(props.label, props.direction)}</span>
+        <UsageValue value={props.value} direction={props.direction} />
       </div>
-      <UsageBar value={props.value} />
+      <UsageBar value={props.value} direction={props.direction} />
       <div class="hwc-usage-note">{windowNote(props.value, props.now)}</div>
     </div>
   );
@@ -155,6 +185,7 @@ function UsageColumn(props: { label: string; value: UsageWindow | null; now: num
 export function UsageSheet(props: {
   providers: ProviderUsage[];
   now: number;
+  direction: UsageDirection;
   refreshing: boolean;
   onRefresh: () => void;
   onClose: () => void;
@@ -177,8 +208,18 @@ export function UsageSheet(props: {
                 class="hwc-usage-card-columns"
                 data-dim={usageDim(usage, props.now) ? "true" : undefined}
               >
-                <UsageColumn label={FIVE_HOUR} value={fiveHour} now={props.now} />
-                <UsageColumn label={WEEK} value={week} now={props.now} />
+                <UsageColumn
+                  label={FIVE_HOUR}
+                  value={fiveHour}
+                  direction={props.direction}
+                  now={props.now}
+                />
+                <UsageColumn
+                  label={WEEK}
+                  value={week}
+                  direction={props.direction}
+                  now={props.now}
+                />
               </div>
             </section>
           );

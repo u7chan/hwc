@@ -12,6 +12,7 @@ import type { LiveUpdateInterval } from "../live-update";
 import { SETTINGS_SIDE_MIN_WIDTH } from "../layout";
 import type { SplitPrefs } from "../split-prefs";
 import type { ThemePreference } from "../theme";
+import type { UsageDirection } from "../usage-direction";
 import { BuildSettings } from "./BuildSettings";
 import { ConnectionSettings } from "./ConnectionSettings";
 import { DisplaySettings } from "./DisplaySettings";
@@ -42,6 +43,8 @@ type SettingsProps = {
   codeSize: CodeFontSize;
   onCodeSizeChange: (size: CodeFontSize) => void;
   usageProviders: UsageProviders | null;
+  usageDirection: UsageDirection;
+  onUsageDirectionChange: (direction: UsageDirection) => void;
   usageSaving: boolean;
   usageSaveFailed: boolean;
   onUsageProviderChange: (agent: UsageAgent, enabled: boolean) => Promise<void>;
@@ -90,6 +93,8 @@ function section(
       return (
         <UsageSettings
           providers={props.usageProviders}
+          direction={props.usageDirection}
+          onDirectionChange={props.onUsageDirectionChange}
           live={props.connection === "live"}
           saving={props.usageSaving}
           failed={props.usageSaveFailed}

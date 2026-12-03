@@ -10,10 +10,12 @@ import {
   usageWindows,
   visibleUsage,
   windowFill,
+  windowHeading,
   windowLabel,
   windowLevel,
   windowNote,
   windowTip,
+  type WindowLevel,
 } from "./usage";
 
 const NOW = 1_700_000_000_000;
@@ -57,28 +59,74 @@ test("the bar turns amber from 70% and red from 90%", () => {
 
 test("a window the account does not have is its own level, not an empty bar", () => {
   expect(windowLevel({ kind: "unlimited" })).toBe("unlimited");
-  expect(windowFill({ kind: "unlimited" })).toBe(0);
 });
 
 test("the fill never leaves the track", () => {
-  expect(windowFill(limited(-5))).toBe(0);
-  expect(windowFill(limited(62))).toBe(62);
-  expect(windowFill(limited(130))).toBe(100);
+  expect(windowFill(limited(-5), "used")).toBe(0);
+  expect(windowFill(limited(62), "used")).toBe(62);
+  expect(windowFill(limited(130), "used")).toBe(100);
+  expect(windowFill(limited(-5), "remaining")).toBe(100);
+  expect(windowFill(limited(130), "remaining")).toBe(0);
+});
+
+test("the bar fills with what was used, or with what is left", () => {
+  expect(windowFill(limited(62), "used")).toBe(62);
+  expect(windowFill(limited(62), "remaining")).toBe(38);
+  expect(windowFill(limited(0), "remaining")).toBe(100);
+});
+
+test("a window the account does not have draws no fill in either direction", () => {
+  expect(windowFill(UNLIMITED, "used")).toBe(0);
+  expect(windowFill(UNLIMITED, "remaining")).toBe(0);
 });
 
 test("the label says the number, and says the limit is reached only once it is", () => {
-  expect(windowLabel(limited(62))).toEqual({ value: "62", unit: "%" });
-  expect(windowLabel(limited(0))).toEqual({ value: "0", unit: "%" });
-  expect(windowLabel(limited(100))).toEqual({ value: "上限", unit: "" });
-  expect(windowLabel({ kind: "unlimited" })).toEqual({ value: "なし", unit: "" });
+  expect(windowLabel(limited(62), "used")).toEqual({ value: "62", unit: "%" });
+  expect(windowLabel(limited(0), "used")).toEqual({ value: "0", unit: "%" });
+  expect(windowLabel(limited(62), "remaining")).toEqual({ value: "38", unit: "%" });
+  expect(windowLabel(limited(0), "remaining")).toEqual({ value: "100", unit: "%" });
+});
+
+test("a window that is used up says the limit, whichever way the number reads", () => {
+  expect(windowLabel(limited(100), "used")).toEqual({ value: "上限", unit: "" });
+  expect(windowLabel(limited(100), "remaining")).toEqual({ value: "上限", unit: "" });
+  expect(windowLabel(limited(130), "remaining")).toEqual({ value: "上限", unit: "" });
+});
+
+test("no window and an unreadable one read the same in both directions", () => {
+  expect(windowLabel(UNLIMITED, "used")).toEqual({ value: "なし", unit: "" });
+  expect(windowLabel(UNLIMITED, "remaining")).toEqual({ value: "なし", unit: "" });
+  expect(windowHeading("週", "used")).toBe("週");
 });
 
 test("a fraction never makes the number cross a boundary the bar has not crossed", () => {
-  expect(windowLabel(limited(61.6))).toEqual({ value: "61", unit: "%" });
-  expect(windowLabel(limited(89.6))).toEqual({ value: "89", unit: "%" });
-  expect(windowLevel(limited(89.6))).toBe("warn");
-  expect(windowLabel(limited(99.6))).toEqual({ value: "99", unit: "%" });
-  expect(windowFill(limited(99.6))).toBe(99.6);
+  // 使った量は切り捨て、残りは切り上げる。どちらも棒が届いていない境目の数値は出さない。
+  const cases: { used: number; level: WindowLevel; usedText: string; remainingText: string }[] = [
+    { used: 69.6, level: "ok", usedText: "69", remainingText: "31" },
+    { used: 89.6, level: "warn", usedText: "89", remainingText: "11" },
+    { used: 99.6, level: "crit", usedText: "99", remainingText: "1" },
+  ];
+  for (const { used, level, usedText, remainingText } of cases) {
+    expect(windowLevel(limited(used))).toBe(level);
+    expect(windowLabel(limited(used), "used")).toEqual({ value: usedText, unit: "%" });
+    expect(windowLabel(limited(used), "remaining")).toEqual({ value: remainingText, unit: "%" });
+  }
+  expect(windowFill(limited(99.6), "used")).toBe(99.6);
+  expect(windowFill(limited(99.6), "remaining")).toBeCloseTo(0.4);
+});
+
+test("the boundary numbers appear exactly when the bar reaches the boundary", () => {
+  // 色の境目は向きによらず同じ点。残りでは 30% 以下で橙、10% 以下で赤。
+  expect(windowLevel(limited(70))).toBe("warn");
+  expect(windowLabel(limited(70), "remaining")).toEqual({ value: "30", unit: "%" });
+  expect(windowLevel(limited(90))).toBe("crit");
+  expect(windowLabel(limited(90), "remaining")).toEqual({ value: "10", unit: "%" });
+});
+
+test("the remaining reading names itself in the heading, the used one stays as it was", () => {
+  expect(windowHeading("5 時間", "remaining")).toBe("5 時間 残り");
+  expect(windowHeading("週", "remaining")).toBe("週 残り");
+  expect(windowHeading("5 時間", "used")).toBe("5 時間");
 });
 
 test("the remaining time is spelled in the two largest units that apply", () => {
@@ -112,7 +160,7 @@ test("a window whose reset time could not be read says so instead of inventing o
   const unknown = limited(40, null);
   expect(windowNote(unknown, NOW)).toBe("リセット時刻は不明");
   expect(windowTip("週", unknown, NOW)).toBe("週：リセット時刻は不明");
-  expect(windowLabel(unknown)).toEqual({ value: "40", unit: "%" });
+  expect(windowLabel(unknown, "used")).toEqual({ value: "40", unit: "%" });
 });
 
 test("OpenCode is named by the plan that is metered", () => {

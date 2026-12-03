@@ -1,9 +1,13 @@
 import { USAGE_AGENTS, type UsageAgent, type UsageProviders } from "../../shared/usage-providers";
+import { Segmented } from "../Segmented";
 import { UsageMark } from "../UsageView";
 import { usageName, usageSettingsLock } from "../usage";
+import { USAGE_DIRECTIONS, type UsageDirection } from "../usage-direction";
 
 type UsageSettingsProps = {
   providers: UsageProviders | null;
+  direction: UsageDirection;
+  onDirectionChange: (direction: UsageDirection) => void;
   live: boolean;
   saving: boolean;
   failed: boolean;
@@ -65,6 +69,17 @@ export function UsageSettings(props: UsageSettingsProps) {
       </p>
       <p class="hwc-section-note">
         すべての端末で共通です。エージェントの CLI が入っているかとは関係なく選べます。
+      </p>
+
+      <p class="hwc-subtitle">数値の向き</p>
+      <Segmented
+        label="数値の向き"
+        options={USAGE_DIRECTIONS}
+        value={props.direction}
+        onChange={props.onDirectionChange}
+      />
+      <p class="hwc-section-note">
+        使った量か残りかを選びます。全プロバイダーに効き、残りにすると、広げた行リストとシートの列見出しに「残り」が付きます。この端末だけの設定です。
       </p>
     </section>
   );

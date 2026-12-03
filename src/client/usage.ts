@@ -1,6 +1,7 @@
 import { AGENT_LABELS } from "../shared/agents";
 import type { ProviderUsage, UsageWindow } from "../shared/usage";
 import type { UsageAgent, UsageProviders } from "../shared/usage-providers";
+import type { UsageDirection } from "./usage-direction";
 
 export type WindowLevel = "ok" | "warn" | "crit" | "unlimited";
 
@@ -45,17 +46,32 @@ export function windowLevel(window: UsageWindow): WindowLevel {
   return "ok";
 }
 
-export function windowFill(window: UsageWindow): number {
+const clampPercent = (percent: number) => Math.min(100, Math.max(0, percent));
+
+// 満ちた量。色の境目は向きによらず使った量で決める（windowLevel）ので、残りでは短いほど余裕がない。
+export function windowFill(window: UsageWindow, direction: UsageDirection): number {
   if (window.kind === "unlimited") return 0;
-  return Math.min(100, Math.max(0, window.percent));
+  const used = clampPercent(window.percent);
+  return direction === "remaining" ? 100 - used : used;
 }
 
-// 単位は数値より弱く描くので、分けて返す。数値は切り捨てる。四捨五入すると、棒が満ちていない
-// のに「上限」と言ったり、橙・赤の境目の手前で境目の数値を出したりする。
-export function windowLabel(window: UsageWindow): { value: string; unit: string } {
+// 単位は数値より弱く描くので、分けて返す。数値は、棒がまだ境目に届いていないのに境目の数値を
+// 出さない向きへ丸める。使った量は切り捨て、残りは切り上げる（四捨五入だと、棒が満ちていない
+// のに「上限」と言ったり、橙・赤の手前で境目の数値を出したりする）。使い切りは向きによらず「上限」。
+export function windowLabel(
+  window: UsageWindow,
+  direction: UsageDirection,
+): { value: string; unit: string } {
   if (window.kind === "unlimited") return { value: "なし", unit: "" };
   if (window.percent >= 100) return { value: "上限", unit: "" };
-  return { value: String(Math.max(0, Math.floor(window.percent))), unit: "%" };
+  const used = clampPercent(window.percent);
+  const value = direction === "remaining" ? Math.ceil(100 - used) : Math.floor(used);
+  return { value: String(value), unit: "%" };
+}
+
+// 数値だけでは向きが分からないので、列の見出しに残りであることを添える。使った量は今のまま。
+export function windowHeading(label: string, direction: UsageDirection): string {
+  return direction === "remaining" ? `${label} 残り` : label;
 }
 
 export function remainingText(resetsAt: number, now: number): string {

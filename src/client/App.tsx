@@ -45,6 +45,7 @@ import { useLiveUpdate } from "./app/hooks/use-live-update";
 import { useLiveUpdateTick } from "./app/hooks/use-live-update-tick";
 import { useOpenGroups } from "./app/hooks/use-open-groups";
 import { useRevision } from "./app/hooks/use-revision";
+import { useUsageDirection } from "./app/hooks/use-usage-direction";
 import { useUsageRefresh } from "./app/hooks/use-usage-refresh";
 import { useUsageSave } from "./app/hooks/use-usage-save";
 import { useServerClock } from "./app/hooks/use-server-clock";
@@ -431,6 +432,7 @@ export function App() {
     changeIcons: changeTreeIcons,
   } = useFileTreeDisplay();
   const { size: codeSize, change: changeCodeSize } = useCodeFontSize();
+  const { direction: usageDirection, change: changeUsageDirection } = useUsageDirection();
   const { interval: liveUpdate, change: changeLiveUpdate } = useLiveUpdate();
   useLiveUpdateTick(liveUpdateMs(liveUpdate));
   // 委譲の検知は「エージェントが付いたペインが前回のスナップショットに無かった」で行う。
@@ -1309,6 +1311,7 @@ export function App() {
             )}
             <SidebarFoot
               usage={usage}
+              usageDirection={usageDirection}
               now={now}
               refreshing={usageRefreshing}
               onRefreshUsage={() => void refreshUsage("manual")}
@@ -1397,6 +1400,8 @@ export function App() {
               codeSize={codeSize}
               onCodeSizeChange={changeCodeSize}
               usageProviders={usageProviders}
+              usageDirection={usageDirection}
+              onUsageDirectionChange={changeUsageDirection}
               usageSaving={usageSaving}
               usageSaveFailed={usageSaveFailed}
               onUsageProviderChange={changeUsageProvider}
