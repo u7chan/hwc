@@ -25,6 +25,7 @@ import {
   type SettingsCategoryId,
   type SettingsCategoryValues,
 } from "./categories";
+import { useAgentInstalls } from "../launch-candidates";
 import { useSettingsSummary } from "./use-summary";
 
 type SettingsIndexProps = {
@@ -102,6 +103,10 @@ function CategoryRow(props: {
 // 設定の入口。行に現在値を出し、開かなくても状態が分かるようにする。
 export function SettingsIndex(props: SettingsIndexProps) {
   const summary = useSettingsSummary(props.refreshKey);
+  // 値の引き直し（refreshKey）には乗せず、一覧を開いたときに 1 回だけ読む。引き直しに乗せると、
+  // 取得中の扱いが「前回の値を残す」か「全部使える」のどちらかになり、後者は広い画面で
+  // カテゴリを移るたびに行が一瞬有効に戻る。
+  const installs = useAgentInstalls();
   const values: SettingsCategoryValues = {
     theme: props.theme,
     split: props.split,
@@ -112,7 +117,7 @@ export function SettingsIndex(props: SettingsIndexProps) {
     notifications: summary.notifications,
     restart: summary.restart,
     launchDefaults: summary.launchDefaults,
-    installs: summary.installs,
+    installs,
     modelLabels: props.labels,
   };
 
