@@ -1,0 +1,289 @@
+/* 一覧の足元の Usage。色は使用率の意味で決め、プロバイダーのブランド色はマークだけに使う。 */
+
+.hwc-usage-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--color-agent);
+}
+
+/* 取得できなかったプロバイダーは、消さずに薄くして残す。 */
+.hwc-usage-mark[data-failed="true"] {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+
+.hwc-usage-bar {
+  --hwc-usage-color: var(--color-accent);
+  --hwc-usage-fill: 0%;
+  position: relative;
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--color-line);
+  overflow: hidden;
+}
+
+.hwc-usage-bar > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--hwc-usage-fill);
+  border-radius: inherit;
+  background: var(--hwc-usage-color);
+  transition: width 240ms ease;
+}
+
+.hwc-usage-bar[data-level="warn"] {
+  --hwc-usage-color: var(--color-attention);
+}
+
+.hwc-usage-bar[data-level="crit"] {
+  --hwc-usage-color: var(--color-danger);
+}
+
+/* 枠そのものが無いときは、棒の位置に破線だけを置く。取得できなかったときは空の棒のまま。 */
+.hwc-usage-bar[data-level="unlimited"] {
+  background: repeating-linear-gradient(90deg, var(--color-control-line) 0 4px, transparent 4px 7px)
+    center / 100% 2px no-repeat;
+}
+
+.hwc-usage-value {
+  color: var(--color-text);
+  font-size: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.hwc-usage-value small {
+  margin-left: 1px;
+  color: var(--color-secondary);
+  font-size: 0.85em;
+}
+
+.hwc-usage-value[data-level="warn"] {
+  color: var(--color-attention);
+}
+
+.hwc-usage-value[data-level="crit"] {
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.hwc-usage-value[data-level="unlimited"],
+.hwc-usage-value[data-level="failed"] {
+  color: var(--color-secondary);
+}
+
+/* 足元の 1 行。広い画面では、アイコン列と矢印を同じ場所に重ねてフェードで入れ替える。
+   畳んでいる間に矢印を置く幅は無い（既定の一覧幅で、残りの幅にちょうど収まる）。 */
+.hwc-usage-strip {
+  flex: 1;
+  min-width: 0;
+  height: var(--tap);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-secondary);
+  cursor: pointer;
+  transition: background-color var(--duration-hover) ease;
+}
+
+.hwc-usage-strip:hover {
+  background: var(--color-raised);
+}
+
+.hwc-usage-strip:active {
+  opacity: 0.72;
+}
+
+.hwc-usage-items,
+.hwc-usage-chevron {
+  grid-area: 1 / 1;
+}
+
+/* 幅は中身から決めず、足元の全幅に広げて中央に寄せる。中身から決めると、縮む棒の幅が最小で確定する。 */
+.hwc-usage-items {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: stretch;
+  gap: var(--space-2);
+  transition: opacity 180ms ease;
+}
+
+.hwc-usage-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* 上の棒が 5 時間、下の棒が週。幅は 22px を上限に、残りに合わせて縮む。固定にすると、320px の
+   画面で 1 行が設定の歯車の操作領域へはみ出す。flex-basis ではなく width で持つのは、親の
+   最大幅の計算が flex-basis を見ないため。 */
+.hwc-usage-mini {
+  display: grid;
+  gap: 3px;
+  width: 22px;
+  flex: 0 1 auto;
+  min-width: 8px;
+}
+
+.hwc-usage-mini .hwc-usage-bar {
+  height: 4px;
+  border-radius: 2px;
+}
+
+.hwc-usage-chevron {
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.hwc-usage-strip[data-open="true"] .hwc-usage-items {
+  opacity: 0;
+}
+
+.hwc-usage-strip[data-open="true"] .hwc-usage-chevron {
+  opacity: 1;
+  transition-delay: 90ms;
+}
+
+/* 広げる行。高さが開く間に、行リストが遅れて浮かび上がる。閉じるときは先に消える。 */
+.hwc-usage-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 220ms ease;
+}
+
+.hwc-usage-panel > div {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.hwc-usage-panel[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+
+.hwc-usage-panel[data-open="true"] > div {
+  opacity: 1;
+  transition: opacity 200ms ease 100ms;
+}
+
+.hwc-usage-rows {
+  padding: var(--space-2) var(--space-4) var(--space-1);
+}
+
+.hwc-usage-head,
+.hwc-usage-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 38px minmax(0, 1fr) 38px;
+  column-gap: var(--space-2);
+  align-items: center;
+}
+
+.hwc-usage-head {
+  height: 18px;
+  color: var(--color-secondary);
+  font-size: var(--text-secondary);
+}
+
+.hwc-usage-head > :first-child {
+  grid-column: 2 / span 2;
+}
+
+.hwc-usage-head > :last-child {
+  grid-column: 4 / span 2;
+}
+
+.hwc-usage-row {
+  height: 28px;
+}
+
+/* 狭い画面のシート。 */
+.hwc-usage-cards {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.hwc-usage-card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-bg);
+}
+
+.hwc-usage-card-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.hwc-usage-card-error {
+  margin-left: auto;
+  color: var(--color-danger);
+  font-size: var(--text-secondary);
+  font-weight: 500;
+}
+
+.hwc-usage-card-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+
+.hwc-usage-column {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.hwc-usage-column-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--color-secondary);
+  font-size: var(--text-secondary);
+}
+
+.hwc-usage-column-top .hwc-usage-value {
+  font-size: var(--text-supporting);
+}
+
+.hwc-usage-note {
+  color: var(--color-secondary);
+  font-size: var(--text-secondary);
+}
+
+/* 広い画面の一覧幅は 340px まで狭められる。そこでも 1 行に収まるよう、アイコンの間を詰める。 */
+@media (min-width: 900px) {
+  .hwc-usage-items {
+    gap: var(--space-1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hwc-usage-bar > i,
+  .hwc-usage-items,
+  .hwc-usage-chevron,
+  .hwc-usage-panel,
+  .hwc-usage-panel > div,
+  .hwc-usage-panel[data-open="true"] > div {
+    transition: none;
+  }
+}

@@ -49,6 +49,15 @@ export function ChevronDownIcon({ size = 16 }: IconProps) {
   );
 }
 
+// 足元の Usage を上へ広げる印。広げている間も上向きのまま使う。
+export function ChevronUpIcon({ size = 16 }: IconProps) {
+  return (
+    <Svg size={size}>
+      <path d="M5 15l7-7 7 7" />
+    </Svg>
+  );
+}
+
 // 開閉のシェブロンと形を分けるための、軸のある矢印。行の移動にだけ使う。
 export function ArrowRightIcon({ size = 16 }: IconProps) {
   return (

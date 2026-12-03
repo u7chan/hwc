@@ -27,7 +27,8 @@ import { usePaneDrag } from "./app/use-pane-drag";
 import { usePreview } from "./app/use-preview";
 import { defaultView } from "./app/default-view";
 import { toTimes } from "./app/times";
-import { FooterBrand, ListPlaceholder, Placeholder } from "./app/Placeholders";
+import { ListPlaceholder, Placeholder } from "./app/Placeholders";
+import { SidebarFoot } from "./app/SidebarFoot";
 import { AppOverlays, type AppOverlaysProps } from "./app/AppOverlays";
 import { CellTree, type CellActions, type CellContext } from "./app/cells";
 import { menuView } from "./app/menu";
@@ -68,6 +69,7 @@ import {
   stopAgent,
 } from "./requests/panes";
 import { INITIAL_CONNECTION, connectionAfter, type ConnectionStatus } from "./connection";
+import { dummyUsage } from "./usage";
 import { liveUpdateMs } from "./live-update";
 import { allAgentPaneIds, allPaneIds, applyDelegation, newAgentPanes } from "./delegation";
 import type { DelegationOutside } from "./delegation";
@@ -1026,26 +1028,24 @@ export function App() {
   };
 
   const connChip = <ConnectionChip status={connection} />;
+  const usage = dummyUsage(now);
 
+  // 足元は入口だけ。出口は設定の左上にあり、開いている間はその面の色で示す。
   const actions = (
-    <>
-      {connChip}
-      {/* 足元は入口だけ。出口は設定の左上にあり、開いている間はその面の色で示す。 */}
-      <button
-        type="button"
-        class="hwc-icon-button hwc-foot-button"
-        aria-label="設定"
-        aria-pressed={settingsOpen}
-        data-current={settingsOpen ? "true" : undefined}
-        onClick={() => setSettingsOpen((open) => !open)}
-      >
-        <SettingsIcon />
-      </button>
-    </>
+    <button
+      type="button"
+      class="hwc-icon-button hwc-foot-button"
+      aria-label="設定"
+      aria-pressed={settingsOpen}
+      data-current={settingsOpen ? "true" : undefined}
+      onClick={() => setSettingsOpen((open) => !open)}
+    >
+      <SettingsIcon />
+    </button>
   );
 
-  // 接続は一覧の足元に出す。チャットは狭い画面で足元が隠れるので、タブバーの右端に
-  // 異常のときだけ出す。正常な間は何も出さず、タブの幅を空けておく。
+  // 接続の異常は一覧の足元（Usage の代わり）に出す。チャットは狭い画面で足元が隠れるので、
+  // タブバーの右端にも出す。正常な間は何も出さず、タブの幅を空けておく。
   const detailStatus = wide || connection === "live" ? null : connChip;
 
   // ドラッグの適用先。タブとセルの両方から掴むので、最新の状態を持つ関数を hook に渡す。
@@ -1294,13 +1294,13 @@ export function App() {
                 onCollapse={wide && !settingsOpen ? toggleSidebarFromButton : null}
               />
             )}
-            <div class="hwc-sidebar-foot">
-              <span class="hwc-foot-brand">
-                <FooterBrand />
-                {revision === null ? null : <span class="hwc-foot-rev">{revision}</span>}
-              </span>
-              <span class="hwc-foot-actions">{actions}</span>
-            </div>
+            <SidebarFoot
+              usage={usage}
+              now={now}
+              wide={wide}
+              connection={connection}
+              actions={actions}
+            />
           </aside>
         )}
 

@@ -85,18 +85,28 @@ html[data-input-modality="pointer"] :focus-visible:not(input):not(textarea):not(
 
 /* 画面上端は一覧と詳細が直接使う。上にバーを置かない。 */
 
-/* 接続と設定は一覧の下端に置く。狭い画面も wide と同じ足元に揃える（上のバーは
-   チャットの高さを奪うため置かない）。狭い画面では親指の届く位置になる。 */
+/* Usage と設定は一覧の下端に置く。狭い画面も wide と同じ足元に揃える（上のバーは
+   チャットの高さを奪うため置かない）。狭い画面では親指の届く位置になる。
+   Usage を広げる行は、この上に重ねる。 */
 .hwc-sidebar-foot {
   flex: none;
+  border-top: 1px solid var(--color-line);
+}
+
+.hwc-foot-row {
   display: flex;
   align-items: center;
-  /* 左に名前と版、右に接続と設定。状態バーの形に揃える。 */
-  justify-content: space-between;
+  /* 左に名前、右に設定。間に Usage（接続が途切れている間は接続の状態）が入る。 */
   gap: var(--space-3);
   /* 下端はホームインジケーターに重ねない。 */
   padding: var(--space-1) var(--space-4) max(var(--space-2), env(safe-area-inset-bottom));
-  border-top: 1px solid var(--color-line);
+}
+
+.hwc-foot-mid {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: flex-end;
 }
 
 .hwc-foot-brand {
@@ -119,15 +129,6 @@ html[data-input-modality="pointer"] :focus-visible:not(input):not(textarea):not(
   /* 同梱フォントの入れ替わり中に字が切れないよう、はみ出しは許す。 */
   overflow: visible;
   color: var(--color-text);
-}
-
-.hwc-foot-rev {
-  overflow: hidden;
-  color: var(--color-neutral);
-  font-family: var(--font-mono);
-  font-weight: 400;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .hwc-foot-actions {
