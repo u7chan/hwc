@@ -15,6 +15,7 @@ const state = {
   focusedPaneId: null,
   activeOrder: [],
   usageProviders: DEFAULT_USAGE_PROVIDERS,
+  usage: [],
   version: 1,
   times: { workingSince: {}, finishedAt: {} },
   workspaces: [],

@@ -13,6 +13,7 @@ import { createRestartHandlers } from "./routes/restart";
 import { createTemplatesHandlers } from "./routes/templates";
 import { createLaunchDefaultsHandlers } from "./routes/launch-defaults";
 import { createUsageProvidersHandlers } from "./routes/usage-providers";
+import { createUsageHandlers } from "./routes/usage";
 import { createStateHandlers } from "./routes/state";
 import { createWorkspacesHandlers } from "./routes/workspaces";
 
@@ -42,6 +43,7 @@ export function createApp(options: CreateAppOptions) {
   const templatesHandlers = createTemplatesHandlers(ctx);
   const launchDefaultsHandlers = createLaunchDefaultsHandlers(ctx);
   const usageProvidersHandlers = createUsageProvidersHandlers(ctx);
+  const usageHandlers = createUsageHandlers(ctx);
   const stateHandlers = createStateHandlers(ctx);
   const workspacesHandlers = createWorkspacesHandlers(ctx);
 
@@ -70,6 +72,8 @@ export function createApp(options: CreateAppOptions) {
       .get("/api/launch-defaults", launchDefaultsHandlers.get)
       .put("/api/launch-defaults", requireJson, launchDefaultsHandlers.put)
       .put("/api/usage-providers", requireJson, usageProvidersHandlers.put)
+      // 利用枠の取得を頼む契機だけを受ける。取得の間隔は BFF が守り、結果は SSE の状態で配る。
+      .post("/api/usage/refresh", requireJson, usageHandlers.refresh)
       // 作成ダイアログと設定画面が、CLI の無いエージェントを選べなくするために引く。
       .get("/api/agents", agentInstallsHandlers.get)
       // 設定画面のエージェント詳細に出す、その CLI がグローバルに認識するスキル。

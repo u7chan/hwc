@@ -20,6 +20,7 @@ const state = (paneIds: string[]): AppState => ({
   focusedPaneId: paneIds[0] ?? null,
   activeOrder: [],
   usageProviders: DEFAULT_USAGE_PROVIDERS,
+  usage: [],
   version: 1,
   times: NO_TIMES,
   workspaces: [

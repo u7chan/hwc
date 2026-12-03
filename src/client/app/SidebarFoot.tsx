@@ -3,13 +3,15 @@ import { useCallback, useId, useRef, useState } from "preact/hooks";
 import { ConnectionChip } from "../ConnectionChip";
 import type { ConnectionStatus } from "../connection";
 import { ChevronUpIcon } from "../icons";
-import { UsageItems, UsageRows, UsageSheet } from "../UsageView";
-import type { ProviderUsage } from "../usage";
+import type { ProviderUsage } from "../../shared/usage";
+import { UsageFooter, UsageItems, UsageRows, UsageSheet } from "../UsageView";
 import { FooterBrand } from "./Placeholders";
 
 type Props = {
   usage: ProviderUsage[];
   now: number;
+  refreshing: boolean;
+  onRefreshUsage: () => void;
   wide: boolean;
   connection: ConnectionStatus;
   actions: ComponentChildren;
@@ -44,6 +46,12 @@ export function SidebarFoot(props: Props) {
         >
           <div>
             <UsageRows providers={props.usage} now={props.now} />
+            <UsageFooter
+              providers={props.usage}
+              now={props.now}
+              refreshing={props.refreshing}
+              onRefresh={props.onRefreshUsage}
+            />
           </div>
         </div>
       ) : null}
@@ -64,7 +72,7 @@ export function SidebarFoot(props: Props) {
               data-open={wide && expanded ? "true" : undefined}
               onClick={() => (wide ? setExpanded((open) => !open) : setSheetOpen(true))}
             >
-              <UsageItems providers={props.usage} />
+              <UsageItems providers={props.usage} now={props.now} />
               {wide ? (
                 <span class="hwc-usage-chevron">
                   <ChevronUpIcon />
@@ -81,6 +89,8 @@ export function SidebarFoot(props: Props) {
         <UsageSheet
           providers={props.usage}
           now={props.now}
+          refreshing={props.refreshing}
+          onRefresh={props.onRefreshUsage}
           onClose={closeSheet}
           returnFocus={returnFocus}
         />

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { ProviderUsage } from "../../shared/usage";
 import { DEFAULT_USAGE_PROVIDERS } from "../../shared/usage-providers";
 import type { AgentStatus, HerdrSnapshot } from "./contract";
 import { createBranchReader, type GitClient } from "../git";
@@ -1161,4 +1162,40 @@ test("背景タスク数は公開する直前にペインへ足し、0 になっ
   store.republish();
 
   expect(store.get()?.workspaces[0]?.tabs[0]?.panes[1]?.backgroundTasks).toBeUndefined();
+});
+
+test("fetched usage rides on the state and a result that arrives later is shared as a new version", async () => {
+  let usage: ProviderUsage[] = [];
+  let loads = 0;
+  const store = createStateStore({
+    load: async () => {
+      loads += 1;
+      return snapshot;
+    },
+    usage: { get: () => usage },
+  });
+  const seen: Array<{ agents: string[]; version: number; observed: boolean }> = [];
+  store.onChange((state, observed) =>
+    seen.push({ agents: state.usage.map((item) => item.agent), version: state.version, observed }),
+  );
+  // 最初の公開より前の配り直しは何もしない。値は最初の公開に載る。
+  expect(store.republish()).toBeNull();
+  usage = [{ agent: "codex", failed: false, reading: null }];
+  await store.refresh();
+
+  usage = [...usage, { agent: "claude", failed: true, reading: null }];
+  store.republish();
+  store.republish();
+
+  expect(loads).toBe(1);
+  expect(seen).toEqual([
+    { agents: ["codex"], version: 1, observed: false },
+    { agents: ["codex", "claude"], version: 2, observed: false },
+  ]);
+});
+
+test("the state carries no usage until something is fetched", async () => {
+  const store = createStateStore({ load: async () => snapshot });
+  await store.refresh();
+  expect(store.get()?.usage).toEqual([]);
 });

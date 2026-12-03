@@ -1,0 +1,33 @@
+import { useEffect, useState } from "preact/hooks";
+import type { UsageRefreshMode } from "../../../shared/usage";
+import { requestUsageRefresh } from "../../requests/settings";
+
+// 取得を頼む契機は client が決め、BFF は間隔を守って取るだけ（docs/adr/usage-sources.md）。
+// ここで持つのは、接続したとき・画面が見える状態へ戻ったときの自動と、呼び出し側が頼む分。
+export function useUsageRefresh(live: boolean): {
+  refreshing: boolean;
+  refresh: (mode: UsageRefreshMode) => Promise<void>;
+} {
+  const [refreshing, setRefreshing] = useState(false);
+
+  const refresh = async (mode: UsageRefreshMode) => {
+    setRefreshing(true);
+    await requestUsageRefresh(mode);
+    setRefreshing(false);
+  };
+
+  useEffect(() => {
+    if (live) void requestUsageRefresh("auto");
+  }, [live]);
+
+  useEffect(() => {
+    if (!live) return;
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void requestUsageRefresh("auto");
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [live]);
+
+  return { refreshing, refresh };
+}

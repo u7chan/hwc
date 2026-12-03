@@ -46,6 +46,7 @@ function app(...workspaces: WorkspaceState[]): AppState {
     focusedPaneId: null,
     activeOrder: [],
     usageProviders: DEFAULT_USAGE_PROVIDERS,
+    usage: [],
     version: 1,
     workspaces,
     times: NO_TIMES,

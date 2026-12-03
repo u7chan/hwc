@@ -21,6 +21,7 @@ import {
 } from "../../shared/notifications";
 import { parseRestartSettings, type RestartSettings } from "../../shared/restart";
 import { parseTemplates, type Template } from "../../shared/templates";
+import type { UsageRefreshMode } from "../../shared/usage";
 import type { UsageAgent } from "../../shared/usage-providers";
 import { type BodyResponse, client, paneParam, toErrorText } from "../api";
 
@@ -356,5 +357,15 @@ export async function saveUsageProvider(agent: UsageAgent, enabled: boolean): Pr
     return response.ok;
   } catch {
     return false;
+  }
+}
+
+// 取得の依頼を送るだけ。応答は状態ではなく、値は SSE で届く。間隔内なら BFF が何もしない。
+// 失敗は握る。取れなくても、今の値が出続けるだけで、画面から直せることが無い。
+export async function requestUsageRefresh(mode: UsageRefreshMode): Promise<void> {
+  try {
+    await client.api.usage.refresh.$post({ json: { mode } });
+  } catch {
+    // 次の契機でもう一度頼む。
   }
 }

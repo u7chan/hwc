@@ -27,6 +27,7 @@ const state = (workspaces: { id: string; paneIds: string[] }[]): AppState => ({
   focusedPaneId: null,
   activeOrder: [],
   usageProviders: DEFAULT_USAGE_PROVIDERS,
+  usage: [],
   version: 1,
   times: NO_TIMES,
   workspaces: workspaces.map((workspace) => ({
