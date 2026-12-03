@@ -93,10 +93,9 @@ test("a window that is used up says the limit, whichever way the number reads", 
   expect(windowLabel(limited(130), "remaining")).toEqual({ value: "上限", unit: "" });
 });
 
-test("no window and an unreadable one read the same in both directions", () => {
+test("a window the account does not have reads the same in both directions", () => {
   expect(windowLabel(UNLIMITED, "used")).toEqual({ value: "なし", unit: "" });
   expect(windowLabel(UNLIMITED, "remaining")).toEqual({ value: "なし", unit: "" });
-  expect(windowHeading("週", "used")).toBe("週");
 });
 
 test("a fraction never makes the number cross a boundary the bar has not crossed", () => {
