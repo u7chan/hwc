@@ -9,9 +9,10 @@ import type {
   ChatSnapshot,
   ChatUsage,
 } from "../server/chat/contract";
-import type { AgentStatus } from "../server/herdr/state";
+import type { AgentStatus, PaneState } from "../server/herdr/state";
 import { messageFileLabel } from "../shared/message-files";
-export { newSessionSnapshot } from "../shared/new-session";
+import { newSessionSnapshot } from "../shared/new-session";
+export { newSessionSnapshot };
 import { CHAT_POLL_ACTIVE_MS, CHAT_POLL_IDLE_MS, readChat } from "./requests/chat";
 import { chatFileUrl, previewTextUrl, previewUrl } from "./requests/panes";
 import { MARKDOWN_MAX_LENGTH, markdownImageHrefs } from "./markdown/parse";
@@ -75,6 +76,18 @@ export function pollOnStatusChange(props: {
   // マウント直後とペイン切替直後は、最初の取得と同じ状態でここへ来る。読み直す理由が無い。
   if (props.next === props.last) return "ignore";
   return "load";
+}
+
+// 会話 ID が付く前の表示。描画のたびに作ると、スナップショットを依存にする効果が毎回走る。
+export const EMPTY_CHAT: ChatSnapshot = newSessionSnapshot(null);
+
+// 会話 ID はまだ無いが、最初のターンで付く見込みのペイン。hwc が起動した Codex だけが
+// 当てはまり、起動直後を空の会話で出す。外で起動した Codex は会話 ID が付かないまま
+// なので、端末出力のままにする（docs/adr/codex-integration.md）。
+export function awaitsFirstTurn(
+  pane: Pick<PaneState, "agent" | "chat" | "launchedByHwc">,
+): boolean {
+  return pane.agent === "codex" && !pane.chat && pane.launchedByHwc === true;
 }
 
 export type PaneBody =

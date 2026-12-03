@@ -13,6 +13,9 @@ export type PaneState = {
   agentStatus: AgentStatus;
   focused: boolean;
   chat: boolean;
+  // hwc が agent.start で起動したエージェントのペイン。Herdr のエージェント名から導く。
+  // 外で起動したエージェントとは、会話 ID が報告されるかの見込みが違う。偽のときは省く。
+  launchedByHwc?: true;
   // Herdr の snapshot に無い。ターンを終えた後も CLI の中で走っている背景タスクの数で、
   // BFF が画面から読んで足す。0 のときは省く。
   backgroundTasks?: number;

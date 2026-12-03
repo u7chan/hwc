@@ -21,8 +21,10 @@ import {
 } from "./attachments";
 import {
   agentInfo,
+  awaitsFirstTurn,
   cacheView,
   contextMeter,
+  EMPTY_CHAT,
   isPendingConfirmed,
   latestUserAt,
   newSessionPending,
@@ -252,7 +254,11 @@ export function PaneDetail(props: PaneDetailProps) {
   // セルに出しても GET は 1 回で、可視復帰で更新された値がそのままチップにも出る。
   const pullRequest = usePullRequest(context.workspaceId, branch, sync?.upstreamBranch ?? null);
   const resetting = sessionReset !== null && newSessionPending(sessionReset, serverSnapshot);
-  const snapshot = resetting ? newSessionSnapshot(serverSnapshot) : serverSnapshot;
+  // 会話 ID が付く前の Codex は、読み取りの口が無い。空の会話を出す（awaitsFirstTurn）。
+  const chatToStart = awaitsFirstTurn(pane);
+  const snapshot = resetting
+    ? newSessionSnapshot(serverSnapshot)
+    : (serverSnapshot ?? (chatToStart ? EMPTY_CHAT : null));
   const replying = pane.agentStatus === "working";
   // 送った本文や ask_user の回答を、ポーリングが返すまでの控えとして積む。入力欄からの送信と、
   // 会話の行から送る依頼で形を揃える。
@@ -305,7 +311,7 @@ export function PaneDetail(props: PaneDetailProps) {
     return result;
   };
   const normalBody = paneBody({
-    chat: pane.chat || resetting,
+    chat: pane.chat || chatToStart || resetting,
     blocked,
     failed: chatFailed && !resetting,
     snapshot,
@@ -962,7 +968,7 @@ export function PaneDetail(props: PaneDetailProps) {
           onToggle: () => toggleTree(false),
         }}
         terminal={
-          pane.chat
+          pane.chat || chatToStart
             ? {
                 active: terminalShown,
                 onToggle: terminalShown ? showConversation : () => setTerminalChosen(true),

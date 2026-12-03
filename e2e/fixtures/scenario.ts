@@ -154,6 +154,17 @@ const CLAUDE_START_SCREEN = `
 ────────────────────────────────────────
   ⏵⏵ auto mode on (shift+tab to cycle)
 `;
+// 起動直後の Codex。起動アニメーション（点字）と入力欄の例が、端末出力としてそのまま出ることを確かめる。
+const CODEX_START_SCREEN = `
+⠁⠂⠄⡀  ⠁⠂⠄⡀  ⠁⠂⠄⡀
+⣿⣿⣿⡇  ⣿⣿⣿⡇  ⣿⣿⣿⡇
+⠈⠙⠛⠃  ⠈⠙⠛⠃  ⠈⠙⠛⠃
+
+› Ask Codex to do anything
+
+  demo-model max · ~/work/acme-dashboard/scratch
+  ← for agents · ? for shortcuts
+`;
 // 段階の判定に必要な版（docs/adr/claude-integration.md）。実物と同じく、すべての entry が版を持つ。
 export const CLAUDE_VERSION = "2.1.328";
 
@@ -1322,6 +1333,17 @@ export async function createScenario(root: string): Promise<Scenario> {
         },
       },
       {
+        pane_id: "w3:p13",
+        workspace_id: "w3",
+        tab_id: "w3:t1",
+        cwd: scratch,
+        label: "codex-outside",
+        agent_status: "idle",
+        focused: false,
+        // hwc の外で起動した Codex は、最初のターンを過ぎても会話 ID が付かない。
+        agent_session: null,
+      },
+      {
         pane_id: "w5:p1",
         workspace_id: "w5",
         tab_id: "w5:t1",
@@ -1405,13 +1427,22 @@ export async function createScenario(root: string): Promise<Scenario> {
         agent: "claude",
         terminal_title_stripped: "docs",
       },
-      ...["w3:p2", "w3:p3", "w3:p4"].map((pane_id) => ({
+      ...["w3:p2", "w3:p3"].map((pane_id) => ({
         pane_id,
         workspace_id: "w3",
         cwd: scratch,
         agent: "codex",
         terminal_title_stripped: "scratch",
       })),
+      // hwc の agent.start が付けた名前（agentNameForPane）。会話 ID が付く前でも会話から始まる。
+      {
+        pane_id: "w3:p4",
+        workspace_id: "w3",
+        cwd: scratch,
+        agent: "codex",
+        name: "hwc-w3-p4",
+        terminal_title_stripped: "scratch",
+      },
       {
         pane_id: "w4:p1",
         workspace_id: "w4",
@@ -1482,6 +1513,15 @@ export async function createScenario(root: string): Promise<Scenario> {
         agent: "claude",
         terminal_title_stripped: "scratch",
       },
+      // 名前が hwc の付けるものでない（agent.start 以外で起動した）Codex。
+      {
+        pane_id: "w3:p13",
+        workspace_id: "w3",
+        cwd: scratch,
+        agent: "codex",
+        name: "codex",
+        terminal_title_stripped: "scratch",
+      },
     ],
   };
 
@@ -1500,7 +1540,7 @@ export async function createScenario(root: string): Promise<Scenario> {
       "w1:p5": "$ echo done\ndone\n$",
       "w3:p2": FOLDER_TRUST_SCREEN,
       "w3:p3": FOLDER_TRUST_SCREEN,
-      "w3:p4": "› Ask Codex to do anything\n",
+      "w3:p4": CODEX_START_SCREEN,
       "w3:p5": PI_TRUST_SCREEN,
       "w3:p6": "> \n",
       "w3:p7": AGY_TRUST_SCREEN,
@@ -1509,6 +1549,7 @@ export async function createScenario(root: string): Promise<Scenario> {
       "w3:p10": CODEX_PERMISSION_SCREEN,
       "w3:p11": "› Ask Codex to do anything\n",
       "w3:p12": CLAUDE_START_SCREEN,
+      "w3:p13": "› 前回の続きから進めてください\n\n  作業中の内容は、この端末にだけ出ます。\n",
       "w5:p1": "$ git status\nOn branch feat/plain\nnothing to commit\n$",
       "w5:p2": "› Ask pi to do anything\n",
       "w6:p1": "$ ",

@@ -6,6 +6,7 @@ import { MARKDOWN_MAX_LENGTH } from "./markdown/parse";
 import {
   agentInfo,
   ANSWER_ECHO_GRACE_MS,
+  awaitsFirstTurn,
   answerEchoReleaseAt,
   answerEchoReleased,
   cacheView,
@@ -144,6 +145,19 @@ test("the terminal output is shown until the conversation is readable", () => {
   expect(
     paneBody({ chat: true, blocked: false, failed: true, snapshot: null, showTerminal: false }),
   ).toEqual({ kind: "output" });
+});
+
+test("only a Codex that hwc started and that has no session yet opens on an empty conversation", () => {
+  const codex = { agent: "codex", chat: false, launchedByHwc: true as const };
+  expect(awaitsFirstTurn(codex)).toBe(true);
+  // 会話 ID が付けば、読める会話が正になる。
+  expect(awaitsFirstTurn({ ...codex, chat: true })).toBe(false);
+  // 外で起動した Codex は会話 ID が付かないまま。空の会話にすると、本物の会話を隠す。
+  expect(awaitsFirstTurn({ agent: "codex", chat: false })).toBe(false);
+  // 他のエージェントは、会話 ID の報告が遅れる前提ではない。
+  expect(awaitsFirstTurn({ ...codex, agent: "agy" })).toBe(false);
+  expect(awaitsFirstTurn({ ...codex, agent: "claude" })).toBe(false);
+  expect(awaitsFirstTurn({ ...codex, agent: null })).toBe(false);
 });
 
 test("a chosen terminal view replaces a readable conversation, and only that", () => {

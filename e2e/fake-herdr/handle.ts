@@ -599,6 +599,7 @@ export function createHandle(
             workspace_id: pane.workspace_id,
             cwd: pane.cwd ?? null,
             agent: kind,
+            name,
             terminal_title_stripped: name,
           },
         ];

@@ -1,6 +1,7 @@
 import type { AgentStatus, HerdrAgent, HerdrAgentSession, HerdrSnapshot } from "./contract";
 import { isAbsolute } from "node:path";
 import type { BranchReader, GitClient } from "../git";
+import { isAgentNameForPane } from "./panes";
 import {
   type PaneTimes,
   type PaneTimesFile,
@@ -87,6 +88,7 @@ export function toAppState(
       agentStatus: pane.agent_status ?? "unknown",
       focused: pane.focused ?? false,
       chat: chatSourceOf(pane.agent_session) !== null,
+      ...(isAgentNameForPane(pane.pane_id, agent?.name) ? { launchedByHwc: true as const } : {}),
     });
     panesByTab.set(pane.tab_id, panes);
   }
