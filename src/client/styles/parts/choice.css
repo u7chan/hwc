@@ -5,8 +5,6 @@
   display: grid;
   /* 1fr の最小値は中身の幅。長い名前で列が広がり、横スクロールになるので 0 を下限にする。 */
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  /* 文字の拡大などで 1 枚が伸びても、全カードの高さをそろえる。 */
-  grid-auto-rows: 1fr;
   gap: var(--space-2);
 }
 
@@ -29,9 +27,7 @@
   gap: var(--space-2);
   min-width: 0;
   min-height: var(--tap);
-  /* 縦の余白は 0。名前と理由の 2 行（行間 1.5 で 39px）が --tap の枠に収まり、理由が付いた
-     カードだけ高くならない。行間が余白を兼ねる。 */
-  padding: 0 var(--space-2);
+  padding: var(--space-2);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-control);
   background: transparent;
@@ -116,7 +112,7 @@
 @media (max-width: 480px) {
   .hwc-choice {
     gap: var(--space-1);
-    padding: 0 var(--space-1);
+    padding: var(--space-2) var(--space-1);
   }
 
   /* 入り切らない長い名前は 2 行にして、省略記号で切らない。 */
@@ -127,6 +123,14 @@
 
 .hwc-agent-grid {
   margin-top: var(--space-3);
+  /* 文字の拡大などで 1 枚が伸びても、全カードの高さをそろえる。 */
+  grid-auto-rows: 1fr;
+}
+
+/* 縦余白を残すと、名前と理由の 2 行が --tap に収まらず、理由が付いたカードだけ高くなる。
+   設定のテーマカードは余白を残す。折り返した行の高さが変わるため。 */
+.hwc-agent-grid .hwc-choice {
+  padding-block: 0;
 }
 
 .hwc-choice-icon {
