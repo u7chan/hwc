@@ -4,13 +4,16 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 type SheetProps = {
   label: string;
   onClose: () => void;
+  // 開く直前の activeElement は当てにしない。押してもフォーカスが当たらないブラウザがあり、
+  // 隣のカードから切り替わったときは body になっている。
+  returnFocus: () => void;
   children: ComponentChildren;
 };
 
 // 下から出るシート。showModal で背後（開いたままのメニューを含む）を inert にする。
 // aria-modal だけでは、Shift+Tab で背後のメニュー項目へ抜けて押せてしまう。
 export function Sheet(props: SheetProps) {
-  const { onClose } = props;
+  const { onClose, returnFocus } = props;
   const layer = useRef<HTMLDialogElement>(null);
   const card = useRef<HTMLDivElement>(null);
 
@@ -19,7 +22,6 @@ export function Sheet(props: SheetProps) {
   useLayoutEffect(() => {
     const node = layer.current;
     if (node === null) return;
-    const restore = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     node.showModal();
     card.current?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
@@ -35,11 +37,9 @@ export function Sheet(props: SheetProps) {
       const inside = node.contains(document.activeElement);
       // modal のままだと背後が inert で、戻したいフォーカスが入らない。
       node.close();
-      if (inside || document.activeElement === document.body) {
-        restore?.focus({ preventScroll: true });
-      }
+      if (inside || document.activeElement === document.body) returnFocus();
     };
-  }, [onClose]);
+  }, [onClose, returnFocus]);
 
   return createPortal(
     <dialog

@@ -50,10 +50,11 @@ export function GitHubMenu(props: GitHubMenuProps) {
   const focusFirst = useRef(false);
   const flyoutId = useId();
 
+  const focusItem = useCallback(() => item.current?.focus({ preventScroll: true }), []);
   const close = useCallback(() => {
     setOpen(false);
-    item.current?.focus({ preventScroll: true });
-  }, []);
+    focusItem();
+  }, [focusItem]);
   const dismiss = useCallback(() => setOpen(false), []);
   const focusFlyout = () =>
     document
@@ -148,7 +149,7 @@ export function GitHubMenu(props: GitHubMenuProps) {
           ))}
         </Flyout>
       ) : (
-        <Sheet label="GitHub" onClose={dismiss}>
+        <Sheet label="GitHub" onClose={dismiss} returnFocus={focusItem}>
           <div class="hwc-sheet-head">
             <GitHubIcon size={16} />
             <span>GitHub</span>
