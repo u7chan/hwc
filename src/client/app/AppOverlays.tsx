@@ -3,7 +3,8 @@ import { CloseConfirm } from "../CloseConfirm";
 import { CloseSpaceConfirm } from "../CloseSpaceConfirm";
 import { CreatePane } from "../CreatePane";
 import { DragGhost } from "../DragGhost";
-import { ArrowUpIcon, ChevronRightIcon, GitHubIcon, TrashIcon, WorktreeIcon } from "../icons";
+import { GitHubMenu } from "../GitHubMenu";
+import { ArrowUpIcon, ChevronRightIcon, TrashIcon, WorktreeIcon } from "../icons";
 import { ImageViewer } from "../ImageViewer";
 import { Menu } from "../Menu";
 import { PaneMenu } from "../PaneMenu";
@@ -55,6 +56,7 @@ export type RemovingOverlay = {
 export type ClosingSpaceOverlay = { flow: ConfirmFlow<ClosingSpace> };
 
 export type AppOverlaysProps = {
+  wide: boolean;
   dragging: { paneId: string; target: DropTarget | null } | null;
   draggingLabel: string;
   menu: MenuOverlay;
@@ -73,6 +75,7 @@ export type AppOverlaysProps = {
 
 export function AppOverlays(props: AppOverlaysProps) {
   const {
+    wide,
     dragging,
     draggingLabel,
     menu,
@@ -130,19 +133,6 @@ export function AppOverlays(props: AppOverlaysProps) {
               {menu.pullRequest === null && menu.repoUrl === null ? null : (
                 <>
                   <hr class="hwc-menu-separator" />
-                  {menu.repoUrl === null ? null : (
-                    <a
-                      class="hwc-menu-item"
-                      role="menuitem"
-                      href={menu.repoUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={menu.close}
-                    >
-                      <GitHubIcon size={14} />
-                      リポジトリを GitHub で開く
-                    </a>
-                  )}
                   {menu.pullRequest === null ? null : (
                     <a
                       class="hwc-menu-item"
@@ -155,6 +145,16 @@ export function AppOverlays(props: AppOverlaysProps) {
                       <ChevronRightIcon size={14} />
                       PR #{menu.pullRequest.number} を開く
                     </a>
+                  )}
+                  {menu.repoUrl === null ? null : (
+                    // 退場中に同じメニューを開き直すと Menu は作り直されない。開閉のたびに
+                    // 作り直し、隣のカードやシートの開閉を次のオープンへ持ち越さない。
+                    <GitHubMenu
+                      key={operation.open ? "open" : "closed"}
+                      repoUrl={menu.repoUrl}
+                      wide={wide}
+                      onNavigate={menu.close}
+                    />
                   )}
                 </>
               )}
