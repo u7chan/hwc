@@ -33,6 +33,7 @@ import {
 import { createRestartSettingsFile, createRestartSettingsStore } from "./server/restart";
 import { createTemplatesFile, createTemplatesStore } from "./server/templates";
 import { createLaunchDefaultsFile, createLaunchDefaultsStore } from "./server/launch-defaults";
+import { createUsageProvidersFile, createUsageProvidersStore } from "./server/usage-providers";
 import { createActiveOrderFile, createActiveOrderStore } from "./server/active-order";
 import index from "../index.html";
 
@@ -67,6 +68,7 @@ const discordSender = createDiscordSender({
 const restartSettings = createRestartSettingsStore(createRestartSettingsFile(stateRoot));
 const templates = createTemplatesStore(createTemplatesFile(stateRoot));
 const launchDefaults = createLaunchDefaultsStore(createLaunchDefaultsFile(stateRoot));
+const usageProviders = createUsageProvidersStore(createUsageProvidersFile(stateRoot));
 
 // 通知は状態の publish を購読する。startStateSync より先に張り、購読後の最初の publish を
 // 「送らない基準」として受け取る。
@@ -117,6 +119,7 @@ const app = createApp({
   restartSettings,
   templates,
   launchDefaults,
+  usageProviders,
   activeOrder,
   // E2E 専用。実ホームのスキルを画面に出さず、架空のホームを読む（docs/e2e.md）。
   skillsHome: process.env.HWC_SKILLS_HOME,

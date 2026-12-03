@@ -1,5 +1,6 @@
 import type { ConnectionStatus } from "../connection";
 import type { ModelLabels } from "../../shared/agents";
+import type { UsageProviders } from "../../shared/usage-providers";
 import {
   AgentGlyphIcon,
   BellIcon,
@@ -11,6 +12,7 @@ import {
   ReloadIcon,
   TemplateIcon,
   ThemeIcon,
+  UsageIcon,
 } from "../icons";
 import type { ThemePreference } from "../theme";
 import type { LiveUpdateInterval } from "../live-update";
@@ -32,6 +34,7 @@ type SettingsIndexProps = {
   theme: ThemePreference;
   split: boolean;
   liveUpdate: LiveUpdateInterval;
+  usage: UsageProviders | null;
   connection: ConnectionStatus;
   revision: string | null;
   current: SettingsCategoryId | null;
@@ -53,6 +56,8 @@ function CategoryIcon(props: { id: SettingsCategoryId }) {
       return <TemplateIcon size={20} />;
     case "notifications":
       return <BellIcon size={20} />;
+    case "usage":
+      return <UsageIcon size={20} />;
     case "restart":
       return <ReloadIcon size={20} />;
     case "connection":
@@ -116,6 +121,7 @@ export function SettingsIndex(props: SettingsIndexProps) {
     templates: summary.templates,
     notifications: summary.notifications,
     restart: summary.restart,
+    usage: props.usage,
     launchDefaults: summary.launchDefaults,
     installs,
     modelLabels: props.labels,

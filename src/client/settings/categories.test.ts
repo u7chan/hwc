@@ -17,6 +17,7 @@ const loaded = {
   templates: 3,
   notifications: true,
   restart: true,
+  usage: { claude: true, codex: false, opencode: true, agy: true },
   modelLabels: null,
   installs: null,
   launchDefaults: {
@@ -36,6 +37,8 @@ test("each row shows the current value without opening the screen", () => {
   expect(settingsCategoryValue("templates", loaded)).toBe("3 件");
   expect(settingsCategoryValue("notifications", loaded)).toBe("オン");
   expect(settingsCategoryValue("notifications", { ...loaded, notifications: false })).toBe("オフ");
+  expect(settingsCategoryValue("usage", loaded)).toBe("3 / 4");
+  expect(settingsCategoryValue("usage", { ...loaded, usage: null })).toBeNull();
   expect(settingsCategoryValue("restart", loaded)).toBe("設定済み");
   expect(settingsCategoryValue("restart", { ...loaded, restart: false })).toBe("未設定");
   expect(settingsCategoryValue("connection", loaded)).toBe("接続済み");
@@ -88,6 +91,7 @@ test("rows are split into the settings you change, the agents, and the app state
     "live",
     "templates",
     "notifications",
+    "usage",
     "restart",
     "agent-pi",
     "agent-claude",
@@ -97,7 +101,7 @@ test("rows are split into the settings you change, the agents, and the app state
     "connection",
     "build",
   ]);
-  expect(SETTINGS_CATEGORIES.filter((category) => category.group === "settings")).toHaveLength(6);
+  expect(SETTINGS_CATEGORIES.filter((category) => category.group === "settings")).toHaveLength(7);
   expect(SETTINGS_CATEGORIES.filter((category) => category.group === "agents")).toHaveLength(5);
   expect(SETTINGS_CATEGORIES.filter((category) => category.group === "app")).toHaveLength(2);
 });

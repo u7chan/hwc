@@ -426,6 +426,7 @@ export type TestAppOptions = {
     | "restartSettings"
     | "restart"
     | "launchDefaults"
+    | "usageProviders"
     | "activeOrder"
     | "homeDirectory"
     | "skillsHome"

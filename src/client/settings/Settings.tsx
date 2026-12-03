@@ -5,6 +5,7 @@ import type { CodeFontSize } from "../code-font-size";
 import type { FileTreeIcons, FileTreeSize } from "../file-tree-display";
 import type { FileTreeSide } from "../file-tree-side";
 import { type ModelLabels, supportsAgentSkills } from "../../shared/agents";
+import type { UsageAgent, UsageProviders } from "../../shared/usage-providers";
 import { useModelLabels } from "../launch-candidates";
 import { ChevronLeftIcon, CloseIcon } from "../icons";
 import type { LiveUpdateInterval } from "../live-update";
@@ -23,6 +24,7 @@ import { agentOfCategory, settingsCategoryLabel, type SettingsCategoryId } from 
 import { AgentSettings } from "./AgentSettings";
 import { AgentSkills } from "./AgentSkills";
 import { TemplateSettings } from "./TemplateSettings";
+import { UsageSettings } from "./UsageSettings";
 
 type SettingsProps = {
   theme: ThemePreference;
@@ -39,6 +41,8 @@ type SettingsProps = {
   onTreeIconsChange: (icons: FileTreeIcons) => void;
   codeSize: CodeFontSize;
   onCodeSizeChange: (size: CodeFontSize) => void;
+  usageProviders: UsageProviders | null;
+  onUsageProviderChange: (agent: UsageAgent, enabled: boolean) => Promise<boolean>;
   revision: string | null;
   connection: ConnectionStatus;
   wide: boolean;
@@ -80,6 +84,10 @@ function section(
       );
     case "notifications":
       return <NotificationSettings onSaved={callbacks.onSaved} />;
+    case "usage":
+      return (
+        <UsageSettings providers={props.usageProviders} onChange={props.onUsageProviderChange} />
+      );
     case "restart":
       return <RestartSettings onSaved={callbacks.onSaved} />;
     case "connection":
@@ -200,6 +208,7 @@ export function Settings(props: SettingsProps) {
       theme={props.theme}
       split={props.splitPrefs.autoSplit}
       liveUpdate={props.liveUpdate}
+      usage={props.usageProviders}
       connection={props.connection}
       revision={props.revision}
       current={active}

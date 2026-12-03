@@ -28,6 +28,7 @@ import {
 } from "../restart";
 import { createTemplatesStore, type TemplatesStore } from "../templates";
 import { createLaunchDefaultsStore, type LaunchDefaultsStore } from "../launch-defaults";
+import { createUsageProvidersStore, type UsageProvidersStore } from "../usage-providers";
 import { defaultPreviewRoots } from "../message-files";
 import { type AgentInstallReader, createAgentInstallReader } from "../agent-installs";
 import type { AgentModelsClient } from "../agent-models";
@@ -106,6 +107,7 @@ export type CreateAppOptions = {
   editMarkerTimeoutMs?: number;
   templates?: TemplatesStore;
   launchDefaults?: LaunchDefaultsStore;
+  usageProviders?: UsageProvidersStore;
   // アクティブ一覧の並び。全端末で共有するので BFF が状態ディレクトリに持つ。
   activeOrder?: ActiveOrderStore;
   // 設定画面の候補を読むディレクトリ。
@@ -148,6 +150,7 @@ export function createAppContext(options: CreateAppOptions) {
     editMarkerTimeoutMs = 10_000,
     templates = createTemplatesStore({ read: () => null, write: () => {} }),
     launchDefaults = createLaunchDefaultsStore({ read: () => null, write: () => {} }),
+    usageProviders = createUsageProvidersStore({ read: () => null, write: () => {} }),
     activeOrder = createActiveOrderStore({ read: () => null, write: () => {} }),
     homeDirectory = homedir(),
     skillsHome = homeDirectory,
@@ -257,6 +260,7 @@ export function createAppContext(options: CreateAppOptions) {
     editMarkerTimeoutMs,
     templates,
     launchDefaults,
+    usageProviders,
     activeOrder,
     homeDirectory,
     skillsHome,

@@ -865,6 +865,18 @@ export function ClockIcon({ size = 20 }: IconProps) {
   );
 }
 
+// 足元の Usage の 1 行と同じ、上下 2 本の棒。
+export function UsageIcon({ size = 20 }: IconProps) {
+  return (
+    <Svg size={size}>
+      <rect x="3.5" y="5.5" width="17" height="4" rx="2" />
+      <rect x="3.5" y="14.5" width="17" height="4" rx="2" />
+      <path d="M6.5 7.5h6" />
+      <path d="M6.5 16.5h3" />
+    </Svg>
+  );
+}
+
 // 減っていく残り時間。ClockIcon は時刻や経過にも読めて、カウントダウンに見えない。
 export function TimerIcon({ size = 20 }: IconProps) {
   return (

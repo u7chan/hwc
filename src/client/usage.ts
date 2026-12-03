@@ -1,6 +1,5 @@
-import { AGENT_LABELS, type AgentKind } from "../shared/agents";
-
-export type UsageAgent = Extract<AgentKind, "claude" | "codex" | "opencode" | "agy">;
+import { AGENT_LABELS } from "../shared/agents";
+import type { UsageAgent, UsageProviders } from "../shared/usage-providers";
 
 // percent は使った量（0〜100）。resetsAt はエポックミリ秒。
 // unlimited は、そのアカウントに枠そのものが無い（例: Codex の 5 時間枠）。
@@ -24,6 +23,15 @@ const DAY_MINUTES = 24 * HOUR_MINUTES;
 // 購読しているのは OpenCode 本体ではなく Go プランなので、枠の名前はプラン名で出す。
 export function usageName(agent: UsageAgent): string {
   return agent === "opencode" ? "OpenCode Go" : AGENT_LABELS[agent];
+}
+
+// 設定を読めていない間は何も出さない。読めるまでの間に、切ったプロバイダーが一瞬出るよりよい。
+export function visibleUsage(
+  providers: ProviderUsage[],
+  enabled: UsageProviders | null,
+): ProviderUsage[] {
+  if (enabled === null) return [];
+  return providers.filter((usage) => enabled[usage.agent]);
 }
 
 export function windowLevel(window: UsageWindow): WindowLevel {

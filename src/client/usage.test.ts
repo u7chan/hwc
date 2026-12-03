@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import {
+  dummyUsage,
   remainingText,
   usageName,
+  visibleUsage,
   windowFill,
   windowLabel,
   windowLevel,
@@ -82,4 +84,20 @@ test("OpenCode is named by the plan that is metered", () => {
   expect(usageName("opencode")).toBe("OpenCode Go");
   expect(usageName("claude")).toBe("Claude");
   expect(usageName("agy")).toBe("Antigravity");
+});
+
+test("a provider that is turned off leaves the footer, and the rest keep their order", () => {
+  const all = dummyUsage(NOW);
+  const enabled = { claude: true, codex: false, opencode: true, agy: true };
+  expect(visibleUsage(all, enabled).map((usage) => usage.agent)).toEqual(
+    all.map((usage) => usage.agent).filter((agent) => agent !== "codex"),
+  );
+});
+
+test("nothing is shown while the settings are unread, and nothing when every provider is off", () => {
+  const all = dummyUsage(NOW);
+  expect(visibleUsage(all, null)).toEqual([]);
+  expect(visibleUsage(all, { claude: false, codex: false, opencode: false, agy: false })).toEqual(
+    [],
+  );
 });
