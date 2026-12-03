@@ -694,3 +694,30 @@ test("a Yes read only after the time limit still sends no Enter", async () => {
   expect(await client.accept(claudePane, first.id)).toBe("unconfirmed");
   expect(calls).toEqual([{ keys: ["down"] }]);
 });
+
+test("a Yes read that wins over a late timer but finishes past the limit sends no Enter", async () => {
+  let clock = 0;
+  let screen = CLAUDE_TRUST_SCREEN;
+  const calls: unknown[] = [];
+  const client = createFolderTrust(
+    {
+      read: async (options) => {
+        // タイマーが鳴る前に返るが、返った時点では期限を過ぎている読み取り。
+        if (screen === CLAUDE_TRUST_FOCUSED_SCREEN) clock += 2_150;
+        return { paneId: options.paneId, text: screen, truncated: false, revision: 0 };
+      },
+      sendKeys: async (options) => {
+        calls.push({ keys: options.keys });
+        screen = CLAUDE_TRUST_FOCUSED_SCREEN;
+      },
+      confirmFolderTrust: async (options) => {
+        calls.push({ confirm: options });
+      },
+    },
+    { now: () => clock, pollIntervalMs: 1, focusTimeoutMs: 2_000 },
+  );
+  const first = await client.inspect(claudePane);
+  if (first?.kind !== "folder-trust") throw new Error("missing confirmation");
+  expect(await client.accept(claudePane, first.id)).toBe("unconfirmed");
+  expect(calls).toEqual([{ keys: ["down"] }]);
+});

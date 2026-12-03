@@ -225,8 +225,9 @@ export type FolderTrust = ReturnType<typeof createFolderTrust>;
 
 export function createFolderTrust(
   panes: Pick<PaneClient, "read" | "sendKeys" | "confirmFolderTrust">,
-  options: { pollIntervalMs?: number; focusTimeoutMs?: number } = {},
+  options: { now?: () => number; pollIntervalMs?: number; focusTimeoutMs?: number } = {},
 ) {
+  const now = options.now ?? Date.now;
   const pollIntervalMs = options.pollIntervalMs ?? FOCUS_POLL_INTERVAL_MS;
   const focusTimeoutMs = options.focusTimeoutMs ?? FOCUS_TIMEOUT_MS;
   const observations = new Map<string, Observation>();
@@ -302,14 +303,15 @@ export function createFolderTrust(
   };
 
   const waitForTrustFocus = async (paneId: string, directory: string): Promise<boolean> => {
-    const deadline = Date.now() + focusTimeoutMs;
+    const deadline = now() + focusTimeoutMs;
     for (;;) {
-      const remaining = deadline - Date.now();
+      const remaining = deadline - now();
       if (remaining <= 0) return false;
       const read = await readWithin(paneId, remaining);
+      // タイマーは遅れて発火し得るので、競争に勝った読み取りでも期限を過ぎていれば使わない。
+      if (now() >= deadline) return false;
       const parsed = read === null || read.truncated ? null : readClaudeFolderTrust(read.text);
       if (parsed?.trustFocused) return parsed.directory === directory;
-      if (Date.now() >= deadline) return false;
       await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
     }
   };
