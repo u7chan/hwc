@@ -32,6 +32,8 @@ export function createUsageService(options: {
   // 取得の成否に関わらず、前回の試行の開始時刻から数える。未認証や失敗も間隔に含める。
   const attemptedAt = new Map<UsageAgent, number>();
   const running = new Set<UsageAgent>();
+  // 未導入として値を取り下げた回数。取り下げの前に始まった取得の結果は、あとで届いても載せない。
+  const withdrawals = new Map<UsageAgent, number>();
 
   const store = (agent: UsageAgent, next: ProviderUsage | null) => {
     const before = JSON.stringify(entries.get(agent) ?? null);
@@ -41,6 +43,7 @@ export function createUsageService(options: {
   };
 
   const run = async (agent: UsageAgent, read: UsageReader) => {
+    const started = withdrawals.get(agent) ?? 0;
     let next: ProviderUsage | null;
     try {
       const windows = await read();
@@ -53,8 +56,8 @@ export function createUsageService(options: {
     } finally {
       running.delete(agent);
     }
-    // 取得中に未導入と判定されて取り下げられた値を、遅れて届いた結果で復活させない。
-    store(agent, options.installed()[agent] ? next : null);
+    const withdrawn = (withdrawals.get(agent) ?? 0) !== started || !options.installed()[agent];
+    store(agent, withdrawn ? null : next);
   };
 
   return {
@@ -68,6 +71,7 @@ export function createUsageService(options: {
         // オフにしたプロバイダーは取らない。値と試行時刻は残し、足元は client が隠す。
         if (read === undefined || !enabled[agent]) continue;
         if (!installed[agent]) {
+          withdrawals.set(agent, (withdrawals.get(agent) ?? 0) + 1);
           store(agent, null);
           continue;
         }

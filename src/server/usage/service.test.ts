@@ -194,6 +194,28 @@ test("a read that finishes after the CLI went missing does not bring its value b
   expect(t.changes()).toBe(announced);
 });
 
+test("a read that started before the CLI went missing does not bring its value back after a reinstall", async () => {
+  const gate = deferred<UsageWindows>();
+  let reads = 0;
+  const t = setup({
+    readers: { codex: () => (reads++ === 0 ? Promise.resolve(WINDOWS) : gate.promise) },
+  });
+  t.service.refresh("auto");
+  await settle();
+  t.advance(AUTO_INTERVAL_MS);
+  t.service.refresh("auto");
+  t.setInstalled({ ...INSTALLED, codex: false });
+  t.service.refresh("auto");
+  expect(t.service.get()).toEqual([]);
+  // 取得が終わる前に入れ直されても、取り下げの前に始まった取得の結果は載せない。
+  t.setInstalled(INSTALLED);
+  const announced = t.changes();
+  gate.resolve(WINDOWS);
+  await settle();
+  expect(t.service.get()).toEqual([]);
+  expect(t.changes()).toBe(announced);
+});
+
 test("a request while a read is running joins it instead of starting another", async () => {
   const gate = deferred<UsageWindows>();
   let reads = 0;
