@@ -92,7 +92,7 @@
     --hwc-tabbar-inset: 0px;
   }
 
-  .hwc-sidebar-foot {
+  .hwc-foot-row {
     padding: var(--space-2) var(--space-4) max(var(--space-3), env(safe-area-inset-bottom));
   }
 

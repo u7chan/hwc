@@ -1,0 +1,85 @@
+import type { ComponentChildren } from "preact";
+import { useId, useRef, useState } from "preact/hooks";
+import { ConnectionChip } from "../ConnectionChip";
+import type { ConnectionStatus } from "../connection";
+import { ChevronUpIcon } from "../icons";
+import { UsageItems, UsageRows, UsageSheet } from "../UsageView";
+import type { ProviderUsage } from "../usage";
+import { FooterBrand } from "./Placeholders";
+
+type Props = {
+  usage: ProviderUsage[];
+  now: number;
+  wide: boolean;
+  connection: ConnectionStatus;
+  actions: ComponentChildren;
+};
+
+// 一覧の足元。Usage は広い画面ではその場で行リストを広げ、狭い画面ではシートに出す。
+// 広げた状態とシートの開閉は別の状態にして、窓の幅を変えたときに一方がもう一方を呼び出さない。
+// シートは接続が途切れても閉じない。閉じると、つながり直した時に勝手に開き直す。
+export function SidebarFoot(props: Props) {
+  const { wide } = props;
+  const [expanded, setExpanded] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const strip = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  // 接続が正常でない間は、古いかもしれない値の代わりに接続の状態を見せる。
+  const live = props.connection === "live";
+  const showUsage = live && props.usage.length > 0;
+
+  return (
+    <div class="hwc-sidebar-foot">
+      {showUsage && wide ? (
+        <div
+          id={panelId}
+          class="hwc-usage-panel"
+          data-open={expanded ? "true" : undefined}
+          inert={!expanded}
+        >
+          <div>
+            <UsageRows providers={props.usage} now={props.now} />
+          </div>
+        </div>
+      ) : null}
+      <div class="hwc-foot-row">
+        <span class="hwc-foot-brand">
+          <FooterBrand />
+        </span>
+        <span class="hwc-foot-mid">
+          {showUsage ? (
+            <button
+              ref={strip}
+              type="button"
+              class="hwc-usage-strip"
+              aria-label="Usage"
+              aria-expanded={wide ? expanded : undefined}
+              aria-controls={wide ? panelId : undefined}
+              aria-haspopup={wide ? undefined : "dialog"}
+              data-open={wide && expanded ? "true" : undefined}
+              onClick={() => (wide ? setExpanded((open) => !open) : setSheetOpen(true))}
+            >
+              <UsageItems providers={props.usage} />
+              {wide ? (
+                <span class="hwc-usage-chevron">
+                  <ChevronUpIcon />
+                </span>
+              ) : null}
+            </button>
+          ) : live ? null : (
+            <ConnectionChip status={props.connection} />
+          )}
+        </span>
+        <span class="hwc-foot-actions">{props.actions}</span>
+      </div>
+      {sheetOpen ? (
+        <UsageSheet
+          providers={props.usage}
+          now={props.now}
+          onClose={() => setSheetOpen(false)}
+          returnFocus={() => strip.current?.focus()}
+        />
+      ) : null}
+    </div>
+  );
+}
