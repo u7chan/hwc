@@ -43,16 +43,85 @@ function setup(file: AuthFile = storedFile()) {
   return { auth, clock, advance, lines };
 }
 
-test("a first start makes a six-digit PIN, keeps it in the file and reports it once", () => {
+test("a start without the file has no PIN and makes none, so nobody can log in", () => {
   const file = memoryFile();
   const { auth } = setup(file);
 
-  expect(auth.generatedPin).toMatch(/^\d{6}$/);
-  expect(JSON.parse(file.raw()!)).toMatchObject({ pin: auth.generatedPin });
+  expect(auth.registered()).toBe(false);
+  expect(file.raw()).toBeNull();
+  expect(auth.login("123456")).toEqual({ ok: false, reason: "not_registered" });
+  expect(auth.session("1.abc")).toBeNull();
+});
+
+test("registering keeps the PIN in the file, opens a session and survives a restart", () => {
+  const file = memoryFile();
+  const { auth } = setup(file);
+
+  const result = auth.register("246810");
+
+  expect(result.ok).toBe(true);
+  expect(auth.registered()).toBe(true);
+  expect(auth.session(result.ok ? result.cookie : undefined)).not.toBeNull();
+  expect(JSON.parse(file.raw()!)).toMatchObject({ pin: "246810" });
 
   const restarted = setup(file).auth;
-  expect(restarted.generatedPin).toBeNull();
-  expect(restarted.login(auth.generatedPin!).ok).toBe(true);
+  expect(restarted.registered()).toBe(true);
+  expect(restarted.login("246810").ok).toBe(true);
+});
+
+test("the PIN can be set once; a later attempt neither replaces it nor says what it is", () => {
+  const file = memoryFile();
+  const { auth, advance } = setup(file);
+  auth.register("246810");
+  const stored = file.raw();
+
+  expect(auth.register("135790")).toEqual({ ok: false, reason: "already_registered" });
+
+  expect(file.raw()).toBe(stored);
+  advance(ONE_SECOND);
+  expect(auth.login("246810").ok).toBe(true);
+});
+
+test("a PIN that is not six digits is not registered", () => {
+  const file = memoryFile();
+  const { auth } = setup(file);
+
+  for (const pin of ["", "12345", "1234567", "abcdef", "123456 ", "12 456"]) {
+    expect(auth.register(pin)).toEqual({ ok: false, reason: "invalid_pin" });
+  }
+
+  expect(auth.registered()).toBe(false);
+  expect(file.raw()).toBeNull();
+});
+
+test("a PIN that could not be saved is not registered, and can be tried again", () => {
+  let failing = true;
+  const file = memoryFile();
+  const flaky: AuthFile = {
+    ...file,
+    write: (raw) => {
+      if (failing) throw new Error("disk full");
+      file.write(raw);
+    },
+  };
+  const { auth } = setup(flaky);
+
+  expect(() => auth.register("246810")).toThrow("disk full");
+  expect(auth.registered()).toBe(false);
+  expect(auth.login("246810")).toEqual({ ok: false, reason: "not_registered" });
+
+  failing = false;
+  expect(auth.register("246810").ok).toBe(true);
+});
+
+test("a PIN registered again after the file was deleted does not accept the cookies from before", () => {
+  const before = setup(memoryFile()).auth;
+  const first = before.register("246810");
+
+  const after = setup(memoryFile()).auth;
+  after.register("246810");
+
+  expect(after.session(first.ok ? first.cookie : undefined)).toBeNull();
 });
 
 test("a file that exists but is not usable credentials stops the start without being overwritten", () => {
@@ -65,7 +134,7 @@ test("a file that exists but is not usable credentials stops the start without b
   }
 });
 
-test("a file that cannot be read stops the start, while a missing one is simply created", async () => {
+test("a file that cannot be read stops the start, while a missing one is just unregistered", async () => {
   const root = await mkdtemp(join(tmpdir(), "hwc-auth-"));
   try {
     expect(createAuthFile(root).read()).toBeNull();
@@ -82,10 +151,10 @@ test("the credentials file is created readable by its owner only", async () => {
   const root = await mkdtemp(join(tmpdir(), "hwc-auth-"));
   try {
     const file = createAuthFile(root);
-    createAuth({ file, log: () => {} });
+    createAuth({ file, log: () => {} }).register("246810");
 
     expect((await Bun.file(authPath(root)).stat()).mode & 0o777).toBe(0o600);
-    expect(JSON.parse(file.read()!)).toMatchObject({ pin: expect.stringMatching(/^\d{6}$/) });
+    expect(JSON.parse(file.read()!)).toMatchObject({ pin: "246810" });
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -205,13 +274,24 @@ test("the log records when a login failed or succeeded, never the PIN", () => {
   expect(lines.join("\n")).not.toContain("999999");
 });
 
+test("the log records when the PIN was registered, so a registration nobody made can be noticed", () => {
+  const { auth, lines } = setup(memoryFile());
+
+  auth.register("246810");
+  auth.register("135790");
+
+  expect(lines).toEqual(["auth: pin registered at 2026-12-03T00:00:00.000Z"]);
+  expect(lines.join("\n")).not.toContain("246810");
+  expect(lines.join("\n")).not.toContain("135790");
+});
+
 test("credentials written by a file the owner edited by hand are accepted", async () => {
   const root = await mkdtemp(join(tmpdir(), "hwc-auth-"));
   try {
     await writeFile(authPath(root), JSON.stringify({ pin: "424242", secret: "mine" }));
     const { auth } = setup(createAuthFile(root));
 
-    expect(auth.generatedPin).toBeNull();
+    expect(auth.registered()).toBe(true);
     expect(auth.login("424242").ok).toBe(true);
   } finally {
     await rm(root, { recursive: true, force: true });

@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createStateFile } from "./state-file";
@@ -25,7 +25,7 @@ export function createAuthFile(root: string): AuthFile {
   return {
     path,
     // createStateFile は読めない理由を問わず null を返す。ここで null にするのは「無い」
-    // だけ。読めないファイルを無いものとして作り直すと、PIN と署名鍵が無断で入れ替わる。
+    // だけ。読めないファイルを未登録として扱うと、次の登録で PIN と署名鍵が上書きされる。
     read: () => {
       try {
         return readFileSync(path, "utf8");
@@ -40,14 +40,20 @@ export function createAuthFile(root: string): AuthFile {
 
 export type LoginResult =
   | { ok: true; cookie: string }
-  | { ok: false; reason: "wrong_pin" | "too_fast" };
+  | { ok: false; reason: "wrong_pin" | "too_fast" | "not_registered" };
+
+export type RegisterResult =
+  | { ok: true; cookie: string }
+  | { ok: false; reason: "already_registered" | "invalid_pin" };
 
 // isActive は呼ぶたびに期限を見直す。接続し続ける SSE が、期限が来たところで閉じるために使う。
 export type Session = { isActive: () => boolean };
 
 export type Auth = {
-  // 起動で PIN を作ったときだけ入る。ログに出す側が受け取る。
-  generatedPin: string | null;
+  // PIN が決まっているか。ファイルが無い間は false。
+  registered: () => boolean;
+  // 未登録のときだけ PIN を決める。決めた端末はそのままログインした扱いで Cookie を返す。
+  register: (pin: string) => RegisterResult;
   login: (pin: string) => LoginResult;
   // 署名と期限が有効な Cookie のときだけ返す。
   session: (cookie: string | undefined) => Session | null;
@@ -65,28 +71,43 @@ export function createAuth(options: {
 }): Auth {
   const { file, now = Date.now, monotonic = () => performance.now(), log = console.log } = options;
 
-  // 無いときだけ作る。あるのに読めない・形が違うときは、上書きせずに止める。書けない
-  // ときも throw して止める。PIN を保存できないまま、認証なしや再起動で変わる PIN で動かさない。
+  // 無いときだけ未登録。あるのに読めない・形が違うときは、未登録にせず止める。未登録にすると、
+  // 最初に開いた端末が手で直せるはずの PIN と署名鍵を上書きできる。
   const raw = file.read();
-  const stored = raw === null ? null : parseCredentials(raw);
-  if (raw !== null && stored === null) {
+  let credentials = raw === null ? null : parseCredentials(raw);
+  if (raw !== null && credentials === null) {
     throw new Error(
-      `auth: ${file.path} is not credentials JSON ({"pin":"<6 digits>","secret":"<text>"}). Fix it, or delete it and restart to create new ones`,
+      `auth: ${file.path} is not credentials JSON ({"pin":"<6 digits>","secret":"<text>"}). Fix it, or delete it and restart to register a new PIN`,
     );
   }
-  const credentials = stored ?? generateCredentials();
-  if (stored === null) file.write(JSON.stringify(credentials));
 
-  const sign = (expires: string) =>
-    createHmac("sha256", credentials.secret).update(expires).digest("hex");
+  const sign = (secret: string, expires: string) =>
+    createHmac("sha256", secret).update(expires).digest("hex");
+  const issue = (secret: string, at: number) => {
+    const expires = String(at + SESSION_MAX_AGE_MS);
+    return `${expires}.${sign(secret, expires)}`;
+  };
 
   // 総当たりを遅らせるだけの下限。ロックも失敗回数も持たない。端末ごとには分けない。
   // WSL2 のポート転送越しでは送信元がどの端末も同じに見え得るため。
   let lastAttemptAt: number | null = null;
 
   return {
-    generatedPin: stored === null ? credentials.pin : null,
+    registered: () => credentials !== null,
+    register: (pin) => {
+      // 同期で判定して書くので、同時に来ても決められるのは最初の 1 件だけ。
+      if (credentials !== null) return { ok: false, reason: "already_registered" };
+      if (!PIN_PATTERN.test(pin)) return { ok: false, reason: "invalid_pin" };
+      const next = { pin, secret: randomBytes(32).toString("hex") };
+      // 書けなければ throw する。保存できない PIN を登録済みにすると、再起動で消える。
+      file.write(JSON.stringify(next));
+      credentials = next;
+      const at = now();
+      log(`auth: pin registered at ${new Date(at).toISOString()}`);
+      return { ok: true, cookie: issue(next.secret, at) };
+    },
     login: (pin) => {
+      if (credentials === null) return { ok: false, reason: "not_registered" };
       const tick = monotonic();
       if (lastAttemptAt !== null && tick - lastAttemptAt < MIN_LOGIN_INTERVAL_MS) {
         // 遮断した試行は記録しない。総当たりでは毎秒大量に来てログが埋まる。
@@ -100,15 +121,16 @@ export function createAuth(options: {
         return { ok: false, reason: "wrong_pin" };
       }
       log(`auth: login ok at ${stamp}`);
-      const expires = String(at + SESSION_MAX_AGE_MS);
-      return { ok: true, cookie: `${expires}.${sign(expires)}` };
+      return { ok: true, cookie: issue(credentials.secret, at) };
     },
     session: (cookie) => {
-      if (cookie === undefined) return null;
+      if (credentials === null || cookie === undefined) return null;
       const parts = cookie.split(".");
       const [expires, signature] = parts;
       if (parts.length !== 2 || expires === undefined || signature === undefined) return null;
-      if (!/^\d+$/.test(expires) || !safeEqual(signature, sign(expires))) return null;
+      if (!/^\d+$/.test(expires) || !safeEqual(signature, sign(credentials.secret, expires))) {
+        return null;
+      }
       const expiresAt = Number(expires);
       if (expiresAt <= now()) return null;
       return { isActive: () => expiresAt > now() };
@@ -120,13 +142,6 @@ function safeEqual(a: string, b: string): boolean {
   const left = Buffer.from(a);
   const right = Buffer.from(b);
   return left.length === right.length && timingSafeEqual(left, right);
-}
-
-function generateCredentials(): Credentials {
-  return {
-    pin: String(randomInt(0, 1_000_000)).padStart(6, "0"),
-    secret: randomBytes(32).toString("hex"),
-  };
 }
 
 // PIN はハッシュにしない。6 桁は読み出されたら即割れ、読み出せる相手はそもそも

@@ -45,6 +45,7 @@ export function createApp(options: CreateAppOptions) {
     new Hono()
       // ゲートの外に置く口。Hono は登録順に走り、応答を返した口の後ろには進まない。
       .get("/api/auth/session", authHandlers.session)
+      .post("/api/auth/register", requireJson, authHandlers.register)
       .post("/api/auth/login", requireJson, authHandlers.login)
       // プレビューの HTML は不透明なオリジンで動き、その相対参照の要求には Cookie が付かない。
       // 認証を求めると mock.css などが 401 で落ちる（docs/adr/authentication.md）。

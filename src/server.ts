@@ -146,9 +146,11 @@ console.log(`hwc ready: ${localUrl} (${revision})`);
 if (server.hostname === "0.0.0.0" || server.hostname === "::") {
   console.log(`LAN bind: ${server.hostname}:${port}`);
 }
-// PIN を作った起動でだけ出す。忘れたら auth.json を読むか、消して再起動して作り直す（docs/deploy.md）。
-if (auth.generatedPin !== null) {
-  console.log(`hwc pin: ${auth.generatedPin} (${authPath(stateRoot)})`);
+// 未登録の間は、最初に開いた端末が PIN を決める。身に覚えのない登録に気づけるよう、起動で知らせる。
+if (!auth.registered()) {
+  console.log(
+    `hwc auth: no PIN is registered; the first browser to open hwc sets it (${authPath(stateRoot)})`,
+  );
 }
 openBrowserOnce(localUrl, port);
 

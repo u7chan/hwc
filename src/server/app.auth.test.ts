@@ -17,32 +17,38 @@ const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
 
 const PIN = "123456";
 
-function lockedApp(options: Omit<TestAppOptions, "auth"> = {}) {
+// registered を false にすると、PIN の決まっていない（auth.json が無い）サーバーになる。
+function lockedApp(options: Omit<TestAppOptions, "auth"> = {}, registered = true) {
   const clock = { at: Date.parse("2026-12-03T00:00:00.000Z") };
+  let stored: string | null = registered ? JSON.stringify({ pin: PIN, secret: "secret" }) : null;
   const auth = createAuth({
     file: {
       path: "memory",
-      read: () => JSON.stringify({ pin: PIN, secret: "secret" }),
-      write: () => {},
+      read: () => stored,
+      write: (raw) => {
+        stored = raw;
+      },
     },
     now: () => clock.at,
     monotonic: () => clock.at,
     log: () => {},
   });
   const { app } = createTestApp({ auth, ...options });
-  const login = (pin: string) =>
-    app.request("/api/auth/login", {
+  const post = (path: string, pin: string) =>
+    app.request(path, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ pin }),
     });
+  const login = (pin: string) => post("/api/auth/login", pin);
+  const register = (pin: string) => post("/api/auth/register", pin);
   // 試行の間隔を空けて、正しい PIN で入った端末の Cookie ヘッダを返す。
   const signIn = async () => {
     clock.at += ONE_SECOND;
     const response = await login(PIN);
     return { cookie: response.headers.get("set-cookie")!.split(";")[0]! };
   };
-  return { app, clock, login, signIn };
+  return { app, clock, login, register, signIn };
 }
 
 test("every /api route except the auth ones refuses a request without a session", async () => {
@@ -153,9 +159,99 @@ test("the session route tells a browser whether it is signed in without needing 
     headers: { cookie: "hwc_session=9999999999999.abc" },
   });
 
-  expect(await before.json()).toEqual({ authenticated: false });
-  expect(await after.json()).toEqual({ authenticated: true });
-  expect(await forged.json()).toEqual({ authenticated: false });
+  expect(await before.json()).toEqual({ authenticated: false, registered: true });
+  expect(await after.json()).toEqual({ authenticated: true, registered: true });
+  expect(await forged.json()).toEqual({ authenticated: false, registered: true });
+});
+
+test("the session route tells a browser that no PIN is registered yet", async () => {
+  const { app } = lockedApp({}, false);
+
+  const response = await app.request("/api/auth/session");
+
+  expect(await response.json()).toEqual({ authenticated: false, registered: false });
+});
+
+test("before a PIN is registered nothing opens the API and logging in says so", async () => {
+  const { app, login } = lockedApp({}, false);
+
+  const state = await app.request("/api/state");
+  const response = await login(PIN);
+
+  expect(state.status).toBe(401);
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ error: "not_registered" });
+  expect(response.headers.get("set-cookie")).toBeNull();
+});
+
+test("the first browser to register decides the PIN and is signed in with it", async () => {
+  const { app, clock, register, login } = lockedApp({}, false);
+
+  const response = await register("246810");
+  const setCookie = response.headers.get("set-cookie")!;
+  const state = await app.request("/api/state", { headers: { cookie: setCookie.split(";")[0]! } });
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ ok: true });
+  expect(setCookie).toContain("HttpOnly");
+  expect(setCookie).toContain("SameSite=Strict");
+  expect(setCookie).toContain("Max-Age=2592000");
+  expect(state.status).toBe(200);
+
+  // 決めた PIN は、別の端末のログインでも通る。
+  clock.at += ONE_SECOND;
+  expect((await login("246810")).status).toBe(200);
+  expect((await login("123456")).status).toBe(429);
+});
+
+test("a registered PIN cannot be registered over, and the refusal gives no cookie", async () => {
+  const { register, login } = lockedApp();
+
+  const response = await register("135790");
+
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ error: "already_registered" });
+  expect(response.headers.get("set-cookie")).toBeNull();
+  expect((await login(PIN)).status).toBe(200);
+});
+
+test("two registrations sent at once leave one PIN", async () => {
+  const { register } = lockedApp({}, false);
+
+  const statuses = (await Promise.all([register("246810"), register("135790")])).map(
+    (response) => response.status,
+  );
+
+  expect(statuses.sort()).toEqual([200, 409]);
+});
+
+test("the register route takes JSON with a six-digit string PIN and nothing else", async () => {
+  const { app, register } = lockedApp({}, false);
+
+  const form = await app.request("/api/auth/register", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: "pin=246810",
+  });
+  const malformed = await app.request("/api/auth/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{",
+  });
+  const number = await app.request("/api/auth/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ pin: 246810 }),
+  });
+  const short = await register("12345");
+
+  expect(form.status).toBe(415);
+  expect(malformed.status).toBe(400);
+  expect(number.status).toBe(400);
+  expect(short.status).toBe(400);
+  expect(await short.json()).toEqual({ error: "invalid_pin" });
+  // 受け付けなかった要求は PIN を決めない。
+  expect((await register("246810")).status).toBe(200);
 });
 
 test("an expired cookie is sent back to the PIN screen", async () => {

@@ -19,7 +19,8 @@ import { createRestartSettingsStore, type RestartRunner } from "./restart";
 
 // 認証を見たいテスト以外は、ゲートを通った状態の BFF を叩く。
 export const openAuth: Auth = {
-  generatedPin: null,
+  registered: () => true,
+  register: () => ({ ok: false, reason: "already_registered" }),
   login: () => ({ ok: false, reason: "wrong_pin" }),
   session: () => ({ isActive: () => true }),
 };
