@@ -889,6 +889,46 @@ export function GitHubIcon({ size = 16 }: IconProps) {
   );
 }
 
+export function BookIcon({ size = 16 }: IconProps) {
+  return (
+    <Svg size={size}>
+      <path d="M6 4h12v16H8a2 2 0 0 1-2-2z" />
+      <path d="M6 18a2 2 0 0 1 2-2h10" />
+    </Svg>
+  );
+}
+
+export function IssueIcon({ size = 16 }: IconProps) {
+  return (
+    <Svg size={size}>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+    </Svg>
+  );
+}
+
+export function PullRequestIcon({ size = 16 }: IconProps) {
+  return (
+    <Svg size={size}>
+      <circle cx="6" cy="6" r="2.2" />
+      <circle cx="6" cy="18" r="2.2" />
+      <circle cx="18" cy="18" r="2.2" />
+      <path d="M6 8.2v7.6" />
+      <path d="M18 15.8V10a3 3 0 0 0-3-3h-3" />
+      <path d="M14.2 4.6L11.8 7l2.4 2.4" />
+    </Svg>
+  );
+}
+
+export function ActionsIcon({ size = 16 }: IconProps) {
+  return (
+    <Svg size={size}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M10.2 8.6l5 3.4-5 3.4z" />
+    </Svg>
+  );
+}
+
 // 本家のマークをそのまま塗りで持つ。外部 CDN を読むと、オフラインや LAN 内で
 // マークだけ欠ける。色はブランド色の CSS 変数に任せ、ここでは currentColor にする。
 export function DiscordIcon({ size = 18 }: IconProps) {

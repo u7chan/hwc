@@ -1177,6 +1177,7 @@ export function App() {
   };
 
   const overlays: AppOverlaysProps = {
+    wide,
     dragging,
     draggingLabel,
     // メニューは中身と、その項目が呼ぶ操作を 1 つのまとまりで渡す。

@@ -30,6 +30,35 @@ export function menuPlacement(
   return { top, right };
 }
 
+export type FlyoutPlacement = { top: number; left: number };
+
+// 隣のカードの位置。inset はカードの上端から先頭の行までの高さで、先頭の行を親の項目の高さに
+// 揃えるために引く。右に入らなければ左へ、どちらにも入らなければメニューに重ねて画面内へ寄せる。
+// 高さが足りないときは上へずらし、それでも入らない分は CSS の max-height でカードの中を
+// スクロールさせる。
+export function flyoutPlacement(
+  item: { top: number },
+  menu: { left: number; right: number },
+  viewport: { width: number; height: number },
+  size: { width: number; height: number },
+  inset: number,
+): FlyoutPlacement {
+  const requested = item.top - inset;
+  const top = Math.max(
+    MENU_MARGIN,
+    Math.min(requested, viewport.height - size.height - MENU_MARGIN),
+  );
+  const after = menu.right + MENU_GAP;
+  const before = menu.left - MENU_GAP - size.width;
+  const left =
+    after + size.width <= viewport.width - MENU_MARGIN
+      ? after
+      : before >= MENU_MARGIN
+        ? before
+        : Math.max(MENU_MARGIN, viewport.width - size.width - MENU_MARGIN);
+  return { top, left };
+}
+
 type MenuProps = {
   label: string;
   trigger: HTMLElement;

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { MENU_GAP, MENU_MARGIN, MENU_MIN_WIDTH, menuPlacement } from "./Menu";
+import { flyoutPlacement, MENU_GAP, MENU_MARGIN, MENU_MIN_WIDTH, menuPlacement } from "./Menu";
 
 const viewport = { width: 390, height: 844 };
 const MENU_HEIGHT = 96;
@@ -115,4 +115,50 @@ test("a start-aligned menu moves in when the trigger sits near the right edge", 
   );
 
   expect(placement.right).toBe(MENU_MARGIN);
+});
+
+const wide = { width: 1280, height: 800 };
+const flyout = { width: 264, height: 220 };
+const INSET = 9;
+
+test("the flyout opens to the right of the menu with its first row level with the item", () => {
+  const placement = flyoutPlacement({ top: 200 }, { left: 8, right: 300 }, wide, flyout, INSET);
+
+  expect(placement).toEqual({ top: 200 - INSET, left: 300 + MENU_GAP });
+});
+
+test("the flyout opens to the left when the right side has no room", () => {
+  const placement = flyoutPlacement({ top: 200 }, { left: 1000, right: 1272 }, wide, flyout, INSET);
+
+  expect(placement.left).toBe(1000 - MENU_GAP - flyout.width);
+});
+
+test("the flyout overlaps the menu inside the screen when neither side has room", () => {
+  const placement = flyoutPlacement(
+    { top: 200 },
+    { left: 100, right: 400 },
+    { width: 500, height: 800 },
+    flyout,
+    INSET,
+  );
+
+  expect(placement.left).toBe(500 - flyout.width - MENU_MARGIN);
+});
+
+test("the flyout moves up when the item sits near the bottom of the screen", () => {
+  const placement = flyoutPlacement({ top: 720 }, { left: 8, right: 300 }, wide, flyout, INSET);
+
+  expect(placement.top).toBe(wide.height - flyout.height - MENU_MARGIN);
+});
+
+test("a flyout taller than the screen starts at the top margin", () => {
+  const placement = flyoutPlacement(
+    { top: 100 },
+    { left: 8, right: 300 },
+    { width: 1280, height: 200 },
+    flyout,
+    INSET,
+  );
+
+  expect(placement.top).toBe(MENU_MARGIN);
 });
