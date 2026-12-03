@@ -123,6 +123,14 @@
 
 .hwc-agent-grid {
   margin-top: var(--space-3);
+  /* 文字の拡大などで 1 枚が伸びても、全カードの高さをそろえる。 */
+  grid-auto-rows: 1fr;
+}
+
+/* 縦余白を残すと、名前と理由の 2 行が --tap に収まらず、理由が付いたカードだけ高くなる。
+   設定のテーマカードは余白を残す。折り返した行の高さが変わるため。 */
+.hwc-agent-grid .hwc-choice {
+  padding-block: 0;
 }
 
 .hwc-choice-icon {
