@@ -31,6 +31,7 @@ bun run e2e:serve
 | Antigravity の会話                                                                       | `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl` | `HWC_AGY_HOME` を `<root>/agy` へ向け、fixture が架空の `transcript.jsonl` を書く                                                                                                                                                                                        |
 | Claude の transcript                                                                     | `~/.claude/projects/<project>/<session uuid>.jsonl`                            | `CLAUDE_CONFIG_DIR` を `<root>/claude` へ向け、fixture が架空の transcript と添付を書く                                                                                                                                                                                  |
 | Claude のモデルラベル                                                                    | `claude --print` の `list_models`                                              | `<root>/bin/claude` が `e2e/fake-claude.ts` を起動し、架空の alias 解決だけを返す。実 CLI は起動しない                                                                                                                                                                   |
+| Claude の利用枠                                                                          | `claude auth status --json`・`claude --safe-mode -p /usage`                    | `<root>/bin/claude`（`e2e/fake-claude.ts`）が実機と同じ引数のときだけ受け、`<root>/usage/claude-auth.json`（`loggedIn: false` は終了コード 1）と `claude-usage.txt`（`/usage` の `result`）を毎回読んで返し、呼び出しを `calls.log` に追記する                           |
 | ブランチ                                                                                 | 実リポジトリの `.git/HEAD`                                                     | 一時ディレクトリの `.git/HEAD`                                                                                                                                                                                                                                           |
 | git のリモートと差                                                                       | 実リポジトリの remote と認証                                                   | `<root>/bin/git` が `e2e/fake-git.ts` を起動し、`<root>/git-state.json` の架空の remote URL / upstream / ahead / behind を返す                                                                                                                                           |
 | 状態ディレクトリ（添付・ペイン時刻・通知設定・新しいペインの既定・アクティブ一覧の並び） | `~/.local/state/hwc`                                                           | `HWC_STATE_DIR` を一時ディレクトリへ向ける                                                                                                                                                                                                                               |
@@ -778,11 +779,11 @@ Herdr がイベントを出さない cwd とブランチを、可視中だけ取
 
 足元は左に名前、右に設定の歯車、その間に Usage の 1 行（アイコンと 2 本の棒）を置く。値は BFF が各 CLI から取り、SSE の状態（`usage`）で届く。コミットハッシュと「接続済み」は足元に出ない（revision は設定で見られる）。取得の方針は [docs/adr/usage-sources.md](adr/usage-sources.md)。
 
-E2E で値が出るのは、取得元（reader）がある Codex だけ。Claude・Antigravity・OpenCode Go は、それぞれの取得を入れるまで足元に出ない。Codex の応答は `<root>/usage/codex-account.json` と `<root>/usage/codex-rate-limits.json`（`<root>` は起動ログの `hwc e2e fixture`）にあり、毎回読み直す。`<root>/usage/calls.log` には、偽の Codex が応答した呼び出しが 1 行ずつ残る。取得が起きたかは、この行数で確かめる。
+E2E で値が出るのは、取得元（reader）がある Claude と Codex だけ。Antigravity・OpenCode Go は、それぞれの取得を入れるまで足元に出ない。応答は `<root>/usage/` の `claude-auth.json`・`claude-usage.txt`・`codex-account.json`・`codex-rate-limits.json`（`<root>` は起動ログの `hwc e2e fixture`）にあり、毎回読み直す。`<root>/usage/calls.log` には、偽の Claude と Codex が応答した呼び出しが 1 行ずつ残る。取得が起きたかは、この行数で確かめる。Claude の `claude-usage.txt` は、実機の `/usage` の `result` を写した文章で、`Current session` と `Current week (all models)` の 2 行のほかに、直近の要求数やスキル名の行がある（値は架空）。
 
-1. 接続して最初のスナップショットを受けると、足元に Codex のアイコンと 2 本の棒が出る。上の棒は破線で、下の棒は 28%。`calls.log` に `codex account/read` と `codex account/rateLimits/read` が 1 回ずつ記録される。
-2. 900px 以上で 1 行を押すと、アイコン列が上向きの矢印へフェードで入れ替わり、その場で行リストが上へ伸びる。列の見出しは「5 時間」「週」、Codex の 5 時間は `なし`、週は `28%`。行リストの下に `たった今取得`（時間が経てば `5分前に取得`）と `更新` が出る。棒や数値にカーソルを載せると、`週：あと 4日23時間でリセット` のような吹き出しが出る。もう一度押すと閉じる。
-3. 900px 未満の一覧で 1 行を押すと、下からシートが出る。カードに 5 時間（`なし`、`上限なし`）と週の使用率、棒、リセットまでの時間が並び、下に取得時刻と `更新` がある。開いたまま数秒待っても、シートは開き直さず焦点も動かない。`Esc` かシートの外を押すと閉じ、焦点は 1 行へ戻る。幅 320px でも 1 行は歯車に重ならず、歯車の左端を押すと設定が開く。
+1. 接続して最初のスナップショットを受けると、足元に Claude と Codex のアイコンと、それぞれ 2 本の棒が出る。Claude は上が 41%、下が 63%。Codex の上の棒は破線で、下の棒は 28%。`calls.log` に `claude auth status`、`claude /usage`、`codex account/read`、`codex account/rateLimits/read` が 1 回ずつ記録される。
+2. 900px 以上で 1 行を押すと、アイコン列が上向きの矢印へフェードで入れ替わり、その場で行リストが上へ伸びる。列の見出しは「5 時間」「週」、Claude は `41%` と `63%`、Codex の 5 時間は `なし`、週は `28%`。行リストの下に `たった今取得`（時間が経てば `5分前に取得`）と `更新` が出る。棒や数値にカーソルを載せると、`週：あと 4日23時間でリセット` のような吹き出しが出る。もう一度押すと閉じる。
+3. 900px 未満の一覧で 1 行を押すと、下からシートが出る。プロバイダーごとのカードに 5 時間と週の使用率、棒、リセットまでの時間が並び（Codex の 5 時間は `なし`、`上限なし`）、下に取得時刻と `更新` がある。開いたまま数秒待っても、シートは開き直さず焦点も動かない。`Esc` かシートの外を押すと閉じ、焦点は 1 行へ戻る。幅 320px でも 1 行は歯車に重ならず、歯車の左端を押すと設定が開く。
 4. 手動の更新は、前回の試行から 60 秒空くまで取らない。`codex-rate-limits.json` の `usedPercent` を書き換えてすぐ `更新` を押しても、値は変わらず、`calls.log` も増えない。60 秒以上空けて押すと、値が変わり、`calls.log` が 2 行増える。自動（接続し直す・画面が見える状態へ戻る・自分がオンにして保存できたあと）は、前回の試行から 15 分空くまで取らない。この確認は、応答を書き換えてから、間隔を空けて操作する。
 5. 画面が見える状態へ戻ったときの取得は、ブラウザで `document.dispatchEvent(new Event("visibilitychange"))` を発火し、`POST /api/usage/refresh` が `{"mode":"auto"}` で 1 回送られることで確かめる（`window.fetch` を差し替えて数える）。`document.visibilityState` を `hidden` にして発火すると、送られない。設定でオフ→オンにしたときも、オンにして保存できた直後に 1 回だけ送られ、オフにしたときと、保存に失敗したときは送られない。
 6. 取得に失敗したときは、前回の値が薄く残る。`codex-rate-limits.json` を退避して間隔を空けて `更新` を押すと、行リストの値は `41%` のまま薄くなる。シートでは、カードに `取得に失敗` が出る。ファイルを戻して間隔を空けて `更新` を押すと、通常の表示に戻る。起動前から読めないときは、アイコンが薄く、棒が空で数値が `—` になる。
@@ -791,6 +792,10 @@ E2E で値が出るのは、取得元（reader）がある Codex だけ。Claude
 9. 使用率の色は、`usedPercent` を書き換えて取得し直して確かめる。70% 以上で橙、90% 以上で赤、100% は `上限`。
 10. 数値の向きを残りにすると（[Usage の表示設定](#usage-の表示設定)）、足元の棒は満ちた量が `100 − 使用率` になり、広げた行リストとシートの列見出しは `5 時間 残り` と `週 残り` になる。数値は `100 − usedPercent` を切り上げる。`usedPercent` を 69.6・89.6・99.6・100 にして取得し直すと、使った量では `69`・`89`・`99`・`上限`、残りでは `31`・`11`・`1`・`上限`。色は向きによらず、69.6 は通常、89.6 は橙、99.6 と 100 は赤。`なし`・`—`・リセットまでの時間は向きによらず同じで、足元の 1 行には数値が出ないので見出しも付かない。
 11. 接続が途切れている間は、1 行の代わりに接続の状態が出る。`/api/events` の応答を 503 に差し替えて再読み込みすると `再接続中` になる。シートを開いたまま途切れた場合は、シートが閉じて `再接続中` が出る。つながり直してもシートは開き直さない。
+12. Claude の取得に失敗したときは、Claude だけが前回の値のまま薄くなり、シートのカードには `取得に失敗` が出る。`claude-usage.txt` を `Current session` と `Current week (all models)` を含まない文章（`Total cost: $0.00` など）に書き換えて、間隔を空けて `更新` を押すと確かめられる。2 行のうち片方だけを消しても同じで、消えた枠が `なし` になることはない。元に戻して間隔を空けて `更新` を押すと、通常の表示に戻る。
+13. Claude が未接続のときは、足元に出ない（前回の値も残らない）。`claude-auth.json` を `{"loggedIn": false}` に書き換えるか、`{"loggedIn": true, "authMethod": "api_key"}` のように `claude.ai` 以外の認証にして、間隔を空けて `更新` を押すと、Claude が足元から消える。`calls.log` には `claude auth status` だけが増え、`claude /usage` は増えない。`authMethod` を消す、`claude-auth.json` を JSON でない文章にする、のどちらかでは、未接続ではなく失敗になり、前回の値が薄く残る。
+14. Claude の認証が切れたときは、失敗として前回の値が薄く残り、`claude /usage` は増えない。`claude-auth.json` の `loginExpiresAt` を過去の日時にして、間隔を空けて `更新` を押すと確かめられる。`loginExpiresAt` を消すか読めない値にすると、期限切れとは決めず `/usage` まで取る。
+15. Claude のリセット時刻が読めない行は、使用率だけが出て、吹き出しは `5 時間：リセット時刻は不明` のようになる。`claude-usage.txt` の `resets ...` を消して、間隔を空けて `更新` を押すと確かめられる。使用率の `N% used` が読めない行は、失敗になる。
 
 ## Usage の表示設定
 
@@ -800,7 +805,7 @@ E2E で値が出るのは、取得元（reader）がある Codex だけ。Claude
 
 1. 設定の一覧に「Usage」があり、現在値は `4 / 4`（オンの数 / 全体）。開くと Claude・Codex・OpenCode Go・Antigravity の順にスイッチが並ぶ（Pi は無い）。
 2. Codex をオフにすると、足元の 1 行から Codex が消える。一覧の現在値は `3 / 4`。再読み込みしても、オフのままになる。同じセッションで別のタブも開いておくと、再読み込みしなくても、そちらの足元が同じように変わる。オンに戻すと、残っていた値がすぐ出る。前回の試行から 15 分以内なら取り直さず、`calls.log` は増えない。
-3. 値が出ているプロバイダーが複数あるときは、オフにしたものが足元の 1 行にも、広げた行リストにも、狭い画面のシートにも出ず、残りで幅を等分する。行リストは、行の数だけ高さが縮む。この確認は、取得元が複数になってから行う。
+3. 値が出ているプロバイダーが複数あるときは、オフにしたものが足元の 1 行にも、広げた行リストにも、狭い画面のシートにも出ず、残りで幅を等分する。行リストは、行の数だけ高さが縮む。この確認は、Claude か Codex の片方をオフにして行う。オンに戻した値は、前回の試行から 15 分以内なら取り直さずにすぐ出る。
 4. すべてオフにすると、Usage の 1 行が足元から消え、名前と設定の歯車だけが残る。
 5. 保存に失敗したときは、スイッチを元のままにして `設定を保存できませんでした。` を出す。ブラウザの `fetch` を差し替えて `PUT /api/usage-providers` を 500 にすると確かめられる。次に保存できたとき、メッセージは消える。
 6. 保存中は、すべてのスイッチが押せない。Codex の `PUT` だけを 12 秒遅らせて押すと、同じ画面でも、設定を閉じて開き直したあとでも、保存が済むまでスイッチはロックされたままになる。済むと反映され、ロックが外れる。保存が失敗で終わったときも、開き直した画面に `設定を保存できませんでした。` が出る（`PUT` を 9 秒後に 500 で返すと確かめられる）。次に保存できると消える。保存の応答は状態に使わないので、反映は別タブの足元と同じ SSE の状態で確かめる。

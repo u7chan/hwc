@@ -35,6 +35,7 @@ import { createTemplatesFile, createTemplatesStore } from "./server/templates";
 import { createLaunchDefaultsFile, createLaunchDefaultsStore } from "./server/launch-defaults";
 import { createUsageProvidersFile, createUsageProvidersStore } from "./server/usage-providers";
 import { createAgentInstallReader } from "./server/agent-installs";
+import { createClaudeUsageReader } from "./server/usage/claude";
 import { createCodexUsageReader } from "./server/usage/codex";
 import { createUsageService } from "./server/usage/service";
 import { createActiveOrderFile, createActiveOrderStore } from "./server/active-order";
@@ -54,7 +55,10 @@ const activeOrder = createActiveOrderStore(createActiveOrderFile(stateRoot));
 const usageProviders = createUsageProvidersStore(createUsageProvidersFile(stateRoot));
 // 結果が出ても Herdr は取り直さず、状態だけを配り直す。store はこのあとで作るので遅延で参照する。
 const usage = createUsageService({
-  readers: { codex: createCodexUsageReader({ stateRoot }) },
+  readers: {
+    claude: createClaudeUsageReader({ stateRoot }),
+    codex: createCodexUsageReader({ stateRoot }),
+  },
   enabled: () => usageProviders.get(),
   installed: createAgentInstallReader(),
   onChange: () => void store.republish(),

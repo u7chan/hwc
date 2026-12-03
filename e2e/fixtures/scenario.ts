@@ -64,6 +64,18 @@ export function e2eUsageDir(root: string): string {
   return join(root, "usage");
 }
 
+// 実機の `/usage` の日時の書式。年は、リセットが翌年に落ちるときだけ付く。取得は TZ=UTC で起動する。
+function claudeResetText(at: number, now: number): string {
+  const date = new Date(at);
+  const month = date.toLocaleString("en-US", { month: "short", timeZone: "UTC" });
+  const hour = date.getUTCHours() % 12 || 12;
+  const minutes = date.getUTCMinutes();
+  const clock = `${hour}${minutes === 0 ? "" : `:${String(minutes).padStart(2, "0")}`}${date.getUTCHours() < 12 ? "am" : "pm"}`;
+  const year =
+    date.getUTCFullYear() === new Date(now).getUTCFullYear() ? "" : `${date.getUTCFullYear()}, `;
+  return `${month} ${date.getUTCDate()}, ${year}${clock} (UTC)`;
+}
+
 // 偽の CLI の起動ラッパー。fixture の根をここで渡し、BFF が子プロセスの環境変数を絞っても、
 // 偽の CLI が応答のファイルを見つけられるようにする。cwd が空でも動くよう、絶対パスで指す。
 async function writeWrapper(root: string, command: string, script: string) {
@@ -882,6 +894,38 @@ export async function createScenario(root: string): Promise<Scenario> {
           secondary: null,
         },
       }),
+    ),
+    // 実機の Claude は `claude auth status` の JSON と、`/usage` の `result` の文章を返す。
+    // 2 行のほかの行は、読まずに捨てる対象として実機の形を写す（値は架空）。
+    writeFile(
+      join(e2eUsageDir(root), "claude-auth.json"),
+      JSON.stringify({
+        loggedIn: true,
+        authMethod: "claude.ai",
+        loginExpiresAt: new Date(Date.now() + 14 * 24 * 60 * 60_000).toISOString(),
+        email: "demo@example.com",
+        orgName: "Example Org",
+        subscriptionType: "pro",
+      }),
+    ),
+    writeFile(
+      join(e2eUsageDir(root), "claude-usage.txt"),
+      [
+        "You are currently using your subscription to power your Claude Code usage.",
+        "",
+        `Current session: 41% used · resets ${claudeResetText(Date.now() + 2 * 60 * 60_000, Date.now())}`,
+        `Current week (all models): 63% used · resets ${claudeResetText(Date.now() + 4 * 24 * 60 * 60_000, Date.now())}`,
+        "",
+        "What's contributing to your usage?",
+        "Approximate · sessions on this machine only · shares overlap",
+        "",
+        "Last 24h · 12 requests · 3 sessions",
+        "  60%  Start fresh when you switch tasks · run /clear",
+        "  Top skills: /demo-skill 70%, /other-skill 30%",
+        "",
+        "Last 7d · 80 requests · 14 sessions",
+        "  Top skills: /demo-skill 55%, /other-skill 45%",
+      ].join("\n"),
     ),
     writeWrapper(root, "claude", "fake-claude.ts"),
     writeWrapper(root, "codex", "fake-codex.ts"),
