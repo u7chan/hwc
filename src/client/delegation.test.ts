@@ -76,6 +76,7 @@ function workspacesState(
     focusedPaneId: first?.tabs[0]?.[0]?.id ?? null,
     activeOrder: [],
     usageProviders: DEFAULT_USAGE_PROVIDERS,
+    usage: [],
     version: 1,
     workspaces: layers,
     times: { workingSince: {}, finishedAt: {} },

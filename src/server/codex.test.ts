@@ -93,3 +93,19 @@ test("a missing Codex executable rejects instead of leaving a pending read", asy
     }),
   ).rejects.toThrow();
 });
+
+test("the deadline holds even when a grandchild keeps stdout open", async () => {
+  const startedAt = performance.now();
+  await expect(
+    withCodex(undefined, (request) => request("thread/read", { mode: "hang" }), {
+      command: [
+        "sh",
+        "-c",
+        // 孫が stdout を握ったまま 3 秒生きる。子が先に死んでも pipe は閉じない。
+        "sleep 3 & exec cat >/dev/null",
+      ],
+      timeoutMs: 150,
+    }),
+  ).rejects.toThrow();
+  expect(performance.now() - startedAt).toBeLessThan(1500);
+});

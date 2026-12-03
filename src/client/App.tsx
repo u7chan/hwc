@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "preact
 import type { ChatFile } from "../server/chat/contract";
 import type { AppState, PaneState } from "../server/herdr/state";
 import type { PermissionDecision } from "../shared/confirmation";
+import type { UsageAgent } from "../shared/usage-providers";
 import { messageFileLabel } from "../shared/message-files";
 import { attachmentStore } from "./attachment-store";
 import { codeFontSize } from "./code-font-size";
@@ -44,6 +45,7 @@ import { useLiveUpdate } from "./app/hooks/use-live-update";
 import { useLiveUpdateTick } from "./app/hooks/use-live-update-tick";
 import { useOpenGroups } from "./app/hooks/use-open-groups";
 import { useRevision } from "./app/hooks/use-revision";
+import { useUsageRefresh } from "./app/hooks/use-usage-refresh";
 import { useUsageSave } from "./app/hooks/use-usage-save";
 import { useServerClock } from "./app/hooks/use-server-clock";
 import { useSidebarCollapsed } from "./app/hooks/use-sidebar-collapsed";
@@ -70,7 +72,7 @@ import {
   stopAgent,
 } from "./requests/panes";
 import { INITIAL_CONNECTION, connectionAfter, type ConnectionStatus } from "./connection";
-import { dummyUsage, visibleUsage } from "./usage";
+import { visibleUsage } from "./usage";
 import { liveUpdateMs } from "./live-update";
 import { allAgentPaneIds, allPaneIds, applyDelegation, newAgentPanes } from "./delegation";
 import type { DelegationOutside } from "./delegation";
@@ -409,6 +411,13 @@ export function App() {
 
   const revision = useRevision();
   const { saving: usageSaving, failed: usageSaveFailed, save: saveUsageProvider } = useUsageSave();
+  const { refreshing: usageRefreshing, refresh: refreshUsage } = useUsageRefresh(
+    connection === "live",
+  );
+  // 自分がオンにして保存できたときだけ取得を頼む。別の端末の変更や保存の失敗では頼まない。
+  const changeUsageProvider = async (agent: UsageAgent, enabled: boolean) => {
+    if ((await saveUsageProvider(agent, enabled)) && enabled) await refreshUsage("auto");
+  };
   const { theme, scheme, changeTheme } = useThemePreference();
   const { prefs: splitPrefs, change: changeSplitPrefs } = useSplitPreference();
   const { side: treeSide, change: changeTreeSide } = useFileTreeSide();
@@ -1032,7 +1041,7 @@ export function App() {
   const connChip = <ConnectionChip status={connection} />;
   // 状態を受け取るまでは設定が分からない。分からない間は何も出さない。
   const usageProviders = state?.usageProviders ?? null;
-  const usage = visibleUsage(dummyUsage(now), usageProviders);
+  const usage = visibleUsage(state?.usage ?? [], usageProviders);
 
   // 足元は入口だけ。出口は設定の左上にあり、開いている間はその面の色で示す。
   const actions = (
@@ -1301,6 +1310,8 @@ export function App() {
             <SidebarFoot
               usage={usage}
               now={now}
+              refreshing={usageRefreshing}
+              onRefreshUsage={() => void refreshUsage("manual")}
               wide={wide}
               connection={connection}
               actions={actions}
@@ -1388,7 +1399,7 @@ export function App() {
               usageProviders={usageProviders}
               usageSaving={usageSaving}
               usageSaveFailed={usageSaveFailed}
-              onUsageProviderChange={saveUsageProvider}
+              onUsageProviderChange={changeUsageProvider}
               revision={revision}
               connection={connection}
               wide={wide}

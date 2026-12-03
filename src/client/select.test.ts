@@ -45,6 +45,7 @@ const state: AppState = {
   focusedPaneId: "w1:p1",
   activeOrder: [],
   usageProviders: DEFAULT_USAGE_PROVIDERS,
+  usage: [],
   version: 1,
   times: NO_TIMES,
   workspaces: [
@@ -827,6 +828,7 @@ test("the parent mark is only needed when the space has more than one agent", ()
     focusedPaneId: null,
     activeOrder: [],
     usageProviders: DEFAULT_USAGE_PROVIDERS,
+    usage: [],
     version: 1,
     times: NO_TIMES,
     workspaces: [

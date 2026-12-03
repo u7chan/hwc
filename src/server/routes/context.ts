@@ -28,6 +28,8 @@ import {
 } from "../restart";
 import { createTemplatesStore, type TemplatesStore } from "../templates";
 import { createLaunchDefaultsStore, type LaunchDefaultsStore } from "../launch-defaults";
+import { createUsageService, type UsageService } from "../usage/service";
+import { DEFAULT_USAGE_PROVIDERS } from "../../shared/usage-providers";
 import { createUsageProvidersStore, type UsageProvidersStore } from "../usage-providers";
 import { defaultPreviewRoots } from "../message-files";
 import { type AgentInstallReader, createAgentInstallReader } from "../agent-installs";
@@ -108,6 +110,8 @@ export type CreateAppOptions = {
   templates?: TemplatesStore;
   launchDefaults?: LaunchDefaultsStore;
   usageProviders?: UsageProvidersStore;
+  // 利用枠の取得。省略すると、取得元を持たない（何も取らない）。
+  usage?: UsageService;
   // アクティブ一覧の並び。全端末で共有するので BFF が状態ディレクトリに持つ。
   activeOrder?: ActiveOrderStore;
   // 設定画面の候補を読むディレクトリ。
@@ -151,6 +155,12 @@ export function createAppContext(options: CreateAppOptions) {
     templates = createTemplatesStore({ read: () => null, write: () => {} }),
     launchDefaults = createLaunchDefaultsStore({ read: () => null, write: () => {} }),
     usageProviders = createUsageProvidersStore({ read: () => null, write: () => {} }),
+    usage = createUsageService({
+      readers: {},
+      enabled: () => DEFAULT_USAGE_PROVIDERS,
+      installed: agentInstalls,
+      onChange: () => {},
+    }),
     activeOrder = createActiveOrderStore({ read: () => null, write: () => {} }),
     homeDirectory = homedir(),
     skillsHome = homeDirectory,
@@ -261,6 +271,7 @@ export function createAppContext(options: CreateAppOptions) {
     templates,
     launchDefaults,
     usageProviders,
+    usage,
     activeOrder,
     homeDirectory,
     skillsHome,

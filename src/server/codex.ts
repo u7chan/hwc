@@ -24,7 +24,16 @@ export async function withCodex<T>(
     env: childEnv({ omit: ["CODEX_THREAD_ID"] }),
     stdio: ["pipe", "pipe", "ignore"],
   });
-  const exited = new Promise<void>((resolve) => child.once("close", () => resolve()));
+  // close は stdout が閉じるまで来ない。孫が握っていると期限後も待たされるので、プロセス自身の終了で回収する。
+  const exited = new Promise<void>((resolve) => {
+    child.once("exit", () => resolve());
+    child.once("error", () => resolve());
+  });
+  let expire: (error: Error) => void = () => {};
+  const expired = new Promise<never>((_, reject) => {
+    expire = reject;
+  });
+  expired.catch(() => {});
   const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
   const iterator = lines[Symbol.asyncIterator]();
   let failure: Error | null = null;
@@ -41,18 +50,20 @@ export async function withCodex<T>(
     if (bytes > (options.maxOutputBytes ?? 32 * 1024 * 1024)) {
       failure = new ChatUnavailableError("codex response is too large");
       child.kill("SIGKILL");
+      expire(failure);
     }
   });
   const timer = setTimeout(() => {
     failure = new ChatUnavailableError("codex did not answer");
     child.kill("SIGKILL");
+    expire(failure);
   }, options.timeoutMs ?? 20_000);
 
   const request: CodexRequest = async (method, params) => {
     const id = ++sequence;
     child.stdin.write(`${JSON.stringify({ id, method, params })}\n`);
     while (true) {
-      const next = await iterator.next();
+      const next = await Promise.race([iterator.next(), expired]);
       if (failure) throw failure;
       if (next.done) throw new ChatUnavailableError("codex closed the connection");
       let raw: unknown;

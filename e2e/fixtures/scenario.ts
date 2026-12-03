@@ -54,6 +54,22 @@ export function e2eStateDir(root: string): string {
   return join(root, "state");
 }
 
+// 利用枠の応答と呼び出しの記録。偽の CLI が毎回ここから読むので、手順の中で書き換えられる。
+export function e2eUsageDir(root: string): string {
+  return join(root, "usage");
+}
+
+// 偽の CLI の起動ラッパー。fixture の根をここで渡し、BFF が子プロセスの環境変数を絞っても、
+// 偽の CLI が応答のファイルを見つけられるようにする。cwd が空でも動くよう、絶対パスで指す。
+async function writeWrapper(root: string, command: string, script: string) {
+  const quoted = `'${root.replaceAll("'", "'\\''")}'`;
+  await writeFile(
+    join(root, "bin", command),
+    `#!/bin/sh\nHWC_E2E_ROOT=${quoted}\nexport HWC_E2E_ROOT\nexec "${process.execPath}" "${fileURLToPath(new URL(`../${script}`, import.meta.url))}" "$@"\n`,
+    { mode: 0o700 },
+  );
+}
+
 export function agyTranscriptPath(root: string, id: string): string {
   return join(root, "agy", "brain", id, ".system_generated", "logs", "transcript.jsonl");
 }
@@ -627,6 +643,7 @@ export async function createScenario(root: string): Promise<Scenario> {
     mkdir(join(agentDir, "sessions", "demo"), { recursive: true }),
     mkdir(join(agentDir, "sessions", "empty"), { recursive: true }),
     mkdir(join(root, "bin"), { recursive: true }),
+    mkdir(e2eUsageDir(root), { recursive: true }),
   ]);
 
   // エージェントが書いた画像のプレビュー。チェックアウトの内側に置いた実在の PNG だけが出る。
@@ -839,41 +856,35 @@ export async function createScenario(root: string): Promise<Scenario> {
         ],
       },
     ]),
+    // 実機の Codex は週の枠だけを返す（5 時間枠なし）。窓は期間で見分けるので、primary に週を置く。
     writeFile(
-      join(root, "bin", "claude"),
-      `#!/bin/sh\nexec "${process.execPath}" "${fileURLToPath(new URL("../fake-claude.ts", import.meta.url))}" "$@"\n`,
-      { mode: 0o700 },
+      join(e2eUsageDir(root), "codex-account.json"),
+      JSON.stringify({
+        account: { type: "chatgpt", email: "demo@example.com", planType: "plus" },
+        requiresOpenaiAuth: true,
+      }),
     ),
     writeFile(
-      join(root, "bin", "codex"),
-      `#!/bin/sh\nexec "${process.execPath}" "${fileURLToPath(new URL("../fake-codex.ts", import.meta.url))}" "$@"\n`,
-      { mode: 0o700 },
+      join(e2eUsageDir(root), "codex-rate-limits.json"),
+      JSON.stringify({
+        rateLimits: {
+          limitId: "codex",
+          primary: {
+            usedPercent: 28,
+            windowDurationMins: 10_080,
+            resetsAt: Math.floor(Date.now() / 1000) + 5 * 24 * 60 * 60,
+          },
+          secondary: null,
+        },
+      }),
     ),
-    writeFile(
-      join(root, "bin", "pi"),
-      `#!/bin/sh\nexec "${process.execPath}" "${fileURLToPath(new URL("../fake-pi.ts", import.meta.url))}" "$@"\n`,
-      { mode: 0o700 },
-    ),
-    writeFile(
-      join(root, "bin", "opencode"),
-      `#!/bin/sh\nexec "${process.execPath}" "${fileURLToPath(new URL("../fake-opencode-cli.ts", import.meta.url))}" "$@"\n`,
-      { mode: 0o700 },
-    ),
-    writeFile(
-      join(root, "bin", "agy"),
-      `#!/bin/sh\nexec "${process.execPath}" "${fileURLToPath(new URL("../fake-agy.ts", import.meta.url))}" "$@"\n`,
-      { mode: 0o700 },
-    ),
-    writeFile(
-      join(root, "bin", "gh"),
-      `#!/bin/sh\nexec "${process.execPath}" "${fileURLToPath(new URL("../fake-gh.ts", import.meta.url))}" "$@"\n`,
-      { mode: 0o700 },
-    ),
-    writeFile(
-      join(root, "bin", "git"),
-      `#!/bin/sh\nexec "${process.execPath}" "${fileURLToPath(new URL("../fake-git.ts", import.meta.url))}" "$@"\n`,
-      { mode: 0o700 },
-    ),
+    writeWrapper(root, "claude", "fake-claude.ts"),
+    writeWrapper(root, "codex", "fake-codex.ts"),
+    writeWrapper(root, "pi", "fake-pi.ts"),
+    writeWrapper(root, "opencode", "fake-opencode-cli.ts"),
+    writeWrapper(root, "agy", "fake-agy.ts"),
+    writeWrapper(root, "gh", "fake-gh.ts"),
+    writeWrapper(root, "git", "fake-git.ts"),
     writeFile(
       join(root, "git-state.json"),
       JSON.stringify({

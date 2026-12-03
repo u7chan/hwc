@@ -1,9 +1,18 @@
+import { appendFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { join } from "node:path";
-import { STARTUP_MODELS, type CodexFixture } from "./fixtures/scenario";
+import { STARTUP_MODELS, e2eUsageDir, type CodexFixture } from "./fixtures/scenario";
 
 const home = process.env.CODEX_HOME;
 if (!home || process.argv.slice(2).join(" ") !== "app-server --stdio") process.exit(2);
+
+// 利用枠の応答は、手順の中で書き換えられるよう毎回ファイルから読む。呼び出しは 1 行ずつ記録する。
+async function readUsage(method: string, file: string): Promise<unknown> {
+  const root = process.env.HWC_E2E_ROOT;
+  if (!root) throw new Error();
+  await appendFile(join(e2eUsageDir(root), "calls.log"), `codex ${method}\n`);
+  return Bun.file(join(e2eUsageDir(root), file)).json();
+}
 
 for await (const line of createInterface({ input: process.stdin })) {
   const message = JSON.parse(line) as {
@@ -17,6 +26,12 @@ for await (const line of createInterface({ input: process.stdin })) {
     switch (message.method) {
       case "initialize":
         result = {};
+        break;
+      case "account/read":
+        result = await readUsage(message.method, "codex-account.json");
+        break;
+      case "account/rateLimits/read":
+        result = await readUsage(message.method, "codex-rate-limits.json");
         break;
       case "config/read":
         result = { config: { model_provider: "example" } };

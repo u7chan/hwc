@@ -274,6 +274,54 @@
   font-size: var(--text-secondary);
 }
 
+/* 古い値と、失敗した直後の前回の値は、読めている値より薄く出す。 */
+.hwc-usage-item[data-dim="true"],
+.hwc-usage-row[data-dim="true"],
+.hwc-usage-card-columns[data-dim="true"] {
+  opacity: 0.5;
+}
+
+/* 取得時刻と手動の更新。更新は押しても間隔内なら何も起きないので、時刻の隣に控えめに置く。 */
+.hwc-usage-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-4) var(--space-2);
+  color: var(--color-secondary);
+  font-size: var(--text-secondary);
+}
+
+.hwc-usage-refresh {
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color var(--duration-hover) ease;
+}
+
+.hwc-usage-refresh:hover:not(:disabled) {
+  background: var(--color-raised);
+}
+
+.hwc-usage-refresh:disabled {
+  color: var(--color-secondary);
+  cursor: default;
+  opacity: 0.55;
+}
+
+.hwc-usage-panel .hwc-usage-foot {
+  padding-bottom: var(--space-1);
+}
+
+.hwc-usage-panel .hwc-usage-refresh {
+  min-height: 28px;
+}
+
 /* 広い画面の一覧幅は 340px まで狭められる。そこでも 1 行に収まるよう、アイコンの間を詰める。 */
 @media (min-width: 900px) {
   .hwc-usage-items {

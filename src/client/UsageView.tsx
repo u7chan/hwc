@@ -1,23 +1,22 @@
 import { AgentGlyphIcon } from "./icons";
 import { Sheet } from "./Sheet";
 import type { UsageAgent } from "../shared/usage-providers";
+import type { ProviderUsage, UsageWindow } from "../shared/usage";
 import {
+  fetchedText,
+  oldestFetch,
+  usageDim,
   usageName,
+  usageWindows,
   windowFill,
   windowLabel,
   windowLevel,
   windowNote,
   windowTip,
-  type ProviderUsage,
-  type UsageWindow,
 } from "./usage";
 
 const FIVE_HOUR = "5 時間";
 const WEEK = "週";
-
-function windowsOf(usage: ProviderUsage): [UsageWindow | null, UsageWindow | null] {
-  return usage.failed ? [null, null] : [usage.fiveHour, usage.week];
-}
 
 export function UsageMark(props: { agent: UsageAgent; size: number; failed: boolean }) {
   return (
@@ -61,14 +60,21 @@ function UsageValue(props: { value: UsageWindow | null; label?: string; tip?: st
   );
 }
 
-export function UsageItems(props: { providers: ProviderUsage[] }) {
+// 値の無いプロバイダーは薄いアイコンと「—」。値のある失敗は、前回の値を薄く出す（usageDim）。
+const noValue = (usage: ProviderUsage) => usage.reading === null;
+
+export function UsageItems(props: { providers: ProviderUsage[]; now: number }) {
   return (
     <span class="hwc-usage-items">
       {props.providers.map((usage) => {
-        const [fiveHour, week] = windowsOf(usage);
+        const [fiveHour, week] = usageWindows(usage, props.now);
         return (
-          <span key={usage.agent} class="hwc-usage-item">
-            <UsageMark agent={usage.agent} size={16} failed={usage.failed} />
+          <span
+            key={usage.agent}
+            class="hwc-usage-item"
+            data-dim={usageDim(usage, props.now) ? "true" : undefined}
+          >
+            <UsageMark agent={usage.agent} size={16} failed={noValue(usage)} />
             <span class="hwc-usage-mini">
               <UsageBar value={fiveHour} />
               <UsageBar value={week} />
@@ -88,7 +94,7 @@ export function UsageRows(props: { providers: ProviderUsage[]; now: number }) {
         <span>{WEEK}</span>
       </div>
       {props.providers.map((usage) => {
-        const [fiveHour, week] = windowsOf(usage);
+        const [fiveHour, week] = usageWindows(usage, props.now);
         const fiveHourTip = windowTip(FIVE_HOUR, fiveHour, props.now);
         const weekTip = windowTip(WEEK, week, props.now);
         return (
@@ -97,8 +103,9 @@ export function UsageRows(props: { providers: ProviderUsage[]; now: number }) {
             class="hwc-usage-row"
             role="group"
             aria-label={usageName(usage.agent)}
+            data-dim={usageDim(usage, props.now) ? "true" : undefined}
           >
-            <UsageMark agent={usage.agent} size={16} failed={usage.failed} />
+            <UsageMark agent={usage.agent} size={16} failed={noValue(usage)} />
             <UsageBar value={fiveHour} tip={fiveHourTip} />
             <UsageValue value={fiveHour} label={FIVE_HOUR} tip={fiveHourTip} />
             <UsageBar value={week} tip={weekTip} />
@@ -106,6 +113,28 @@ export function UsageRows(props: { providers: ProviderUsage[]; now: number }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+// 取得時刻と手動の更新。更新は取得の依頼を送るだけで、間隔内なら BFF が何もしない。
+export function UsageFooter(props: {
+  providers: ProviderUsage[];
+  now: number;
+  refreshing: boolean;
+  onRefresh: () => void;
+}) {
+  return (
+    <div class="hwc-usage-foot">
+      <span class="hwc-usage-fetched">{fetchedText(oldestFetch(props.providers), props.now)}</span>
+      <button
+        type="button"
+        class="hwc-usage-refresh"
+        disabled={props.refreshing}
+        onClick={props.onRefresh}
+      >
+        更新
+      </button>
     </div>
   );
 }
@@ -126,6 +155,8 @@ function UsageColumn(props: { label: string; value: UsageWindow | null; now: num
 export function UsageSheet(props: {
   providers: ProviderUsage[];
   now: number;
+  refreshing: boolean;
+  onRefresh: () => void;
   onClose: () => void;
   returnFocus: () => void;
 }) {
@@ -134,15 +165,18 @@ export function UsageSheet(props: {
       <div class="hwc-sheet-head">Usage</div>
       <div class="hwc-usage-cards">
         {props.providers.map((usage) => {
-          const [fiveHour, week] = windowsOf(usage);
+          const [fiveHour, week] = usageWindows(usage, props.now);
           return (
             <section key={usage.agent} class="hwc-usage-card" aria-label={usageName(usage.agent)}>
               <h3 class="hwc-usage-card-name">
-                <UsageMark agent={usage.agent} size={18} failed={usage.failed} />
+                <UsageMark agent={usage.agent} size={18} failed={noValue(usage)} />
                 {usageName(usage.agent)}
                 {usage.failed ? <span class="hwc-usage-card-error">取得に失敗</span> : null}
               </h3>
-              <div class="hwc-usage-card-columns">
+              <div
+                class="hwc-usage-card-columns"
+                data-dim={usageDim(usage, props.now) ? "true" : undefined}
+              >
                 <UsageColumn label={FIVE_HOUR} value={fiveHour} now={props.now} />
                 <UsageColumn label={WEEK} value={week} now={props.now} />
               </div>
@@ -150,6 +184,12 @@ export function UsageSheet(props: {
           );
         })}
       </div>
+      <UsageFooter
+        providers={props.providers}
+        now={props.now}
+        refreshing={props.refreshing}
+        onRefresh={props.onRefresh}
+      />
     </Sheet>
   );
 }

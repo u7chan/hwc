@@ -21,6 +21,7 @@ function stateFor(tabs: PaneState[][]): AppState {
     focusedPaneId: null,
     activeOrder: [],
     usageProviders: DEFAULT_USAGE_PROVIDERS,
+    usage: [],
     version: 1,
     times: NO_TIMES,
     workspaces: [

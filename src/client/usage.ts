@@ -1,16 +1,6 @@
 import { AGENT_LABELS } from "../shared/agents";
+import type { ProviderUsage, UsageWindow } from "../shared/usage";
 import type { UsageAgent, UsageProviders } from "../shared/usage-providers";
-
-// percent は使った量（0〜100）。resetsAt はエポックミリ秒。
-// unlimited は、そのアカウントに枠そのものが無い（例: Codex の 5 時間枠）。
-export type UsageWindow =
-  | { kind: "limited"; percent: number; resetsAt: number }
-  | { kind: "unlimited" };
-
-// 認証済みの CLI だけが並ぶ。failed は、認証切れや通信エラーで値を取れなかったもの。
-export type ProviderUsage =
-  | { agent: UsageAgent; failed: false; fiveHour: UsageWindow; week: UsageWindow }
-  | { agent: UsageAgent; failed: true };
 
 export type WindowLevel = "ok" | "warn" | "crit" | "unlimited";
 
@@ -41,7 +31,7 @@ export function usageSettingsLock(
 
 // 設定を読めていない間は何も出さない。読めるまでの間に、切ったプロバイダーが一瞬出るよりよい。
 export function visibleUsage(
-  providers: ProviderUsage[],
+  providers: readonly ProviderUsage[],
   enabled: UsageProviders | null,
 ): ProviderUsage[] {
   if (enabled === null) return [];
@@ -82,41 +72,57 @@ export function remainingText(resetsAt: number, now: number): string {
 export function windowNote(window: UsageWindow | null, now: number): string {
   if (window === null) return "取得できません";
   if (window.kind === "unlimited") return "上限なし";
+  if (window.resetsAt === null) return "リセット時刻は不明";
   return remainingText(window.resetsAt, now);
 }
 
 export function windowTip(label: string, window: UsageWindow | null, now: number): string {
   const note = windowNote(window, now);
-  return `${label}：${window?.kind === "limited" ? `${note}でリセット` : note}`;
+  const resets = window?.kind === "limited" && window.resetsAt !== null;
+  return `${label}：${resets ? `${note}でリセット` : note}`;
 }
 
-// TBD: 取得元と更新の契機が未決。値は仮で、別の PR で BFF から受け取る形に置き換える。
-export function dummyUsage(now: number): ProviderUsage[] {
-  const after = (minutes: number) => now + minutes * MINUTE;
-  return [
-    {
-      agent: "claude",
-      failed: false,
-      fiveHour: { kind: "limited", percent: 62, resetsAt: after(134) },
-      week: { kind: "limited", percent: 18, resetsAt: after(4 * DAY_MINUTES + 6 * HOUR_MINUTES) },
-    },
-    {
-      agent: "codex",
-      failed: false,
-      fiveHour: { kind: "unlimited" },
-      week: { kind: "limited", percent: 9, resetsAt: after(5 * DAY_MINUTES + 2 * HOUR_MINUTES) },
-    },
-    {
-      agent: "agy",
-      failed: false,
-      fiveHour: { kind: "limited", percent: 12, resetsAt: after(245) },
-      week: { kind: "limited", percent: 27, resetsAt: after(2 * DAY_MINUTES + 11 * HOUR_MINUTES) },
-    },
-    {
-      agent: "opencode",
-      failed: false,
-      fiveHour: { kind: "limited", percent: 48, resetsAt: after(92) },
-      week: { kind: "limited", percent: 41, resetsAt: after(3 * DAY_MINUTES + 9 * HOUR_MINUTES) },
-    },
-  ];
+// TBD: 古いとみなす時間は暫定。実際の更新の間隔と使い方を見て決める。
+const STALE_MINUTES = 30;
+
+// リセット時刻を過ぎた枠の値は古い。出すと、リセット後の空きを使い切ったように見せる。
+function liveWindow(window: UsageWindow, now: number): UsageWindow | null {
+  if (window.kind === "limited" && window.resetsAt !== null && window.resetsAt <= now) return null;
+  return window;
+}
+
+// null の枠は「—」で出す。一度も読めていないプロバイダーは、両方が null。
+export function usageWindows(
+  usage: ProviderUsage,
+  now: number,
+): [UsageWindow | null, UsageWindow | null] {
+  const reading = usage.reading;
+  if (reading === null) return [null, null];
+  return [liveWindow(reading.fiveHour, now), liveWindow(reading.week, now)];
+}
+
+// 失敗した直後の前回の値も、古い値と同じく薄く出す。値が無いものは、薄いアイコンと「—」で足りる。
+export function usageDim(usage: ProviderUsage, now: number): boolean {
+  if (usage.reading === null) return false;
+  return usage.failed || now - usage.reading.fetchedAt > STALE_MINUTES * MINUTE;
+}
+
+// 出ているものの中で最も古い取得時刻。失敗した試行の時刻は持たないので混ざらない。
+export function oldestFetch(providers: readonly ProviderUsage[]): number | null {
+  let oldest: number | null = null;
+  for (const usage of providers) {
+    const at = usage.reading?.fetchedAt;
+    if (at !== undefined && (oldest === null || at < oldest)) oldest = at;
+  }
+  return oldest;
+}
+
+export function fetchedText(fetchedAt: number | null, now: number): string {
+  if (fetchedAt === null) return "まだ取得できていません";
+  const minutes = Math.max(0, Math.floor((now - fetchedAt) / MINUTE));
+  if (minutes < 1) return "たった今取得";
+  if (minutes < HOUR_MINUTES) return `${minutes}分前に取得`;
+  const hours = Math.floor(minutes / HOUR_MINUTES);
+  if (hours < 24) return `${hours}時間前に取得`;
+  return `${Math.floor(hours / 24)}日前に取得`;
 }

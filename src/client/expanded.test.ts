@@ -106,6 +106,7 @@ const state: AppState = {
   focusedPaneId: "w1:p1",
   activeOrder: [],
   usageProviders: DEFAULT_USAGE_PROVIDERS,
+  usage: [],
   version: 1,
   times: NO_TIMES,
   workspaces: [

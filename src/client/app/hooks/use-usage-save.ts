@@ -9,13 +9,16 @@ type SaveStatus = "idle" | "saving" | "failed";
 export function useUsageSave(): {
   saving: boolean;
   failed: boolean;
-  save: (agent: UsageAgent, enabled: boolean) => Promise<void>;
+  // 保存に成功したかを返す。
+  save: (agent: UsageAgent, enabled: boolean) => Promise<boolean>;
 } {
   const [status, setStatus] = useState<SaveStatus>("idle");
 
   const save = async (agent: UsageAgent, enabled: boolean) => {
     setStatus("saving");
-    setStatus((await saveUsageProvider(agent, enabled)) ? "idle" : "failed");
+    const ok = await saveUsageProvider(agent, enabled);
+    setStatus(ok ? "idle" : "failed");
+    return ok;
   };
 
   return { saving: status === "saving", failed: status === "failed", save };

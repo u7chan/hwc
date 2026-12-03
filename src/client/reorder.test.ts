@@ -44,6 +44,7 @@ function stateOf(workspaces: readonly WorkspaceState[], version = 1): AppState {
     times: { workingSince: {}, finishedAt: {} },
     activeOrder: [],
     usageProviders: DEFAULT_USAGE_PROVIDERS,
+    usage: [],
     version,
   };
 }
