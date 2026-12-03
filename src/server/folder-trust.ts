@@ -28,6 +28,26 @@ const AGY_FOOTER = "↑/↓ Navigate · enter Confirm";
 // フッターの下に右寄せで出る status line。モデルや mode が変わるので本文は固定しない。
 const AGY_STATUS = /^[^·]+(?: · [^·]+){2,}$/;
 
+const CLAUDE_TITLE = "Accessing workspace:";
+const CLAUDE_DISCLOSURE =
+  "Quick safety check: Is this a project you created or one you trust? (Like your own code, " +
+  "a well-known open source project, or work from your team). If not, take a moment to review " +
+  "what's in this folder first. Claude Code'll be able to read, edit, and execute files here.";
+const CLAUDE_HOME = "This is your home folder, so Yes lasts for this session only.";
+const CLAUDE_GUIDE = "Security guide";
+const CLAUDE_REPOSITORY = "This folder is part of the repository at:";
+const CLAUDE_REPOSITORY_NOTE =
+  "Saying yes trusts that whole repository, including anything added there later, " +
+  "and its settings can run commands.";
+const CLAUDE_EXIT = "No, exit";
+const CLAUDE_TRUST = "Yes, I trust this folder";
+const CLAUDE_TRUST_REPOSITORY = "Yes, I trust this folder and its repository";
+const CLAUDE_FOOTER = "Enter to confirm · Esc to cancel";
+const CLAUDE_CURSOR = "❯ ";
+
+const FOCUS_POLL_INTERVAL_MS = 100;
+const FOCUS_TIMEOUT_MS = 2_000;
+
 function fullPath(text: string): boolean {
   // 省略されたパスや折り返しから信頼対象を推測すると、画面に示す承認範囲がずれてしまう。
   const control = [...text].some((character) => {
@@ -123,12 +143,55 @@ function parsePiProjectTrust(text: string): { directory: string } | null {
   return { directory };
 }
 
+function readClaudeFolderTrust(text: string): { directory: string; trustFocused: boolean } | null {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !/^─+$/.test(line));
+  const start = lines.lastIndexOf(CLAUDE_TITLE);
+  if (start === -1) return null;
+  const directory = lines[start + 1] ?? "";
+  if (!fullPath(directory)) return null;
+  const guide = lines.indexOf(CLAUDE_GUIDE, start + 2);
+  if (guide === -1) return null;
+  // 事前許可・hooks・MCP などの警告が本文に足された確認は、カードに出せないので答えない。
+  const prompt = oneLine(lines.slice(start + 2, guide).join(" "));
+  if (prompt !== CLAUDE_DISCLOSURE && prompt !== `${CLAUDE_DISCLOSURE} ${CLAUDE_HOME}`) return null;
+
+  // フッターより下に出力が続くなら、回答済みの確認が残っているだけ。
+  if (lines.length < guide + 4 || lines.at(-1) !== CLAUDE_FOOTER) return null;
+  const between = lines.slice(guide + 1, -3);
+  let scope = directory;
+  let label = CLAUDE_TRUST;
+  if (between.length > 0) {
+    // 別のリポジトリの中（git worktree を含む）では、信頼はリポジトリ全体に及ぶ。
+    const repository = between[1] ?? "";
+    if (between[0] !== CLAUDE_REPOSITORY || !fullPath(repository)) return null;
+    if (oneLine(between.slice(2).join(" ")) !== CLAUDE_REPOSITORY_NOTE) return null;
+    scope = repository;
+    label = CLAUDE_TRUST_REPOSITORY;
+  }
+  const [exit, trust] = lines.slice(-3, -1);
+  if (exit === `${CLAUDE_CURSOR}${CLAUDE_EXIT}` && trust === label) {
+    return { directory: scope, trustFocused: false };
+  }
+  if (exit === CLAUDE_EXIT && trust === `${CLAUDE_CURSOR}${label}`) {
+    return { directory: scope, trustFocused: true };
+  }
+  return null;
+}
+
 export function parseFolderTrust(
   agent: FolderTrustAgent,
   text: string,
 ): { directory: string } | null {
   if (agent === "codex") return parseCodexFolderTrust(text);
   if (agent === "pi") return parsePiProjectTrust(text);
+  if (agent === "claude") {
+    // 答えるのは、開いたときのまま「No, exit」にカーソルがある確認だけ。
+    const parsed = readClaudeFolderTrust(text);
+    return parsed === null || parsed.trustFocused ? null : { directory: parsed.directory };
+  }
   return parseAgyFolderTrust(text);
 }
 
@@ -142,9 +205,12 @@ const AGY_OPTION_HINT = /> Yes, I trust this folder|No, exit|↑\/↓ Navigate �
 // みなすと、出力に含まれた通常のペインまで入力欄を閉じてしまう。信頼確認はセッションが
 // 始まる前（会話が無いとき）にだけ出るので、起動時だけは汎用のフッターも手掛かりにする。
 const PI_DIALOG_HINT = /↑↓ navigate/;
+const CLAUDE_HINTS =
+  /Accessing workspace:|Quick safety check: Is this a project|Yes, I trust this folder|Enter to confirm · Esc to cancel/;
 
 function looksLikeFolderTrust(agent: FolderTrustAgent, text: string, chat: boolean): boolean {
   if (agent === "codex") return CODEX_HINTS.test(text);
+  if (agent === "claude") return CLAUDE_HINTS.test(text);
   if (agent === "agy") {
     // agy の信頼確認はセッション開始前だけ。会話中の同じ文言で入力欄を閉じない。
     return !chat && (oneLine(text).includes(AGY_TITLE) || AGY_OPTION_HINT.test(text));
@@ -157,7 +223,13 @@ type Observation = { id: string; agent: FolderTrustAgent; directory: string; sub
 
 export type FolderTrust = ReturnType<typeof createFolderTrust>;
 
-export function createFolderTrust(panes: Pick<PaneClient, "read" | "confirmFolderTrust">) {
+export function createFolderTrust(
+  panes: Pick<PaneClient, "read" | "sendKeys" | "confirmFolderTrust">,
+  options: { now?: () => number; pollIntervalMs?: number; focusTimeoutMs?: number } = {},
+) {
+  const now = options.now ?? Date.now;
+  const pollIntervalMs = options.pollIntervalMs ?? FOCUS_POLL_INTERVAL_MS;
+  const focusTimeoutMs = options.focusTimeoutMs ?? FOCUS_TIMEOUT_MS;
   const observations = new Map<string, Observation>();
   const pending = new Map<string, Promise<void>>();
 
@@ -178,7 +250,9 @@ export function createFolderTrust(panes: Pick<PaneClient, "read" | "confirmFolde
     pane: PaneState,
     screen: DetectionScreen,
   ): Promise<PaneInteraction | null> => {
-    if (!supportsFolderTrust(pane.agent)) {
+    // Claude の信頼確認は会話が始まる前にだけ出る。会話中に読むと、空の画面で会話が
+    // 端末表示に落ちる。
+    if (!supportsFolderTrust(pane.agent) || (pane.agent === "claude" && pane.chat)) {
       observations.delete(pane.id);
       return null;
     }
@@ -213,6 +287,35 @@ export function createFolderTrust(panes: Pick<PaneClient, "read" | "confirmFolde
     };
   };
 
+  const readWithin = async (paneId: string, ms: number) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(resolve, ms, null);
+    });
+    try {
+      return await Promise.race([
+        panes.read({ paneId, source: "detection" }).catch(() => null),
+        late,
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const waitForTrustFocus = async (paneId: string, directory: string): Promise<boolean> => {
+    const deadline = now() + focusTimeoutMs;
+    for (;;) {
+      const remaining = deadline - now();
+      if (remaining <= 0) return false;
+      const read = await readWithin(paneId, remaining);
+      // タイマーは遅れて発火し得るので、競争に勝った読み取りでも期限を過ぎていれば使わない。
+      if (now() >= deadline) return false;
+      const parsed = read === null || read.truncated ? null : readClaudeFolderTrust(read.text);
+      if (parsed?.trustFocused) return parsed.directory === directory;
+      await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+    }
+  };
+
   return {
     retain(paneIds: readonly string[]) {
       const live = new Set(paneIds);
@@ -242,6 +345,14 @@ export function createFolderTrust(panes: Pick<PaneClient, "read" | "confirmFolde
         // 送信失敗でも、入力が届いたかは分からない。二度目の Enter は別の画面へ入り得るので
         // 同じ確認への自動再送・再クリックは許可せず、端末側での確認に委ねる。
         observations.get(pane.id)!.submitted = true;
+        if (interaction.agent === "claude") {
+          // Claude は既定が「No, exit」で、Enter だけでは終了になる。↓ で移したカーソルを
+          // 画面で確かめられなければ、Enter は送らない。
+          await panes.sendKeys({ paneId: pane.id, keys: ["down"] });
+          if (!(await waitForTrustFocus(pane.id, interaction.directory))) {
+            return "unconfirmed" as const;
+          }
+        }
         await panes.confirmFolderTrust({ paneId: pane.id });
         return "done" as const;
       }),

@@ -28,6 +28,34 @@ Antigravity CLI requires permission to read, edit, and execute files here.
                                                      auto · Gemini 4 Neon · high
 `;
 
+// Claude Code 2.1.335 の実画面の形。カーソルは常に「No, exit」から始まる。
+export const CLAUDE_TRUST_SCREEN = `
+$ claude
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Accessing workspace:
+
+ /workspace/acme-dashboard
+
+ Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source
+ project, or work from your team). If not, take a moment to review what's in this folder first.
+
+ Claude Code'll be able to read, edit, and execute files here.
+
+ Security guide
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ Enter to confirm · Esc to cancel
+`;
+
+// ↓ を 1 回受けたあとの画面。
+export const CLAUDE_TRUST_FOCUSED_SCREEN = CLAUDE_TRUST_SCREEN.replace(
+  " ❯ No, exit\n   Yes, I trust this folder",
+  "   No, exit\n ❯ Yes, I trust this folder",
+);
+
 export const PI_TRUST_SCREEN = `
  /workspace ❯ pi
 

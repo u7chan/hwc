@@ -2,21 +2,34 @@ import { expect, test } from "bun:test";
 import type { AppState } from "./herdr/state";
 import {
   AGY_TRUST_SCREEN,
+  CLAUDE_TRUST_FOCUSED_SCREEN,
+  CLAUDE_TRUST_SCREEN,
   FOLDER_TRUST_SCREEN,
   PI_TRUST_SCREEN,
 } from "../../e2e/fixtures/folder-trust";
 import { pane, state, createFakeStore, createTestApp } from "./app.test-helpers";
 
-const trustPane = (agent: "codex" | "pi" | "agy") => ({
+type TrustAgent = "codex" | "pi" | "agy" | "claude";
+
+const TRUST_SCREENS: Record<TrustAgent, string> = {
+  codex: FOLDER_TRUST_SCREEN,
+  pi: PI_TRUST_SCREEN,
+  agy: AGY_TRUST_SCREEN,
+  claude: CLAUDE_TRUST_SCREEN,
+};
+
+const trustPane = (agent: TrustAgent) => ({
   ...pane,
   agent,
-  chat: agent !== "agy",
+  chat: agent !== "agy" && agent !== "claude",
   agentStatus: "working" as const,
 });
 
-function folderTrustApp(sendFailure?: Error, agent: "codex" | "pi" | "agy" = "codex") {
-  let screen =
-    agent === "pi" ? PI_TRUST_SCREEN : agent === "agy" ? AGY_TRUST_SCREEN : FOLDER_TRUST_SCREEN;
+function folderTrustApp(sendFailure?: Error, agent: TrustAgent = "codex") {
+  let screen = TRUST_SCREENS[agent];
+  // ↓ を受けた架空の Claude は、カーソルを Yes へ動かす。null なら動かない。
+  let moved: string | null = CLAUDE_TRUST_FOCUSED_SCREEN;
+  const keys: string[][] = [];
   let sends = 0;
   let inputs = 0;
   let stops = 0;
@@ -38,6 +51,10 @@ function folderTrustApp(sendFailure?: Error, agent: "codex" | "pi" | "agy" = "co
         truncated: false,
         revision: 0,
       }),
+      sendKeys: async (options) => {
+        keys.push(options.keys);
+        if (moved !== null) screen = moved;
+      },
       confirmFolderTrust: async () => {
         sends += 1;
         if (sendFailure) throw sendFailure;
@@ -68,6 +85,10 @@ function folderTrustApp(sendFailure?: Error, agent: "codex" | "pi" | "agy" = "co
     setScreen: (text: string) => {
       screen = text;
     },
+    holdCursor: () => {
+      moved = null;
+    },
+    keys: () => keys,
     counts: () => ({ sends, inputs, stops }),
   };
 }
@@ -249,4 +270,38 @@ test("an Antigravity project trust prompt is reported, guarded and answered like
   fixture.setScreen("> \n");
   expect((await fixture.inspect()).interaction).toBeNull();
   expect(fixture.counts()).toEqual({ sends: 1, inputs: 0, stops: 0 });
+});
+
+test("a Claude trust prompt before the conversation is reported, guarded and answered with down then Enter", async () => {
+  const fixture = folderTrustApp(undefined, "claude");
+  const first = await fixture.inspect();
+  expect(first.interaction).toMatchObject({
+    kind: "folder-trust",
+    agent: "claude",
+    directory: "/workspace/acme-dashboard",
+    submitted: false,
+  });
+  for (const action of ["input", "stop"]) {
+    const response = await fixture.app.request(`/api/panes/w1:p1/${action}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: "hello", submit: true }),
+    });
+    expect(response.status).toBe(409);
+  }
+  expect((await fixture.confirm(first.interaction!.id)).status).toBe(200);
+  expect(fixture.keys()).toEqual([["down"]]);
+  expect(fixture.counts()).toEqual({ sends: 1, inputs: 0, stops: 0 });
+});
+
+test("a Claude trust answer whose cursor move cannot be seen returns 502 without Enter", async () => {
+  const fixture = folderTrustApp(undefined, "claude");
+  fixture.holdCursor();
+  const { interaction } = await fixture.inspect();
+  const response = await fixture.confirm(interaction!.id);
+  expect(response.status).toBe(502);
+  expect(await response.json()).toEqual({ error: "unconfirmed" });
+  expect((await fixture.confirm(interaction!.id)).status).toBe(409);
+  expect(fixture.keys()).toEqual([["down"]]);
+  expect(fixture.counts().sends).toBe(0);
 });

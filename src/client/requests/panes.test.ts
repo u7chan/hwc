@@ -144,14 +144,13 @@ test("confirmation snapshots validate their identity, scope and submitted state"
     submitted: false,
   };
   expect(toPaneInteraction(confirmation)).toEqual(confirmation);
-  expect(toPaneInteraction({ ...confirmation, agent: "pi" })).toEqual({
-    ...confirmation,
-    agent: "pi",
-  });
+  for (const agent of ["pi", "agy", "claude"] as const) {
+    expect(toPaneInteraction({ ...confirmation, agent })).toEqual({ ...confirmation, agent });
+  }
   expect(toPaneInteraction(null)).toBeNull();
   for (const value of [
     { kind: "unknown" },
-    { ...confirmation, agent: "claude" },
+    { ...confirmation, agent: "opencode" },
     { ...confirmation, id: null },
     { ...confirmation, submitted: "false" },
   ]) {

@@ -145,6 +145,8 @@ export function createPanesHandlers(ctx: AppContext) {
         if (!pane) return c.json({ error: "pane_not_found" }, 404);
         const result = await folderTrust.accept(pane, body.id);
         if (result === "changed") return c.json({ error: "confirmation_changed" }, 409);
+        // Claude の ↓ のあとを確かめられなかった。Enter は送っておらず、再送もしない。
+        if (result === "unconfirmed") return c.json({ error: result }, 502);
         return c.json({ ok: true });
       } catch (error) {
         return paneFailure(c, error);

@@ -3,6 +3,7 @@ import { stat, writeFile } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { isAgentKind } from "../../src/shared/agents";
 import { ATTACHED_FILES_OPEN } from "../../src/shared/attachments";
+import { CLAUDE_TRUST_FOCUSED_SCREEN, CLAUDE_TRUST_SCREEN } from "../fixtures/folder-trust";
 import {
   DEFAULT_PI_EFFORT,
   DEFAULT_PI_MODEL,
@@ -405,6 +406,25 @@ export function createHandle(
           outputs.get(paneId)?.includes("Trust project folder?")
         ) {
           outputs.set(paneId, "› Ask pi to do anything\n");
+          revisions.set(paneId, (revisions.get(paneId) ?? 0) + 1);
+          setAgentStatus(paneId, "idle");
+        }
+        // Claude の信頼確認はカーソルが「No, exit」から始まる。↓ で Yes へ移り、その画面での
+        // Enter だけが信頼になる。
+        if (
+          keys.length === 1 &&
+          keys[0] === "down" &&
+          outputs.get(paneId) === CLAUDE_TRUST_SCREEN
+        ) {
+          outputs.set(paneId, CLAUDE_TRUST_FOCUSED_SCREEN);
+          revisions.set(paneId, (revisions.get(paneId) ?? 0) + 1);
+        }
+        if (
+          keys.length === 1 &&
+          keys[0] === "enter" &&
+          outputs.get(paneId) === CLAUDE_TRUST_FOCUSED_SCREEN
+        ) {
+          outputs.set(paneId, "❯ \n");
           revisions.set(paneId, (revisions.get(paneId) ?? 0) + 1);
           setAgentStatus(paneId, "idle");
         }

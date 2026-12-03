@@ -20,7 +20,7 @@ Herdr は最後のタブの最後のペインを閉じると、スペースご�
   - 停止: エージェントには Esc を、`agentStatus === "working"` のときだけ送る。OpenCode は 1 回目の Esc で「esc again to interrupt」の中断確認になるため、2 回送る。シェルには C-c を、前景プロセスがシェルと別のときだけ送る。条件を満たさない要求はキーを送らずに成功として返す
   - 終了の再送: `/quit` を送ったあと、`/quit` を送った相手（エージェントの種別）が状態から消えるのを上限まで待つ。同じペインで別のエージェントに入れ替わっていれば、消えたものとして扱い、何も送らない。消えず、`agentStatus` が `idle` か `done` のときだけ、Esc を 1 回送り、相手がまだ同じペインにいることを確かめ直してから `/quit` を 1 回だけ送り直し、もう一度待つ。`working` には `/quit` が待ち行列に入っただけの場合があり、Esc は作業を止めるので送らない。`blocked` と `unknown` は画面を判別できないので送らない
   - OpenCode の `/new` `/compact` の確定: 文字列と Enter を送り、TUI が候補メニューを描くのを待ってから Enter を 1 回だけ送る。候補が開かなかった場合に本文を二重に送らないよう、確定の Enter は候補が出るコマンドにだけ送る
-  - 既知のフォルダ信頼確認への回答: Enter を 1 回だけ送る。BFF が `pane.read` の `detection` から確認画面を照合して識別子を発行し、回答 API は識別子だけを受ける。照合の条件はエージェントごとの ADR（[Codex](codex-integration.md)、[pi](pi-integration.md)、[Antigravity](antigravity-integration.md)）が定める。同じペインの判定と回答は直列化し、送信結果が不明でも再送しない
+  - 既知のフォルダ信頼確認への回答: 信頼の選択肢を 1 回だけ確定させる。Codex・pi・Antigravity は既定が信頼なので Enter を 1 回だけ送る。Claude は既定が「No, exit」で Enter だけでは終了になるので、`down` を 1 回送り、画面を読み直してカーソルが信頼の選択肢に移ったと確かめてから Enter を 1 回だけ送る。確かめられなければ Enter は送らない。BFF が `pane.read` の `detection` から確認画面を照合して識別子を発行し、回答 API は識別子だけを受ける。照合の条件はエージェントごとの ADR（[Codex](codex-integration.md)、[pi](pi-integration.md)、[Antigravity](antigravity-integration.md)、[Claude](claude-integration.md)）が定める。同じペインの判定と回答は直列化し、送信結果が不明でも再送しない
   - Claude の AskUserQuestion への回答: Esc でダイアログを閉じ、閉じたことを transcript で確かめてから本文を送る（[Claude](claude-integration.md)）
   - Antigravity の承認への回答: 画面に `Run this command?` と `> 1. Yes, run command`、`2.` `3.`、`4. No, cancel`、フッター、`esc to cancel` が揃い、カーソルが 1 番にあるときだけ、`enter`（1 回だけの承認）か `esc`（取り消し）を 1 回だけ送る。`2` `3` の「常に許可」「settings へ保存」は送らない。ダイアログが画面から消えるまで待ち、確かめられなければ再送しない（[Antigravity](antigravity-integration.md)）
   - Codex の承認への回答: 画面に `Would you like to run the following command?` と `› 1. Yes, proceed (y)`、2 番の選択肢、`3. No, and tell Codex what to do differently (esc)`、フッターが揃い、カーソルが 1 番にあるときだけ、`enter`（1 回だけの承認）か `esc`（取り消し）を 1 回だけ送る。`p`（今後は確認しない）は送らない。ダイアログが画面から消えるまで待ち、確かめられなければ再送しない（[Codex](codex-integration.md)）
@@ -38,7 +38,8 @@ Herdr は最後のタブの最後のペインを閉じると、スペースご�
 
 ## Consequences
 
-- TUI 固有の操作（ピッカー、`/tree`、承認の「常に許可」、信頼確認の既定以外の選択肢）は端末で行う
+- TUI 固有の操作（ピッカー、`/tree`、承認の「常に許可」、信頼確認の「信頼して続行」以外の選択肢）は端末で行う
+- Claude の信頼確認は `down` と Enter の 2 回に分かれる。間に端末で操作されると、確かめた画面と Enter を受ける画面がずれ得る
 - 終了は、エージェントが消えるまで応答が返らない。`working` のまま残った終了は失敗として返るが、`/quit` が待ち行列に残っていれば、あとから終わることがある
 - OpenCode のコマンド確定は候補メニューの描画を固定時間だけ待つ。TUI の描画が遅い環境ではメニューが開いたまま残り得る。そのときは端末で Enter を押す
 - Antigravity と OpenCode の `/new` の待ちは BFF の再起動で失われる。CLI がコマンドを無視した場合、次の入力から最大 60 秒は空の会話が出る

@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import {
   AGY_TRUST_SCREEN,
+  CLAUDE_TRUST_FOCUSED_SCREEN,
+  CLAUDE_TRUST_SCREEN,
   FOLDER_TRUST_SCREEN,
   PI_TRUST_SCREEN,
 } from "../../e2e/fixtures/folder-trust";
@@ -206,21 +208,27 @@ test("a Pi prompt with an unfamiliar disclosure stays read-only", async () => {
 });
 
 function setup(
-  overrides: Partial<Pick<PaneClient, "read" | "confirmFolderTrust">> = {},
+  overrides: Partial<Pick<PaneClient, "read" | "sendKeys" | "confirmFolderTrust">> = {},
   initial = FOLDER_TRUST_SCREEN,
 ) {
   let screen = initial;
   const calls: unknown[] = [];
-  const client = createFolderTrust({
-    read: async (options) => {
-      calls.push(options);
-      return { paneId: options.paneId, text: screen, truncated: false, revision: 0 };
+  const client = createFolderTrust(
+    {
+      read: async (options) => {
+        calls.push(options);
+        return { paneId: options.paneId, text: screen, truncated: false, revision: 0 };
+      },
+      sendKeys: async (options) => {
+        calls.push({ keys: options.keys });
+      },
+      confirmFolderTrust: async (options) => {
+        calls.push({ confirm: options });
+      },
+      ...overrides,
     },
-    confirmFolderTrust: async (options) => {
-      calls.push({ confirm: options });
-    },
-    ...overrides,
-  });
+    { pollIntervalMs: 1, focusTimeoutMs: 20 },
+  );
   return {
     client,
     calls,
@@ -248,9 +256,8 @@ test("inspection uses the detection buffer even before there is a conversation",
 
 test("agents without a known trust prompt are not inspected or approved", async () => {
   const { client, calls } = setup();
-  expect(await client.inspect({ ...pane, agent: "claude" })).toBeNull();
   expect(await client.inspect({ ...pane, agent: "opencode" })).toBeNull();
-  expect(await client.accept({ ...pane, agent: "claude" }, "forged")).toBe("changed");
+  expect(await client.accept({ ...pane, agent: "opencode" }, "forged")).toBe("changed");
   expect(calls).toEqual([]);
 });
 
@@ -508,4 +515,209 @@ test("an inspection queued behind an answer reads again instead of using a scree
   await expect(answering).rejects.toThrow("unknown outcome");
   expect(await queued).toEqual({ ...first, submitted: true });
   expect(await client.accept(pane, first.id)).toBe("changed");
+});
+
+const claudePane: PaneState = { ...pane, agent: "claude", agentStatus: "blocked" };
+
+const CLAUDE_HOME_SCREEN = CLAUDE_TRUST_SCREEN.replace(
+  "/workspace/acme-dashboard",
+  "/home/demo",
+).replace(
+  "execute files here.",
+  "execute files here. This is your home folder, so Yes lasts for this session\n only.",
+);
+
+// git worktree など、別のリポジトリの中で起動したときの画面。信頼はリポジトリ全体に及ぶ。
+const CLAUDE_REPOSITORY_SCREEN = CLAUDE_TRUST_SCREEN.replace(
+  " Security guide\n",
+  ` Security guide
+
+ This folder is part of the repository at:
+ /workspace/acme
+ Saying yes trusts that whole repository, including anything added there later, and its settings can run commands.
+`,
+).replace("Yes, I trust this folder", "Yes, I trust this folder and its repository");
+
+test("the complete Claude trust prompt identifies the folder being trusted", () => {
+  expect(parseFolderTrust("claude", CLAUDE_TRUST_SCREEN)).toEqual({
+    directory: "/workspace/acme-dashboard",
+  });
+});
+
+test("Claude's home folder prompt is approvable even though Yes lasts for one session", () => {
+  expect(parseFolderTrust("claude", CLAUDE_HOME_SCREEN)).toEqual({ directory: "/home/demo" });
+});
+
+test("inside another repository, the Claude prompt's trust scope is the whole repository", () => {
+  expect(parseFolderTrust("claude", CLAUDE_REPOSITORY_SCREEN)).toEqual({
+    directory: "/workspace/acme",
+  });
+});
+
+test("a Claude prompt wrapped by a narrow terminal is still approvable", () => {
+  const screen = CLAUDE_TRUST_SCREEN.replace("(Like your own", "(Like\n your own").replace(
+    "and execute files",
+    "and\n execute files",
+  );
+  expect(parseFolderTrust("claude", screen)).toEqual({ directory: "/workspace/acme-dashboard" });
+});
+
+test.each([
+  // 端末で先にカーソルを動かした確認。開いたときの状態ではない。
+  CLAUDE_TRUST_FOCUSED_SCREEN,
+  CLAUDE_TRUST_SCREEN.replace("❯ No, exit", "  No, exit"),
+  // 本文に足される警告は、カードに出せない。
+  CLAUDE_TRUST_SCREEN.replace(
+    " Security guide",
+    " This folder configures hooks that can run commands without asking, declared in .claude/settings.json\n\n Security guide",
+  ),
+  CLAUDE_TRUST_SCREEN.replace(
+    "execute files here.",
+    "execute files here. Yes lasts for this session only.",
+  ),
+  CLAUDE_REPOSITORY_SCREEN.replace("Saying yes trusts that whole", "Saying yes trusts every"),
+  CLAUDE_REPOSITORY_SCREEN.replace("and its repository", ""),
+  CLAUDE_REPOSITORY_SCREEN.replace(" /workspace/acme\n", " /workspace/\n acme\n"),
+  CLAUDE_TRUST_SCREEN.replace("/workspace/acme-dashboard", "/workspace/acme\n-dashboard"),
+  CLAUDE_TRUST_SCREEN.replace("/workspace/acme-dashboard", "[+12 chars] /acme-dashboard"),
+  CLAUDE_TRUST_SCREEN.replace("Enter to confirm · Esc to cancel", "Press Ctrl-C again to exit"),
+  `${CLAUDE_TRUST_SCREEN}\nClaude Code didn't start because this folder isn't trusted.`,
+])(
+  "Claude prompts that are moved, extended, cut or already answered are not approvable: %j",
+  (screen) => {
+    expect(parseFolderTrust("claude", screen)).toBeNull();
+  },
+);
+
+test("a Claude pane is read for trust only before its conversation starts", async () => {
+  const { client, calls } = setup({}, CLAUDE_TRUST_SCREEN);
+  expect(await client.inspect({ ...claudePane, chat: true })).toBeNull();
+  expect(await client.accept({ ...claudePane, chat: true }, "forged")).toBe("changed");
+  expect(calls).toEqual([]);
+  expect(await client.inspect(claudePane)).toMatchObject({
+    kind: "folder-trust",
+    agent: "claude",
+    directory: "/workspace/acme-dashboard",
+    submitted: false,
+  });
+});
+
+test("a Claude trust prompt that cannot be read stays read-only, and a ready Claude does not", async () => {
+  const { client, setScreen } = setup({}, CLAUDE_TRUST_FOCUSED_SCREEN);
+  expect(await client.inspect(claudePane)).toEqual({ kind: "terminal" });
+  setScreen('❯ Try "edit app.css to…"\n  ⏵⏵ auto mode on (shift+tab to cycle)\n');
+  expect(await client.inspect(claudePane)).toBeNull();
+});
+
+// ↓ を受けると、moved の画面に変わる架空の Claude。
+function claudeSetup(moved: string | null) {
+  let screen = CLAUDE_TRUST_SCREEN;
+  const calls: unknown[] = [];
+  const client = createFolderTrust(
+    {
+      read: async (options) => {
+        calls.push(options);
+        return { paneId: options.paneId, text: screen, truncated: false, revision: 0 };
+      },
+      sendKeys: async (options) => {
+        calls.push({ keys: options.keys });
+        if (moved !== null) screen = moved;
+      },
+      confirmFolderTrust: async (options) => {
+        calls.push({ confirm: options });
+      },
+    },
+    { pollIntervalMs: 1, focusTimeoutMs: 20 },
+  );
+  return { client, calls };
+}
+
+test("Claude trust moves the cursor to Yes and sends Enter only after the screen shows it there", async () => {
+  const { client, calls } = claudeSetup(CLAUDE_TRUST_FOCUSED_SCREEN);
+  const first = await client.inspect(claudePane);
+  if (first?.kind !== "folder-trust") throw new Error("missing confirmation");
+  expect(await client.accept(claudePane, first.id)).toBe("done");
+  const read = { paneId: claudePane.id, source: "detection" };
+  expect(calls).toEqual([
+    read,
+    read,
+    { keys: ["down"] },
+    read,
+    { confirm: { paneId: claudePane.id } },
+  ]);
+  // 送った後の画面は、カーソルが Yes にある確認として読み、もう答えさせない。
+  expect(await client.inspect(claudePane)).toEqual({ kind: "terminal" });
+  expect(await client.accept(claudePane, first.id)).toBe("changed");
+});
+
+test.each([
+  ["the cursor never moves", null],
+  [
+    "another folder's prompt appears",
+    CLAUDE_TRUST_FOCUSED_SCREEN.replace("acme-dashboard", "other"),
+  ],
+  ["the dialog disappears", "Claude Code didn't start because this folder isn't trusted."],
+])("Claude trust sends no Enter when %s after the down key", async (_, moved) => {
+  const { client, calls } = claudeSetup(moved);
+  const first = await client.inspect(claudePane);
+  if (first?.kind !== "folder-trust") throw new Error("missing confirmation");
+  expect(await client.accept(claudePane, first.id)).toBe("unconfirmed");
+  expect(calls.filter((call) => "keys" in (call as object))).toEqual([{ keys: ["down"] }]);
+  expect(calls.filter((call) => "confirm" in (call as object))).toEqual([]);
+  expect(await client.accept(claudePane, first.id)).toBe("changed");
+});
+
+test("a Yes read only after the time limit still sends no Enter", async () => {
+  let screen = CLAUDE_TRUST_SCREEN;
+  let keys = 0;
+  const calls: unknown[] = [];
+  const client = createFolderTrust(
+    {
+      read: async (options) => {
+        // ↓ の後の読み取りだけ、上限より遅れて Yes の画面を返す。
+        if (keys > 0) await new Promise((resolve) => setTimeout(resolve, 60));
+        return { paneId: options.paneId, text: screen, truncated: false, revision: 0 };
+      },
+      sendKeys: async (options) => {
+        keys += 1;
+        calls.push({ keys: options.keys });
+        screen = CLAUDE_TRUST_FOCUSED_SCREEN;
+      },
+      confirmFolderTrust: async (options) => {
+        calls.push({ confirm: options });
+      },
+    },
+    { pollIntervalMs: 1, focusTimeoutMs: 20 },
+  );
+  const first = await client.inspect(claudePane);
+  if (first?.kind !== "folder-trust") throw new Error("missing confirmation");
+  expect(await client.accept(claudePane, first.id)).toBe("unconfirmed");
+  expect(calls).toEqual([{ keys: ["down"] }]);
+});
+
+test("a Yes read that wins over a late timer but finishes past the limit sends no Enter", async () => {
+  let clock = 0;
+  let screen = CLAUDE_TRUST_SCREEN;
+  const calls: unknown[] = [];
+  const client = createFolderTrust(
+    {
+      read: async (options) => {
+        // タイマーが鳴る前に返るが、返った時点では期限を過ぎている読み取り。
+        if (screen === CLAUDE_TRUST_FOCUSED_SCREEN) clock += 2_150;
+        return { paneId: options.paneId, text: screen, truncated: false, revision: 0 };
+      },
+      sendKeys: async (options) => {
+        calls.push({ keys: options.keys });
+        screen = CLAUDE_TRUST_FOCUSED_SCREEN;
+      },
+      confirmFolderTrust: async (options) => {
+        calls.push({ confirm: options });
+      },
+    },
+    { now: () => clock, pollIntervalMs: 1, focusTimeoutMs: 2_000 },
+  );
+  const first = await client.inspect(claudePane);
+  if (first?.kind !== "folder-trust") throw new Error("missing confirmation");
+  expect(await client.accept(claudePane, first.id)).toBe("unconfirmed");
+  expect(calls).toEqual([{ keys: ["down"] }]);
 });
