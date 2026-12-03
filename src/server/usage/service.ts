@@ -53,7 +53,8 @@ export function createUsageService(options: {
     } finally {
       running.delete(agent);
     }
-    store(agent, next);
+    // 取得中に未導入と判定されて取り下げられた値を、遅れて届いた結果で復活させない。
+    store(agent, options.installed()[agent] ? next : null);
   };
 
   return {

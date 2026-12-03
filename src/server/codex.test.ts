@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { join } from "node:path";
 import { withCodex } from "./codex";
 
 const command = [
@@ -23,6 +24,9 @@ for await (const line of createInterface({ input: process.stdin })) {
     process.stdout.write("not json\\n");
   } else if (message.params.mode === "large") {
     process.stdout.write("x".repeat(100_000));
+  } else if (message.params.mode === "noisy") {
+    process.stderr.write("x".repeat(message.params.bytes));
+    reply({ id: message.id, result: {} });
   } else if (message.params.mode === "error") {
     reply({ id: message.id, error: { code: -32600, message: "/private/credential" } });
   } else {
@@ -92,6 +96,46 @@ test("a missing Codex executable rejects instead of leaving a pending read", asy
       command: ["/nonexistent/hwc-codex"],
     }),
   ).rejects.toThrow();
+});
+
+test("the process can exit right after the deadline while a grandchild keeps stdout open", async () => {
+  const script = `
+import { withCodex } from ${JSON.stringify(join(import.meta.dir, "codex.ts"))};
+await withCodex(undefined, (request) => request("thread/read", { mode: "hang" }), {
+  command: ["sh", "-c", "sleep 3 & exec cat >/dev/null"],
+  timeoutMs: 150,
+}).catch(() => {});
+`;
+  const startedAt = performance.now();
+  const child = Bun.spawn([process.execPath, "--eval", script], {
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+  await child.exited;
+  // 孫が握る stdout を破棄しないと、孫が終わる約 3 秒後まで Bun プロセスが終了しない。
+  expect(performance.now() - startedAt).toBeLessThan(1500);
+});
+
+test("stderr is capped too when a limit is given, and ignored when it is not", async () => {
+  const limit = 64 * 1024;
+  await expect(
+    withCodex(undefined, (request) => request("thread/read", { mode: "noisy", bytes: limit + 1 }), {
+      command,
+      maxStderrBytes: limit,
+    }),
+  ).rejects.toThrow("too large");
+  const within = await withCodex(
+    undefined,
+    (request) => request("thread/read", { mode: "noisy", bytes: limit }),
+    { command, maxStderrBytes: limit },
+  );
+  expect(within).toEqual({});
+  const uncapped = await withCodex(
+    undefined,
+    (request) => request("thread/read", { mode: "noisy", bytes: limit + 1 }),
+    { command },
+  );
+  expect(uncapped).toEqual({});
 });
 
 test("the deadline holds even when a grandchild keeps stdout open", async () => {

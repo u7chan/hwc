@@ -87,6 +87,7 @@ export function createCodexUsageReader(options: {
       withCodex(directory, run, {
         timeoutMs: USAGE_DEADLINE_MS,
         maxOutputBytes: USAGE_OUTPUT_LIMIT,
+        maxStderrBytes: USAGE_OUTPUT_LIMIT,
       }));
   return () =>
     withScratchDir(options.stateRoot, (directory) =>

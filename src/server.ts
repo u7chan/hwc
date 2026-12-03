@@ -52,7 +52,7 @@ const background = createBackgroundTasks({
 const activeOrder = createActiveOrderStore(createActiveOrderFile(stateRoot));
 // 足元の Usage の表示も、並びと同じく Herdr の状態ではない。SSE の状態と保存の両方から読む。
 const usageProviders = createUsageProvidersStore(createUsageProvidersFile(stateRoot));
-// 利用枠は取得できたときだけ状態に載る。結果が出たら状態を配り直す（store は後で作る）。
+// 結果が出ても Herdr は取り直さず、状態だけを配り直す。store はこのあとで作るので遅延で参照する。
 const usage = createUsageService({
   readers: { codex: createCodexUsageReader({ stateRoot }) },
   enabled: () => usageProviders.get(),

@@ -153,6 +153,47 @@ test("a failed or unauthenticated attempt counts toward the interval", async () 
   expect(reads).toBe(1);
 });
 
+test("a read that rejects counts toward the interval too", async () => {
+  let reads = 0;
+  const t = setup({
+    readers: {
+      codex: async () => {
+        reads += 1;
+        throw new Error("down");
+      },
+    },
+  });
+  t.service.refresh("auto");
+  await settle();
+  t.service.refresh("manual");
+  await settle();
+  expect(reads).toBe(1);
+  t.advance(MANUAL_INTERVAL_MS);
+  t.service.refresh("manual");
+  await settle();
+  expect(reads).toBe(2);
+});
+
+test("a read that finishes after the CLI went missing does not bring its value back", async () => {
+  const gate = deferred<UsageWindows>();
+  let reads = 0;
+  const t = setup({
+    readers: { codex: () => (reads++ === 0 ? Promise.resolve(WINDOWS) : gate.promise) },
+  });
+  t.service.refresh("auto");
+  await settle();
+  t.advance(AUTO_INTERVAL_MS);
+  t.service.refresh("auto");
+  t.setInstalled({ ...INSTALLED, codex: false });
+  t.service.refresh("auto");
+  expect(t.service.get()).toEqual([]);
+  const announced = t.changes();
+  gate.resolve(WINDOWS);
+  await settle();
+  expect(t.service.get()).toEqual([]);
+  expect(t.changes()).toBe(announced);
+});
+
 test("a request while a read is running joins it instead of starting another", async () => {
   const gate = deferred<UsageWindows>();
   let reads = 0;

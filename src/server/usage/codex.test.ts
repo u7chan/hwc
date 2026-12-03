@@ -14,7 +14,13 @@ const window = (minutes: number | null, percent = 28, resetsAt: number | null = 
 
 test("a subscription account is read, and an account without quota is not listed", () => {
   expect(parseCodexAccount({ ...chatgpt, requiresOpenaiAuth: true })).toBe("subscription");
-  for (const account of [null, undefined, { type: "apiKey" }, { type: "amazonBedrock" }]) {
+  for (const account of [
+    null,
+    undefined,
+    { type: "apiKey" },
+    { type: "amazonBedrock" },
+    { type: "gcp" },
+  ]) {
     expect(parseCodexAccount({ account, requiresOpenaiAuth: true })).toBe("none");
   }
   expect(parseCodexAccount({ requiresOpenaiAuth: false })).toBe("none");
