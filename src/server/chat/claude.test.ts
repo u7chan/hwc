@@ -797,6 +797,19 @@ test("a transcript that cannot be opened is not treated as missing", async () =>
   });
 });
 
+test("a transcript path that is not a file is not treated as missing", async () => {
+  await withRoot(async (root) => {
+    await mkdir(join(root, "projects", "demo", `${SESSION}.jsonl`), { recursive: true });
+
+    const error = await createClaudeChatClient()
+      .snapshot(SESSION)
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ChatUnavailableError);
+    expect(error).not.toBeInstanceOf(ChatMissingError);
+  });
+});
+
 test("a projects directory that cannot be read is not treated as missing", async () => {
   await withRoot(async (root) => {
     const directory = join(root, "projects");

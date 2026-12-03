@@ -270,6 +270,12 @@ export function PaneDetail(props: PaneDetailProps) {
   // 見出しの切り替えで端末出力を選んでいるか。カードの切り替えと違い、待ちが変わっても
   // 戻さない。保存もしない（開き直せば会話から始まる）。
   const [terminalChosen, setTerminalChosen] = useState(false);
+  // どちらの入口から選んでも、本文・見出しの押下・案内を同じ値で決める。
+  const terminalShown = showTerminal || terminalChosen;
+  const showConversation = () => {
+    setTerminalFor(null);
+    setTerminalChosen(false);
+  };
   // 回答の結果に関わらず、5 秒の取得を待たずに会話を読み直す。成功なら質問が消え、失敗でも
   // 質問が既に無かったなら（409）カードがすぐ消える。
   const answerQuestionAndRefresh = async (
@@ -303,7 +309,7 @@ export function PaneDetail(props: PaneDetailProps) {
     blocked,
     failed: chatFailed && !resetting,
     snapshot,
-    showTerminal: showTerminal || terminalChosen,
+    showTerminal: terminalShown,
   });
   const pendingMessages = pending.filter(
     (item) =>
@@ -957,7 +963,10 @@ export function PaneDetail(props: PaneDetailProps) {
         }}
         terminal={
           pane.chat
-            ? { active: terminalChosen, onToggle: () => setTerminalChosen((on) => !on) }
+            ? {
+                active: terminalShown,
+                onToggle: terminalShown ? showConversation : () => setTerminalChosen(true),
+              }
             : null
         }
         copy={{ copied, onCopy: copyId }}
@@ -1048,10 +1057,7 @@ export function PaneDetail(props: PaneDetailProps) {
                 ) : (
                   <TerminalOutput
                     waiting={pendingView !== null && !readOnly}
-                    onBack={() => {
-                      setTerminalFor(null);
-                      setTerminalChosen(false);
-                    }}
+                    onBack={showConversation}
                     truncated={read?.truncated === true}
                     failed={failed}
                     output={output}
@@ -1181,7 +1187,7 @@ export function PaneDetail(props: PaneDetailProps) {
             // ペインへ入力しないので、入口だけは残す。
             <div class="hwc-terminal-note">
               <p class="hwc-terminal-note-text" role="status">
-                {pendingView?.kind === "question" && !showTerminal
+                {pendingView?.kind === "question" && !terminalShown
                   ? `${waitingAgentName(pane.agent)} の質問です。カードから答えると、入力欄が戻ります。`
                   : pane.agent === "pi"
                     ? "pi の応答待ちです。回答は Herdr のターミナルで行ってください。"
