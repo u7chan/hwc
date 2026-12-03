@@ -1,5 +1,5 @@
 import { createPortal, type ComponentChildren } from "preact";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { githubLinks, githubRepoName, type GitHubPage } from "./github-links";
 import {
   ActionsIcon,
@@ -21,9 +21,23 @@ const PAGES: Record<GitHubPage, { label: string; icon: (size: number) => Compone
   actions: { label: "Actions", icon: (size) => <ActionsIcon size={size} /> },
 };
 
+export type GitHubItemClick = "enter" | "keep" | "toggle";
+
+// キーで押したときは閉じない（閉じるのは Esc と ←）。ホバーで開いた直後のクリックで閉じると、
+// マウスでは開いたものがすぐ消えて見える。
+export function githubItemClick(input: {
+  wide: boolean;
+  keyboard: boolean;
+  open: boolean;
+  openedByHover: boolean;
+}): GitHubItemClick {
+  if (input.wide && input.keyboard) return "enter";
+  if (input.open && input.openedByHover) return "keep";
+  return "toggle";
+}
+
 type GitHubMenuProps = {
   repoUrl: string;
-  menuOpen: boolean;
   // 広い画面は隣のカード、狭い画面は下からのシートで開く。
   wide: boolean;
   onNavigate: () => void;
@@ -32,11 +46,9 @@ type GitHubMenuProps = {
 export function GitHubMenu(props: GitHubMenuProps) {
   const [open, setOpen] = useState(false);
   const item = useRef<HTMLButtonElement>(null);
-  // ホバーで開いた直後のクリックで閉じると、マウスでは開いたものがすぐ消えて見える。
   const openedByHover = useRef(false);
   const focusFirst = useRef(false);
   const flyoutId = useId();
-  const shown = open && props.menuOpen;
 
   const close = useCallback(() => {
     setOpen(false);
@@ -48,13 +60,21 @@ export function GitHubMenu(props: GitHubMenuProps) {
       .getElementById(flyoutId)
       ?.querySelector<HTMLElement>('[role="menuitem"]')
       ?.focus({ preventScroll: true });
+  const enterFlyout = () => {
+    if (open) {
+      focusFlyout();
+      return;
+    }
+    focusFirst.current = true;
+    setOpen(true);
+  };
   const navigate = () => {
     setOpen(false);
     props.onNavigate();
   };
 
   useLayoutEffect(() => {
-    if (!shown || !focusFirst.current) return;
+    if (!open || !focusFirst.current) return;
     focusFirst.current = false;
     focusFlyout();
   });
@@ -69,32 +89,31 @@ export function GitHubMenu(props: GitHubMenuProps) {
         role="menuitem"
         class="hwc-menu-item"
         aria-haspopup={props.wide ? "menu" : "dialog"}
-        aria-expanded={shown}
-        aria-controls={shown && props.wide ? flyoutId : undefined}
+        aria-expanded={open}
+        aria-controls={open && props.wide ? flyoutId : undefined}
         onPointerEnter={() => {
           if (!props.wide || open || !window.matchMedia("(hover: hover)").matches) return;
           openedByHover.current = true;
           setOpen(true);
         }}
         onClick={(event) => {
-          const keyboard = event.detail === 0;
-          if (open && openedByHover.current && !keyboard) {
-            openedByHover.current = false;
+          const action = githubItemClick({
+            wide: props.wide,
+            keyboard: event.detail === 0,
+            open,
+            openedByHover: openedByHover.current,
+          });
+          if (action === "enter") {
+            enterFlyout();
             return;
           }
           openedByHover.current = false;
-          focusFirst.current = !open && keyboard && props.wide;
-          setOpen(!open);
+          if (action === "toggle") setOpen(!open);
         }}
         onKeyDown={(event) => {
           if (!props.wide || event.key !== "ArrowRight") return;
           event.preventDefault();
-          if (open) {
-            focusFlyout();
-            return;
-          }
-          focusFirst.current = true;
-          setOpen(true);
+          enterFlyout();
         }}
       >
         <GitHubIcon size={14} />
@@ -104,7 +123,7 @@ export function GitHubMenu(props: GitHubMenuProps) {
         </span>
       </button>
 
-      {!shown || item.current === null ? null : props.wide ? (
+      {!open || item.current === null ? null : props.wide ? (
         <Flyout id={flyoutId} item={item.current} onClose={close} onDismiss={dismiss}>
           <div class="hwc-menu-section">
             <GitHubIcon size={14} />
@@ -129,12 +148,12 @@ export function GitHubMenu(props: GitHubMenuProps) {
           ))}
         </Flyout>
       ) : (
-        <Sheet label="GitHub" onClose={close}>
+        <Sheet label="GitHub" onClose={dismiss}>
           <div class="hwc-sheet-head">
             <GitHubIcon size={16} />
             <span>GitHub</span>
             <span class="hwc-sheet-hint">{githubRepoName(props.repoUrl)}</span>
-            <button type="button" class="hwc-menu-copy" aria-label="閉じる" onClick={close}>
+            <button type="button" class="hwc-menu-copy" aria-label="閉じる" onClick={dismiss}>
               <CloseIcon size={18} />
             </button>
           </div>
@@ -220,7 +239,8 @@ function Flyout(props: FlyoutProps) {
     };
   }, [item, onDismiss]);
 
-  useEffect(() => {
+  // useEffect では登録が表示より遅れ、unmount 後の解除も描画の後になる。その間の Esc を取り違える。
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.stopPropagation();

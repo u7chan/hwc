@@ -147,9 +147,11 @@ export function AppOverlays(props: AppOverlaysProps) {
                     </a>
                   )}
                   {menu.repoUrl === null ? null : (
+                    // 退場中に同じメニューを開き直すと Menu は作り直されない。開閉のたびに
+                    // 作り直し、隣のカードやシートの開閉を次のオープンへ持ち越さない。
                     <GitHubMenu
+                      key={operation.open ? "open" : "closed"}
                       repoUrl={menu.repoUrl}
-                      menuOpen={operation.open}
                       wide={wide}
                       onNavigate={menu.close}
                     />
