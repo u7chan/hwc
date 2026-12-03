@@ -121,6 +121,19 @@ test("Claude leaves the conversation only for its trust prompt", () => {
   const base = { pane: claudePane, dismissedId: null, failed: false, pending: false };
   expect(confirmationView({ ...base, interaction: claude })).toBe("confirm");
   expect(confirmationView({ ...base, interaction: { kind: "terminal" } })).toBe("terminal");
+  // 会話が始まった後は、起動時に読んだ信頼確認や terminal が残っていても会話を出す。
+  for (const stale of [claude, { kind: "terminal" as const }]) {
+    for (const failed of [false, true]) {
+      expect(
+        confirmationView({
+          ...base,
+          pane: { ...claudePane, chat: true },
+          failed,
+          interaction: stale,
+        }),
+      ).toBe("normal");
+    }
+  }
   // 質問と承認の待ちは、これまでどおり会話のカードと「応答待ち」の案内で扱う。
   for (const chat of [false, true]) {
     for (const failed of [false, true]) {

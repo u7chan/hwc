@@ -45,7 +45,6 @@ const CLAUDE_TRUST_REPOSITORY = "Yes, I trust this folder and its repository";
 const CLAUDE_FOOTER = "Enter to confirm · Esc to cancel";
 const CLAUDE_CURSOR = "❯ ";
 
-// ↓ を送ってから、カーソルが移った画面を読めるまでの読み間隔と上限。
 const FOCUS_POLL_INTERVAL_MS = 100;
 const FOCUS_TIMEOUT_MS = 2_000;
 
@@ -287,10 +286,27 @@ export function createFolderTrust(
     };
   };
 
+  const readWithin = async (paneId: string, ms: number) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(resolve, ms, null);
+    });
+    try {
+      return await Promise.race([
+        panes.read({ paneId, source: "detection" }).catch(() => null),
+        late,
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   const waitForTrustFocus = async (paneId: string, directory: string): Promise<boolean> => {
     const deadline = Date.now() + focusTimeoutMs;
     for (;;) {
-      const read = await panes.read({ paneId, source: "detection" }).catch(() => null);
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) return false;
+      const read = await readWithin(paneId, remaining);
       const parsed = read === null || read.truncated ? null : readClaudeFolderTrust(read.text);
       if (parsed?.trustFocused) return parsed.directory === directory;
       if (Date.now() >= deadline) return false;

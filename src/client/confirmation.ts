@@ -16,6 +16,9 @@ export function confirmationView(props: {
   pending: boolean;
 }): ConfirmationView {
   if (!supportsFolderTrust(props.pane.agent)) return "normal";
+  // 会話が始まった Claude に信頼確認は出ない。起動時に読んだ interaction が端末出力の取得に
+  // 残っていても使わない。使うと、承認待ちから開いた端末で会話へ戻る導線が消える。
+  if (props.pane.agent === "claude" && props.pane.chat) return "normal";
   // agy の質問カード。BFF が端末のダイアログと重ねて確かめた待ちだけが pending になり、Herdr の
   // 状態とは独立に出る。カードから「端末出力を見る」で切り替えたとき、端末出力の読み取りは
   // ダイアログを terminal と返すが、ここで normal にしないと会話へ戻る導線（waiting）まで消える。
