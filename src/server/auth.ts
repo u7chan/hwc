@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createStateFile } from "./state-file";
+import { createStateFileOnce } from "./state-file";
 
 export const SESSION_COOKIE = "hwc_session";
 export const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -12,7 +12,8 @@ const PIN_PATTERN = /^\d{6}$/;
 export type AuthFile = {
   path: string;
   read: () => string | null;
-  write: (raw: string) => void;
+  // 無いときだけ作る。既にあれば作らず false を返す。既存を置き換えない。
+  create: (raw: string) => boolean;
 };
 
 export function authPath(root: string): string {
@@ -21,20 +22,27 @@ export function authPath(root: string): string {
 
 export function createAuthFile(root: string): AuthFile {
   const path = authPath(root);
-  const file = createStateFile(path, { mode: 0o600 });
   return {
     path,
-    // createStateFile は読めない理由を問わず null を返す。ここで null にするのは「無い」
-    // だけ。読めないファイルを未登録として扱うと、次の登録で PIN と署名鍵が上書きされる。
+    // null にするのは「無い」だけ。読めないファイルを未登録として扱うと、登録で PIN と署名鍵が
+    // 上書きされる。リンク切れも readFileSync では ENOENT になるので、名前が残っていないか見る。
     read: () => {
       try {
         return readFileSync(path, "utf8");
       } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+      try {
+        lstatSync(path);
+      } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
         throw error;
       }
+      throw new Error(
+        `auth: ${path} is a link to a file that does not exist. Fix the link, or delete it and restart to register a new PIN`,
+      );
     },
-    write: file.write,
+    create: (raw) => createStateFileOnce(path, raw, 0o600),
   };
 }
 
@@ -100,7 +108,19 @@ export function createAuth(options: {
       if (!PIN_PATTERN.test(pin)) return { ok: false, reason: "invalid_pin" };
       const next = { pin, secret: randomBytes(32).toString("hex") };
       // 書けなければ throw する。保存できない PIN を登録済みにすると、再起動で消える。
-      file.write(JSON.stringify(next));
+      if (!file.create(JSON.stringify(next))) {
+        // 起動のあとに、別の者が先に作っていた。上書きせず、あるものを採って断る。読めなければ
+        // 止める。壊れたものを置き換えると、手で直せるはずの PIN と署名鍵を失う。
+        const existing = parseCredentials(file.read() ?? "");
+        if (existing === null) {
+          throw new Error(
+            `auth: ${file.path} appeared after the start and is not credentials JSON. Fix it, or delete it and restart to register a new PIN`,
+          );
+        }
+        credentials = existing;
+        log(`auth: ${file.path} appeared after the start; keeping it`);
+        return { ok: false, reason: "already_registered" };
+      }
       credentials = next;
       const at = now();
       log(`auth: pin registered at ${new Date(at).toISOString()}`);

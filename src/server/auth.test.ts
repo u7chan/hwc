@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { authPath, createAuth, createAuthFile, type AuthFile } from "./auth";
@@ -10,15 +10,23 @@ const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
 
 const START = Date.parse("2026-12-03T00:00:00.000Z");
 
-function memoryFile(initial: string | null = null): AuthFile & { raw: () => string | null } {
+// put は、このプロセスの外で誰かがファイルを置いた状態を作る。
+function memoryFile(
+  initial: string | null = null,
+): AuthFile & { raw: () => string | null; put: (raw: string) => void } {
   let raw = initial;
   return {
     path: "memory",
     read: () => raw,
-    write: (next) => {
+    create: (next) => {
+      if (raw !== null) return false;
       raw = next;
+      return true;
     },
     raw: () => raw,
+    put: (next) => {
+      raw = next;
+    },
   };
 }
 
@@ -99,9 +107,9 @@ test("a PIN that could not be saved is not registered, and can be tried again", 
   const file = memoryFile();
   const flaky: AuthFile = {
     ...file,
-    write: (raw) => {
+    create: (raw) => {
       if (failing) throw new Error("disk full");
-      file.write(raw);
+      return file.create(raw);
     },
   };
   const { auth } = setup(flaky);
@@ -112,6 +120,34 @@ test("a PIN that could not be saved is not registered, and can be tried again", 
 
   failing = false;
   expect(auth.register("246810").ok).toBe(true);
+});
+
+test("a file that appeared after the start is kept: registering is refused and its PIN is the one that works", () => {
+  const file = memoryFile();
+  const { auth, advance } = setup(file);
+  expect(auth.registered()).toBe(false);
+
+  const theirs = JSON.stringify({ pin: "424242", secret: "theirs" });
+  file.put(theirs);
+
+  expect(auth.register("246810")).toEqual({ ok: false, reason: "already_registered" });
+  expect(file.raw()).toBe(theirs);
+  expect(auth.registered()).toBe(true);
+  advance(ONE_SECOND);
+  expect(auth.login("246810")).toEqual({ ok: false, reason: "wrong_pin" });
+  advance(ONE_SECOND);
+  expect(auth.login("424242").ok).toBe(true);
+});
+
+test("a file that appeared after the start and is not credentials stops the registration without replacing it", () => {
+  const file = memoryFile();
+  const { auth } = setup(file);
+
+  file.put("not json");
+
+  expect(() => auth.register("246810")).toThrow("appeared after the start");
+  expect(file.raw()).toBe("not json");
+  expect(auth.registered()).toBe(false);
 });
 
 test("a PIN registered again after the file was deleted does not accept the cookies from before", () => {
@@ -142,6 +178,37 @@ test("a file that cannot be read stops the start, while a missing one is just un
     // ファイルの場所がディレクトリなら EISDIR。「無い」ではないので null にしない。
     await mkdir(authPath(root));
     expect(() => createAuthFile(root).read()).toThrow();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("the credentials file is made only where there is none, whole and without leftovers", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hwc-auth-"));
+  try {
+    const file = createAuthFile(root);
+
+    expect(file.create('{"first":true}')).toBe(true);
+    expect(file.create('{"second":true}')).toBe(false);
+
+    expect(await readFile(authPath(root), "utf8")).toBe('{"first":true}');
+    expect(await readdir(root)).toEqual(["auth.json"]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a link to a file that does not exist is not a missing file: the start stops and the link stays", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hwc-auth-"));
+  try {
+    await symlink(join(root, "missing.json"), authPath(root));
+    const file = createAuthFile(root);
+
+    expect(() => file.read()).toThrow("link");
+    expect(() => setup(file)).toThrow("link");
+    // 作らせない。置き換えると、リンクの先に置くはずだった PIN と署名鍵を失う。
+    expect(file.create("{}")).toBe(false);
+    expect((await lstat(authPath(root))).isSymbolicLink()).toBe(true);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

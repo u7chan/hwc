@@ -1,4 +1,13 @@
-import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import {
+  chmodSync,
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
 
 export type StateFile = {
@@ -40,6 +49,25 @@ export function createStateFile(path: string, options: { mode?: number } = {}): 
       }
     },
   };
+}
+
+// その名前が空いているときだけ作る。既にあれば（リンク切れの名前も）作らず false を返す。
+// 完成した一時ファイルを link で公開するので、読む側は書きかけの中身を見ない。rename は
+// 既存を黙って置き換え、O_EXCL で直接書く案は書きかけを読まれるので、どちらも採らない。
+export function createStateFileOnce(path: string, raw: string, mode: number): boolean {
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = `${path}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+  try {
+    writeFileSync(tmp, raw, { mode, flag: "wx" });
+    chmodSync(tmp, mode);
+    linkSync(tmp, path);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw error;
+  } finally {
+    rmSync(tmp, { force: true });
+  }
 }
 
 export type JsonStore<T> = {

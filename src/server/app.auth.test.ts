@@ -21,12 +21,22 @@ const PIN = "123456";
 function lockedApp(options: Omit<TestAppOptions, "auth"> = {}, registered = true) {
   const clock = { at: Date.parse("2026-12-03T00:00:00.000Z") };
   let stored: string | null = registered ? JSON.stringify({ pin: PIN, secret: "secret" }) : null;
+  // failing は保存の失敗、appear は起動のあとに別の者が auth.json を置いた状態。
+  const storage = {
+    failing: false,
+    appear: (raw: string) => {
+      stored = raw;
+    },
+  };
   const auth = createAuth({
     file: {
       path: "memory",
       read: () => stored,
-      write: (raw) => {
+      create: (raw) => {
+        if (storage.failing) throw new Error("disk full");
+        if (stored !== null) return false;
         stored = raw;
+        return true;
       },
     },
     now: () => clock.at,
@@ -48,7 +58,7 @@ function lockedApp(options: Omit<TestAppOptions, "auth"> = {}, registered = true
     const response = await login(PIN);
     return { cookie: response.headers.get("set-cookie")!.split(";")[0]! };
   };
-  return { app, clock, login, register, signIn };
+  return { app, clock, login, register, signIn, storage };
 }
 
 test("every /api route except the auth ones refuses a request without a session", async () => {
@@ -198,10 +208,51 @@ test("the first browser to register decides the PIN and is signed in with it", a
   expect(setCookie).toContain("Max-Age=2592000");
   expect(state.status).toBe(200);
 
-  // 決めた PIN は、別の端末のログインでも通る。
+  // 決めた PIN だけが、別の端末のログインでも通る。間隔を空けないと 429 で PIN を見ない。
+  clock.at += ONE_SECOND;
+  const other = await login("123456");
+  expect(other.status).toBe(401);
+  expect(other.headers.get("set-cookie")).toBeNull();
   clock.at += ONE_SECOND;
   expect((await login("246810")).status).toBe(200);
-  expect((await login("123456")).status).toBe(429);
+});
+
+test("a PIN that could not be saved is not registered: no cookie, still unregistered, and it can be tried again", async () => {
+  const { app, register, storage } = lockedApp({}, false);
+  storage.failing = true;
+
+  // 保存の失敗は throw のまま Hono の既定が 500 にし、その throw を console.error に出す。
+  const consoleError = console.error;
+  console.error = () => {};
+  let failed: Response;
+  try {
+    failed = await register("246810");
+  } finally {
+    console.error = consoleError;
+  }
+  const session = await app.request("/api/auth/session");
+
+  expect(failed.status).toBe(500);
+  expect(failed.headers.get("set-cookie")).toBeNull();
+  expect(await session.json()).toEqual({ authenticated: false, registered: false });
+
+  storage.failing = false;
+  expect((await register("246810")).status).toBe(200);
+});
+
+test("a file that appeared after the start is not replaced by a registration", async () => {
+  const { app, clock, login, register, storage } = lockedApp({}, false);
+  storage.appear(JSON.stringify({ pin: "424242", secret: "theirs" }));
+
+  const response = await register("246810");
+  const session = await app.request("/api/auth/session");
+
+  expect(response.status).toBe(409);
+  expect(response.headers.get("set-cookie")).toBeNull();
+  expect(await session.json()).toEqual({ authenticated: false, registered: true });
+  expect((await login("246810")).status).toBe(401);
+  clock.at += ONE_SECOND;
+  expect((await login("424242")).status).toBe(200);
 });
 
 test("a registered PIN cannot be registered over, and the refusal gives no cookie", async () => {
