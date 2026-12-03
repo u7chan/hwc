@@ -1,0 +1,1381 @@
+<!doctype html>
+<html lang="ja" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GitHub 階層メニュー — デザインモック</title>
+    <style>
+      @font-face {
+        font-family: "Noto Sans JP";
+        src: url("../../src/client/assets/fonts/NotoSansJP-Variable.woff2") format("woff2");
+        font-weight: 100 900;
+        font-display: swap;
+      }
+
+      :root {
+        --color-bg: #101215;
+        --color-surface: #1b1e23;
+        --color-raised: #262a31;
+        --color-content: #131619;
+        --color-text: #f2f4f7;
+        --color-secondary: #a3aab5;
+        --color-accent: #94baff;
+        --color-line: #32373f;
+        --color-attention: #f6c57f;
+        --color-success: #8fdbb1;
+        --color-danger: #ff9ca4;
+        --color-scrim: rgba(0, 0, 0, 0.55);
+        --font-ui:
+          "Noto Sans JP", -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+          "Yu Gothic UI", "Noto Sans", sans-serif;
+        --font-mono: ui-monospace, "SFMono-Regular", Consolas, "BIZ UDGothic", monospace;
+        --space-1: 4px;
+        --space-2: 8px;
+        --space-3: 12px;
+        --radius-sm: 8px;
+        --radius-icon: 10px;
+        --radius-control: 12px;
+        --radius-panel: 16px;
+        --text-body: 1.0625rem;
+        --text-secondary: 0.8125rem;
+        --tap: 44px;
+      }
+
+      :root[data-theme="light"] {
+        --color-bg: #f4f5f7;
+        --color-surface: #ffffff;
+        --color-raised: #eef0f3;
+        --color-content: #ffffff;
+        --color-text: #18212f;
+        --color-secondary: #5d6878;
+        --color-accent: #255cd6;
+        --color-line: #dce0e7;
+        --color-attention: #a34c0a;
+        --color-success: #216549;
+        --color-danger: #b3333c;
+        --color-scrim: rgba(24, 33, 47, 0.4);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--color-bg);
+        color: var(--color-text);
+        font-family: var(--font-ui);
+        font-size: var(--text-body);
+        line-height: 1.5;
+      }
+
+      code {
+        padding: 0 4px;
+        border-radius: 4px;
+        background: var(--color-raised);
+        font-family: var(--font-mono);
+        font-size: 0.85em;
+      }
+
+      .page {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 40px 32px 80px;
+      }
+
+      /* ページの枠 */
+      .hero {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 24px;
+        margin-bottom: 24px;
+      }
+
+      .hero h1 {
+        margin: 0 0 8px;
+        font-size: 28px;
+        line-height: 1.25;
+      }
+
+      .hero p {
+        max-width: 820px;
+        margin: 0 0 8px;
+        color: var(--color-secondary);
+        font-size: 15px;
+      }
+
+      .switches {
+        flex: none;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .switch {
+        min-height: 44px;
+        padding: 0 16px;
+        border: 1px solid var(--color-line);
+        border-radius: var(--radius-control);
+        background: var(--color-surface);
+        color: var(--color-text);
+        font: inherit;
+        font-size: 14px;
+        cursor: pointer;
+      }
+
+      .switch[aria-pressed="true"] {
+        border-color: var(--color-accent);
+        color: var(--color-accent);
+      }
+
+      .toc {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 0 0 40px;
+        padding: 0;
+        list-style: none;
+      }
+
+      .toc a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 36px;
+        padding: 0 12px;
+        border: 1px solid var(--color-line);
+        border-radius: 999px;
+        color: var(--color-secondary);
+        font-size: 13px;
+        text-decoration: none;
+      }
+
+      .toc a:hover {
+        background: var(--color-surface);
+        color: var(--color-text);
+      }
+
+      .pattern {
+        margin-bottom: 64px;
+        scroll-margin-top: 24px;
+      }
+
+      .pattern-head {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 8px;
+      }
+
+      .pattern-head h2 {
+        margin: 0;
+        font-size: 20px;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        min-height: 24px;
+        padding: 0 8px;
+        border-radius: 999px;
+        background: var(--color-raised);
+        color: var(--color-secondary);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .badge.recommend {
+        background: var(--color-accent);
+        color: var(--color-bg);
+      }
+
+      .pattern-note {
+        max-width: 880px;
+        margin: 0 0 12px;
+        color: var(--color-secondary);
+        font-size: 14px;
+      }
+
+      .facts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 32px;
+        max-width: 1000px;
+        margin: 0 0 20px;
+        padding: 0;
+        list-style: none;
+        font-size: 13px;
+      }
+
+      .facts li::before {
+        display: inline-block;
+        width: 1.4em;
+        font-weight: 700;
+      }
+
+      .facts .good::before {
+        content: "○";
+        color: var(--color-success);
+      }
+
+      .facts .bad::before {
+        content: "△";
+        color: var(--color-attention);
+      }
+
+      .frames {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 24px;
+      }
+
+      .frame {
+        max-width: 100%;
+      }
+
+      .frame-scroll {
+        max-width: 100%;
+        overflow-x: auto;
+      }
+
+      .caption {
+        margin-bottom: 8px;
+        color: var(--color-secondary);
+        font-size: 12px;
+      }
+
+      /* 画面の枠。PC はサイドバー + 会話、モバイルは一覧だけ。 */
+      .stage {
+        position: relative;
+        flex: none;
+        border: 1px solid var(--color-line);
+        background: var(--color-content);
+        overflow: hidden;
+      }
+
+      .stage.pc {
+        display: flex;
+        width: 880px;
+        height: 600px;
+        border-radius: var(--radius-panel);
+        --menu-top: 76px;
+        --stage-h: 600px;
+      }
+
+      .stage.mobile {
+        width: 390px;
+        height: 720px;
+        border-radius: 28px;
+        --menu-top: 124px;
+        --stage-h: 720px;
+      }
+
+      .side {
+        flex: none;
+        width: 320px;
+        padding: 12px 0;
+        border-right: 1px solid var(--color-line);
+        background: var(--color-bg);
+      }
+
+      .stage.mobile .side {
+        width: 100%;
+        height: 100%;
+        padding: 0;
+        border: 0;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 52px;
+        padding: 0 16px;
+        font-weight: 700;
+      }
+
+      .topbar span:last-child {
+        color: var(--color-secondary);
+        font-size: 13px;
+        font-weight: 400;
+      }
+
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 0 8px 4px;
+        padding: 8px 12px 8px 8px;
+        border-radius: var(--radius-panel);
+        background: var(--color-surface);
+      }
+
+      .space-icon {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: var(--tap);
+        height: var(--tap);
+        padding: 0;
+        border: 0;
+        border-radius: var(--radius-control);
+        background: transparent;
+        color: var(--color-secondary);
+      }
+
+      .space-icon[data-open="true"] {
+        background: var(--color-raised);
+        box-shadow: inset 0 0 0 1px var(--color-line);
+        color: var(--color-text);
+      }
+
+      .row-name {
+        font-weight: 600;
+      }
+
+      .row-sub {
+        color: var(--color-secondary);
+        font-size: var(--text-secondary);
+      }
+
+      .main {
+        flex: 1;
+        min-width: 0;
+        padding: 20px 28px;
+      }
+
+      .ph {
+        height: 12px;
+        margin-bottom: 10px;
+        border-radius: 6px;
+        background: var(--color-raised);
+      }
+
+      .ph.title {
+        width: 40%;
+        height: 16px;
+        margin-bottom: 24px;
+        background: var(--color-line);
+      }
+
+      /* メニュー。dialogs.css の .hwc-menu と同じ見た目。幅は現行の実測（約 288px）に合わせる。 */
+      .menu-anchor {
+        position: absolute;
+        z-index: 2;
+        top: var(--menu-top);
+        left: 8px;
+        display: flex;
+        align-items: flex-start;
+        gap: 6px;
+      }
+
+      /* 本物の .hwc-menu と同じく、画面に収まらなければカードの中でスクロールする。 */
+      .card {
+        width: 288px;
+        max-height: calc(var(--stage-h) - var(--menu-top) - 10px);
+        padding: var(--space-2);
+        border: 1px solid var(--color-line);
+        border-radius: var(--radius-panel);
+        background: var(--color-surface);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+
+      .menu-anchor {
+        max-width: calc(100% - 16px);
+      }
+
+      .m-head {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+        margin-bottom: var(--space-1);
+        padding: 0 var(--space-2);
+      }
+
+      .m-name {
+        font-weight: 600;
+      }
+
+      .m-branch,
+      .m-path {
+        color: var(--color-secondary);
+        font-family: var(--font-mono);
+        font-size: var(--text-secondary);
+        overflow-wrap: anywhere;
+      }
+
+      .m-path {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-2);
+        margin-right: calc(var(--space-2) * -1);
+        white-space: nowrap;
+      }
+
+      .m-path span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .m-copy {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: var(--tap);
+        height: var(--tap);
+        border: 0;
+        border-radius: var(--radius-control);
+        background: transparent;
+        color: var(--color-secondary);
+      }
+
+      .m-sep {
+        height: 0;
+        margin: var(--space-1) 0;
+        border: 0;
+        border-top: 1px solid var(--color-line);
+      }
+
+      .m-item {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        width: 100%;
+        min-height: var(--tap);
+        padding: 0 var(--space-2);
+        border: 0;
+        border-radius: var(--radius-control);
+        background: transparent;
+        color: var(--color-text);
+        font: inherit;
+        text-align: left;
+        text-decoration: none;
+        cursor: pointer;
+      }
+
+      .m-item:hover,
+      .m-item[data-hot="true"] {
+        background: var(--color-raised);
+      }
+
+      .m-item svg {
+        flex: none;
+      }
+
+      .m-item.danger {
+        color: var(--color-danger);
+      }
+
+      .m-label {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .m-trail {
+        flex: none;
+        display: grid;
+        color: var(--color-secondary);
+      }
+
+      .m-hint {
+        flex: none;
+        color: var(--color-secondary);
+        font-family: var(--font-mono);
+        font-size: var(--text-secondary);
+      }
+
+      /* PR の有無（右上のスイッチ） */
+      body:not(.has-pr) [data-pr] {
+        display: none !important;
+      }
+
+      body.has-pr [data-no-pr] {
+        display: none !important;
+      }
+
+      /* A: 同じカードの中で展開する */
+      .m-chev {
+        transition: transform 160ms ease;
+      }
+
+      .m-group[data-open="true"] .m-chev {
+        transform: rotate(90deg);
+      }
+
+      .m-sub {
+        margin: 2px 0 4px 18px;
+        padding-left: var(--space-2);
+        border-left: 1px solid var(--color-line);
+      }
+
+      .m-group[data-open="false"] .m-sub {
+        display: none;
+      }
+
+      /* B: カードの中身を差し替える */
+      .m-page {
+        animation: page-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+      }
+
+      .card[data-view="github"] [data-page="root"],
+      .card[data-view="root"] [data-page="github"] {
+        display: none;
+      }
+
+      .card[data-view="github"] .m-page {
+        --from: 16px;
+      }
+
+      .card[data-view="root"] .m-page {
+        --from: -16px;
+      }
+
+      @keyframes page-in {
+        from {
+          opacity: 0;
+          transform: translateX(var(--from, 12px));
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      .m-back {
+        font-weight: 600;
+      }
+
+      /* C: 隣にもう 1 枚のカード（PC）、下からシート（モバイル） */
+      .menu-anchor[data-flyout="closed"] .flyout {
+        display: none;
+      }
+
+      .flyout {
+        width: 264px;
+      }
+
+      .m-section {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-height: 32px;
+        padding: 0 var(--space-2);
+        color: var(--color-secondary);
+        font-size: var(--text-secondary);
+      }
+
+      .m-section .m-hint {
+        margin-left: auto;
+      }
+
+      .layer {
+        position: absolute;
+        inset: 0;
+        z-index: 5;
+      }
+
+      .stage:not([data-sheet="open"]) .layer {
+        display: none;
+      }
+
+      .scrim {
+        position: absolute;
+        inset: 0;
+        border: 0;
+        background: var(--color-scrim);
+      }
+
+      .sheet {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        padding: var(--space-2) var(--space-3) 28px;
+        border: 1px solid var(--color-line);
+        border-bottom: 0;
+        border-radius: 20px 20px 0 0;
+        background: var(--color-surface);
+        animation: sheet-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+      }
+
+      @keyframes sheet-in {
+        from {
+          transform: translateY(24px);
+          opacity: 0;
+        }
+        to {
+          transform: none;
+          opacity: 1;
+        }
+      }
+
+      .grabber {
+        width: 36px;
+        height: 4px;
+        margin: 0 auto var(--space-2);
+        border-radius: 2px;
+        background: var(--color-line);
+      }
+
+      .sheet-head {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        padding: 0 0 var(--space-1) var(--space-2);
+        font-weight: 600;
+      }
+
+      .sheet-head .m-hint {
+        margin-right: auto;
+        font-weight: 400;
+      }
+
+      .sheet .m-item {
+        min-height: 56px;
+      }
+
+      /* D: 見出し + 2×2 のタイル */
+      .m-tiles {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: var(--space-1);
+        margin-bottom: var(--space-1);
+      }
+
+      .m-tile {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: center;
+        gap: 6px;
+        min-height: 68px;
+        padding: 8px 12px;
+        border: 1px solid var(--color-line);
+        border-radius: var(--radius-control);
+        color: var(--color-text);
+        font-size: 15px;
+        text-decoration: none;
+      }
+
+      .m-tile:hover {
+        background: var(--color-raised);
+      }
+
+      .m-tile .m-ext {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        color: var(--color-secondary);
+      }
+
+      /* 比較表と決めたいこと */
+      .compare {
+        width: 100%;
+        max-width: 1000px;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+
+      .compare th,
+      .compare td {
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--color-line);
+        text-align: left;
+        vertical-align: top;
+      }
+
+      .compare th {
+        color: var(--color-secondary);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .decisions {
+        max-width: 900px;
+        margin: 16px 0 0;
+        padding-left: 20px;
+        font-size: 14px;
+      }
+
+      .decisions li {
+        margin-bottom: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <symbol id="i-repo" viewBox="0 0 24 24">
+          <g
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="7" cy="6" r="2.4" />
+            <circle cx="7" cy="18" r="2.4" />
+            <circle cx="17" cy="9" r="2.4" />
+            <path d="M7 8.4v7.2" />
+            <path d="M17 11.4v.6a4 4 0 0 1-4 4H9.4" />
+          </g>
+        </symbol>
+        <symbol id="i-chevron-right" viewBox="0 0 24 24">
+          <path
+            d="M9 5l7 7-7 7"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-chevron-left" viewBox="0 0 24 24">
+          <path
+            d="M15 5l-7 7 7 7"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="i-external" viewBox="0 0 24 24">
+          <g
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M13.5 4H20v6.5" />
+            <path d="M20 4l-8.5 8.5" />
+            <path d="M18 14.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4.5" />
+          </g>
+        </symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24">
+          <g
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect x="8" y="8" width="11" height="12" rx="2" />
+            <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2" />
+          </g>
+        </symbol>
+        <symbol id="i-fetch" viewBox="0 0 24 24">
+          <g
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M7 17a4 4 0 0 1-.7-7.9A5.5 5.5 0 0 1 17 9.5a3.5 3.5 0 0 1 .5 7" />
+            <path d="M12 12v8" />
+            <path d="M8.5 16.5L12 20l3.5-3.5" />
+          </g>
+        </symbol>
+        <symbol id="i-pull" viewBox="0 0 24 24">
+          <g
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M12 4v10" />
+            <path d="M8 10l4 4 4-4" />
+            <path d="M5 20h14" />
+          </g>
+        </symbol>
+        <symbol id="i-worktree" viewBox="0 0 24 24">
+          <g
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="6" cy="6" r="2.2" />
+            <circle cx="6" cy="18" r="2.2" />
+            <path d="M6 8.2v7.6" />
+            <path d="M6 11h3.5a3 3 0 0 0 3-3V7.4" />
+            <circle cx="12.5" cy="5.2" r="1.8" />
+            <rect x="13.5" y="13" width="7" height="7" rx="1.8" />
+          </g>
+        </symbol>
+        <symbol id="i-trash" viewBox="0 0 24 24">
+          <g
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M4 7h16" />
+            <path d="M9 7V5h6v2" />
+            <path d="M6 7l1 13h10l1-13" />
+            <path d="M10 11v5M14 11v5" />
+          </g>
+        </symbol>
+        <symbol id="i-close" viewBox="0 0 24 24">
+          <path
+            d="M6 6l12 12M18 6L6 18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+          />
+        </symbol>
+        <symbol id="i-book" viewBox="0 0 24 24">
+          <g
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M6 4h12v16H8a2 2 0 0 1-2-2z" />
+            <path d="M6 18a2 2 0 0 1 2-2h10" />
+          </g>
+        </symbol>
+        <symbol id="i-issue" viewBox="0 0 24 24">
+          <g
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="12" cy="12" r="8.5" />
+            <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+          </g>
+        </symbol>
+        <symbol id="i-pr" viewBox="0 0 24 24">
+          <g
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="6" cy="6" r="2.2" />
+            <circle cx="6" cy="18" r="2.2" />
+            <circle cx="18" cy="18" r="2.2" />
+            <path d="M6 8.2v7.6" />
+            <path d="M18 15.8V10a3 3 0 0 0-3-3h-3" />
+            <path d="M14.2 4.6L11.8 7l2.4 2.4" />
+          </g>
+        </symbol>
+        <symbol id="i-actions" viewBox="0 0 24 24">
+          <g
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="12" cy="12" r="8.5" />
+            <path d="M10.2 8.6l5 3.4-5 3.4z" />
+          </g>
+        </symbol>
+        <symbol id="i-github" viewBox="0 0 16 16">
+          <path
+            fill="currentColor"
+            d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"
+          />
+        </symbol>
+      </defs>
+    </svg>
+
+    <main class="page">
+      <header class="hero">
+        <div>
+          <h1>GitHub 階層メニュー — デザインモック</h1>
+          <p>
+            スペースメニューの「リポジトリを GitHub で開く」を階層にして、リポジトリのトップ・Issue
+            一覧・PR 一覧・Actions を開けるようにする案です。現行はトップだけの 1 項目です。
+          </p>
+          <p>
+            行き先はすべて既存の
+            <code>repoUrl</code>（<code>https://github.com/owner/repo</code>）に
+            <code>/issues</code> <code>/pulls</code> <code>/actions</code>
+            を足すだけで作れるので、BFF と ADR は変えない見込みです。
+          </p>
+          <p>
+            静的モックです。データは架空（acme-dashboard / rapid-harbor）。PC・モバイルとも
+            メニュー内はクリック・タップで動きます。右のスイッチでライト / ダークと、
+            現在のブランチに PR があるときの表示を切り替えられます。
+          </p>
+        </div>
+        <div class="switches">
+          <button class="switch" type="button" id="theme-toggle">ライト / ダーク</button>
+          <button class="switch" type="button" id="pr-toggle" aria-pressed="false">
+            ブランチに PR あり
+          </button>
+        </div>
+      </header>
+
+      <ul class="toc">
+        <li><a href="#pattern-b">B: ドリルダウン（推奨）</a></li>
+        <li><a href="#pattern-a">A: その場で展開</a></li>
+        <li><a href="#pattern-c">C: 横に開く / 下からシート</a></li>
+        <li><a href="#pattern-d">D: 見出し + タイル</a></li>
+        <li><a href="#compare">比較と決めたいこと</a></li>
+      </ul>
+
+      <section class="pattern" id="pattern-b">
+        <div class="pattern-head">
+          <h2>B: ドリルダウン（メニューの中身を差し替える）</h2>
+          <span class="badge recommend">推奨</span>
+        </div>
+        <p class="pattern-note">
+          「GitHub ›」を押すとカードの中身が 2 階層目に切り替わり、「‹
+          GitHub」で戻ります。カードの位置と幅は同じまま、中身だけが変わります。
+          初期表示は 2 階層目です。
+        </p>
+        <ul class="facts">
+          <li class="good">メニューが縦に伸びない。スマホの横向きでもスクロールが要らない</li>
+          <li class="good">PC もモバイルも同じ作り（ホバーに頼らない）</li>
+          <li class="good">既存の Menu の ResizeObserver が高さの変化に追従する</li>
+          <li class="bad">Issue まで 3 タップ（現行のトップは 2 タップ）</li>
+          <li class="bad">2 階層目では見出し（ブランチ・パス）が隠れる</li>
+        </ul>
+        <div class="frames">
+          <div class="frame">
+            <div class="caption">PC（サイドバーの横幅 320px）</div>
+            <div class="frame-scroll">
+              <div class="stage pc" data-pattern="b" data-device="pc"></div>
+            </div>
+          </div>
+          <div class="frame">
+            <div class="caption">モバイル 2 階層目（390 × 720）</div>
+            <div class="stage mobile" data-pattern="b" data-device="mobile"></div>
+          </div>
+          <div class="frame">
+            <div class="caption">
+              モバイル 1 階層目（GitHub 行に › が付くだけ。ほかは現行のまま）
+            </div>
+            <div class="stage mobile" data-pattern="b" data-device="mobile" data-view="root"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="pattern" id="pattern-a">
+        <div class="pattern-head">
+          <h2>A: その場で展開（アコーディオン）</h2>
+          <span class="badge">最小の変更</span>
+        </div>
+        <p class="pattern-note">
+          「GitHub ›」を押すと、同じカードの中に 4
+          項目がインデントされて開きます。もう一度押すと畳みます。
+          カードの外に何も増えないので、実装がいちばん小さい案です。初期表示は展開済みです。
+        </p>
+        <ul class="facts">
+          <li class="good">状態は 1 つの開閉だけ。メニューのコードをほとんど触らない</li>
+          <li class="good">PC もモバイルも同じ作り</li>
+          <li class="bad">展開で約 176px 伸びる。ほかの操作が下へ押し出される</li>
+          <li class="bad">PR ありの横向きスマホはメニュー内スクロールになる</li>
+        </ul>
+        <div class="frames">
+          <div class="frame">
+            <div class="caption">PC</div>
+            <div class="frame-scroll">
+              <div class="stage pc" data-pattern="a" data-device="pc"></div>
+            </div>
+          </div>
+          <div class="frame">
+            <div class="caption">モバイル</div>
+            <div class="stage mobile" data-pattern="a" data-device="mobile"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="pattern" id="pattern-c">
+        <div class="pattern-head">
+          <h2>C: PC は横に開く / モバイルは下からシート</h2>
+          <span class="badge">端末ごとに作り分け</span>
+        </div>
+        <p class="pattern-note">
+          PC は右隣に 2
+          枚目のカード（ホバーまたはクリックで開く）。モバイルは親指が届く下からのシートで、
+          項目は 56px の大きさです。初期表示は開いた状態です。
+        </p>
+        <ul class="facts">
+          <li class="good">PC ではカードの高さが変わらず、親の項目も見えたまま</li>
+          <li class="good">モバイルのシートは親指の位置で押しやすい</li>
+          <li class="bad">
+            現行の <code>.hwc-menu</code> は <code>overflow-y: auto</code>
+            なので、中に子カードを置くと切れる。別カードとして外に描き、配置を測り直す必要がある
+          </li>
+          <li class="bad">下からのシートはアプリに前例がなく、新しい部品になる</li>
+        </ul>
+        <div class="frames">
+          <div class="frame">
+            <div class="caption">PC（GitHub 行にホバーで隣のカードが開く）</div>
+            <div class="frame-scroll">
+              <div class="stage pc" data-pattern="c" data-device="pc"></div>
+            </div>
+          </div>
+          <div class="frame">
+            <div class="caption">モバイル（GitHub 行を押すとシート）</div>
+            <div class="stage mobile" data-pattern="c" data-device="mobile" data-sheet="open"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="pattern" id="pattern-d">
+        <div class="pattern-head">
+          <h2>D: 見出し + 2×2 のタイル（階層は見出しで表す）</h2>
+          <span class="badge">タップ数が最少</span>
+        </div>
+        <p class="pattern-note">
+          メニューを開いた時点で 4 つの行き先が見えている案です。操作の階層は増やさず、「GitHub」
+          の見出しの下にまとめて見せます。厳密には階層メニューではなく、グループ化です。
+        </p>
+        <ul class="facts">
+          <li class="good">Issue まで 2 タップ（現行のトップと同じ）</li>
+          <li class="good">伸びるのは約 100px。展開の状態も戻る操作も要らない</li>
+          <li class="bad">「階層メニュー」という依頼からは外れる</li>
+          <li class="bad">行き先が増えると 2×2 に収まらず、タイルの置き方を考え直す</li>
+        </ul>
+        <div class="frames">
+          <div class="frame">
+            <div class="caption">PC</div>
+            <div class="frame-scroll">
+              <div class="stage pc" data-pattern="d" data-device="pc"></div>
+            </div>
+          </div>
+          <div class="frame">
+            <div class="caption">モバイル</div>
+            <div class="stage mobile" data-pattern="d" data-device="mobile"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="pattern" id="compare">
+        <div class="pattern-head">
+          <h2>比較と決めたいこと</h2>
+        </div>
+        <table class="compare">
+          <thead>
+            <tr>
+              <th></th>
+              <th>A その場で展開</th>
+              <th>B ドリルダウン</th>
+              <th>C 横 / シート</th>
+              <th>D タイル</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>Issue まで（メニューを開くところから）</th>
+              <td>3 タップ</td>
+              <td>3 タップ</td>
+              <td>3 タップ</td>
+              <td>2 タップ</td>
+            </tr>
+            <tr>
+              <th>メニューの高さ</th>
+              <td>約 +176px</td>
+              <td>不変</td>
+              <td>不変</td>
+              <td>約 +100px</td>
+            </tr>
+            <tr>
+              <th>モバイル</th>
+              <td>○</td>
+              <td>◎</td>
+              <td>◎（シートは新規部品）</td>
+              <td>◎</td>
+            </tr>
+            <tr>
+              <th>PC</th>
+              <td>○</td>
+              <td>○</td>
+              <td>◎</td>
+              <td>○</td>
+            </tr>
+            <tr>
+              <th>実装の大きさ</th>
+              <td>小</td>
+              <td>中（ページ状態と戻る操作）</td>
+              <td>大（別カードの配置 + シート）</td>
+              <td>小</td>
+            </tr>
+            <tr>
+              <th>階層メニューか</th>
+              <td>はい</td>
+              <td>はい</td>
+              <td>はい</td>
+              <td>いいえ（グループ化）</td>
+            </tr>
+          </tbody>
+        </table>
+        <ol class="decisions">
+          <li>
+            <strong>案の選択。</strong>
+            主な端末がスマホで、PC と別の UI を作りたくないなら B。とにかく小さく入れるなら A。
+          </li>
+          <li>
+            <strong>現在のブランチの PR（「PR #128 を開く」）の置き場所。</strong>
+            最上位に残すと現行の 1 タップを保てる（モックはこの前提）。GitHub の中に入れると 1
+            階層深くなる。
+          </li>
+          <li>
+            <strong>Actions を現在のブランチで絞るか。</strong>
+            <code>/actions?query=branch%3A&lt;ブランチ&gt;</code>
+            だと今の作業の CI に直行できるが、detached HEAD
+            のときは全体へ落とす分岐が要る。モックは全体（<code>/actions</code>）です。
+          </li>
+          <li>
+            <strong>帯・見出しのリポジトリ名リンク。</strong>
+            今のまま「トップへ直行」で触らない前提です。
+          </li>
+        </ol>
+      </section>
+    </main>
+
+    <script>
+      const REPO = "acme/acme-dashboard";
+      const ic = (id, size = 16) =>
+        `<svg width="${size}" height="${size}" aria-hidden="true"><use href="#${id}"></use></svg>`;
+
+      const links = [
+        { icon: "i-book", label: "リポジトリのトップ", short: "リポジトリ", path: "" },
+        { icon: "i-issue", label: "Issue 一覧", short: "Issue", path: "/issues" },
+        { icon: "i-pr", label: "PR 一覧", short: "PR", path: "/pulls" },
+        { icon: "i-actions", label: "Actions", short: "Actions", path: "/actions" },
+      ];
+
+      const sep = `<hr class="m-sep" />`;
+
+      const head = () => `
+        <div class="m-head">
+          <span class="m-name">acme-dashboard</span>
+          <span class="m-branch"><span data-no-pr>main</span><span data-pr>worktree/rapid-harbor</span></span>
+          <div class="m-path">
+            <span>/home/dev/workspace/acme-dashboard</span>
+            <button class="m-copy" type="button" aria-label="パスをコピー">${ic("i-copy")}</button>
+          </div>
+        </div>`;
+
+      const item = (icon, label, extra = "") =>
+        `<button class="m-item ${extra}" type="button">${ic(icon, 14)}<span class="m-label">${label}</span></button>`;
+
+      const link = (l) => `
+        <a class="m-item" href="#" title="github.com/${REPO}${l.path}">
+          ${ic(l.icon, 14)}<span class="m-label">${l.label}</span>
+          <span class="m-trail">${ic("i-external", 14)}</span>
+        </a>`;
+
+      const prItem = () => `
+        <a class="m-item" data-pr href="#">
+          ${ic("i-chevron-right", 14)}<span class="m-label">PR #128 を開く</span>
+        </a>`;
+
+      const rest = () =>
+        sep +
+        item("i-fetch", "フェッチ") +
+        item("i-pull", "プル") +
+        sep +
+        item("i-worktree", "新しいワークツリー") +
+        sep +
+        item("i-trash", "スペースを閉じる", "danger");
+
+      const parent = (extra = "") => `
+        <button class="m-item" type="button" ${extra}>
+          ${ic("i-github", 14)}<span class="m-label">GitHub</span>
+          <span class="m-trail m-chev">${ic("i-chevron-right", 14)}</span>
+        </button>`;
+
+      const menus = {
+        a: () => `
+          <div class="card">
+            ${head()}${sep}${prItem()}
+            <div class="m-group" data-open="true">
+              ${parent('data-act="toggle" aria-expanded="true"')}
+              <div class="m-sub">${links.map(link).join("")}</div>
+            </div>
+            ${rest()}
+          </div>`,
+
+        b: (_device, view = "github") => `
+          <div class="card" data-view="${view}">
+            <div class="m-page" data-page="root">
+              ${head()}${sep}${prItem()}${parent('data-act="go" data-to="github"')}${rest()}
+            </div>
+            <div class="m-page" data-page="github">
+              <button class="m-item m-back" type="button" data-act="go" data-to="root">
+                ${ic("i-chevron-left", 14)}<span class="m-label">GitHub</span>
+                <span class="m-hint">${REPO}</span>
+              </button>
+              ${sep}${links.map(link).join("")}
+            </div>
+          </div>`,
+
+        c: (device) => `
+          <div class="card">
+            ${head()}${sep}${prItem()}
+            <button class="m-item" type="button" data-hot="${device === "pc"}"
+              data-act="${device === "pc" ? "flyout" : "sheet-open"}">
+              ${ic("i-github", 14)}<span class="m-label">GitHub</span>
+              <span class="m-trail">${ic("i-chevron-right", 14)}</span>
+            </button>
+            ${rest()}
+          </div>
+          ${
+            device === "pc"
+              ? `<div class="card flyout">
+                  <div class="m-section">${ic("i-github", 14)}<span>GitHub</span></div>
+                  ${links.map(link).join("")}
+                </div>`
+              : ""
+          }`,
+
+        d: () => `
+          <div class="card">
+            ${head()}${sep}${prItem()}
+            <div class="m-section">
+              ${ic("i-github", 14)}<span>GitHub</span><span class="m-hint">${REPO}</span>
+            </div>
+            <div class="m-tiles">
+              ${links
+                .map(
+                  (l) => `
+                <a class="m-tile" href="#" title="github.com/${REPO}${l.path}">
+                  <span class="m-ext">${ic("i-external", 12)}</span>
+                  ${ic(l.icon, 18)}<span>${l.short}</span>
+                </a>`,
+                )
+                .join("")}
+            </div>
+            ${rest()}
+          </div>`,
+      };
+
+      const sheet = () => `
+        <div class="layer">
+          <button class="scrim" type="button" data-act="sheet-close" aria-label="閉じる"></button>
+          <div class="sheet" role="dialog" aria-label="GitHub">
+            <div class="grabber"></div>
+            <div class="sheet-head">
+              ${ic("i-github", 16)}<span>GitHub</span><span class="m-hint">${REPO}</span>
+              <button class="m-copy" type="button" data-act="sheet-close" aria-label="閉じる">${ic("i-close", 18)}</button>
+            </div>
+            ${links
+              .map(
+                (l) => `
+              <a class="m-item" href="#" title="github.com/${REPO}${l.path}">
+                ${ic(l.icon, 18)}<span class="m-label">${l.label}</span>
+                <span class="m-trail">${ic("i-external", 14)}</span>
+              </a>`,
+              )
+              .join("")}
+          </div>
+        </div>`;
+
+      const row = (name, sub, open) => `
+        <div class="row">
+          <button class="space-icon" type="button" data-open="${open}" aria-label="${name} のメニュー">${ic("i-repo", 20)}</button>
+          <div><div class="row-name">${name}</div><div class="row-sub">${sub}</div></div>
+        </div>`;
+
+      const rows = () =>
+        row("acme-dashboard", "1 ペイン", true) +
+        row("rapid-harbor", "2 ペイン", false) +
+        row("docs-site", "1 ペイン", false);
+
+      const scaffold = (device) =>
+        device === "pc"
+          ? `<div class="side">${rows()}</div>
+             <div class="main">
+               <div class="ph title"></div>
+               <div class="ph" style="width: 86%"></div><div class="ph" style="width: 72%"></div>
+               <div class="ph" style="width: 90%"></div><div class="ph" style="width: 54%"></div>
+             </div>`
+          : `<div class="side">
+               <div class="topbar"><span>HWC</span><span>3 スペース</span></div>
+               ${rows()}
+             </div>`;
+
+      for (const stage of document.querySelectorAll(".stage")) {
+        const { pattern, device, view } = stage.dataset;
+        stage.innerHTML =
+          scaffold(device) +
+          `<div class="menu-anchor" data-flyout="open">${menus[pattern](device, view)}</div>` +
+          (pattern === "c" && device === "mobile" ? sheet() : "");
+      }
+
+      // 隣のカードは、親の項目と先頭の高さを揃える。
+      const alignFlyouts = () => {
+        for (const anchor of document.querySelectorAll(".menu-anchor")) {
+          const flyout = anchor.querySelector(".flyout");
+          const trigger = anchor.querySelector('[data-act="flyout"]');
+          if (flyout === null || trigger === null) continue;
+          const offset =
+            trigger.getBoundingClientRect().top - anchor.getBoundingClientRect().top - 8;
+          flyout.style.marginTop = `${Math.max(0, offset)}px`;
+        }
+      };
+      alignFlyouts();
+      window.addEventListener("resize", alignFlyouts);
+
+      const setFlyout = (anchor, state) => {
+        anchor.dataset.flyout = state;
+        anchor.querySelector('[data-act="flyout"]').dataset.hot = String(state === "open");
+      };
+
+      document.addEventListener("click", (event) => {
+        const link = event.target.closest('a[href="#"]');
+        if (link !== null) {
+          event.preventDefault();
+          return;
+        }
+        const target = event.target.closest("[data-act]");
+        if (target === null) return;
+        const act = target.dataset.act;
+        if (act === "toggle") {
+          const group = target.closest(".m-group");
+          const open = group.dataset.open !== "true";
+          group.dataset.open = String(open);
+          target.setAttribute("aria-expanded", String(open));
+        } else if (act === "go") {
+          target.closest(".card").dataset.view = target.dataset.to;
+        } else if (act === "flyout") {
+          const anchor = target.closest(".menu-anchor");
+          setFlyout(anchor, anchor.dataset.flyout === "open" ? "closed" : "open");
+        } else if (act === "sheet-open") {
+          target.closest(".stage").dataset.sheet = "open";
+        } else if (act === "sheet-close") {
+          target.closest(".stage").dataset.sheet = "closed";
+        }
+      });
+
+      document.addEventListener("mouseover", (event) => {
+        if (!window.matchMedia("(hover: hover)").matches) return;
+        const target = event.target.closest('[data-act="flyout"]');
+        if (target !== null) setFlyout(target.closest(".menu-anchor"), "open");
+      });
+
+      document.getElementById("theme-toggle").addEventListener("click", () => {
+        const root = document.documentElement;
+        root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+      });
+
+      document.getElementById("pr-toggle").addEventListener("click", (event) => {
+        const on = document.body.classList.toggle("has-pr");
+        event.currentTarget.setAttribute("aria-pressed", String(on));
+        alignFlyouts();
+      });
+    </script>
+  </body>
+</html>
