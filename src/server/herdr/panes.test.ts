@@ -4,6 +4,7 @@ import {
   agentNameForPane,
   createPaneClient,
   exceedsTextLimit,
+  isAgentNameForPane,
   isInvalidRequest,
   isPaneNotFound,
   parseProcessInfo,
@@ -725,6 +726,29 @@ test("restartAgentName stays within the 32 characters Herdr accepts", () => {
   expect(name.length).toBeLessThanOrEqual(32);
   // 同じペインで起動し直しても、前回と同じ名前にならない。
   expect(restartAgentName("w80:p50", 1)).not.toBe(name);
+});
+
+test("isAgentNameForPane accepts only the names hwc derives from that pane", () => {
+  expect(isAgentNameForPane("w1:p3", agentNameForPane("w1:p3"))).toBe(true);
+  // 起動し直した名前（接尾辞付き）も、長い id で切り詰めた名前も同じペインのもの。
+  expect(isAgentNameForPane("w1:p3", restartAgentName("w1:p3"))).toBe(true);
+  expect(isAgentNameForPane("w80:p50", restartAgentName("w80:p50"))).toBe(true);
+  expect(isAgentNameForPane("w1234567890abcdef:p1", restartAgentName("w1234567890abcdef:p1"))).toBe(
+    true,
+  );
+  // 番号の前方一致で、別のペインの名前を拾わない。
+  expect(isAgentNameForPane("w1:p3", agentNameForPane("w1:p30"))).toBe(false);
+  expect(isAgentNameForPane("w1:p3", restartAgentName("w1:p30"))).toBe(false);
+  // hwc の外の道具が付けた名前や、名前の無いエージェントは hwc の起動ではない。同じ接頭辞でも、
+  // 起動し直しの接尾辞（小文字英数字 4 文字）の形でなければ拾わない。
+  expect(isAgentNameForPane("w1:p3", "hwc-w1-p3-review")).toBe(false);
+  expect(isAgentNameForPane("w1:p3", "hwc-w1-p3-ab-c")).toBe(false);
+  expect(isAgentNameForPane("w1:p3", "hwc-w1-p3-ABCD")).toBe(false);
+  expect(isAgentNameForPane("w1:p3", "hwc-w1-p3-ab12")).toBe(true);
+  expect(isAgentNameForPane("w1:p3", "hwc-pr-review")).toBe(false);
+  expect(isAgentNameForPane("w1:p3", "codex")).toBe(false);
+  expect(isAgentNameForPane("w1:p3", null)).toBe(false);
+  expect(isAgentNameForPane("w1:p3", undefined)).toBe(false);
 });
 
 test("startAgent does not wait for a shell that is running a foreground command", async () => {

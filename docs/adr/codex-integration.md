@@ -16,6 +16,7 @@ Codex は起動時に新しい版があると `Update available` の確認を出
 
 - hwc から新規起動する Codex には `--no-daemon` を渡し、SessionStart フックを起動元のペインの環境で動かす。モデルは `--model id`、effort を選んだときだけ `--config 'model_reasoning_effort="value"'` を足す。既定の provider・モデル・effort の設定は保存しない
 - 組み立てた起動引数には、さらに `--config check_for_update_on_startup=false` を足して起動時の更新確認を出さない。更新は hwc の環境を変える操作（`npm install -g`）で、確認画面は端末で答えるしかない。hwc の外で起動した Codex には今までどおり出る
+- 会話 ID が付く前の hwc 起動の Codex は、空の会話で始める。起動直後のバナーや入力欄の例を会話の代わりに出さないため。hwc が起動したかは、Herdr の agent 名が `agentNameForPane` から作った名前（起動し直しの接尾辞を含む）かで決める。BFF の記憶ではなく Herdr の状態から導くので、BFF を再起動しても変わらない。会話 ID が報告されれば読める会話が正になる。端末出力へは見出しのトグルで切り替えられる。hwc の外で起動した Codex は、会話 ID が付かないので空の会話にしない
 - 会話は取得ごとに `codex app-server --stdio` を起動し、`initialize` / `initialized` の後に読み取り API だけを呼ぶ。保存済みの履歴を正とし、稼働中のスレッドを resume しない。`itemsView` は assistant 本文を省かない `full` を使う
 - 出すのは `userMessage` の text と `agentMessage` の本文だけ。ツール・reasoning・system の item は出さない。`contextCompaction` は本文を出さず、区切りにだけ使う
 - 読み取り API はコンテキスト使用量を返さないので、`context` は `null` にする。推測しない。`thread/turns/list` の item に `contextCompaction` があれば、最後の 1 つを `compaction` の区切りにする。CLI は要約と圧縮前の tokens を返さないので、`summary` は空文字、`tokensBefore` は `null` にする
@@ -29,9 +30,9 @@ Codex は起動時に新しい版があると `Update available` の確認を出
 ## Consequences
 
 - Codex と BFF が同じユーザー・同じホスト・同じ `CODEX_HOME` を使う前提になる
-- hwc の外で起動した Codex や、`--no-daemon` 以前から動いているペインは、会話 ID が報告されず端末出力のままになる
+- hwc の外で起動した Codex は、会話 ID が報告されず端末出力のままになる。hwc が起動しても会話 ID が報告されない Codex（`--no-daemon` 以前に起動したペイン、SessionStart フックが動かない環境）は、空の会話のまま変わらない。本文は端末表示のトグルで読む
 - 取得のたびにプロセスを起動するコストを負う。ストリーミングの delta は購読しないので、保存済み item への反映とポーリングの間隔だけ表示が遅れる。圧縮の区切りも、完了した item が保存されてから出る
-- 起動直後は SessionStart フックがまだ session id を報告しないため、最初のターンを送るまで会話ビューにならない（端末出力のまま）
+- 起動直後は SessionStart フックがまだ session id を報告しないので、最初のターンまでは読める会話が無い。hwc 起動のペインは空の会話を出し、最初のターンでフックが会話 ID を報告すれば、読める会話に切り替わる
 - コマンドの承認は、画面を読めたときだけ Web のカードから答えられる。「今後は確認しない」と、ネットワーク・MCP などのほかの承認は端末で行う
 - hwc から起動したペインでは更新の確認が出ないので、更新は端末で明示的に行う。hwc の外で起動した Codex が更新の確認で止まったときは、これまでどおり端末で答える
 - 読み取り API と画面の文言は CLI の版で変わり得る。読めなければ端末出力へ戻り、確認画面と承認は推測で答えない

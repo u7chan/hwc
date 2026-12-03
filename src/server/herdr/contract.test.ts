@@ -46,6 +46,7 @@ const snapshot: HerdrSnapshot = {
       workspace_id: null,
       cwd: null,
       agent: "pi",
+      name: "hwc-w1-p2",
       terminal_title_stripped: "π - hwc",
     },
   ],

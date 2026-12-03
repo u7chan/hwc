@@ -110,6 +110,22 @@ test("toAppState carries labels, agent names and agent statuses", () => {
   });
 });
 
+test("toAppState marks a pane only when hwc named its agent after that pane", () => {
+  const panes = toAppState({
+    ...snapshot,
+    agents: [
+      { pane_id: "w1:p2", agent: "pi", name: "hwc-w1-p2-ab12", terminal_title_stripped: "π" },
+      // 他の道具が付けた名前は、hwc の起動ではない。
+      { pane_id: "w2:p1", agent: "claude", name: "hwc-pr-review", terminal_title_stripped: "c" },
+    ],
+  }).workspaces.flatMap((workspace) => workspace.tabs.flatMap((tab) => tab.panes));
+
+  expect(panes.find((pane) => pane.id === "w1:p2")?.launchedByHwc).toBe(true);
+  // 偽のときは項目ごと省く。
+  expect(panes.find((pane) => pane.id === "w2:p1")).not.toHaveProperty("launchedByHwc");
+  expect(panes.find((pane) => pane.id === "w1:p1")).not.toHaveProperty("launchedByHwc");
+});
+
 test("toAppState keeps the pane label so panes in one tab can be told apart", () => {
   const state = toAppState(snapshot);
   const panes = state.workspaces[0]?.tabs[0]?.panes ?? [];

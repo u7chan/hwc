@@ -60,6 +60,8 @@ export type HerdrAgent = {
   // ブランチを読む場所を決めるためだけに使う（表示はペインの cwd ではない）。
   cwd?: string | null;
   agent?: string | null;
+  // agent.start で付けた名前。hwc が起動したかの判定にだけ使う（agentNameForPane）。
+  name?: string | null;
   terminal_title_stripped?: string | null;
 };
 
@@ -183,6 +185,7 @@ export function parseSnapshot(value: unknown): HerdrSnapshot {
       workspace_id: optionalText(record.workspace_id),
       cwd: optionalText(record.cwd),
       agent: optionalText(record.agent),
+      name: optionalText(record.name),
       terminal_title_stripped: optionalText(record.terminal_title_stripped),
     };
   });
