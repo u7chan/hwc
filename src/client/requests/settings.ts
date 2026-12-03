@@ -21,11 +21,7 @@ import {
 } from "../../shared/notifications";
 import { parseRestartSettings, type RestartSettings } from "../../shared/restart";
 import { parseTemplates, type Template } from "../../shared/templates";
-import {
-  parseUsageProviders,
-  type UsageAgent,
-  type UsageProviders,
-} from "../../shared/usage-providers";
+import type { UsageAgent } from "../../shared/usage-providers";
 import { type BodyResponse, client, paneParam, toErrorText } from "../api";
 
 export function toAgentModels(value: unknown): AgentModel[] | null {
@@ -352,38 +348,13 @@ export async function saveTemplates(templates: Template[]): Promise<TemplateSave
   }
 }
 
-export function toUsageProviders(value: unknown): UsageProviders | null {
-  if (typeof value !== "object" || value === null) return null;
-  const providers = (value as { providers?: unknown }).providers;
-  if (typeof providers !== "object" || providers === null) return null;
-  return parseUsageProviders(providers);
-}
-
-export async function readUsageProviders(signal: AbortSignal): Promise<UsageProviders | null> {
-  try {
-    const response = await client.api["usage-providers"].$get(
-      {},
-      { init: { signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) } },
-    );
-    if (!response.ok) return null;
-    return toUsageProviders(await response.json());
-  } catch {
-    return null;
-  }
-}
-
-export type UsageProviderSaveResult = { ok: true; providers: UsageProviders } | { ok: false };
-
-export async function saveUsageProvider(
-  agent: UsageAgent,
-  enabled: boolean,
-): Promise<UsageProviderSaveResult> {
+// 応答は状態ではない。新しい設定は SSE で届くので、ここでは成否だけを見る
+// （docs/adr/bff-client-transport.md）。
+export async function saveUsageProvider(agent: UsageAgent, enabled: boolean): Promise<boolean> {
   try {
     const response = await client.api["usage-providers"].$put({ json: { agent, enabled } });
-    if (!response.ok) return { ok: false };
-    const providers = toUsageProviders(await response.json());
-    return providers === null ? { ok: false } : { ok: true, providers };
+    return response.ok;
   } catch {
-    return { ok: false };
+    return false;
   }
 }

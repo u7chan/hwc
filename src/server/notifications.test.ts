@@ -1,3 +1,4 @@
+import { DEFAULT_USAGE_PROVIDERS } from "../shared/usage-providers";
 import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -63,6 +64,7 @@ function appState(workspaces: WorkspaceState[]): AppState {
     focusedTabId: null,
     focusedPaneId: null,
     activeOrder: [],
+    usageProviders: DEFAULT_USAGE_PROVIDERS,
     version: 1,
     times: NO_TIMES,
     workspaces,

@@ -1,3 +1,4 @@
+import { DEFAULT_USAGE_PROVIDERS } from "../shared/usage-providers";
 import { expect, test } from "bun:test";
 import type { AppState, PaneState } from "../server/herdr/state";
 import { allAgentPaneIds, applyDelegation, newAgentPanes, tabOfPane } from "./delegation";
@@ -74,6 +75,7 @@ function workspacesState(
     focusedTabId: first === undefined ? null : `${first.id}:t1`,
     focusedPaneId: first?.tabs[0]?.[0]?.id ?? null,
     activeOrder: [],
+    usageProviders: DEFAULT_USAGE_PROVIDERS,
     version: 1,
     workspaces: layers,
     times: { workingSince: {}, finishedAt: {} },

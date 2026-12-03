@@ -1,3 +1,4 @@
+import { DEFAULT_USAGE_PROVIDERS } from "../shared/usage-providers";
 import { expect, test } from "bun:test";
 import { type AppState, NO_TIMES, type WorkspaceState } from "../server/herdr/state";
 import { pullRequestKey, pullRequestTargets } from "./pull-request-store";
@@ -48,6 +49,7 @@ test("targets come from the snapshot and skip spaces without a branch", () => {
     focusedTabId: null,
     focusedPaneId: null,
     activeOrder: [],
+    usageProviders: DEFAULT_USAGE_PROVIDERS,
     version: 1,
     times: NO_TIMES,
     workspaces: [

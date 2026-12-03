@@ -154,7 +154,6 @@
   transition-delay: 90ms;
 }
 
-/* 設定画面で、プロバイダーのマークと名前を並べる。 */
 .hwc-usage-setting-name {
   display: flex;
   align-items: center;

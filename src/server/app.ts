@@ -69,7 +69,6 @@ export function createApp(options: CreateAppOptions) {
       .post("/api/notifications/discord/test", requireJson, notificationsHandlers.testDiscord)
       .get("/api/launch-defaults", launchDefaultsHandlers.get)
       .put("/api/launch-defaults", requireJson, launchDefaultsHandlers.put)
-      .get("/api/usage-providers", usageProvidersHandlers.get)
       .put("/api/usage-providers", requireJson, usageProvidersHandlers.put)
       // 作成ダイアログと設定画面が、CLI の無いエージェントを選べなくするために引く。
       .get("/api/agents", agentInstallsHandlers.get)

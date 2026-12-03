@@ -15,6 +15,7 @@ import {
   trackPaneTimes,
   trackPaneTurns,
 } from "./pane-times";
+import { DEFAULT_USAGE_PROVIDERS, type UsageProviders } from "../../shared/usage-providers";
 import type { PaneState, SnapshotState, TabState, WorkspaceState, WorktreeState } from "./snapshot";
 
 export type { AgentStatus };
@@ -22,11 +23,13 @@ export type { PaneState, SnapshotState, TabState, WorkspaceState, WorktreeState 
 export type { PaneTimes };
 export { NO_TIMES };
 
-// 経過時間と終了時刻、アクティブ一覧の並びはスナップショットから作れない。store が足す。
+// 経過時間と終了時刻、アクティブ一覧の並び、Usage の表示はスナップショットから作れない。store が足す。
 export type AppState = SnapshotState & {
   times: PaneTimes;
   // アクティブ一覧の帯の表示順。空なら Herdr の順で並ぶ。全端末で共有する hwc の状態。
   activeOrder: readonly string[];
+  // 足元に Usage を出すプロバイダー。全端末で共有する hwc の状態。
+  usageProviders: UsageProviders;
   // 公開した版。購読者へ流すたびに 1 つ進み、中身が同じなら進まない。BFF の起動ごとに数え直す。
   version: number;
 };
@@ -280,6 +283,8 @@ export function createStateStore(options: {
   times?: PaneTimesFile;
   // アクティブ一覧の並び。Herdr の並びとは別に hwc が持つ表示順。
   activeOrder?: { get: () => readonly string[] };
+  // 足元の Usage の表示。Herdr の状態とは別に hwc が持つ設定。
+  usageProviders?: { get: () => UsageProviders };
   // 画面から読んだ背景タスク数。Herdr の snapshot には無いので、公開する直前にペインへ
   // 足す（background-tasks.ts）。
   background?: { get: () => Readonly<Record<string, number>> };
@@ -348,6 +353,9 @@ export function createStateStore(options: {
     return order.filter((id) => known.has(id));
   };
 
+  const readUsageProviders = (): UsageProviders =>
+    options.usageProviders?.get() ?? DEFAULT_USAGE_PROVIDERS;
+
   // 背景タスク数はペイン単位で、Herdr の snapshot には無い。公開する直前にだけ足し、
   // 0 になったら消す（前回の写しに残っていても消える）。
   const withBackground = (state: SnapshotState): SnapshotState => {
@@ -405,6 +413,7 @@ export function createStateStore(options: {
       ...withBackground(await withSync(branched, options.git, roots)),
       times,
       activeOrder: readOrder(next),
+      usageProviders: readUsageProviders(),
     });
     if (retryTimer) {
       clearTimeout(retryTimer);
@@ -456,12 +465,13 @@ export function createStateStore(options: {
     refresh,
     republish: () => {
       if (current === null) return null;
-      // 中身は同じで並びだけが変わる。遷移を観測していないものとして流す。
+      // 中身は同じで、並びや設定だけが変わる。遷移を観測していないものとして流す。
       const { version: _version, ...content } = current;
       const { state, changed } = stamp({
         ...withBackground(content),
         times: content.times,
         activeOrder: readOrder(current),
+        usageProviders: readUsageProviders(),
       });
       current = state;
       if (changed) for (const listener of listeners) listener(state, false);

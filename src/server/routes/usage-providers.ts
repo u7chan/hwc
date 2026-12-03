@@ -2,14 +2,11 @@ import { isUsageAgent } from "../../shared/usage-providers";
 import type { AppContext, PlainContext } from "./context";
 
 export function createUsageProvidersHandlers(ctx: AppContext) {
-  const { usageProviders } = ctx;
+  const { store, usageProviders } = ctx;
 
   return {
-    get: (c: PlainContext) => {
-      // 足元と設定画面が読む。共有キャッシュに残さない。
-      c.header("cache-control", "no-store");
-      return c.json({ providers: usageProviders.get() });
-    },
+    // Usage の表示は Herdr の状態ではなく hwc の設定。保存したら手元の状態を配り直し、全端末に
+    // 同じ設定を届ける。応答は状態ではなく、新しい設定は SSE で届く（docs/adr/bff-client-transport.md）。
     put: async (c: PlainContext) => {
       const body = await c.req.json().catch(() => null);
       if (typeof body !== "object" || body === null) {
@@ -25,7 +22,8 @@ export function createUsageProvidersHandlers(ctx: AppContext) {
         // メモリ上の設定は変えない。画面には古い設定が残る。
         return c.json({ error: "settings_unavailable" }, 500);
       }
-      return c.json({ providers: usageProviders.get() });
+      store.republish();
+      return c.json({ ok: true });
     },
   };
 }

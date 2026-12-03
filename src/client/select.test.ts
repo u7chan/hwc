@@ -1,3 +1,4 @@
+import { DEFAULT_USAGE_PROVIDERS } from "../shared/usage-providers";
 import { expect, test } from "bun:test";
 import {
   type AppState,
@@ -43,6 +44,7 @@ const state: AppState = {
   focusedTabId: "w1:t1",
   focusedPaneId: "w1:p1",
   activeOrder: [],
+  usageProviders: DEFAULT_USAGE_PROVIDERS,
   version: 1,
   times: NO_TIMES,
   workspaces: [
@@ -824,6 +826,7 @@ test("the parent mark is only needed when the space has more than one agent", ()
     focusedTabId: null,
     focusedPaneId: null,
     activeOrder: [],
+    usageProviders: DEFAULT_USAGE_PROVIDERS,
     version: 1,
     times: NO_TIMES,
     workspaces: [

@@ -1,3 +1,4 @@
+import { DEFAULT_USAGE_PROVIDERS } from "../../shared/usage-providers";
 import { expect, test } from "bun:test";
 import {
   CREATE_WORKTREE_TIMEOUT_MS,
@@ -13,6 +14,7 @@ const state = {
   focusedTabId: null,
   focusedPaneId: null,
   activeOrder: [],
+  usageProviders: DEFAULT_USAGE_PROVIDERS,
   version: 1,
   times: { workingSince: {}, finishedAt: {} },
   workspaces: [],

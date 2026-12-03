@@ -52,7 +52,7 @@ export function UsageSettings(props: UsageSettingsProps) {
       </div>
       {providers === null ? (
         <p class="hwc-section-note" role="alert">
-          設定を読み込めませんでした。
+          設定を読み込めていません。
         </p>
       ) : failed ? (
         <p class="hwc-section-note" role="alert">

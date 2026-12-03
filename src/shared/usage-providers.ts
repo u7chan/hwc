@@ -7,11 +7,18 @@ export type UsageAgent = (typeof USAGE_AGENTS)[number];
 // 別に持つ。全端末で共有するので BFF が正で、設定画面だけが変える（docs/adr/state-storage.md）。
 export type UsageProviders = Record<UsageAgent, boolean>;
 
+// 切っていないものは出す。保存が無いときも、あとから増えたプロバイダーも、黙って隠れないようにする。
+export const DEFAULT_USAGE_PROVIDERS: UsageProviders = {
+  claude: true,
+  codex: true,
+  opencode: true,
+  agy: true,
+};
+
 export function isUsageAgent(value: unknown): value is UsageAgent {
   return USAGE_AGENTS.some((agent) => agent === value);
 }
 
-// 切っていないものは出す。読めない値と、あとから増えたプロバイダーが、黙って隠れないようにする。
 export function parseUsageProviders(value: unknown): UsageProviders {
   const raw =
     typeof value === "object" && value !== null && !Array.isArray(value)
