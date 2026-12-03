@@ -19,11 +19,13 @@ import {
   SETTINGS_CATEGORIES,
   SETTINGS_GROUP_LABELS,
   settingsCategoryBadge,
+  settingsCategoryDisabled,
   settingsCategoryValue,
   type SettingsCategory,
   type SettingsCategoryId,
   type SettingsCategoryValues,
 } from "./categories";
+import { useAgentInstalls } from "../launch-candidates";
 import { useSettingsSummary } from "./use-summary";
 
 type SettingsIndexProps = {
@@ -68,6 +70,7 @@ function CategoryRow(props: {
   badge: string | null;
   status: string | null;
   current: boolean;
+  disabled: boolean;
   onOpen: () => void;
 }) {
   const agent = agentOfCategory(props.category.id);
@@ -77,6 +80,7 @@ function CategoryRow(props: {
       type="button"
       class="hwc-settings-nav"
       aria-current={props.current ? "true" : undefined}
+      disabled={props.disabled}
       onClick={props.onOpen}
     >
       <span class="hwc-settings-nav-icon" data-agent={agent ?? undefined}>
@@ -99,6 +103,10 @@ function CategoryRow(props: {
 // 設定の入口。行に現在値を出し、開かなくても状態が分かるようにする。
 export function SettingsIndex(props: SettingsIndexProps) {
   const summary = useSettingsSummary(props.refreshKey);
+  // 値の引き直し（refreshKey）には乗せず、一覧を開いたときに 1 回だけ読む。引き直しに乗せると、
+  // 取得中の扱いが「前回の値を残す」か「全部使える」のどちらかになり、後者は広い画面で
+  // カテゴリを移るたびに行が一瞬有効に戻る。
+  const installs = useAgentInstalls();
   const values: SettingsCategoryValues = {
     theme: props.theme,
     split: props.split,
@@ -109,6 +117,7 @@ export function SettingsIndex(props: SettingsIndexProps) {
     notifications: summary.notifications,
     restart: summary.restart,
     launchDefaults: summary.launchDefaults,
+    installs,
     modelLabels: props.labels,
   };
 
@@ -121,6 +130,7 @@ export function SettingsIndex(props: SettingsIndexProps) {
         badge={settingsCategoryBadge(category.id, values)}
         status={props.variant === "page" && category.id === "connection" ? props.connection : null}
         current={props.current === category.id}
+        disabled={settingsCategoryDisabled(category.id, values)}
         onOpen={() => props.onOpen(category.id)}
       />
     ));

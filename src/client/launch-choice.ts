@@ -1,10 +1,46 @@
-import { type AgentModel, modelKey } from "../shared/agents";
+import {
+  AGENT_KINDS,
+  type AgentInstalls,
+  type AgentKind,
+  type AgentModel,
+  modelKey,
+} from "../shared/agents";
 import type { LaunchDefault } from "../shared/launch-defaults";
 import type { AgentModelsRead } from "./requests/settings";
 
 // 候補の読み取り。undefined は取得中、null は取得失敗。
 export type ModelCandidates = AgentModelsRead | undefined;
 export type EffortCandidates = string[] | null | undefined;
+
+// 半幅のカードへ省略されずに入る長さにする。「未インストール」はスマホ幅で切れる。
+export const NOT_INSTALLED_LABEL = "未導入";
+
+// 読めていない間と読めなかったとき（null）は、使えるものとして扱う。検出の失敗で、
+// 使えるはずの CLI を塞がない。
+export function isAgentInstalled(installs: AgentInstalls | null, agent: AgentKind): boolean {
+  return installs?.[agent] !== false;
+}
+
+// 選んだエージェントが入っていなければ、入っている先頭のエージェントへ移す。1 つも入って
+// いないときは先頭のままにし、起動できない状態は isAgentInstalled が表す。
+export function chooseAgent(installs: AgentInstalls | null, chosen: AgentKind | null): AgentKind {
+  if (chosen !== null && isAgentInstalled(installs, chosen)) return chosen;
+  return AGENT_KINDS.find((kind) => isAgentInstalled(installs, kind)) ?? AGENT_KINDS[0];
+}
+
+// 選んだモデルと effort は、選んだエージェントと一緒に持つ。入っている CLI から導くエージェントが
+// 後から変わっても持ち越さない。effort の語彙はエージェントをまたいで同じなので、持ち越すと切替先の
+// 既定を上書きして作成できてしまう。
+export type Picked = { agent: AgentKind; model: AgentModel | null; effort: string | null };
+
+export function pickedFor(
+  agent: AgentKind,
+  picked: Picked | null,
+): { model: AgentModel | null; effort: string | null } {
+  return picked?.agent === agent
+    ? { model: picked.model, effort: picked.effort }
+    : { model: null, effort: null };
+}
 
 export function sameModel(a: AgentModel, b: AgentModel): boolean {
   return modelKey(a) === modelKey(b);

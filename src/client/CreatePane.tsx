@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { AGENT_KINDS, AGENT_LABELS, type AgentKind, type AgentModel } from "../shared/agents";
+import { AGENT_KINDS, AGENT_LABELS, type AgentKind } from "../shared/agents";
 import type { LaunchDefaults } from "../shared/launch-defaults";
 import {
   createPane,
@@ -11,8 +11,23 @@ import {
 import { createWorktree } from "./requests/workspaces";
 import { readLaunchDefaults } from "./requests/settings";
 import { INVALID_REQUEST_NOTICE, PANE_NOT_FOUND_NOTICE } from "./failure-text";
-import { useEffortCandidates, useModelCandidates, useModelLabels } from "./launch-candidates";
-import { canLaunch, chooseEffort, chooseModel, savedEffortFor } from "./launch-choice";
+import {
+  useAgentInstalls,
+  useEffortCandidates,
+  useModelCandidates,
+  useModelLabels,
+} from "./launch-candidates";
+import {
+  canLaunch,
+  chooseAgent,
+  chooseEffort,
+  chooseModel,
+  isAgentInstalled,
+  NOT_INSTALLED_LABEL,
+  type Picked,
+  pickedFor,
+  savedEffortFor,
+} from "./launch-choice";
 import { spaceFailureNotice } from "./space-create";
 import { worktreeFailureNotice } from "./worktree-create";
 import { ChoiceCard } from "./ChoiceCard";
@@ -100,10 +115,10 @@ export function CreatePane(props: CreatePaneProps) {
   const start = target.kind === "start";
   const [name, setName] = useState("");
   const [mode, setMode] = useState<Mode>("agent");
-  const [agent, setAgent] = useState<AgentKind>("pi");
+  // 利用者が選んだ値だけを持つ。起動するエージェントは、入っている CLI から描画中に導く。
+  const [chosenAgent, setChosenAgent] = useState<AgentKind | null>(null);
   // 利用者が選んだ値だけを持つ。起動する値は、既定と候補から描画中に導く。
-  const [chosenModel, setChosenModel] = useState<AgentModel | null>(null);
-  const [chosenEffort, setChosenEffort] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Picked | null>(null);
   // 開いたときの既定のスナップショット。読めなかったときは既定なしとして開く。
   const [defaults, setDefaults] = useState<LaunchDefaults>({});
   const [busy, setBusy] = useState(false);
@@ -120,13 +135,17 @@ export function CreatePane(props: CreatePaneProps) {
     return () => controller.abort();
   }, []);
 
+  const installs = useAgentInstalls();
+  const agent = chooseAgent(installs, chosenAgent);
+  const { model: chosenModel, effort: chosenEffort } = pickedFor(agent, picked);
+  const agentInstalled = isAgentInstalled(installs, agent);
   const saved = defaults[agent] ?? null;
   const models = useModelCandidates(props.paneId, agent);
   const labels = useModelLabels(agent === "claude");
   const model = chooseModel(models.read, saved, chosenModel);
   const efforts = useEffortCandidates(props.paneId, agent, model);
   const effort = chooseEffort(efforts.read, model, saved, chosenEffort);
-  const launchable = mode === "shell" || canLaunch(model, efforts.read, effort);
+  const launchable = mode === "shell" || (agentInstalled && canLaunch(model, efforts.read, effort));
 
   // 結果を受け取るまで閉じない。閉じると、作成済みのペインとエラーを見失う。
   const close = () => {
@@ -259,10 +278,7 @@ export function CreatePane(props: CreatePaneProps) {
             setMode(next);
             // シェルの側に選ぶモデルとエフォートは無い。残すと、種類を戻したときに
             // 選んでいない値で起動してしまう。
-            if (next === "shell") {
-              setChosenModel(null);
-              setChosenEffort(null);
-            }
+            if (next === "shell") setPicked(null);
           }}
         />
       )}
@@ -277,13 +293,13 @@ export function CreatePane(props: CreatePaneProps) {
             {AGENT_KINDS.map((kind) => (
               <ChoiceCard
                 key={kind}
-                selected={agent === kind}
+                selected={agentInstalled && agent === kind}
                 disabled={busy || settled}
+                unavailable={isAgentInstalled(installs, kind) ? undefined : NOT_INSTALLED_LABEL}
                 onSelect={() => {
                   if (kind === agent) return;
-                  setAgent(kind);
-                  setChosenModel(null);
-                  setChosenEffort(null);
+                  setChosenAgent(kind);
+                  setPicked(null);
                 }}
                 label={AGENT_LABELS[kind]}
               >
@@ -293,28 +309,34 @@ export function CreatePane(props: CreatePaneProps) {
               </ChoiceCard>
             ))}
           </div>
-          <CreatePaneModel
-            agent={agent}
-            candidates={models.read}
-            model={model}
-            labels={labels}
-            saved={saved}
-            disabled={busy || settled}
-            onChange={(selected) => {
-              setChosenModel(selected);
-              setChosenEffort(null);
-            }}
-            onRetry={models.reload}
-          />
-          <CreatePaneEffort
-            model={model}
-            candidates={efforts.read}
-            effort={effort}
-            savedEffort={savedEffortFor(model, saved)}
-            disabled={busy || settled}
-            onChange={setChosenEffort}
-            onRetry={efforts.reload}
-          />
+          {agentInstalled ? (
+            <>
+              <CreatePaneModel
+                agent={agent}
+                candidates={models.read}
+                model={model}
+                labels={labels}
+                saved={saved}
+                disabled={busy || settled}
+                onChange={(selected) => setPicked({ agent, model: selected, effort: null })}
+                onRetry={models.reload}
+              />
+              <CreatePaneEffort
+                model={model}
+                candidates={efforts.read}
+                effort={effort}
+                savedEffort={savedEffortFor(model, saved)}
+                disabled={busy || settled}
+                onChange={(next) => setPicked({ agent, model: chosenModel, effort: next })}
+                onRetry={efforts.reload}
+              />
+            </>
+          ) : (
+            // 1 つも入っていないときだけ、選べるエージェントが無いまま残る。
+            <p class="hwc-create-note">
+              起動できるエージェントがありません。CLI を入れてください。
+            </p>
+          )}
         </>
       ) : (
         <p class="hwc-create-note">エージェントを起動せず、シェルだけを作ります。</p>

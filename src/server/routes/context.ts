@@ -29,6 +29,7 @@ import {
 import { createTemplatesStore, type TemplatesStore } from "../templates";
 import { createLaunchDefaultsStore, type LaunchDefaultsStore } from "../launch-defaults";
 import { defaultPreviewRoots } from "../message-files";
+import { type AgentInstallReader, createAgentInstallReader } from "../agent-installs";
 import type { AgentModelsClient } from "../agent-models";
 import type { ClaudeModelLabelsReader } from "../claude-model-labels";
 import { createModelSwitcher, hasLocalCommandOutputs } from "../model-switch";
@@ -70,6 +71,8 @@ export type CreateAppOptions = {
   agy?: SessionChatClient;
   claude?: SessionChatClient;
   models?: AgentModelsClient;
+  // CLI が PATH にあるか。読めない構成は無い（PATH を引くだけ）ので、テストだけが差し替える。
+  agentInstalls?: AgentInstallReader;
   // Claude の alias を表示名に解決する。読めない構成では null のまま。
   modelLabels?: ClaudeModelLabelsReader;
   // Claude の起動に足す hook の設定ファイルを用意する。テストでは実ファイルを書かないよう、
@@ -125,6 +128,7 @@ export function createAppContext(options: CreateAppOptions) {
     agy,
     claude,
     models,
+    agentInstalls = createAgentInstallReader(),
     modelLabels,
     claudeSettings,
     claudeSwitchRoot,
@@ -235,6 +239,7 @@ export function createAppContext(options: CreateAppOptions) {
     agy,
     claude,
     models,
+    agentInstalls,
     modelLabels,
     claudeSettings,
     pullRequests,

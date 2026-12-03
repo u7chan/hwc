@@ -1,10 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import type { AgentInstalls } from "../shared/agents";
 import type { LaunchDefault } from "../shared/launch-defaults";
 import {
   canLaunch,
+  chooseAgent,
   chooseEffort,
   chooseModel,
+  isAgentInstalled,
   type ModelCandidates,
+  pickedFor,
   savedEffortFor,
 } from "./launch-choice";
 
@@ -93,5 +97,57 @@ describe("whether the agent can be launched", () => {
   test("no launch while efforts are loading or could not be read", () => {
     expect(canLaunch(sonnet, undefined, null)).toBe(false);
     expect(canLaunch(sonnet, null, null)).toBe(false);
+  });
+});
+
+describe("the agent to launch", () => {
+  const all: AgentInstalls = { pi: true, claude: true, codex: true, opencode: true, agy: true };
+  const none: AgentInstalls = {
+    pi: false,
+    claude: false,
+    codex: false,
+    opencode: false,
+    agy: false,
+  };
+
+  test("the first agent is selected until the user picks another", () => {
+    expect(chooseAgent(all, null)).toBe("pi");
+    expect(chooseAgent(all, "codex")).toBe("codex");
+  });
+
+  test("the first installed agent is selected when the first one is missing", () => {
+    expect(chooseAgent({ ...all, pi: false }, null)).toBe("claude");
+    expect(chooseAgent({ ...none, agy: true }, null)).toBe("agy");
+  });
+
+  test("a picked agent that turns out to be missing falls back to an installed one", () => {
+    expect(chooseAgent({ ...all, codex: false }, "codex")).toBe("pi");
+  });
+
+  test("with no agent installed the first one stays selected but cannot be launched", () => {
+    expect(chooseAgent(none, null)).toBe("pi");
+    expect(isAgentInstalled(none, "pi")).toBe(false);
+  });
+
+  test("an unread install state leaves every agent usable", () => {
+    expect(chooseAgent(null, null)).toBe("pi");
+    expect(chooseAgent(null, "agy")).toBe("agy");
+    expect(isAgentInstalled(null, "claude")).toBe(true);
+  });
+});
+
+describe("the model and effort picked by the user", () => {
+  const picked = { agent: "claude" as const, model: sonnet, effort: "high" };
+
+  test("they are used for the agent they were picked for", () => {
+    expect(pickedFor("claude", picked)).toEqual({ model: sonnet, effort: "high" });
+  });
+
+  test("they are not carried over when the agent changes underneath", () => {
+    expect(pickedFor("pi", picked)).toEqual({ model: null, effort: null });
+  });
+
+  test("nothing is used before the user picks anything", () => {
+    expect(pickedFor("pi", null)).toEqual({ model: null, effort: null });
   });
 });

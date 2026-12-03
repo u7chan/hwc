@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   agentModelsOutcome,
   toAgentEfforts,
+  toAgentInstalls,
   toAgentModels,
   toLaunchDefaults,
   toModelLabels,
@@ -79,5 +80,21 @@ test("launch defaults are read only from a defaults object", () => {
   // 読めない形は既定なしに倒し、作成ダイアログを空の選択で開く。
   for (const body of [null, {}, { defaults: null }, { defaults: [] }, { defaults: "claude" }]) {
     expect(toLaunchDefaults(body)).toBeNull();
+  }
+});
+
+test("installed agents are read only when every agent kind has a boolean", () => {
+  const installs = { pi: true, claude: false, codex: true, opencode: false, agy: true };
+  expect(toAgentInstalls({ installs: { ...installs, extra: true } })).toEqual(installs);
+  // 読めない形は null にし、呼び出し側が全エージェントを使えるものとして扱う。
+  for (const body of [
+    null,
+    {},
+    { installs: null },
+    { installs: { ...installs, agy: undefined } },
+    { installs: { ...installs, agy: "yes" } },
+    { installs: { pi: true } },
+  ]) {
+    expect(toAgentInstalls(body)).toBeNull();
   }
 });

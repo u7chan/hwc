@@ -62,6 +62,21 @@
   opacity: 0.45;
 }
 
+/* 選べない理由は読ませたいので、カード全体ではなく面と名前だけを薄くする。 */
+.hwc-choice[data-unavailable="true"] {
+  opacity: 1;
+}
+
+.hwc-choice[data-unavailable="true"] .hwc-choice-visual,
+.hwc-choice[data-unavailable="true"] .hwc-choice-label {
+  opacity: 0.45;
+}
+
+.hwc-choice[data-unavailable="true"]:hover {
+  border-color: var(--color-line);
+  color: var(--color-secondary);
+}
+
 .hwc-choice[data-selected="true"] {
   border-color: var(--color-accent);
   background: var(--color-raised);
@@ -76,6 +91,20 @@
   font-size: var(--text-secondary);
   /* 切る範囲は行ボックスの高さ。行ボックスがフォントの内容領域より低いと、g や y の
      下が数 px だけ欠ける。13px の Noto Sans JP の内容領域は 19px なので、行間は 1.5 取る。 */
+  line-height: var(--line-body);
+}
+
+.hwc-choice-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.hwc-choice-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-secondary);
   line-height: var(--line-body);
 }
 

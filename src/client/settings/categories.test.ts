@@ -3,6 +3,7 @@ import {
   agentOfCategory,
   SETTINGS_CATEGORIES,
   settingsCategoryBadge,
+  settingsCategoryDisabled,
   settingsCategoryLabel,
   settingsCategoryValue,
 } from "./categories";
@@ -17,6 +18,7 @@ const loaded = {
   notifications: true,
   restart: true,
   modelLabels: null,
+  installs: null,
   launchDefaults: {
     claude: { model: { provider: "claude", id: "sonnet" }, effort: "high" },
     pi: { model: { provider: "example", id: "beam-small" }, effort: "low" },
@@ -111,4 +113,31 @@ test("the screen title uses the row label", () => {
   expect(settingsCategoryLabel("templates")).toBe("定型文");
   expect(settingsCategoryLabel("build")).toBe("バージョン");
   expect(settingsCategoryLabel("agent-opencode")).toBe("OpenCode");
+});
+
+test("an agent whose CLI is not installed is marked 未導入 and cannot be opened", () => {
+  const installs = { pi: true, claude: false, codex: true, opencode: true, agy: true };
+  const values = { ...loaded, installs };
+
+  expect(settingsCategoryValue("agent-claude", values)).toBe("未導入");
+  // 保存済みの既定があっても、入っていない間は値も effort も出さない。
+  expect(settingsCategoryBadge("agent-claude", values)).toBeNull();
+  expect(settingsCategoryDisabled("agent-claude", values)).toBe(true);
+
+  expect(settingsCategoryValue("agent-pi", values)).toBe("example/beam-small");
+  expect(settingsCategoryDisabled("agent-pi", values)).toBe(false);
+});
+
+test("rows other than agents are never disabled by the install state", () => {
+  const none = { pi: false, claude: false, codex: false, opencode: false, agy: false };
+  for (const category of SETTINGS_CATEGORIES.filter(({ group }) => group !== "agents")) {
+    expect(settingsCategoryDisabled(category.id, { ...loaded, installs: none })).toBe(false);
+  }
+});
+
+test("when the install state could not be read, every agent row stays usable", () => {
+  for (const category of SETTINGS_CATEGORIES) {
+    expect(settingsCategoryDisabled(category.id, loaded)).toBe(false);
+  }
+  expect(settingsCategoryValue("agent-codex", loaded)).toBe("未設定");
 });
