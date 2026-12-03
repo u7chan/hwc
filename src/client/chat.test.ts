@@ -154,8 +154,9 @@ test("only a Codex that hwc started and that has no session yet opens on an empt
   expect(awaitsFirstTurn({ ...codex, chat: true })).toBe(false);
   // 外で起動した Codex は会話 ID が付かないまま。空の会話にすると、本物の会話を隠す。
   expect(awaitsFirstTurn({ agent: "codex", chat: false })).toBe(false);
-  // 他のエージェントは、会話 ID の報告が遅れる前提ではない。
+  // agy も会話 ID を遅れて報告するが、今回の対象は Codex だけ。
   expect(awaitsFirstTurn({ ...codex, agent: "agy" })).toBe(false);
+  // Claude は起動時から会話 ID を報告する。
   expect(awaitsFirstTurn({ ...codex, agent: "claude" })).toBe(false);
   expect(awaitsFirstTurn({ ...codex, agent: null })).toBe(false);
 });

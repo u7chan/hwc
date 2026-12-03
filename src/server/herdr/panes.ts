@@ -76,16 +76,25 @@ export function agentNameForPane(paneId: string): string {
 // 同じペインで起動し直すと、前回のエージェント名が Herdr 側に残っていないか分からない。
 // 名前は Herdr の照会用で hwc はペイン id しか使わないため、起動のたびに変えてよい。
 export function restartAgentName(paneId: string, now: number = Date.now()): string {
-  const base = agentNameForPane(paneId).slice(0, 27);
-  return `${base}-${now.toString(36).slice(-4).padStart(4, "0")}`;
+  return `${restartStem(paneId)}${now.toString(36).slice(-RESTART_SUFFIX_LENGTH).padStart(RESTART_SUFFIX_LENGTH, "0")}`;
 }
 
-// そのペインに hwc が agent.start で付けた名前か。起動のたびに接尾辞が付く
-// （restartAgentName）ので、前方一致で見る。他の道具が付けた名前（`hwc-pr-review` など）は拾わない。
+// 接尾辞と区切りの分だけ、32 文字から詰める。
+const RESTART_SUFFIX_LENGTH = 4;
+const restartStem = (paneId: string): string =>
+  `${agentNameForPane(paneId).slice(0, 32 - 1 - RESTART_SUFFIX_LENGTH)}-`;
+
+// そのペインに hwc が agent.start で付けた名前か。接頭辞だけで見ると、同じ接頭辞の別の道具の
+// 名前（`hwc-w1-p3-review` など）まで拾うので、restartAgentName の接尾辞の形まで照合する。
 export function isAgentNameForPane(paneId: string, name: string | null | undefined): boolean {
   if (name === null || name === undefined) return false;
-  const base = agentNameForPane(paneId);
-  return name === base || name.startsWith(`${base.slice(0, 27)}-`);
+  if (name === agentNameForPane(paneId)) return true;
+  const stem = restartStem(paneId);
+  return (
+    name.length === stem.length + RESTART_SUFFIX_LENGTH &&
+    name.startsWith(stem) &&
+    /^[0-9a-z]+$/.test(name.slice(stem.length))
+  );
 }
 
 export type PaneClient = {

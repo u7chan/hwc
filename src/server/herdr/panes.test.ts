@@ -739,7 +739,12 @@ test("isAgentNameForPane accepts only the names hwc derives from that pane", () 
   // 番号の前方一致で、別のペインの名前を拾わない。
   expect(isAgentNameForPane("w1:p3", agentNameForPane("w1:p30"))).toBe(false);
   expect(isAgentNameForPane("w1:p3", restartAgentName("w1:p30"))).toBe(false);
-  // hwc の外の道具が付けた名前や、名前の無いエージェントは hwc の起動ではない。
+  // hwc の外の道具が付けた名前や、名前の無いエージェントは hwc の起動ではない。同じ接頭辞でも、
+  // 起動し直しの接尾辞（小文字英数字 4 文字）の形でなければ拾わない。
+  expect(isAgentNameForPane("w1:p3", "hwc-w1-p3-review")).toBe(false);
+  expect(isAgentNameForPane("w1:p3", "hwc-w1-p3-ab-c")).toBe(false);
+  expect(isAgentNameForPane("w1:p3", "hwc-w1-p3-ABCD")).toBe(false);
+  expect(isAgentNameForPane("w1:p3", "hwc-w1-p3-ab12")).toBe(true);
   expect(isAgentNameForPane("w1:p3", "hwc-pr-review")).toBe(false);
   expect(isAgentNameForPane("w1:p3", "codex")).toBe(false);
   expect(isAgentNameForPane("w1:p3", null)).toBe(false);

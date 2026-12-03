@@ -967,8 +967,9 @@ export function PaneDetail(props: PaneDetailProps) {
           buttonRef: filesButtonRef,
           onToggle: () => toggleTree(false),
         }}
+        // 確認ビューの間は本文が確認カードのままで、切り替えても変わらない。
         terminal={
-          pane.chat || chatToStart
+          (pane.chat || chatToStart) && !readOnly
             ? {
                 active: terminalShown,
                 onToggle: terminalShown ? showConversation : () => setTerminalChosen(true),

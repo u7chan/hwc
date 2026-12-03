@@ -1,5 +1,6 @@
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { isAgentNameForPane } from "../../src/server/herdr/panes";
 import { ATTACHED_FILES_OPEN } from "../../src/shared/attachments";
 import { type CodexFixture, STARTUP_MODELS, writeCodexThread } from "../fixtures/scenario";
 import type { FakeContext } from "./context";
@@ -55,10 +56,13 @@ export function createPi(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
   // thread を作ると、実機に無い会話が生まれる。モデルは起動時に預かった指定を使う。
   const startCodexThread = async (paneId: string): Promise<void> => {
     const pane = findPane(paneId);
-    const agent = ctx.snapshot.agents?.find((item) => item.pane_id === paneId)?.agent ?? null;
+    const entry = ctx.snapshot.agents?.find((item) => item.pane_id === paneId);
     const pending = pendingCodexThreads.get(paneId);
     pendingCodexThreads.delete(paneId);
-    if (pane === null || agent !== "codex" || pane.agent_session) return;
+    if (pane === null || entry?.agent !== "codex" || pane.agent_session) return;
+    // 実 Codex が会話 ID を報告するのは、hwc が --no-daemon で起動したときだけ。名前が hwc の
+    // ものでない架空のエージェントは、外で起動した Codex として報告しない。名前の無い fixture は従来どおり。
+    if (entry.name != null && !isAgentNameForPane(paneId, entry.name)) return;
     const sessionId = `thread_${paneId.replaceAll(":", "_")}`;
     await writeCodexThread(
       root,
