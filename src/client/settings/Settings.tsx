@@ -43,7 +43,8 @@ type SettingsProps = {
   onCodeSizeChange: (size: CodeFontSize) => void;
   usageProviders: UsageProviders | null;
   usageSaving: boolean;
-  onUsageProviderChange: (agent: UsageAgent, enabled: boolean) => Promise<boolean>;
+  usageSaveFailed: boolean;
+  onUsageProviderChange: (agent: UsageAgent, enabled: boolean) => Promise<void>;
   revision: string | null;
   connection: ConnectionStatus;
   wide: boolean;
@@ -91,6 +92,7 @@ function section(
           providers={props.usageProviders}
           live={props.connection === "live"}
           saving={props.usageSaving}
+          failed={props.usageSaveFailed}
           onChange={props.onUsageProviderChange}
         />
       );

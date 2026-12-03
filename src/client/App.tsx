@@ -408,7 +408,7 @@ export function App() {
   }, []);
 
   const revision = useRevision();
-  const { saving: usageSaving, save: saveUsageProvider } = useUsageSave();
+  const { saving: usageSaving, failed: usageSaveFailed, save: saveUsageProvider } = useUsageSave();
   const { theme, scheme, changeTheme } = useThemePreference();
   const { prefs: splitPrefs, change: changeSplitPrefs } = useSplitPreference();
   const { side: treeSide, change: changeTreeSide } = useFileTreeSide();
@@ -1387,6 +1387,7 @@ export function App() {
               onCodeSizeChange={changeCodeSize}
               usageProviders={usageProviders}
               usageSaving={usageSaving}
+              usageSaveFailed={usageSaveFailed}
               onUsageProviderChange={saveUsageProvider}
               revision={revision}
               connection={connection}
