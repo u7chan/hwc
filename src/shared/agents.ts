@@ -61,10 +61,10 @@ export function reportsSessionOnStart(agent: unknown): boolean {
 }
 
 // 起動時に、既知のフォルダ信頼確認で止まるエージェント。
-export type FolderTrustAgent = "pi" | "codex" | "agy";
+export type FolderTrustAgent = "pi" | "codex" | "agy" | "claude";
 
 export function supportsFolderTrust(agent: unknown): agent is FolderTrustAgent {
-  return agent === "pi" || agent === "codex" || agent === "agy";
+  return agent === "pi" || agent === "codex" || agent === "agy" || agent === "claude";
 }
 
 // 画面から読んだ承認（permission prompt）に答えられるエージェント。

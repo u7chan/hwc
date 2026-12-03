@@ -50,6 +50,14 @@ transcript だけでは足りないものがある。
 - 候補の表示名だけは、CLI の control protocol の `list_models` から読む（`--safe-mode --print --verbose --input-format stream-json --output-format stream-json --no-session-persistence` の一時プロセス。推論リクエストは送らず、transcript も残らない。cwd はホームで、`HERDR_*` は継がない）。BFF のメモリに短く持ち、CLI の realpath / mtime / size が変わったら捨てる。読めなくても候補と起動は止めない
 - hwc から起動するときは、状態ディレクトリの `claude/settings.json`（hwc 所有）を `--settings` で、同梱の `claude-mod/` を `--plugin-dir` で渡す。ユーザーの `~/.claude` の設定は書き換えない。どちらも用意できなければ、渡さずに起動を続ける
 
+### フォルダ信頼確認
+
+- 信頼確認（`Accessing workspace:`）は、Herdr がセッションを報告する前（会話が無い間）にだけ出る。Claude はこの間 `blocked` を報告する。会話を読めるペインでは、信頼確認のために画面を読まない（Claude Code 2.1.335 と Herdr 0.9.5 の実機で確かめた）
+- 判定は `pane.read` の `detection` で行う。最後に現れた `Accessing workspace:` の次の行に完全なパスがあり、`Quick safety check: …` と `Claude Code'll be able to read, edit, and execute files here.` の本文（ホームフォルダでは `This is your home folder, so Yes lasts for this session only.` が続く）、`Security guide`、`❯ No, exit`、`Yes, I trust this folder`、`Enter to confirm · Esc to cancel` が揃い、フッターが画面の最後の行のときだけ答える。本文は端末幅で折り返されるので、空白を畳んで照合する
+- 別のリポジトリの中（git worktree を含む）では、`Security guide` と選択肢の間に `This folder is part of the repository at:`・リポジトリの完全なパス・`Saying yes trusts that whole repository, …` が入り、選択肢は `Yes, I trust this folder and its repository` になる。この形も答え、カードにはリポジトリのパスを信頼の範囲として出す
+- 本文に事前許可・hooks・MCP などの警告やファイルの一覧、別の場所の設定の注記が足された確認と、パスが折り返された・切り詰められた確認、カーソルが動いている確認は答えず、端末に倒す。カードに出せない内容を伴うため
+- カーソルは常に `No, exit` から始まり、文字キーは効かない。答え方は [入力](agent-input.md) に従い、`down` を送ってから、2 秒まで画面を読み直して同じ範囲の確認で `❯ Yes, …` に移ったと確かめ、Enter を 1 回だけ送る。確かめられなければ Enter は送らず 502 を返す。CLI は確認を開いてから 150ms 以内のキーを捨てるが、hwc がカードを出して押されるまでにはそれより長くかかる
+
 ### 待ち（hook の sidecar）
 
 - `--settings` の hook が、待ちを状態ディレクトリの `claude/pending/<session id>.json` に書く。AskUserQuestion は `PreToolUse` で、承認待ちは `PermissionRequest` で書き、`PostToolUse` などで消す。表示に要る項目だけを正規化して保存し、`tool_input` 全体は残さない。hook は何も出力せず、失敗しても 0 で終わる（stdout の JSON は `PreToolUse` の判定として解釈されるため）
@@ -88,7 +96,9 @@ transcript だけでは足りないものがある。
 ## Consequences
 
 - 会話・段階・待ちの表示は transcript と hook の内部形式に依存する。版で形が変われば読めなくなり、端末出力や段階なしの表示へ戻る。理由は画面に出ない
-- transcript が無いとき、未作成と削除済みは区別できない。Herdr は起動直後の一部のダイアログ（信頼確認など）を `blocked` として報告しないので、会話が空のままダイアログで止まっていても検出できない
+- transcript が無いとき、未作成と削除済みは区別できない。Herdr は起動直後の一部のダイアログを `blocked` として報告しないので、会話が空のままダイアログで止まっていても検出できない。信頼確認だけは画面から読む
+- 信頼確認の文言・選択肢の並び・カーソル記号（`❯`）が版で変わると、Web からは答えられず端末表示に戻る
+- `down` のあとカーソルが移ったと確かめられなかったときは、カーソルが Yes に残っていることがある。端末で確かめて答える
 - 待ちのカード・速度・使用量は hwc から起動したペインだけで出る。hwc の外で起動した Claude は会話だけになる
 - ツール実行・thinking・サブエージェントは会話に出ない。圧縮の区切りには要約を畳んで添える。CLI の文脈からは圧縮で消えた行も transcript には残っているので、hwc は圧縮前の会話も並べる（モデルは読めない行が表示に残る）
 - 圧縮直後の使用量は、次のターンが終わるまで出ない。モデルと effort は、圧縮後に応答が無い間は圧縮前の最後の応答から出すので、端末で切り替えた直後は次の応答まで古い値を出し得る

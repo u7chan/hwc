@@ -27,6 +27,8 @@ export function confirmationView(props: {
     if (props.failed) return "terminal";
     return props.interaction.id === props.dismissedId ? "terminal" : "confirm";
   }
+  // Claude の質問と承認は会話のカードと「応答待ち」の案内で扱う。端末へ倒すのは信頼確認だけ。
+  if (props.pane.agent === "claude") return "normal";
   if (props.interaction?.kind === "permission") {
     // 承認は画面から読めたものだけが interaction になる。読めていれば、端末へ倒さず
     // カードから答えられる。ターミナルへ切り替えた確認は同じ間だけ端末へ倒す。

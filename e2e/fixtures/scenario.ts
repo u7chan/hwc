@@ -5,7 +5,12 @@ import type { HerdrSnapshot } from "../../src/server/herdr/contract";
 import { AGY_ASK_QUESTIONS, AGY_ASK_START, renderAgyAsk } from "./agy-question";
 import { AGY_PERMISSION_SCREEN, AGY_PERMISSION_SESSION } from "./agy-permission";
 import { CODEX_PERMISSION_SCREEN, CODEX_PERMISSION_THREAD } from "./codex-permission";
-import { AGY_TRUST_SCREEN, FOLDER_TRUST_SCREEN, PI_TRUST_SCREEN } from "./folder-trust";
+import {
+  AGY_TRUST_SCREEN,
+  CLAUDE_TRUST_SCREEN,
+  FOLDER_TRUST_SCREEN,
+  PI_TRUST_SCREEN,
+} from "./folder-trust";
 
 export type Scenario = {
   snapshot: HerdrSnapshot;
@@ -1355,6 +1360,17 @@ export async function createScenario(root: string): Promise<Scenario> {
         agent_session: null,
       },
       {
+        pane_id: "w3:p14",
+        workspace_id: "w3",
+        tab_id: "w3:t1",
+        cwd: scratch,
+        label: "claude-trust",
+        // 実 Claude は信頼確認の間 blocked を報告し、会話はまだ無い。
+        agent_status: "blocked",
+        focused: false,
+        agent_session: null,
+      },
+      {
         pane_id: "w5:p1",
         workspace_id: "w5",
         tab_id: "w5:t1",
@@ -1533,6 +1549,13 @@ export async function createScenario(root: string): Promise<Scenario> {
         name: "codex",
         terminal_title_stripped: "scratch",
       },
+      {
+        pane_id: "w3:p14",
+        workspace_id: "w3",
+        cwd: scratch,
+        agent: "claude",
+        terminal_title_stripped: "scratch",
+      },
     ],
   };
 
@@ -1561,6 +1584,7 @@ export async function createScenario(root: string): Promise<Scenario> {
       "w3:p11": "› Ask Codex to do anything\n",
       "w3:p12": CLAUDE_START_SCREEN,
       "w3:p13": "› 前回の続きから進めてください\n\n  作業中の内容は、この端末にだけ出ます。\n",
+      "w3:p14": CLAUDE_TRUST_SCREEN,
       "w5:p1": "$ git status\nOn branch feat/plain\nnothing to commit\n$",
       "w5:p2": "› Ask pi to do anything\n",
       "w6:p1": "$ ",

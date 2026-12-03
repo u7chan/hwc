@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
 import { AGY_PERMISSION_SCREEN } from "../../e2e/fixtures/agy-permission";
 import { CODEX_PERMISSION_SCREEN } from "../../e2e/fixtures/codex-permission";
-import { AGY_TRUST_SCREEN, FOLDER_TRUST_SCREEN } from "../../e2e/fixtures/folder-trust";
+import {
+  AGY_TRUST_SCREEN,
+  CLAUDE_TRUST_SCREEN,
+  FOLDER_TRUST_SCREEN,
+} from "../../e2e/fixtures/folder-trust";
 import type { PaneClient } from "./herdr/panes";
 import type { PaneState } from "./herdr/state";
 import { createFolderTrust } from "./folder-trust";
@@ -86,8 +90,16 @@ test("each judgement reads the screen again", async () => {
 
 test("agents without a known dialog are not read", async () => {
   const { dialogs, reads } = setup(FOLDER_TRUST_SCREEN);
-  expect(await dialogs.shown({ ...base, agent: "claude" })).toBe(false);
+  expect(await dialogs.shown({ ...base, agent: "opencode" })).toBe(false);
   expect(await dialogs.shown(base)).toBe(false);
+  expect(reads).toEqual([]);
+});
+
+test("a conversing Claude is not read, so its questions and approvals keep their own handling", async () => {
+  const { dialogs, reads } = setup(CLAUDE_TRUST_SCREEN);
+  const claude = { ...base, agent: "claude" as const, chat: true };
+  expect(await dialogs.shown(claude)).toBe(false);
+  expect(await dialogs.interaction(claude)).toBeNull();
   expect(reads).toEqual([]);
 });
 
@@ -96,6 +108,7 @@ test("a trust confirmation, an approval and a question each stop input after one
     [{ ...base, agent: "codex" }, FOLDER_TRUST_SCREEN],
     [{ ...base, agent: "codex", chat: true }, CODEX_PERMISSION_SCREEN],
     [{ ...base, agent: "codex", chat: true }, CODEX_MOVED_DIALOG],
+    [{ ...base, agent: "claude" }, CLAUDE_TRUST_SCREEN],
     [agy(), AGY_TRUST_SCREEN],
     [agy({ chat: true }), AGY_PERMISSION_SCREEN],
     [

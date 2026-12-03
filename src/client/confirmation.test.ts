@@ -108,10 +108,26 @@ test("a question card survives a failed output read", () => {
 });
 
 test("agents without a known trust prompt keep their existing view behavior", () => {
-  for (const agent of ["claude", "opencode", null] as const) {
+  for (const agent of ["opencode", null] as const) {
     expect(
       confirmationView({ ...state, pane: { ...pane, agent }, interaction: { kind: "terminal" } }),
     ).toBe("normal");
+  }
+});
+
+test("Claude leaves the conversation only for its trust prompt", () => {
+  const claudePane = { ...pane, agent: "claude", chat: false, agentStatus: "blocked" as const };
+  const claude = { ...interaction, agent: "claude" as const };
+  const base = { pane: claudePane, dismissedId: null, failed: false, pending: false };
+  expect(confirmationView({ ...base, interaction: claude })).toBe("confirm");
+  expect(confirmationView({ ...base, interaction: { kind: "terminal" } })).toBe("terminal");
+  // 質問と承認の待ちは、これまでどおり会話のカードと「応答待ち」の案内で扱う。
+  for (const chat of [false, true]) {
+    for (const failed of [false, true]) {
+      expect(
+        confirmationView({ ...base, pane: { ...claudePane, chat }, failed, interaction: null }),
+      ).toBe("normal");
+    }
   }
 });
 
