@@ -45,8 +45,7 @@
   --color-danger: #b3333c;
   --color-agent-claude: #c15f3c;
   /* Usage の段階色。テーマの accent・attention・danger を借りない。暖色の accent
-     （Mocha・Gruvbox など）だと、余裕のある棒が警告に見えるため。明暗 2 系統で持つ。
-     warn と crit は文字にも使うので、全テーマの bg・surface・content に 4.5:1 を保つ。 */
+     （Mocha・Gruvbox など）だと、余裕のある棒が警告に見えるため。 */
   --color-usage-ok: #255cd6;
   --color-usage-warn: #a34c0a;
   --color-usage-crit: #c62828;
