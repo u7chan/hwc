@@ -4,7 +4,7 @@
 
 ## Context
 
-足元に出す利用枠は、プロバイダーごとの 5 時間枠と週枠の使用率とリセット時刻。取得元は Codex が App Server、Claude と Antigravity が CLI の `/usage`、OpenCode Go が HTTP で、どれも利用枠のための公開された契約ではない。
+足元に出す利用枠は、プロバイダーごとの 5 時間枠と週枠（OpenCode Go はさらに月枠）の使用率とリセット時刻。取得元は Codex が App Server、Claude と Antigravity が CLI の `/usage`、OpenCode Go が HTTP で、どれも利用枠のための公開された契約ではない。
 
 Claude と Antigravity の `/usage` を機械的に起動し続けてよいかは、規約上の扱いを確かめていない。値は表示のためだけで、履歴や推移は要らない。
 
@@ -54,7 +54,7 @@ hwc の ADR は、二次ストアを持たないこと（[状態の保存](state
 - 送り先は `https://opencode.ai` だけで、リダイレクトは追わない（3xx は失敗）。追うと、キーを付けたまま別のパスへ進む。Bun の通信トレース（`BUN_CONFIG_VERBOSE_FETCH=curl`）は送信ヘッダーを素のキーごと出力するので、有効なあいだは送らず失敗にする。200 以外の本文は読まない。User-Agent は版・ホスト名・ユーザー名を含まない固定の文字列にする
 - `opencode.db` の場所は `$XDG_DATA_HOME/opencode/opencode.db`（`XDG_DATA_HOME` が絶対パスでなければ `~/.local/share`）。`opencode.db` が無い、該当の行が無い、`type` が `key` でない、`key` が空のときは未認証として、取得もせず、載せず、前回の値も捨てる。ファイルは在るのに読めない（開けない、`credential` 表が無い、`value` が JSON でない・オブジェクトでない）ときは未認証と決めず、失敗にして前回の値を残す
 - 401（キー無効）は失敗で、前回の値を残す。403（契約が無い・期限切れ）は一時的な失敗ではなく、足元に出す理由が無いので、未認証と同じく載せず前回の値も捨てる。「失敗時は前回の値を残す」の例外
-- 読むのは `usage.rolling`（5 時間枠）と `usage.weekly`（週枠）の `percent`（百分率のまま）と `resetsAt` だけ。`monthly` は出さない。`status` は、`ok` 以外のときの `percent` が実機で確かめられるまで読まない
+- 読むのは `usage.rolling`（5 時間枠）・`usage.weekly`（週枠）・`usage.monthly`（月枠）の `percent`（百分率のまま）と `resetsAt` だけ。`monthly` は、キーが無いか `null` なら月枠なしとして載せず（枠が存在しない 5 時間・週を「枠なし」とする扱いとは別）、あるのに読めないときは応答全体の失敗にする。`rolling` と `weekly` のどちらも無い応答は、`monthly` があっても失敗。`status` は、`ok` 以外のときの `percent` が実機で確かめられるまで読まない
 - 取得先と `opencode.db` の場所を差し替える環境変数（`HWC_OPENCODE_USAGE_URL`・`HWC_OPENCODE_DB`）は E2E 専用で、2 つがそろい、URL が loopback の `http` のときだけ有効にする。それ以外（片方だけ、空文字、loopback でない、fixture の欠落）は設定の不備として失敗にし、本物の URL にも本物の `opencode.db` にも戻らない。環境変数だけでは E2E の起動と見分けられないので、本物のキーを E2E が送らない防御は E2E の起動側が持つ（[E2E](../e2e.md)）
 
 ## Alternatives

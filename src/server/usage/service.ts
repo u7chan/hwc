@@ -2,7 +2,7 @@ import type { AgentInstalls } from "../../shared/agents";
 import type { ProviderUsage, UsageRefreshMode, UsageWindow } from "../../shared/usage";
 import { USAGE_AGENTS, type UsageAgent, type UsageProviders } from "../../shared/usage-providers";
 
-export type UsageWindows = { fiveHour: UsageWindow; week: UsageWindow };
+export type UsageWindows = { fiveHour: UsageWindow; week: UsageWindow; month?: UsageWindow };
 
 // null は未認証（足元に出さず、前回の値も捨てる）。取得の失敗は reject で表す。
 export type UsageReader = () => Promise<UsageWindows | null>;

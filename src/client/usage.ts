@@ -123,6 +123,13 @@ export function usageWindows(
   return [liveWindow(reading.fiveHour, now), liveWindow(reading.week, now)];
 }
 
+// undefined は月枠を持たないプロバイダー（枠そのものを出さない）。持つのにリセットを過ぎた枠は、
+// ほかの枠と同じく null で「—」にする。
+export function usageMonth(usage: ProviderUsage, now: number): UsageWindow | null | undefined {
+  const month = usage.reading?.month;
+  return month === undefined ? undefined : liveWindow(month, now);
+}
+
 // 失敗した直後の前回の値も、古い値と同じく薄く出す。値が無いものは、薄いアイコンと「—」で足りる。
 export function usageDim(usage: ProviderUsage, now: number): boolean {
   if (usage.reading === null) return false;

@@ -232,6 +232,21 @@
   height: 28px;
 }
 
+/* 月は行の下に足す 1 行。棒を 5 時間と週の 2 列ぶん引き延ばして、長い期間を表す。「月」の文字や列は
+   置かない（持つのは 1 社だけで、アイコンの列に文字が浮く。列にすると全行の棒が縮む）。 */
+.hwc-usage-row-month {
+  height: 22px;
+  margin-top: calc(var(--space-1) * -1);
+}
+
+.hwc-usage-row-month > .hwc-usage-bar {
+  grid-column: 2 / span 3;
+}
+
+.hwc-usage-row-month > .hwc-usage-value {
+  grid-column: 5;
+}
+
 /* 狭い画面のシート。 */
 .hwc-usage-cards {
   display: grid;
