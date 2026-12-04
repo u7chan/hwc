@@ -4,7 +4,7 @@ import {
   fetchedText,
   oldestFetch,
   remainingText,
-  usageBlocker,
+  usageStop,
   usageDim,
   usageLabel,
   usageName,
@@ -146,36 +146,59 @@ test("a few seconds left rounds up to a minute and a past reset reads zero", () 
   expect(remainingText(NOW - 5_000, NOW)).toBe("あと 0分");
 });
 
-test("a spent window stops the ones below it, and the outermost one is named", () => {
-  expect(usageBlocker(read("opencode", { month: limited(100) }), NOW)).toBe("month");
-  expect(usageBlocker(read("claude", { week: limited(100) }), NOW)).toBe("week");
+test("a spent window stops the ones below it, and names the outer one", () => {
+  expect(usageStop(read("opencode", { month: limited(100) }), NOW)).toEqual({
+    fiveHour: "month",
+    week: "month",
+  });
+  expect(usageStop(read("claude", { week: limited(100) }), NOW)).toEqual({
+    fiveHour: "week",
+    week: null,
+  });
   // 月も週も尽きていれば、外側の月を言う。
-  expect(usageBlocker(read("opencode", { week: limited(100), month: limited(100) }), NOW)).toBe(
-    "month",
-  );
+  expect(usageStop(read("opencode", { week: limited(100), month: limited(100) }), NOW)).toEqual({
+    fiveHour: "month",
+    week: "month",
+  });
 });
 
-test("only a live window at its limit stops the rest", () => {
-  expect(usageBlocker(read("claude", { week: limited(99.9) }), NOW)).toBeNull();
-  expect(usageBlocker(read("claude", { week: UNLIMITED }), NOW)).toBeNull();
-  expect(usageBlocker(read("opencode", { month: UNLIMITED }), NOW)).toBeNull();
-  expect(usageBlocker(unread("opencode"), NOW)).toBeNull();
+test("only a live window at its limit stops anything", () => {
+  const none = { fiveHour: null, week: null };
+  expect(usageStop(read("claude", { week: limited(99.9) }), NOW)).toEqual(none);
+  expect(usageStop(read("claude", { week: UNLIMITED }), NOW)).toEqual(none);
+  expect(usageStop(read("opencode", { month: UNLIMITED }), NOW)).toEqual(none);
+  expect(usageStop(unread("opencode"), NOW)).toEqual(none);
   // 月を持たない提供者は週だけで決まる。月の無いことは、尽きていることではない。
-  expect(usageBlocker(read("claude", { month: undefined }), NOW)).toBeNull();
+  expect(usageStop(read("claude", { month: undefined }), NOW)).toEqual(none);
   // リセット時刻を過ぎた枠は、もう尽きていない。
-  expect(usageBlocker(read("claude", { week: limited(100, minutes(-1)) }), NOW)).toBeNull();
-  expect(usageBlocker(read("opencode", { month: limited(100, minutes(-1)) }), NOW)).toBeNull();
+  expect(usageStop(read("claude", { week: limited(100, minutes(-1)) }), NOW)).toEqual(none);
+  expect(usageStop(read("opencode", { month: limited(100, minutes(-1)) }), NOW)).toEqual(none);
   // 古い値でも、枠が尽きている限り止まったまま。
-  expect(usageBlocker(read("claude", { week: limited(100), fetchedAt: minutes(-31) }), NOW)).toBe(
-    "week",
-  );
+  expect(usageStop(read("claude", { week: limited(100), fetchedAt: minutes(-31) }), NOW)).toEqual({
+    fiveHour: "week",
+    week: null,
+  });
+});
+
+test("a window with no gauge is never called stopped", () => {
+  // Codex の 5 時間は枠そのものが無い。週が尽きても 5 時間は「なし」のまま。
+  expect(usageStop(read("codex", { fiveHour: UNLIMITED, week: limited(100) }), NOW)).toEqual({
+    fiveHour: null,
+    week: null,
+  });
+  // リセット時刻を過ぎた週は「—」。月が尽きていても、値の無い枠に停止理由は付けない。
+  expect(
+    usageStop(read("opencode", { week: limited(47, minutes(-1)), month: limited(100) }), NOW),
+  ).toEqual({ fiveHour: "month", week: null });
 });
 
 test("a stopped window says so instead of the reset it will not reach", () => {
   expect(windowNote(limited(12), NOW, "月")).toBe("月の上限で停止");
   expect(windowTip("5 時間", limited(12), NOW, "月")).toBe("5 時間：月の上限で停止");
-  // 値の無い枠でも、止まっている理由を先に言う。
-  expect(windowNote(null, NOW, "週")).toBe("週の上限で停止");
+  // 値の無い枠と、枠そのものが無い枠は、止めている枠があっても自分の状態を言う。
+  expect(windowNote(null, NOW, "月")).toBe("取得できません");
+  expect(windowNote({ kind: "unlimited" }, NOW, "月")).toBe("上限なし");
+  expect(windowTip("週", null, NOW, "月")).toBe("週：取得できません");
   expect(windowNote(limited(12), NOW)).toBe("あと 1時間");
 });
 

@@ -93,9 +93,9 @@ export function remainingText(resetsAt: number, now: number): string {
 // 枠の下に添える一言。取れなかった枠と枠の無い枠は、リセットの話をしない。blockedBy は、この枠を
 // 止めている上位の枠の名前。あるときは、来ないリセットではなく止まっていることを言う。
 export function windowNote(window: UsageWindow | null, now: number, blockedBy?: string): string {
-  if (blockedBy !== undefined) return `${blockedBy}の上限で停止`;
   if (window === null) return "取得できません";
   if (window.kind === "unlimited") return "上限なし";
+  if (blockedBy !== undefined) return `${blockedBy}の上限で停止`;
   if (window.resetsAt === null) return "リセット時刻は不明";
   return remainingText(window.resetsAt, now);
 }
@@ -141,15 +141,25 @@ export function usageMonth(usage: ProviderUsage, now: number): UsageWindow | nul
 // 読めない前提なので、ここ 1 箇所にだけ書く（docs/adr/usage-sources.md）。
 export type UsageBlocker = "month" | "week";
 
+// 止められている枠と、止めている枠。枠の無い枠（なし）と読めていない枠（—）は、止めている枠が
+// あっても止まっているとは言わない。止めている側（月、週）は、その枠自身が上限に達している。
+export type UsageStop = { fiveHour: UsageBlocker | null; week: UsageBlocker | null };
+
 const isSpent = (window: UsageWindow | null | undefined): boolean =>
   window?.kind === "limited" && window.percent >= 100;
 
-// 尽きている枠のうち、いちばん外側のものを返す。5 時間は何かが尽きていれば止まり、週は月が
-// 尽きたときだけ止まる。
-export function usageBlocker(usage: ProviderUsage, now: number): UsageBlocker | null {
-  if (isSpent(usageMonth(usage, now))) return "month";
-  const [, week] = usageWindows(usage, now);
-  return isSpent(week) ? "week" : null;
+const stoppedBy = (window: UsageWindow | null, blocker: UsageBlocker | null) =>
+  window?.kind === "limited" ? blocker : null;
+
+// 5 時間は何かが尽きていれば止まり、週は月が尽きたときだけ止まる。
+export function usageStop(usage: ProviderUsage, now: number): UsageStop {
+  const [fiveHour, week] = usageWindows(usage, now);
+  const monthSpent = isSpent(usageMonth(usage, now));
+  const weekSpent = isSpent(week);
+  return {
+    fiveHour: stoppedBy(fiveHour, monthSpent ? "month" : weekSpent ? "week" : null),
+    week: stoppedBy(week, monthSpent ? "month" : null),
+  };
 }
 
 // 失敗した直後の前回の値も、古い値と同じく薄く出す。値が無いものは、薄いアイコンと「—」で足りる。
