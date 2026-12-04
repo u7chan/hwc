@@ -6,8 +6,8 @@ export type UsageWindow =
   | { kind: "limited"; percent: number; resetsAt: number | null }
   | { kind: "unlimited" };
 
-// month は月枠を持つプロバイダーだけが持つ。無いことは unlimited（枠はあるが上限が無い）と別で、
-// 画面にも出さない。fetchedAt は値を読めた時刻。失敗した試行の時刻は入れない（古い値が新しく見えるため）。
+// month は月枠を持つプロバイダーだけが持つ。無いことは unlimited と別で、棒も行も出さない。
+// fetchedAt は値を読めた時刻。失敗した試行の時刻は入れない（古い値が新しく見えるため）。
 export type UsageReading = {
   fiveHour: UsageWindow;
   week: UsageWindow;
