@@ -126,7 +126,7 @@ export function UsageRows(props: {
   direction: UsageDirection;
 }) {
   return (
-    <div class="hwc-usage-rows" role="group" aria-label="Usage">
+    <div class="hwc-usage-rows" role="group" aria-label="利用枠">
       <div class="hwc-usage-head" aria-hidden="true">
         <span>{windowHeading(FIVE_HOUR, props.direction)}</span>
         <span>{windowHeading(WEEK, props.direction)}</span>
@@ -215,8 +215,8 @@ export function UsageSheet(props: {
   returnFocus: () => void;
 }) {
   return (
-    <Sheet label="Usage" onClose={props.onClose} returnFocus={props.returnFocus}>
-      <div class="hwc-sheet-head">Usage</div>
+    <Sheet label="利用枠" onClose={props.onClose} returnFocus={props.returnFocus}>
+      <div class="hwc-sheet-head">利用枠</div>
       <div class="hwc-usage-cards">
         {props.providers.map((usage) => {
           const [fiveHour, week] = usageWindows(usage, props.now);

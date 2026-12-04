@@ -170,9 +170,9 @@ test("OpenCode is named by the plan that is metered", () => {
 });
 
 test("the footer strip names the providers whose latest fetch failed, so they are not only drawn", () => {
-  expect(usageLabel(ALL)).toBe("Usage");
+  expect(usageLabel(ALL)).toBe("利用枠");
   expect(usageLabel([read("claude", { failed: true }), unread("opencode")])).toBe(
-    "Usage（取得に失敗: Claude・OpenCode Go）",
+    "利用枠（取得に失敗: Claude・OpenCode Go）",
   );
 });
 

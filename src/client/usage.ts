@@ -19,7 +19,7 @@ export function usageName(agent: UsageAgent): string {
 // 足元の 1 行は図だけなので、失敗は名前に含めないと読み上げに出ない。
 export function usageLabel(providers: readonly ProviderUsage[]): string {
   const failed = providers.filter((usage) => usage.failed).map((usage) => usageName(usage.agent));
-  return failed.length === 0 ? "Usage" : `Usage（取得に失敗: ${failed.join("・")}）`;
+  return failed.length === 0 ? "利用枠" : `利用枠（取得に失敗: ${failed.join("・")}）`;
 }
 
 export type UsageSettingsLock = "unread" | "offline" | "saving";
