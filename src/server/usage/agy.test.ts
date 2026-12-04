@@ -76,6 +76,26 @@ test("the percent is the used share, kept within 0 to 100 with its fraction", ()
   expect(percentOf(1.5)).toMatchObject({ percent: 0 });
 });
 
+test("a difference that is not float noise is kept, so a nearly used up window is not shown as full", () => {
+  const percentOf = (remaining: number) =>
+    parseAgyUsage(usage([bucket("gemini-5h", "5h", remaining), GEMINI_WEEKLY])).fiveHour;
+  const almostFull = percentOf(4e-9);
+  const almostEmpty = percentOf(1 - 4e-9);
+  if (almostFull.kind !== "limited" || almostEmpty.kind !== "limited") throw new Error("limited");
+  expect(almostFull.percent).toBeGreaterThan(99.99);
+  expect(almostFull.percent).toBeLessThan(100);
+  expect(almostEmpty.percent).toBeGreaterThan(0);
+  expect(almostEmpty.percent).toBeLessThan(0.01);
+  const windows = parseAgyUsage(
+    usage([
+      bucket("gemini-pro-5h", "5h", 0.500000002, "2026-12-04T05:00:00Z"),
+      bucket("gemini-flash-5h", "5h", 0.499999998, "2026-12-04T06:00:00Z"),
+      GEMINI_WEEKLY,
+    ]),
+  );
+  expect(windows.fiveHour).toMatchObject({ resetsAt: Date.UTC(2026, 11, 4, 6) });
+});
+
 test("with several buckets in a window, the most used one gives both the percent and the reset", () => {
   const windows = parseAgyUsage(
     usage([
@@ -106,6 +126,28 @@ test("a bucket that cannot be read is skipped while another one in its window ca
     percent: 40,
     resetsAt: Date.UTC(2026, 11, 4, 8),
   });
+});
+
+test("a group whose buckets cannot be read fails, even when another group holds a readable window", () => {
+  const entry = bucket("gemini-5h", "5h", 0.75);
+  for (const buckets of [{ entry }, "gemini-5h", null, 3, undefined]) {
+    expect(() =>
+      parseAgyUsage(
+        JSON.stringify({
+          command: {
+            data: { groups: [{ buckets: [GEMINI_WEEKLY] }, { name: "Gemini 5h", buckets }] },
+          },
+        }),
+      ),
+    ).toThrow();
+  }
+  for (const group of [null, "gemini-5h", 3, [GEMINI_5H], { name: "no buckets" }]) {
+    expect(() =>
+      parseAgyUsage(
+        JSON.stringify({ command: { data: { groups: [{ buckets: [GEMINI_WEEKLY] }, group] } } }),
+      ),
+    ).toThrow();
+  }
 });
 
 test("a window whose buckets all lack a readable remaining fraction fails instead of being unlimited", () => {

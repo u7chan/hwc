@@ -41,7 +41,7 @@ hwc の ADR は、二次ストアを持たないこと（[状態の保存](state
 - 読むのは公式 CLI の `agy models`（接続の判定）と `agy -p "/usage" --output-format json`（残量とリセット時刻）だけ。JSON の `command.data.groups[].buckets[]` だけを読み、`response` の TSV と bucket の `name`・`description`（自由文）は読まない。返すのは Antigravity の Gemini Models の枠で、Gemini アプリや Gemini CLI の上限ではない
 - 接続は `agy models` だけで決める。exit 0 は接続済み。exit 1 で stderr に既定のサインイン文言（`Please sign in to view available models.`）があれば未接続で、載せず `/usage` も起動しない。それ以外の失敗と期限超過は失敗にする。stderr は判定にだけ使う。未接続の `agy -p "/usage"` は OAuth のログイン待ちで固まり得る（実機では未確認）ので、接続済みのときだけ `/usage` を起動する
 - 読む bucket は `id` が `gemini-` で始まるものだけ。`3p-*`（Antigravity 経由の Claude・GPT の枠）は reset_time が epoch で、枠の意味を持たないので読まない。`window` が `5h` か `weekly` かで枠を分け、同じ window が複数あれば使用率の高い 1 本から、使用率とリセット時刻を採る
-- `window` を読めない bucket は、`id` が `gemini-5h` / `gemini-weekly` なら既知の枠のラベルが壊れているので応答全体を失敗にし、それ以外の `id` は捨てる。window の bucket があるのにどれも `remaining_fraction` を読めないときも失敗にする。window の bucket が無いのは「枠なし」で、どちらの window も無ければ失敗にする
+- `window` を読めない bucket は、`id` が `gemini-5h` / `gemini-weekly` なら既知の枠のラベルが壊れているので応答全体を失敗にし、それ以外の `id` は捨てる。window の bucket があるのにどれも `remaining_fraction` を読めないときと、group の `buckets` が配列でないときも失敗にする（読めない group に枠があっても「枠なし」に見えないように）。window の bucket が無いのは「枠なし」で、どちらの window も無ければ失敗にする
 - 使用率は `(1 - remaining_fraction) * 100` を 0〜100 に丸める。`reset_time` が読めないか epoch のときは、窓を残してリセット時刻だけを空にする
 - 子プロセスの環境変数は `PATH` / `HOME` / `TZ=UTC` / `AGY_CLI_DISABLE_AUTO_UPDATE=1` に絞る
 - `/usage` の JSON は公開された契約ではない。形が変われば失敗にする。agy の版を上げたときは、reader の fixture を実機の出力と突き合わせる
