@@ -64,6 +64,9 @@ export function e2eUsageDir(root: string): string {
   return join(root, "usage");
 }
 
+// 架空の OpenCode の auth.json に置くキー。架空サービスが、この値の素の Authorization だけを通す。
+export const E2E_OPENCODE_GO_KEY = "e2e-only-opencode-go-key";
+
 // 実機の `/usage` の日時の書式。年は、リセットが翌年に落ちるときだけ付く。取得は TZ=UTC で起動する。
 function claudeResetText(at: number, now: number): string {
   const date = new Date(at);
@@ -86,6 +89,10 @@ function agyBucket(id: string, window: "5h" | "weekly", remaining: number, reset
     remaining_fraction: remaining,
     reset_time: new Date(resetsAt).toISOString().replace(/\.\d{3}Z$/, "Z"),
   };
+}
+
+function opencodeGoWindow(percent: number, resetsAt: number) {
+  return { status: "ok", percent, resetsAt: new Date(resetsAt).toISOString() };
 }
 
 // 偽の CLI の起動ラッパー。fixture の根をここで渡し、BFF が子プロセスの環境変数を絞っても、
@@ -972,6 +979,19 @@ export async function createScenario(root: string): Promise<Scenario> {
         },
       }),
     ),
+    // 実機の OpenCode Go は、rolling・weekly・monthly を { status, percent, resetsAt } で返す。
+    // percent は百分率。monthly は読まない対象で、読み違えたら値が変わるよう食い違う値を入れる（値は架空）。
+    writeFile(
+      join(e2eUsageDir(root), "opencode-go-usage.json"),
+      JSON.stringify({
+        usage: {
+          rolling: opencodeGoWindow(12.5, Date.now() + 2 * 60 * 60_000),
+          weekly: opencodeGoWindow(47, Date.now() + 4 * 24 * 60 * 60_000),
+          monthly: opencodeGoWindow(83, Date.now() + 20 * 24 * 60 * 60_000),
+        },
+      }),
+    ),
+    writeFile(join(e2eUsageDir(root), "opencode-go-status.json"), JSON.stringify({ status: 200 })),
     writeWrapper(root, "claude", "fake-claude.ts"),
     writeWrapper(root, "codex", "fake-codex.ts"),
     writeWrapper(root, "pi", "fake-pi.ts"),

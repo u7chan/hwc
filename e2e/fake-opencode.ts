@@ -1,18 +1,48 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { STARTUP_MODELS } from "./fixtures/scenario";
+import { E2E_OPENCODE_GO_KEY, STARTUP_MODELS, e2eUsageDir } from "./fixtures/scenario";
+
+const GO_PATH_PREFIX = "/inference/";
+const GO_USAGE_PATH = "/inference/go/v1/usage";
 
 export async function startFakeOpencode(root: string) {
   const password = "e2e-only";
   const authorization = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
+  const usageDirectory = e2eUsageDir(root);
   const sessions = new Map<string, { id: string; model: unknown; location: unknown }>();
+
+  // OpenCode Go の利用枠。サービスの Basic 認証とは別に、素の Authorization のキーだけを見る。
+  // 応答は毎回ファイルから読み、呼び出しは path だけを記録する（キーは記録しない）。リダイレクトを
+  // 追う BFF が見えるよう、`GO_USAGE_PATH` 以外でも、`/inference/` 配下は本文を返して記録する。
+  async function goUsage(request: Request, path: string) {
+    await appendFile(join(usageDirectory, "calls.log"), `opencode-go ${path}\n`);
+    if (request.headers.get("authorization") !== E2E_OPENCODE_GO_KEY) {
+      return new Response(null, { status: 401 });
+    }
+    const control = (await Bun.file(join(usageDirectory, "opencode-go-status.json"))
+      .json()
+      .catch(() => ({}))) as { status?: number; location?: string };
+    // リダイレクト先は常に 200 にして、追った BFF には値が出るようにする。
+    const status = path === GO_USAGE_PATH ? (control.status ?? 200) : 200;
+    if (status !== 200) {
+      return new Response(null, {
+        status,
+        headers: control.location === undefined ? {} : { Location: control.location },
+      });
+    }
+    return new Response(await readFile(join(usageDirectory, "opencode-go-usage.json")), {
+      headers: { "content-type": "application/json" },
+    });
+  }
+
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
     async fetch(request) {
+      const path = new URL(request.url).pathname;
+      if (path.startsWith(GO_PATH_PREFIX)) return goUsage(request, path);
       if (request.headers.get("authorization") !== authorization)
         return new Response(null, { status: 401 });
-      const path = new URL(request.url).pathname;
       if (path === "/api/model") {
         return Response.json({
           data: STARTUP_MODELS.map(({ provider, id, efforts }) => ({
@@ -45,5 +75,14 @@ export async function startFakeOpencode(root: string) {
       writeFile(join(root, "opencode", name), service),
     ),
   );
-  return { close: () => server.stop(true) };
+  // OpenCode の auth.json の形。BFF は取得のたびに読むので、手順の中で書き換えて未認証を再現する。
+  const authPath = join(root, "opencode", "auth.json");
+  await writeFile(
+    authPath,
+    JSON.stringify({ "opencode-go": { type: "api", key: E2E_OPENCODE_GO_KEY } }),
+  );
+  return {
+    close: () => server.stop(true),
+    usage: { url: new URL(GO_USAGE_PATH, server.url).href, authPath },
+  };
 }
