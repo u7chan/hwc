@@ -56,7 +56,7 @@ test("a closing bracket is kept only when it is balanced", () => {
   expect(link("http://example.com/a]")).toBe("http://example.com/a");
   expect(link("http://example.com/a[1]")).toBe("http://example.com/a[1]");
   expect(link("（http://example.com/a）")).toBe("http://example.com/a");
-  expect(link("http://example.com/a（b）")).toBe("http://example.com/a（b）");
+  expect(link("http://example.com/a（b）")).toBe("http://example.com/a");
 });
 
 test("Japanese punctuation after a URL is not part of the URL", () => {
@@ -68,6 +68,42 @@ test("Japanese punctuation after a URL is not part of the URL", () => {
   expect(link("http://example.com/a、次の文")).toBe("http://example.com/a");
   expect(link("http://example.com/a。")).toBe("http://example.com/a");
   expect(link("http://example.com/a…")).toBe("http://example.com/a");
+});
+
+// `URL: http://localhost:30000/（LAN バインド 0.0.0.0:30000）` のように、日本語の括弧書きが
+// 空白を置かずに続く起動ログがある。括弧の後ろの本文を URL に含めない。
+test("a full-width bracket after a URL ends the URL", () => {
+  expect(linkify([text("URL: http://localhost:30000/（LAN バインド 0.0.0.0:30000）")])).toEqual([
+    { kind: "text", text: "URL: ", style: DEFAULT_ANSI_STYLE },
+    {
+      kind: "link",
+      text: "http://localhost:30000/",
+      href: "http://localhost:30000/",
+      style: DEFAULT_ANSI_STYLE,
+    },
+    { kind: "text", text: "（LAN バインド 0.0.0.0:30000）", style: DEFAULT_ANSI_STYLE },
+  ]);
+  expect(linkify([text("http://example.com/a「注」")])).toEqual([
+    {
+      kind: "link",
+      text: "http://example.com/a",
+      href: "http://example.com/a",
+      style: DEFAULT_ANSI_STYLE,
+    },
+    { kind: "text", text: "「注」", style: DEFAULT_ANSI_STYLE },
+  ]);
+});
+
+// 全角のピリオドはホスト名の `.` として解釈される。終端にすると別のホストのリンクになる。
+test("a full-width period stays in the URL", () => {
+  expect(linkify([text("https://example．com/docs")])).toEqual([
+    {
+      kind: "link",
+      text: "https://example．com/docs",
+      href: "https://example.com/docs",
+      style: DEFAULT_ANSI_STYLE,
+    },
+  ]);
 });
 
 test("quotes and angle brackets end the URL", () => {

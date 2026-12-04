@@ -1,4 +1,5 @@
 import type { AnsiSegment, AnsiStyle } from "./ansi";
+import { URL_END_CHARS } from "./markdown/url-end";
 
 export type OutputPart =
   | { kind: "text"; text: string; style: AnsiStyle }
@@ -10,7 +11,7 @@ export function linkify(segments: readonly AnsiSegment[]): OutputPart[] {
   const parts: OutputPart[] = [];
 
   for (const segment of segments) {
-    const pattern = /https?:\/\/[^\s<>"'`、。，．…！？：；]+/gi;
+    const pattern = new RegExp(`https?:\\/\\/[^\\s<>"'\`${URL_END_CHARS}]+`, "gi");
     let cursor = 0;
 
     for (;;) {
@@ -42,22 +43,10 @@ export function linkify(segments: readonly AnsiSegment[]): OutputPart[] {
 }
 
 // URL の直後の句読点と、対応の取れていない閉じ括弧を落とす。`(http://… )` の外側や、
-// `http://localhost:30000 (515d9d5)` の括弧を URL に含めないため。和文の句読点と
-// 全角の括弧も、端末出力では本文の一部として続くことがある。
-const TRAILING = ".,;:!?。、，．…！？：；";
-const CLOSING: Record<string, string> = {
-  ")": "(",
-  "]": "[",
-  "}": "{",
-  "）": "（",
-  "］": "［",
-  "｝": "｛",
-  "】": "【",
-  "」": "「",
-  "』": "『",
-  "》": "《",
-  "〉": "〈",
-};
+// `http://localhost:30000 (515d9d5)` の括弧を URL に含めないため。全角の記号は
+// pattern の時点で URL の外へ出るので、ここで見るのは ASCII だけ。
+const TRAILING = ".,;:!?";
+const CLOSING: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
 
 function trimTrailing(raw: string): string {
   let end = raw.length;
