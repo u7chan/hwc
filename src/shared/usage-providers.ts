@@ -1,5 +1,5 @@
-// Usage を出せるプロバイダー。Pi は枠の取得元が無いので含めない。
-export const USAGE_AGENTS = ["claude", "codex", "opencode", "agy"] as const;
+// Usage を出せるプロバイダー。足元・設定の並びもこの順。Pi は枠の取得元が無いので含めない。
+export const USAGE_AGENTS = ["claude", "codex", "agy", "opencode"] as const;
 
 export type UsageAgent = (typeof USAGE_AGENTS)[number];
 
@@ -11,8 +11,8 @@ export type UsageProviders = Record<UsageAgent, boolean>;
 export const DEFAULT_USAGE_PROVIDERS: UsageProviders = {
   claude: true,
   codex: true,
-  opencode: true,
   agy: true,
+  opencode: true,
 };
 
 export function isUsageAgent(value: unknown): value is UsageAgent {
@@ -27,7 +27,7 @@ export function parseUsageProviders(value: unknown): UsageProviders {
   return {
     claude: raw.claude !== false,
     codex: raw.codex !== false,
-    opencode: raw.opencode !== false,
     agy: raw.agy !== false,
+    opencode: raw.opencode !== false,
   };
 }

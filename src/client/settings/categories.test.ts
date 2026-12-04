@@ -93,11 +93,11 @@ test("rows are split into the settings you change, the agents, and the app state
     "notifications",
     "usage",
     "restart",
-    "agent-pi",
     "agent-claude",
     "agent-codex",
-    "agent-opencode",
     "agent-agy",
+    "agent-opencode",
+    "agent-pi",
     "connection",
     "build",
   ]);

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { isUsageAgent, parseUsageProviders, USAGE_AGENTS } from "./usage-providers";
 
-const allOn = { claude: true, codex: true, opencode: true, agy: true };
+const allOn = { claude: true, codex: true, agy: true, opencode: true };
 
 test("every provider is shown until it is turned off", () => {
   expect(parseUsageProviders({})).toEqual(allOn);
@@ -16,6 +16,10 @@ test("only an explicit false turns a provider off", () => {
 
 test("unknown providers are dropped", () => {
   expect(parseUsageProviders({ pi: false, gemini: false })).toEqual(allOn);
+});
+
+test("providers are listed as Claude, Codex, Antigravity, OpenCode", () => {
+  expect(USAGE_AGENTS).toEqual(["claude", "codex", "agy", "opencode"]);
 });
 
 test("Pi has no usage to show", () => {
