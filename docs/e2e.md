@@ -712,7 +712,7 @@ PR のチップは、1 枚表示と分割セルの見出し、アクティブ帯
 HTML が配信できないスクリプトを読み込むと、iframe の上に 1 行の案内が出る。既定の `docs/preview/mock.html` は `./mock.js` だけを読むので出ない。
 
 1. `frontend` の `mock.html` を、チップまたはファイルツリーから開く。案内の行は出ず、iframe の `一覧` の切り替えが動く。
-2. 案内を出すには、fixture の `docs/preview/mock.html` の script を配信できない参照に差し替える（例: `<script type="module" src="./mock.ts"></script>`）。開き直すと iframe の上に案内が出て、中身は白いままになる。`再読み込み` でもう一度 HEAD を送り、案内は残る。
+2. 案内を出すには、fixture の `docs/preview/mock.html` の script を配信できない参照に差し替える（例: `<script type="module" src="./mock.ts"></script>`）。開き直すと iframe の上に案内が出て、中身は白いままになる。チャットのチップから開いた場合は、`再読み込み` でもう一度 HEAD を送り、案内は残る。
 3. `<script src="./mock.js"></script>` に戻すと、開き直しで案内が消える。CSS と JS の応答自体には案内を出さない。
 4. 確認したら fixture の変更は戻す。案内の行が出たままの画面を、他の手順のスクリーンショットに使わない。
 
