@@ -6,6 +6,7 @@ import type {
   PermissionInteraction,
 } from "../shared/confirmation";
 import { flatText } from "../shared/flat-text";
+import { AGY_EFFORTS } from "./agy-model-id";
 import { type DetectionScreen, detectionScreen } from "./detection-screen";
 import type { PaneClient } from "./herdr/panes";
 import type { PaneState } from "./herdr/state";
@@ -23,12 +24,16 @@ const CANCEL = "esc to cancel";
 // 残っているだけか、別のプロンプトを読んでいる。
 const MAX_LINES_BELOW_STATUS = 2;
 // agy の status line 右側（`mode · model · effort` と任意の `· N task(s) · /tasks`）。
-const AGY_STATUS_COMPLETE =
-  /^[^\s·]+ · [^·]+ · (?:low|medium|high|xhigh|max)(?: · \d+ task\(s\) · \/tasks)?$/;
-const AGY_STATUS_WITH_TASKS =
-  /^[^\s·]+ · [^·]+ · (?:low|medium|high|xhigh|max) · \d+ task\(s\) · \/tasks$/;
-const AGY_STATUS_TASK_PREFIX =
-  /^[^\s·]+ · [^·]+ · (?:low|medium|high|xhigh|max) ·(?: \d+(?: task\(s\)(?: ·)?)?)?$/;
+const AGY_EFFORT_PATTERN = AGY_EFFORTS.join("|");
+const AGY_STATUS_COMPLETE = new RegExp(
+  `^[^\\s·]+ · [^·]+ · (?:${AGY_EFFORT_PATTERN})(?: · \\d+ task\\(s\\) · /tasks)?$`,
+);
+const AGY_STATUS_WITH_TASKS = new RegExp(
+  `^[^\\s·]+ · [^·]+ · (?:${AGY_EFFORT_PATTERN}) · \\d+ task\\(s\\) · /tasks$`,
+);
+const AGY_STATUS_TASK_PREFIX = new RegExp(
+  `^[^\\s·]+ · [^·]+ · (?:${AGY_EFFORT_PATTERN}) ·(?: \\d+(?: task\\(s\\)(?: ·)?)?)?$`,
+);
 const AGY_STATUS_BASE_PREFIX = /^[^\s·]+(?: ·(?: [^·]+(?: ·)?)?)?$/;
 const MAX_AGY_STATUS_WRAP_LINES = 6;
 
