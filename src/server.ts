@@ -35,6 +35,7 @@ import { createTemplatesFile, createTemplatesStore } from "./server/templates";
 import { createLaunchDefaultsFile, createLaunchDefaultsStore } from "./server/launch-defaults";
 import { createUsageProvidersFile, createUsageProvidersStore } from "./server/usage-providers";
 import { createAgentInstallReader } from "./server/agent-installs";
+import { createAgyUsageReader } from "./server/usage/agy";
 import { createClaudeUsageReader } from "./server/usage/claude";
 import { createCodexUsageReader } from "./server/usage/codex";
 import { createUsageService } from "./server/usage/service";
@@ -56,6 +57,7 @@ const usageProviders = createUsageProvidersStore(createUsageProvidersFile(stateR
 // 結果が出ても Herdr は取り直さず、状態だけを配り直す。store はこのあとで作るので遅延で参照する。
 const usage = createUsageService({
   readers: {
+    agy: createAgyUsageReader({ stateRoot }),
     claude: createClaudeUsageReader({ stateRoot }),
     codex: createCodexUsageReader({ stateRoot }),
   },
