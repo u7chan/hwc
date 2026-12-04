@@ -16,7 +16,7 @@ export type ChatAgentKind = "pi" | "claude" | "codex" | "opencode" | "agy";
 // （docs/adr/agent-skills.md）。
 export type SkillAgentKind = Exclude<ChatAgentKind, "agy">;
 
-export type AgentModel = { provider: string; id: string };
+export type AgentModel = { provider: string; id: string; free?: true };
 
 // 表示だけに使う解決済みの名前。キーは `modelKey`。保存する既定には含めない。
 export type ModelLabels = Record<string, string>;

@@ -247,6 +247,47 @@ test("OpenCode candidates include only enabled models and keep provider identity
   expect(() => parseOpencodeModels({})).toThrow();
 });
 
+test("OpenCode marks a model with no price as free, whatever its name", () => {
+  expect(
+    parseOpencodeModels({
+      data: [
+        { providerID: "example", id: "beam-free", enabled: true, cost: [{ input: 0, output: 0 }] },
+        { providerID: "example", id: "paid", enabled: true, cost: [{ input: 0.12, output: 0.48 }] },
+        { providerID: "example", id: "unpriced", enabled: true },
+        { providerID: "example", id: "no-tiers", enabled: true, cost: [] },
+        { providerID: "example", id: "mixed", enabled: true, cost: [{ input: 0, output: 2 }] },
+        {
+          providerID: "example",
+          id: "cache-read-paid",
+          enabled: true,
+          cost: [{ input: 0, output: 0, cache: { read: 0.1, write: 0 } }],
+        },
+        {
+          providerID: "example",
+          id: "cache-write-paid",
+          enabled: true,
+          cost: [{ input: 0, output: 0, cache: { read: 0, write: 2 } }],
+        },
+        {
+          providerID: "example",
+          id: "cache-free",
+          enabled: true,
+          cost: [{ input: 0, output: 0, cache: { read: 0, write: 0 } }],
+        },
+      ],
+    }),
+  ).toEqual([
+    { provider: "example", id: "beam-free", free: true },
+    { provider: "example", id: "paid" },
+    { provider: "example", id: "unpriced" },
+    { provider: "example", id: "no-tiers" },
+    { provider: "example", id: "mixed" },
+    { provider: "example", id: "cache-read-paid" },
+    { provider: "example", id: "cache-write-paid" },
+    { provider: "example", id: "cache-free", free: true },
+  ]);
+});
+
 test("enabled Cloudflare Workers AI models stay in the OpenCode candidates", () => {
   expect(
     parseOpencodeModels({

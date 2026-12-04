@@ -109,14 +109,25 @@ export function parseOpencodeModels(raw: unknown): AgentModel[] {
   const models: AgentModel[] = [];
   for (const item of data) {
     if (typeof item !== "object" || item === null || item.enabled !== true) continue;
-    const model = { provider: item.providerID, id: item.id };
-    if (isAgentModel(model)) models.push(model);
+    const model: AgentModel = { provider: item.providerID, id: item.id };
+    if (isAgentModel(model)) models.push(isFree(item.cost) ? { ...model, free: true } : model);
   }
   return uniqueModels(models);
 }
 
-// 並びは CLI が返した順を保つ。新しいモデルほど先頭に来る CLI があり、hwc が並べ替えると
-// 既定として見せたいモデルが選択肢の末尾へ沈む（docs/adr/agent-launch.md）。
+// `-free` の名前は慣習で、0 円でも名前が付かないモデルがある（2026-12 の `big-pickle`）。
+// 料金は 100 万トークンあたりの `cost` が正で、キャッシュ込みの全項目が 0 なら無料。
+function isFree(cost: unknown): boolean {
+  if (!Array.isArray(cost) || cost.length === 0) return false;
+  return cost.every((tier) => {
+    const record = asRecord(tier);
+    if (record?.input !== 0 || record.output !== 0) return false;
+    const cache = asRecord(record.cache);
+    return [cache?.read, cache?.write].every((price) => price === undefined || price === 0);
+  });
+}
+
+// 並びは CLI が返した順を保つ。並べ替えは表示側で行う（docs/adr/agent-launch.md）。
 function uniqueModels<T extends AgentModel>(models: T[]): T[] {
   return [...new Map(models.map((model) => [modelKey(model), model])).values()];
 }

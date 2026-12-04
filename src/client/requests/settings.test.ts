@@ -8,10 +8,20 @@ import {
   toModelLabels,
 } from "./settings";
 
-test("model candidates keep only their provider and id", () => {
+test("model candidates keep only their provider, id and the free mark", () => {
   expect(
-    toAgentModels({ models: [{ provider: "example", id: "beam", secret: "hidden" }] }),
-  ).toEqual([{ provider: "example", id: "beam" }]);
+    toAgentModels({
+      models: [
+        { provider: "example", id: "beam", secret: "hidden" },
+        { provider: "example", id: "free-beam", free: true },
+        { provider: "example", id: "not-really-free", free: "yes" },
+      ],
+    }),
+  ).toEqual([
+    { provider: "example", id: "beam" },
+    { provider: "example", id: "free-beam", free: true },
+    { provider: "example", id: "not-really-free" },
+  ]);
   expect(toAgentModels({ models: [] })).toEqual([]);
   for (const body of [
     null,
