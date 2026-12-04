@@ -116,12 +116,14 @@ export function parseOpencodeModels(raw: unknown): AgentModel[] {
 }
 
 // `-free` の名前は慣習で、0 円でも名前が付かないモデルがある（2026-12 の `big-pickle`）。
-// 料金は 100 万トークンあたりの `cost` が正で、全項目が 0 なら無料。
+// 料金は 100 万トークンあたりの `cost` が正で、キャッシュ込みの全項目が 0 なら無料。
 function isFree(cost: unknown): boolean {
   if (!Array.isArray(cost) || cost.length === 0) return false;
   return cost.every((tier) => {
     const record = asRecord(tier);
-    return record?.input === 0 && record?.output === 0;
+    if (record?.input !== 0 || record.output !== 0) return false;
+    const cache = asRecord(record.cache);
+    return [cache?.read, cache?.write].every((price) => price === undefined || price === 0);
   });
 }
 

@@ -3,9 +3,20 @@ import { type AgentKind, type AgentModel, type ModelLabels, modelLabel } from ".
 export type ModelOption = { model: AgentModel; label: string };
 
 // OpenCode の provider は課金経路で、id のままでは何を選んでいるのか伝わらない。
-const OPENCODE_PROVIDERS: Record<string, string> = { opencode: "Zen", "opencode-go": "Go" };
+const OPENCODE_PROVIDERS = new Map([
+  ["opencode", "Zen"],
+  ["opencode-go", "Go"],
+]);
 
-// 数字を含む id（`gpt-5.10`）を辞書順に並べると `gpt-5.4` より前に来るので、数字は数値で比べる。
+// 数字を含む id（`gpt-5.10`）を辞書順に並べると `gpt-5.4` より前に来るので、数字は数値として比べる。
+function compareDigits(left: string, right: string): number {
+  // `Number` は桁が多すぎると丸めるので、桁数と文字の順で比べる。
+  const a = left.replace(/^0+(?=\d)/, "");
+  const b = right.replace(/^0+(?=\d)/, "");
+  if (a.length !== b.length) return a.length - b.length;
+  return a === b ? 0 : a < b ? -1 : 1;
+}
+
 function compareNatural(left: string, right: string): number {
   const parts = (value: string) => value.match(/\d+|\D+/g) ?? [];
   const a = parts(left);
@@ -13,7 +24,7 @@ function compareNatural(left: string, right: string): number {
   for (let index = 0; index < a.length && index < b.length; index += 1) {
     if (a[index] === b[index]) continue;
     if (/^\d/.test(a[index]) && /^\d/.test(b[index])) {
-      const order = Number(a[index]) - Number(b[index]);
+      const order = compareDigits(a[index], b[index]);
       if (order !== 0) return order;
       continue;
     }
@@ -45,6 +56,9 @@ export function modelOptions(
   return ordered.map((model) => {
     const label = modelLabel(agent, model, labels);
     if (agent !== "opencode" || (providers.get(model.id)?.size ?? 0) < 2) return { model, label };
-    return { model, label: `${label}（${OPENCODE_PROVIDERS[model.provider] ?? model.provider}）` };
+    return {
+      model,
+      label: `${label}（${OPENCODE_PROVIDERS.get(model.provider) ?? model.provider}）`,
+    };
   });
 }

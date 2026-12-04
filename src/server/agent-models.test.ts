@@ -256,6 +256,24 @@ test("OpenCode marks a model with no price as free, whatever its name", () => {
         { providerID: "example", id: "unpriced", enabled: true },
         { providerID: "example", id: "no-tiers", enabled: true, cost: [] },
         { providerID: "example", id: "mixed", enabled: true, cost: [{ input: 0, output: 2 }] },
+        {
+          providerID: "example",
+          id: "cache-read-paid",
+          enabled: true,
+          cost: [{ input: 0, output: 0, cache: { read: 0.1, write: 0 } }],
+        },
+        {
+          providerID: "example",
+          id: "cache-write-paid",
+          enabled: true,
+          cost: [{ input: 0, output: 0, cache: { read: 0, write: 2 } }],
+        },
+        {
+          providerID: "example",
+          id: "cache-free",
+          enabled: true,
+          cost: [{ input: 0, output: 0, cache: { read: 0, write: 0 } }],
+        },
       ],
     }),
   ).toEqual([
@@ -264,6 +282,9 @@ test("OpenCode marks a model with no price as free, whatever its name", () => {
     { provider: "example", id: "unpriced" },
     { provider: "example", id: "no-tiers" },
     { provider: "example", id: "mixed" },
+    { provider: "example", id: "cache-read-paid" },
+    { provider: "example", id: "cache-write-paid" },
+    { provider: "example", id: "cache-free", free: true },
   ]);
 });
 

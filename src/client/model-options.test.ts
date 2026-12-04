@@ -47,6 +47,16 @@ describe("the model list in the pickers", () => {
     ).toEqual(["gpt-5.4", "gpt-5.4-mini", "gpt-5.10", "gpt-10"]);
   });
 
+  test("digit runs too long for a double still sort in order", () => {
+    const models = ["m-12345678901234567891", "m-12345678901234567890"];
+    expect(
+      ids(
+        "opencode",
+        models.map((id) => ({ provider: "opencode", id })),
+      ),
+    ).toEqual(["m-12345678901234567890", "m-12345678901234567891"]);
+  });
+
   test("free models come after the paid ones, each group by id", () => {
     const models = [
       { provider: "opencode", id: "alpha-free", free: true as const },
