@@ -53,12 +53,11 @@ bun run e2e:serve
 - `pane.read`
 - `pane.clear`
 - `pane.process_info`
-- `pane.layout`
 - `pane.get`
 - `pane.send_input`
 - `pane.send_keys`
 - `agent.focus`
-- `pane.split`
+- `tab.create`
 - `pane.rename`
 - `agent.start`
 - `agent.get`
@@ -77,11 +76,8 @@ linked worktree のスペースをスナップショットから取り除き、`
 足して `workspace.created` / `pane.created` を流す（実際の `git worktree add` はしない）。
 起点に worktree 情報が無ければ補い、`workspace.updated` も流す。
 `workspace.create` は `cwd` を作業ディレクトリにしたスペース・タブ・root pane を足して、`workspace.created` / `pane.created` を流す。worktree 情報は持たせない。
-`pane.split` は
-`target_pane_id` のタブにシェルペインを 1 枚足し、`pane_info` を返して `pane.created` を流す。
-`pane.layout` はそのタブのセルを等幅のグリッドとして返す（E2E 用の固定形で、実際の分割方向は
-BFF の unit で確かめる）。`pane.rename` はラベルを変えて `pane.updated` を流す。`agent.start` は
-架空のエージェントをペインへ付け、`pane.updated` を流す。分割したペインでも既存のシェルペインでも
+`tab.create` は `workspace_id` のスペースに新しいタブとシェルペインを 1 枚足し、`tab_created` を返して `tab.created` / `pane.created` を流す。`pane.rename` はラベルを変えて `pane.updated` を流す。`agent.start` は
+架空のエージェントをペインへ付け、`pane.updated` を流す。新規タブのペインでも既存のシェルペインでも
 同じで、後者の場合はペインを増やさない。Codex は起動時に会話 ID を付けず、最初の
 入力で架空の thread を用意し、既存の `review` ペインには架空の user / assistant の会話を入れる。`agent.focus` は
 フォーカスを移して `pane.focused` を流す。実 Herdr と同じく seen も進むので、対象が `done` の
@@ -541,7 +537,7 @@ PC 幅で会話本文を選ぶと、選択範囲の上に「返信」と「コ�
 
 1. 要求を BFF へ送る前に止める。`page.route` のハンドラで約束を待ってから `route.continue()` する。その間に別のスペースを閉じる（`POST /api/workspaces/w5/close`）。操作の直後に 1 回だけ演出し、閉鎖では並べ替えの演出が増えず、動かした束は意図した位置に留まる。解放して反映されても演出は増えない。
 2. 同じく止めている間に、落とし先の束の先頭スペースを閉じる。意図を捨て、サーバーの並びへ滑って戻る。解放後の応答は 404 で、失敗が出る。
-3. `アクティブ` で先頭の帯を末尾へ落とし、止めている間に帯を増やす（エージェントのいないペインで `POST /api/panes/w7%3Ap1/split` に `{"agent":"pi"}`）。増えた帯は意図を重ねた末尾の手前に入り、演出は出ない。保存の後は確定した順（増えた帯が末尾）へ、位置が変わる帯だけが滑る。
+3. `アクティブ` で先頭の帯を末尾へ落とし、止めている間に帯を増やす（エージェントのいないペインで `POST /api/panes/w7%3Ap1/create-tab` に `{"agent":"pi"}`）。増えた帯は意図を重ねた末尾の手前に入り、演出は出ない。保存の後は確定した順（増えた帯が末尾）へ、位置が変わる帯だけが滑る。
 4. 応答を SSE より先に返す。ハンドラで `{ ok: true, version: <いまの版 + 1> }` を `route.fulfill` で返し、要求は `setTimeout` の後に `page.request.post` で BFF へ送る。SSE が届くまで意図を保ち、届いた後も演出は増えない。
 5. スナップショットの適用を保留させる。CDP の `Animation.setPlaybackRate`（`0.2`）で削除のアニメーションを遅くし、`acme-dashboard (checks)` をメニューから削除する。`[data-removal="leave"]` が出ている間に `scratch` を `↑` で動かす。移動の応答が返っても、保留が解けるまで DOM の並びは意図を重ねたままで、解けた後に演出は増えない。削除 API を直接呼ぶとこの保留を通らないので、画面から削除する。
 6. 別の端末を模して `PUT /api/active-order` を直接呼ぶ。一覧は新しい順で描き直され、演出は出ない。
@@ -652,10 +648,10 @@ PC の分割は、セル（グループ）ごとのタブと方向つきの二�
 別ペインのエージェントが増えると、そのグループ（Herdr のワークスペース）を表示しているセルの隣へ差し込む。差し込み先が無いときは画面を動かさず、右上にトーストを出す。自動分割もトーストも PC だけで働き、狭い画面ではどちらもしない。
 
 1. 1600px で一覧の `acme-dashboard (docs)` から `quickstart`（`w2:p2`）を開き、続けて `frontend`（`w1:p1`）を開く。1 セルに `frontend`（選択中）と `quickstart`（背景）のタブが並ぶ。
-2. ページ内で `POST /api/panes/w2:p2/split` に `{"name":"review-bot","agent":"codex"}` を送る。表示中のグループは `frontend` の `acme-dashboard` なので分割されず、タブも増えない。右上に `review-bot` と `acme-dashboard (docs) で起動` のトーストが出る。
+2. ページ内で `POST /api/panes/w2:p2/create-tab` に `{"name":"review-bot","agent":"codex"}` を送る。表示中のグループは `frontend` の `acme-dashboard` なので分割されず、タブも増えない。右上に `review-bot` と `acme-dashboard (docs) で起動` のトーストが出る。
 3. トーストの本文を押す。トーストが消え、そのセルに `review-bot` のタブが増えて選択される。
 4. トーストは 6 秒で自動で閉じる。× でも閉じる。
-5. 同じグループを表示しているセルがあれば、そちらへ差し込む。`quickstart` のタブを右端へドラッグして 2 セルにし、左が `frontend`、右が `quickstart` の状態で `POST /api/panes/w2:p2/split` を送ると、右のセルが分割されて `review-bot` が入り、トーストは出ない。
+5. 同じグループを表示しているセルがあれば、そちらへ差し込む。`quickstart` のタブを右端へドラッグして 2 セルにし、左が `frontend`、右が `quickstart` の状態で `POST /api/panes/w2:p2/create-tab` を送ると、右のセルが分割されて `review-bot` が入り、トーストは出ない。
 6. 設定の「ペイン分割」の「新しいエージェントをトーストで知らせる」は既定でオン。オフにすると表示中のトーストも消え、オフのまま新しいペインを増やしてもトーストは出ない。再読み込みしても選んだ値が残る（`localStorage` の `hwc-split-prefs`）。
 7. 900px 未満では、同じ操作をしても分割されず、トーストも出ない。
 

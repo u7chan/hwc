@@ -1,5 +1,4 @@
 import type { AppState, PaneState, WorkspaceState } from "../../server/herdr/state";
-import { MAX_PANES_PER_TAB } from "../../shared/panes";
 import { paneCloseAction } from "../../shared/pane-close";
 import type { PullRequest } from "../../shared/pull-request";
 import { moveToTopPlan, orderUnits } from "../order";
@@ -14,8 +13,6 @@ export type MenuView = {
   paneId: string | null;
   row: PaneRow | null;
   pane: PaneState | null;
-  // 対象のタブが 4 ペインで埋まっているか。BFF と同じタブの枚数で判定する。
-  full: boolean;
   closeAction: ReturnType<typeof paneCloseAction>;
   workspace: WorkspaceState | null;
   pullRequest: PullRequest | null;
@@ -47,7 +44,6 @@ const NO_MENU: MenuView = {
   paneId: null,
   row: null,
   pane: null,
-  full: false,
   closeAction: null,
   workspace: null,
   pullRequest: null,
@@ -82,7 +78,6 @@ export function menuView(input: MenuViewInput): MenuView {
     paneId,
     row,
     pane: row?.pane ?? null,
-    full: row !== null && row.tab.panes.length >= MAX_PANES_PER_TAB,
     closeAction: paneId === null ? null : paneCloseAction(state, paneId),
     workspace,
     pullRequest: workspace === null ? null : (pullRequests.get(workspace.id) ?? null),

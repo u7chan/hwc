@@ -73,7 +73,7 @@ export function createHandle(
     startCodexThread,
     startPiActivity,
   } = pi;
-  const { layout, splitPane } = paneLayouts;
+  const { createTab } = paneLayouts;
   const { start: startClaudeActivity } = claude;
 
   // E2E の操作が fixture の外のチェックアウトを書き換えないよう、根の下だけを受ける。
@@ -506,30 +506,19 @@ export function createHandle(
         );
         return;
       }
-      case "pane.layout": {
-        const paneId = typeof params.pane_id === "string" ? params.pane_id : "";
-        const result = layout(paneId);
-        if (result === null) {
-          send(socket, { id, error: { code: "pane_not_found", message: paneId } });
-          return;
-        }
-        send(socket, { id, result });
-        return;
-      }
-      case "pane.split": {
-        const paneId = typeof params.target_pane_id === "string" ? params.target_pane_id : "";
-        const direction = params.direction;
-        if (direction !== "right" && direction !== "down") {
-          send(socket, { id, error: { code: "invalid_params", message: "direction" } });
-          return;
-        }
-        const created = splitPane(paneId);
+      case "tab.create": {
+        const workspaceId = typeof params.workspace_id === "string" ? params.workspace_id : "";
+        const created = createTab(workspaceId);
         if (created === null) {
-          send(socket, { id, error: { code: "pane_not_found", message: paneId } });
+          send(socket, { id, error: { code: "workspace_not_found", message: workspaceId } });
           return;
         }
-        send(socket, { id, result: { type: "pane_info", pane: created } });
-        broadcast("pane.created", { pane_id: created.pane_id });
+        send(socket, {
+          id,
+          result: { type: "tab_created", tab: created.tab, root_pane: created.rootPane },
+        });
+        broadcast("tab.created", { tab_id: created.tab.tab_id });
+        broadcast("pane.created", { pane_id: created.rootPane.pane_id });
         return;
       }
       case "pane.rename": {

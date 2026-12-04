@@ -7,15 +7,14 @@ import { createPane, startAgentInPane } from "../create-pane";
 import { exceedsTextLimit, TEXT_TOO_LONG, TEXT_WITH_ATTACHMENTS_TOO_LONG } from "../herdr/panes";
 import {
   isOpencodeCommand,
+  parseCreateTabBody,
   parseInputBody,
   parseOutputQuery,
   parseRenameBody,
-  parseSplitBody,
   parseStartBody,
 } from "./panes-request";
-import { type AppState, findPane, type TabState } from "../herdr/state";
+import { type AppState, findPane } from "../herdr/state";
 import type { PaneCloseAction } from "../../shared/pane-close";
-import { MAX_PANES_PER_TAB } from "../../shared/panes";
 import { isAgentKind } from "../../shared/agents";
 import { HerdrError } from "../herdr/socket";
 import type { AppContext, IdContext } from "./context";
@@ -91,10 +90,10 @@ export function createPanesHandlers(ctx: AppContext) {
     }
   };
 
-  const findPaneTab = (state: AppState, paneId: string): TabState | null => {
+  const findPaneWorkspace = (state: AppState, paneId: string): string | null => {
     for (const workspace of state.workspaces) {
       for (const tab of workspace.tabs) {
-        if (tab.panes.some((pane) => pane.id === paneId)) return tab;
+        if (tab.panes.some((pane) => pane.id === paneId)) return workspace.id;
       }
     }
     return null;
@@ -377,24 +376,22 @@ export function createPanesHandlers(ctx: AppContext) {
     },
     close: (c: IdContext) => requestClose(c, "close"),
     exit: (c: IdContext) => requestClose(c, "exit"),
-    split: async (c: IdContext) => {
+    createTab: async (c: IdContext) => {
       // 追加の指定（名前・起動するエージェント）は body から読む。body 無しは不正。
       const body = await c.req.json().catch(() => null);
-      const request = parseSplitBody(body);
+      const request = parseCreateTabBody(body);
       if (!request.ok) return c.json({ error: request.error }, request.status);
 
       const resolved = await resolveState(c);
       if (!resolved.ok) return resolved.response;
       const paneId = c.req.param("id");
-      const tab = findPaneTab(resolved.state, paneId);
-      if (tab === null) return c.json({ error: "pane_not_found" }, 404);
-      // 画面が古い・同時に押された場合の取りこぼしを、Herdr を呼ぶ前に止める。
-      if (tab.panes.length >= MAX_PANES_PER_TAB) return c.json({ error: "pane_limit" }, 409);
+      const workspaceId = findPaneWorkspace(resolved.state, paneId);
+      if (workspaceId === null) return c.json({ error: "pane_not_found" }, 404);
 
       try {
         const result = await createPane(
           panes,
-          paneId,
+          workspaceId,
           request.value,
           models,
           piDefaults,
@@ -411,11 +408,10 @@ export function createPanesHandlers(ctx: AppContext) {
           );
         }
         if (!result.ok) {
-          if (result.error === "pane_limit") return c.json({ error: result.error }, 409);
           return c.json({ error: result.error, paneId: result.paneId }, 502);
         }
 
-        // 取り直しは pane.created に任せる。
+        // 取り直しは tab.created / pane.created に任せる。
         return c.json({ paneId: result.paneId });
       } catch (error) {
         return paneFailure(c, error);

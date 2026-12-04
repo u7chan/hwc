@@ -387,88 +387,53 @@ test("prompt reports a refusal instead of falling back to plain input", async ()
   expect(calls.map((call) => call.method)).toEqual(["agent.get", "agent.prompt"]);
 });
 
-const paneLayoutReply = {
-  type: "pane_layout",
-  layout: {
-    workspace_id: "w1",
-    tab_id: "w1:t1",
-    zoomed: false,
-    area: { x: 0, y: 0, width: 240, height: 48 },
-    focused_pane_id: "w1:p1",
-    panes: [
-      { pane_id: "w1:p1", focused: true, rect: { x: 0, y: 0, width: 120, height: 48 } },
-      { pane_id: "w1:p2", focused: false, rect: { x: 120, y: 0, width: 120, height: 48 } },
-    ],
-    splits: [],
-  },
-};
-
-test("layout reads the cell sizes of the pane's tab", async () => {
-  const { calls, call } = recordingCaller({ "pane.layout": paneLayoutReply });
-  const client = createPaneClient({ path: "/tmp/test.sock", call });
-
-  const layout = await client.layout({ paneId: "w1:p1" });
-
-  expect(calls).toEqual([
-    {
-      method: "pane.layout",
-      params: { pane_id: "w1:p1" },
-      options: { path: "/tmp/test.sock" },
-    },
-  ]);
-  expect(layout).toEqual({
-    cells: [
-      { paneId: "w1:p1", width: 120, height: 48 },
-      { paneId: "w1:p2", width: 120, height: 48 },
-    ],
-  });
-});
-
-test("layout fails when Herdr answers with something else", async () => {
-  const { call } = recordingCaller({ "pane.layout": { type: "ok" } });
-  const client = createPaneClient({ call });
-
-  await expect(client.layout({ paneId: "w1:p1" })).rejects.toThrow(
-    "pane_layout.type must be pane_layout",
-  );
-});
-
-test("split asks Herdr to split the target pane without moving focus", async () => {
+test("createTab asks Herdr to create a tab in the workspace without moving focus", async () => {
   const { calls, call } = recordingCaller({
-    "pane.split": { type: "pane_info", pane: { pane_id: "w1:p2" } },
+    "tab.create": {
+      type: "tab_created",
+      tab: { tab_id: "w1:t2" },
+      root_pane: { pane_id: "w1:p2" },
+    },
   });
   const client = createPaneClient({ path: "/tmp/test.sock", call });
 
-  const created = await client.split({ paneId: "w1:p1", direction: "down", ratio: 0.5 });
+  const created = await client.createTab({ workspaceId: "w1" });
 
   expect(calls).toEqual([
     {
-      method: "pane.split",
-      params: { target_pane_id: "w1:p1", direction: "down", ratio: 0.5 },
+      method: "tab.create",
+      params: { workspace_id: "w1" },
       options: { path: "/tmp/test.sock" },
     },
   ]);
   expect(created).toEqual({ paneId: "w1:p2" });
 });
 
-test("split fails when the response has no pane id", async () => {
-  const { call } = recordingCaller({ "pane.split": { type: "pane_info", pane: {} } });
+test("createTab fails when the response has no root pane id", async () => {
+  const { call } = recordingCaller({ "tab.create": { type: "tab_created", root_pane: {} } });
   const client = createPaneClient({ call });
 
-  await expect(client.split({ paneId: "w1:p1", direction: "right", ratio: 0.5 })).rejects.toThrow(
-    "pane_info.pane.pane_id",
+  await expect(client.createTab({ workspaceId: "w1" })).rejects.toThrow(
+    "tab_created.root_pane.pane_id",
   );
 });
 
-test("split reports the failure so the route can map it", async () => {
+test("createTab fails when Herdr answers with something else", async () => {
+  const { call } = recordingCaller({ "tab.create": { type: "ok" } });
+  const client = createPaneClient({ call });
+
+  await expect(client.createTab({ workspaceId: "w1" })).rejects.toThrow(
+    "tab_created.type must be tab_created",
+  );
+});
+
+test("createTab reports the failure so the route can map it", async () => {
   const { call } = recordingCaller({
-    "pane.split": new HerdrError("pane_split_failed", "could not split"),
+    "tab.create": new HerdrError("workspace_not_found", "no workspace"),
   });
   const client = createPaneClient({ call });
 
-  await expect(client.split({ paneId: "w1:p1", direction: "right", ratio: 0.5 })).rejects.toThrow(
-    "pane_split_failed",
-  );
+  await expect(client.createTab({ workspaceId: "w1" })).rejects.toThrow("workspace_not_found");
 });
 
 test("exceedsTextLimit counts the bytes of the text it is given", () => {

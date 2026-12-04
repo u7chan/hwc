@@ -24,7 +24,7 @@ function post(app: ReturnType<typeof createTestApp>["app"], path: string, body: 
 function launchModelApp(options: { state?: AppState } = {}) {
   return createTestApp({
     state: options.state ?? claudePanesState,
-    panes: { split: async () => ({ paneId: "w1:p2" }) },
+    panes: { createTab: async () => ({ paneId: "w1:p2" }) },
     models: {
       list: async () => [],
       efforts: async () => ["low", "medium", "high"],
@@ -41,7 +41,7 @@ test("a model chosen at launch is readable after the chat is not available", asy
   const { app } = launchModelApp();
   expect(
     (
-      await post(app, "/api/panes/w1:p1/split", {
+      await post(app, "/api/panes/w1:p1/create-tab", {
         agent: "claude",
         model: { provider: "claude", id: "sonnet" },
         effort: "medium",
@@ -57,7 +57,7 @@ test("a model chosen at launch is readable after the chat is not available", asy
 
 test("a launch without a model keeps no launch model", async () => {
   const { app } = launchModelApp();
-  expect((await post(app, "/api/panes/w1:p1/split", { agent: "claude" })).status).toBe(200);
+  expect((await post(app, "/api/panes/w1:p1/create-tab", { agent: "claude" })).status).toBe(200);
 
   expect(await (await app.request("/api/panes/w1:p2/launch-model")).json()).toEqual({
     model: null,
@@ -77,7 +77,7 @@ test("closing the pane drops the remembered launch model", async () => {
   const { app } = launchModelApp();
   expect(
     (
-      await post(app, "/api/panes/w1:p1/split", {
+      await post(app, "/api/panes/w1:p1/create-tab", {
         agent: "claude",
         model: { provider: "claude", id: "sonnet" },
         effort: "medium",
@@ -106,7 +106,7 @@ test("the launch model does not outlive an agent that exited after an unconfirme
       },
     },
     panes: {
-      split: async () => ({ paneId: "w1:p2" }),
+      createTab: async () => ({ paneId: "w1:p2" }),
       exit: async () => {
         readable = false;
       },
@@ -119,7 +119,7 @@ test("the launch model does not outlive an agent that exited after an unconfirme
   });
   expect(
     (
-      await post(app, "/api/panes/w1:p1/split", {
+      await post(app, "/api/panes/w1:p1/create-tab", {
         agent: "claude",
         model: { provider: "claude", id: "sonnet" },
         effort: "medium",
@@ -160,7 +160,7 @@ test("another agent in the same pane does not inherit the launch model", async (
   const { app, store } = launchModelApp();
   expect(
     (
-      await post(app, "/api/panes/w1:p1/split", {
+      await post(app, "/api/panes/w1:p1/create-tab", {
         agent: "claude",
         model: { provider: "claude", id: "sonnet" },
         effort: "medium",

@@ -114,7 +114,6 @@ export function AppOverlays(props: AppOverlaysProps) {
             <PaneMenu
               pane={menuPane}
               workspacePath={menu.row?.workspace.path ?? null}
-              full={menu.full}
               closeAction={menu.closeAction}
               onCreate={() => menu.openCreate(menuPane.id)}
               onRename={() => menu.openRename(menuPane)}

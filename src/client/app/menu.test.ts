@@ -127,23 +127,9 @@ test("a pane menu carries the row it was opened for", () => {
   const view = menuView(input());
   expect(view.paneId).toBe("w1:p1");
   expect(view.row?.tab.id).toBe("w1:t1");
-  expect(view.full).toBe(false);
   expect(view.closeAction).toBe("close");
   expect(view.workspace).toBeNull();
   expect(view.canCreateWorktree).toBe(false);
-});
-
-// 4 ペインで埋まったタブでは、新しいペインの項目を押せなくする。
-test("a pane menu reports a full tab", () => {
-  const full: AppState = {
-    ...state,
-    workspaces: [
-      workspace("w1", [tab("w1:t1", ["w1:p1", "w1:p2", "w1:p3", "w1:p4"])], {
-        worktree: worktree(false),
-      }),
-    ],
-  };
-  expect(menuView(input({ state: full })).full).toBe(true);
 });
 
 // スペースのメニューは、PR・リポジトリ・git の実行状態を対象のスペースから引く。

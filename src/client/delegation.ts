@@ -64,10 +64,9 @@ export type DelegationResult = {
   outside: readonly DelegationOutside[];
 };
 
-// 新しいペインを、同じグループ（Herdr のワークスペース）を表示しているセルへ差し込む。Herdr タブが
-// 同じだけでは足りない。別グループのタブが同じセルに残っていると、いま見ているペインの隣に
-// 無関係なペインが出てしまう。差し込み先が無いものは画面を動かさず、outside として返して
-// 呼び出し側に知らせを任せる。entering は分割で入った最後のペインだけにして、動きの対象を 1 枚に絞る。
+// 新しいペインを、同じグループ（Herdr のワークスペース）を表示しているセルへ差し込む。
+// 別タブで起動したエージェントも同じワークスペースなら差し込み、別グループが表示中なら
+// 画面を動かさず outside として返して呼び出し側に知らせを任せる。
 export function applyDelegation(
   state: AppState,
   split: SplitView,
@@ -81,11 +80,7 @@ export function applyDelegation(
     if (row === null) continue;
     // すでにタブとして開いているなら、画面はもう見えている。動かさず知らせもしない。
     if (leafOfPane(next.layout, pane.id) !== null) continue;
-    const tabPanes = new Set(row.tab.panes.map((item) => item.id));
-    const hosts = readingOrder(next.layout).filter((leaf) =>
-      leaf.tabs.some((paneId) => tabPanes.has(paneId)),
-    );
-    const sameGroup = hosts.filter((leaf) => {
+    const sameGroup = readingOrder(next.layout).filter((leaf) => {
       const active = findPaneRow(state, leaf.active);
       return active !== null && active.workspace.id === row.workspace.id;
     });

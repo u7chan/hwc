@@ -345,7 +345,7 @@ export function ActivePaneList(
                           </span>
                           {props.parentPaneIds.has(pane.id) ? <ParentMark /> : null}
                         </span>
-                        {showsTabName(group.workspace) ? (
+                        {showsTabName(group.workspace, tab) ? (
                           <span class="hwc-active-tab">· {tab.label}</span>
                         ) : null}
                       </span>

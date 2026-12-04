@@ -174,10 +174,34 @@ export function markedParentPaneIds(state: AppState): ReadonlySet<string> {
   return ids;
 }
 
-// タブが 1 つだけのワークスペースでは、タブは何も束ねていない。タブ行を出さず、
-// ペインを親の直下に並べるために、そのタブを返す。
-export function soleTab(workspace: WorkspaceState): TabState | null {
-  return workspace.tabs.length === 1 ? workspace.tabs[0] : null;
+export type TabListEntry =
+  | { kind: "panes"; panes: readonly PaneState[] }
+  | { kind: "tab"; tab: TabState };
+
+// タブが 1 つだけ、または 1 ペインだけのタブはタブ行を省き、ペインを直接並べる。
+// 複数ペインを束ねているタブだけ見出しを出し、連続する単一ペインは 1 つの塊にまとめる。
+export function tabListEntries(workspace: WorkspaceState): TabListEntry[] {
+  if (workspace.tabs.length <= 1) {
+    const only = workspace.tabs[0];
+    return only === undefined || only.panes.length === 0
+      ? []
+      : [{ kind: "panes", panes: only.panes }];
+  }
+  const entries: TabListEntry[] = [];
+  for (const tab of workspace.tabs) {
+    if (tab.panes.length === 0) continue;
+    if (tab.panes.length > 1) {
+      entries.push({ kind: "tab", tab });
+      continue;
+    }
+    const prev = entries.at(-1);
+    if (prev?.kind === "panes") {
+      entries[entries.length - 1] = { kind: "panes", panes: [...prev.panes, ...tab.panes] };
+    } else {
+      entries.push({ kind: "panes", panes: tab.panes });
+    }
+  }
+  return entries;
 }
 
 export type PaneContext = {

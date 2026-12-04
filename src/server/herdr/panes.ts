@@ -2,15 +2,7 @@ import { asRecord } from "../../shared/json";
 import { IDLE_PANE_PROCESS, type PaneProcess } from "../../shared/panes";
 import { listeningPorts } from "../ports";
 import type { AgentKind } from "../../shared/agents";
-import {
-  type PaneLayout,
-  type PaneRead,
-  parsePaneLayout,
-  parsePaneDirectory,
-  parsePaneRead,
-  parsePaneSplit,
-} from "./contract";
-import type { SplitDirection } from "./split";
+import { type PaneRead, parsePaneDirectory, parsePaneRead, parseTabCreated } from "./contract";
 import { HerdrError, request } from "./socket";
 
 export const READ_SOURCES = ["visible", "recent", "recent_unwrapped", "detection"] as const;
@@ -48,9 +40,7 @@ export type ClearOptions = { paneId: string };
 
 export type CloseOptions = { paneId: string };
 
-export type LayoutOptions = { paneId: string };
-
-export type SplitOptions = { paneId: string; direction: SplitDirection; ratio: number };
+export type CreateTabOptions = { workspaceId: string };
 
 export type AgentStartOptions = {
   paneId: string;
@@ -111,9 +101,8 @@ export type PaneClient = {
   confirmFolderTrust: (options: { paneId: string }) => Promise<void>;
   close: (options: CloseOptions) => Promise<void>;
   exit: (options: CloseOptions) => Promise<void>;
-  layout: (options: LayoutOptions) => Promise<PaneLayout>;
   directory: (options: { paneId: string }) => Promise<string>;
-  split: (options: SplitOptions) => Promise<{ paneId: string }>;
+  createTab: (options: CreateTabOptions) => Promise<{ paneId: string }>;
   startAgent: (options: AgentStartOptions) => Promise<void>;
   rename: (options: RenameOptions) => Promise<void>;
   // agent.prompt で送る。シェルや要対応の画面には Herdr が拒否を返す（send と違う）。
@@ -299,24 +288,15 @@ export function createPaneClient(options: { path?: string; call?: Caller } = {})
       // agent.prompt は実プロセスも検査し、シェルや要対応の画面への誤送信を拒否する。
       await call("agent.prompt", { target: paneId, text: "/quit" }, { path });
     },
-    async layout({ paneId }) {
-      // 追加先を決めるためのセルの形だけを読む。タブの並びは変えない。
-      const result = await call<unknown>("pane.layout", { pane_id: paneId }, { path });
-      return parsePaneLayout(result);
-    },
     async directory({ paneId }) {
       const result = await call<unknown>("pane.get", { pane_id: paneId }, { path });
       return parsePaneDirectory(result, paneId);
     },
-    async split({ paneId, direction, ratio }) {
+    async createTab({ workspaceId }) {
       // focus は既定の false のまま。TUI を見ている人のフォーカスを奪わない。
-      // cwd も指定せず、Herdr の terminal.new_cwd を分割元に追随させる。
-      const result = await call<unknown>(
-        "pane.split",
-        { target_pane_id: paneId, direction, ratio },
-        { path },
-      );
-      return parsePaneSplit(result);
+      // cwd も指定せず、Herdr の terminal.new_cwd に任せる。
+      const result = await call<unknown>("tab.create", { workspace_id: workspaceId }, { path });
+      return parseTabCreated(result);
     },
     async startAgent({ paneId, kind, name, args, timeoutMs = 30_000, waitForShell = true }) {
       // エージェントの起動は TUI の準備完了まで待つ。通常のソケット期限（8 秒）では

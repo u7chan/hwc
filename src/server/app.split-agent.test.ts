@@ -21,7 +21,7 @@ import {
 } from "./app.test-helpers";
 
 function postSplit(app: ReturnType<typeof createApp>, paneId: string, body: unknown = {}) {
-  return app.request(`/api/panes/${paneId}/split`, {
+  return app.request(`/api/panes/${paneId}/create-tab`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -39,7 +39,7 @@ function launchModelApp() {
     chat: createFakeChat(),
     worktrees: createFakeWorktrees(),
     workspaces: createFakeWorkspaces(),
-    panes: createFakePanes({ split: async () => ({ paneId: "w1:p2" }) }),
+    panes: createFakePanes({ createTab: async () => ({ paneId: "w1:p2" }) }),
     models: {
       list: async () => [],
       efforts: async () => [],
@@ -56,13 +56,13 @@ function launchModelApp() {
 }
 
 test.each(["pi", "claude", "codex", "opencode"] as const)(
-  "POST /api/panes/:id/split passes the selected %s effort only to the new pane",
+  "POST /api/panes/:id/create-tab passes the selected %s effort only to the new pane",
   async (kind) => {
     const model = { provider: "example", id: "beam" };
     const seen: unknown[] = [];
     const { app } = createTestApp({
       panes: {
-        split: async () => ({ paneId: "w1:p2" }),
+        createTab: async () => ({ paneId: "w1:p2" }),
         startAgent: async (options) => {
           seen.push(options);
         },
@@ -94,11 +94,11 @@ test.each(["pi", "claude", "codex", "opencode"] as const)(
   },
 );
 
-test("POST /api/panes/:id/split rejects effort without a model before creating anything", async () => {
+test("POST /api/panes/:id/create-tab rejects effort without a model before creating anything", async () => {
   const { app } = createTestApp({
     panes: {
-      split: async () => {
-        throw new Error("Must not split");
+      createTab: async () => {
+        throw new Error("Must not create tab");
       },
     },
   });
@@ -106,14 +106,14 @@ test("POST /api/panes/:id/split rejects effort without a model before creating a
 });
 
 test.each(["pi", "claude", "codex"] as const)(
-  "POST /api/panes/:id/split passes the chosen %s model to startup preparation",
+  "POST /api/panes/:id/create-tab passes the chosen %s model to startup preparation",
   async (kind) => {
     const seen: unknown[] = [];
     const model = { provider: "example", id: "beam" };
     const args = ["--model", kind === "pi" ? "example/beam" : "beam"];
     const { app } = createTestApp({
       panes: {
-        split: async () => ({ paneId: "w1:p2" }),
+        createTab: async () => ({ paneId: "w1:p2" }),
         startAgent: async (options) => {
           seen.push(options);
         },
@@ -147,7 +147,7 @@ test.each(["pi", "claude", "codex"] as const)(
   },
 );
 
-test("POST /api/panes/:id/split keeps the chosen model across empty conversations", async () => {
+test("POST /api/panes/:id/create-tab keeps the chosen model across empty conversations", async () => {
   const store = createFakeStore(twoChatPanesState);
   store.setChatSource("w1:p1", { agent: "pi", path: sessionPath });
   store.setChatSource("w1:p2", { agent: "pi", path: otherSessionPath });
@@ -160,7 +160,7 @@ test("POST /api/panes/:id/split keeps the chosen model across empty conversation
     }),
     worktrees: createFakeWorktrees(),
     workspaces: createFakeWorkspaces(),
-    panes: createFakePanes({ split: async () => ({ paneId: "w1:p2" }) }),
+    panes: createFakePanes({ createTab: async () => ({ paneId: "w1:p2" }) }),
     models: {
       list: async () => [],
       efforts: async () => [],
@@ -214,7 +214,7 @@ test("a new launch without a model drops the previous launch selection", async (
     worktrees: createFakeWorktrees(),
     workspaces: createFakeWorkspaces(),
     panes: createFakePanes({
-      split: async () => ({ paneId: "w1:p2" }),
+      createTab: async () => ({ paneId: "w1:p2" }),
       startAgent: async () => {
         store.push(twoChatPanesState, true);
       },
@@ -304,7 +304,7 @@ test("a client that read the pane before the split is not pinned to the old snap
   expect(unchanged.status).toBe(304);
 });
 
-test("POST /api/panes/:id/split shows the chosen model even when the rename fails", async () => {
+test("POST /api/panes/:id/create-tab shows the chosen model even when the rename fails", async () => {
   const store = createFakeStore(twoChatPanesState);
   store.setChatSource("w1:p2", { agent: "pi", path: otherSessionPath });
   const app = createApp({
@@ -314,7 +314,7 @@ test("POST /api/panes/:id/split shows the chosen model even when the rename fail
     worktrees: createFakeWorktrees(),
     workspaces: createFakeWorkspaces(),
     panes: createFakePanes({
-      split: async () => ({ paneId: "w1:p2" }),
+      createTab: async () => ({ paneId: "w1:p2" }),
       rename: async () => {
         throw new HerdrError("pane_not_found", "no pane w1:p2");
       },
@@ -343,7 +343,7 @@ test("POST /api/panes/:id/split shows the chosen model even when the rename fail
   });
 });
 
-test("POST /api/panes/:id/split does not show a model when the agent cannot start", async () => {
+test("POST /api/panes/:id/create-tab does not show a model when the agent cannot start", async () => {
   const store = createFakeStore(twoChatPanesState);
   store.setChatSource("w1:p2", { agent: "pi", path: otherSessionPath });
   const app = createApp({
@@ -353,7 +353,7 @@ test("POST /api/panes/:id/split does not show a model when the agent cannot star
     worktrees: createFakeWorktrees(),
     workspaces: createFakeWorkspaces(),
     panes: createFakePanes({
-      split: async () => ({ paneId: "w1:p2" }),
+      createTab: async () => ({ paneId: "w1:p2" }),
       startAgent: async () => {
         throw new HerdrError("agent_spawn_failed", "pi is not installed");
       },
@@ -405,8 +405,8 @@ test("POST /api/panes/:id/agent starts in the existing shell pane without splitt
   const seen: unknown[] = [];
   const { app, store } = createTestApp({
     panes: {
-      split: async () => {
-        throw new Error("Must not split");
+      createTab: async () => {
+        throw new Error("Must not create tab");
       },
       rename: async () => {
         throw new Error("Must not rename");
@@ -622,7 +622,7 @@ test("POST /api/panes/:id/agent shows the chosen model until the session records
   });
 });
 
-test("POST /api/panes/:id/split validates the body before loading a snapshot", async () => {
+test("POST /api/panes/:id/create-tab validates the body before loading a snapshot", async () => {
   const { app } = createTestApp({
     state: null,
     storeFailure: new Error("socket closed"),
@@ -633,81 +633,25 @@ test("POST /api/panes/:id/split validates the body before loading a snapshot", a
   expect(await response.json()).toEqual({ error: "name must be a string" });
 });
 
-test("POST /api/panes/:id/split splits the largest cell toward the target aspect", async () => {
-  const seenLayout: unknown[] = [];
-  const seenSplit: unknown[] = [];
-  const { app } = createTestApp({
-    state: twoChatPanesState,
-    panes: {
-      layout: async (options) => {
-        seenLayout.push(options);
-        return {
-          cells: [
-            { paneId: "w1:p1", width: 100, height: 47 },
-            { paneId: "w1:p2", width: 160, height: 47 },
-          ],
-        };
-      },
-      split: async (options) => {
-        seenSplit.push(options);
-        return { paneId: "w1:p3" };
-      },
-    },
-  });
-  const response = await postSplit(app, "w1:p1");
-
-  expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ paneId: "w1:p3" });
-  expect(seenLayout).toEqual([{ paneId: "w1:p1" }]);
-  // 一番大きいセルは w1:p2。160x47 は右に割ると 1.63 から 0.82 になり、下より目標 1.4 に近い。
-  expect(seenSplit).toEqual([{ paneId: "w1:p2", direction: "right", ratio: 0.5 }]);
-});
-
-test("POST /api/panes/:id/split stops at four panes in the tab", async () => {
-  const seen: unknown[] = [];
+test("POST /api/panes/:id/create-tab creates a new tab in the pane's workspace even with four panes", async () => {
+  const seenCreateTab: unknown[] = [];
   const { app } = createTestApp({
     state: fourPaneState,
     panes: {
-      layout: async (options) => {
-        seen.push(options);
-        return { cells: [] };
-      },
-    },
-  });
-  const response = await postSplit(app, "w1:p1");
-
-  expect(response.status).toBe(409);
-  expect(await response.json()).toEqual({ error: "pane_limit" });
-  expect(seen).toEqual([]);
-});
-
-test("POST /api/panes/:id/split stops when the layout already has four panes", async () => {
-  const seenSplit: unknown[] = [];
-  const { app } = createTestApp({
-    state: twoChatPanesState,
-    panes: {
-      layout: async () => ({
-        cells: [
-          { paneId: "w1:p1", width: 60, height: 47 },
-          { paneId: "w1:p2", width: 60, height: 47 },
-          { paneId: "w1:p3", width: 60, height: 47 },
-          { paneId: "w1:p4", width: 60, height: 47 },
-        ],
-      }),
-      split: async (options) => {
-        seenSplit.push(options);
+      createTab: async (options) => {
+        seenCreateTab.push(options);
         return { paneId: "w1:p5" };
       },
     },
   });
   const response = await postSplit(app, "w1:p1");
 
-  expect(response.status).toBe(409);
-  expect(await response.json()).toEqual({ error: "pane_limit" });
-  expect(seenSplit).toEqual([]);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ paneId: "w1:p5" });
+  expect(seenCreateTab).toEqual([{ workspaceId: "w1" }]);
 });
 
-test("POST /api/panes/:id/split gives the creation the trimmed name and the agent", async () => {
+test("POST /api/panes/:id/create-tab gives the creation the trimmed name and the agent", async () => {
   // 起動順や Herdr 名の作り方は create-pane.test.ts が見る。ここはルートが
   // parseSplitBody の結果を渡していることだけを見る。
   const seenStart: unknown[] = [];
@@ -715,7 +659,7 @@ test("POST /api/panes/:id/split gives the creation the trimmed name and the agen
   const { app } = createTestApp({
     state: twoChatPanesState,
     panes: {
-      split: async () => ({ paneId: "w1:p3" }),
+      createTab: async () => ({ paneId: "w1:p3" }),
       startAgent: async (options) => {
         seenStart.push(options);
       },
@@ -731,12 +675,12 @@ test("POST /api/panes/:id/split gives the creation the trimmed name and the agen
   expect(seenRename).toEqual([{ paneId: "w1:p3", label: "実装" }]);
 });
 
-test("POST /api/panes/:id/split keeps the pane when the agent cannot start", async () => {
+test("POST /api/panes/:id/create-tab keeps the pane when the agent cannot start", async () => {
   const seenRename: unknown[] = [];
   const { app } = createTestApp({
     state: twoChatPanesState,
     panes: {
-      split: async () => ({ paneId: "w1:p3" }),
+      createTab: async () => ({ paneId: "w1:p3" }),
       startAgent: async () => {
         throw new HerdrError("agent_spawn_failed", "codex is not installed");
       },
@@ -753,11 +697,11 @@ test("POST /api/panes/:id/split keeps the pane when the agent cannot start", asy
   expect(seenRename).toEqual([{ paneId: "w1:p3", label: "実装" }]);
 });
 
-test("POST /api/panes/:id/split reports a rename failure after the pane is created", async () => {
+test("POST /api/panes/:id/create-tab reports a rename failure after the pane is created", async () => {
   const { app } = createTestApp({
     state: twoChatPanesState,
     panes: {
-      split: async () => ({ paneId: "w1:p3" }),
+      createTab: async () => ({ paneId: "w1:p3" }),
       rename: async () => {
         throw new HerdrError("pane_not_found", "no pane w1:p3");
       },
@@ -769,17 +713,17 @@ test("POST /api/panes/:id/split reports a rename failure after the pane is creat
   expect(await response.json()).toEqual({ error: "pane_rename_failed", paneId: "w1:p3" });
 });
 
-test("POST /api/panes/:id/split rejects a body without an object", async () => {
+test("POST /api/panes/:id/create-tab rejects a body without an object", async () => {
   const seen: unknown[] = [];
   const { app } = createTestApp({
     panes: {
-      split: async (options) => {
+      createTab: async (options) => {
         seen.push(options);
         return { paneId: "w1:p2" };
       },
     },
   });
-  const response = await app.request("/api/panes/w1:p1/split", {
+  const response = await app.request("/api/panes/w1:p1/create-tab", {
     method: "POST",
     headers: { "content-type": "application/json" },
   });
@@ -789,11 +733,11 @@ test("POST /api/panes/:id/split rejects a body without an object", async () => {
   expect(seen).toEqual([]);
 });
 
-test("POST /api/panes/:id/split rejects an unknown agent or an overlong name", async () => {
+test("POST /api/panes/:id/create-tab rejects an unknown agent or an overlong name", async () => {
   const seen: unknown[] = [];
   const { app } = createTestApp({
     panes: {
-      split: async (options) => {
+      createTab: async (options) => {
         seen.push(options);
         return { paneId: "w1:p2" };
       },

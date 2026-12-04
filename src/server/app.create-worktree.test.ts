@@ -72,17 +72,13 @@ test("create-worktree does not apply the split tab limit", async () => {
       create: async () => ({ workspaceId: "w2", paneId: "w2:p1" }),
     },
     panes: {
-      layout: async () => {
-        throw new Error("Must not read the layout");
-      },
-      split: async () => {
-        throw new Error("Must not split");
+      createTab: async () => {
+        throw new Error("Must not create a tab");
       },
     },
   });
   const response = await postCreateWorktree(app, "w1");
 
-  // 4 枚上限はタブ単位。ワークツリー作成は新しいタブを Herdr が作るので、枚数を見ない。
   expect(response.status).toBe(200);
 });
 

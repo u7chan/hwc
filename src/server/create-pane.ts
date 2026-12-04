@@ -5,13 +5,12 @@ import {
   type PaneClient,
   restartAgentName,
 } from "./herdr/panes";
-import { planSplit } from "./herdr/split";
 import { type AgentKind, type AgentModel, supportsModelSelection } from "../shared/agents";
 import type { AgentModelsClient } from "./agent-models";
 import type { ClaudeLaunch } from "./claude-settings";
 import type { PiDefaultsStore } from "./pi-defaults";
 
-export type SplitRequest = {
+export type CreateTabRequest = {
   name: string | null;
   agent: AgentKind | null;
   model?: AgentModel | null;
@@ -23,16 +22,16 @@ export type StartRequest = {
   agent: AgentKind;
   model: AgentModel | null;
   effort: string | null;
-  // 分割直後の起動だけ true。シェルが agent.start を受け付けるまで待つ。
+  // 作成直後の起動だけ true。シェルが agent.start を受け付けるまで待つ。
   waitForShell: boolean;
 };
 
 // 起動の前後でだけ預かりを置き引きする。表示の解決は既定モデルの口が持つ。
 export type DefaultLaunchTracker = Pick<PiDefaultsStore, "remember" | "forget">;
 
-type CreationClient = Pick<PaneClient, "layout" | "split" | "startAgent" | "rename" | "directory">;
+type CreationClient = Pick<PaneClient, "createTab" | "startAgent" | "rename" | "directory">;
 
-// 分割で作ったペインと、Herdr が作った root pane の両方に使う。ペインは既にある前提で、
+// 新規タブと、ワークツリー・スペースの新規作成で作った root pane の両方に使う。ペインは既にある前提で、
 // エージェントの起動と表示名の付与だけを行う。
 export type SetupClient = Pick<PaneClient, "startAgent" | "rename" | "directory">;
 
@@ -41,27 +40,22 @@ export type ClaudeSettingsProvider = () => Promise<ClaudeLaunch>;
 
 export type PaneSetupFailure = "agent_start_failed" | "pane_rename_failed";
 
-// エージェント名と、シェルの準備待ちを見るか。分割直後か、既存のシェルかで変わる。
+// エージェント名と、シェルの準備待ちを見るか。作成直後か、既存のシェルかで変わる。
 export type SetupOptions = { agentName: string; waitForShell: boolean };
 
 type CreatePaneResult =
   | { ok: true; paneId: string }
-  | { ok: false; error: "pane_limit" }
   | { ok: false; error: PaneSetupFailure; paneId: string };
 
 export async function createPane(
   panes: CreationClient,
-  paneId: string,
-  request: SplitRequest,
+  workspaceId: string,
+  request: CreateTabRequest,
   models?: AgentModelsClient,
   piDefaults?: DefaultLaunchTracker,
   claudeSettings?: ClaudeSettingsProvider,
 ): Promise<CreatePaneResult> {
-  const layout = await panes.layout({ paneId });
-  const plan = planSplit(layout.cells);
-  if (plan === null) return { ok: false, error: "pane_limit" };
-
-  const created = await panes.split(plan);
+  const created = await panes.createTab({ workspaceId });
   const error = await setupPane(
     panes,
     created.paneId,
@@ -101,7 +95,7 @@ export async function startAgentInPane(
 export async function setupPane(
   panes: SetupClient,
   paneId: string,
-  request: SplitRequest,
+  request: CreateTabRequest,
   models?: AgentModelsClient,
   piDefaults?: DefaultLaunchTracker,
   options: SetupOptions = { agentName: agentNameForPane(paneId), waitForShell: true },

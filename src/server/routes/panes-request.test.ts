@@ -4,7 +4,7 @@ import {
   parseInputBody,
   parseOutputQuery,
   parseRenameBody,
-  parseSplitBody,
+  parseCreateTabBody,
   parseStartBody,
 } from "./panes-request";
 
@@ -153,16 +153,16 @@ test("parseInputBody rejects a submit that is not a boolean", () => {
   });
 });
 
-test("parseSplitBody trims the name and keeps a known agent", () => {
-  expect(parseSplitBody({ name: "  実装  ", agent: "claude" })).toEqual({
+test("parseCreateTabBody trims the name and keeps a known agent", () => {
+  expect(parseCreateTabBody({ name: "  実装  ", agent: "claude" })).toEqual({
     ok: true,
     value: { name: "実装", agent: "claude", model: null, effort: null },
   });
-  expect(parseSplitBody({ name: "   ", agent: null })).toEqual({
+  expect(parseCreateTabBody({ name: "   ", agent: null })).toEqual({
     ok: true,
     value: { name: null, agent: null, model: null, effort: null },
   });
-  expect(parseSplitBody({})).toEqual({
+  expect(parseCreateTabBody({})).toEqual({
     ok: true,
     value: { name: null, agent: null, model: null, effort: null },
   });
@@ -186,19 +186,19 @@ test("parseRenameBody rejects a non-string name and one over 80 characters", () 
   expect(parseRenameBody({ name: "あ".repeat(81) }).ok).toBe(false);
 });
 
-test("parseSplitBody rejects an unknown agent, a non-string name, or an overlong name", () => {
-  expect(parseSplitBody({ agent: "gemini" }).ok).toBe(false);
-  expect(parseSplitBody({ name: 42 }).ok).toBe(false);
-  expect(parseSplitBody({ name: "x".repeat(81) }).ok).toBe(false);
-  expect(parseSplitBody(null).ok).toBe(false);
-  expect(parseSplitBody([]).ok).toBe(false);
+test("parseCreateTabBody rejects an unknown agent, a non-string name, or an overlong name", () => {
+  expect(parseCreateTabBody({ agent: "gemini" }).ok).toBe(false);
+  expect(parseCreateTabBody({ name: 42 }).ok).toBe(false);
+  expect(parseCreateTabBody({ name: "x".repeat(81) }).ok).toBe(false);
+  expect(parseCreateTabBody(null).ok).toBe(false);
+  expect(parseCreateTabBody([]).ok).toBe(false);
 });
 
 test.each(["pi", "claude", "codex", "opencode"])(
-  "parseSplitBody accepts a provider-qualified model for %s",
+  "parseCreateTabBody accepts a provider-qualified model for %s",
   (agent) => {
     const model = { provider: "example", id: "family/beam-v1:latest" };
-    expect(parseSplitBody({ agent, model })).toEqual({
+    expect(parseCreateTabBody({ agent, model })).toEqual({
       ok: true,
       value: { name: null, agent, model, effort: null },
     });
@@ -206,26 +206,26 @@ test.each(["pi", "claude", "codex", "opencode"])(
 );
 
 test.each(["pi", "opencode"])(
-  "parseSplitBody accepts namespaced model IDs starting with @ for %s",
+  "parseCreateTabBody accepts namespaced model IDs starting with @ for %s",
   (agent) => {
     const model = { provider: "cloudflare-workers-ai", id: "@cf/meta/llama-3.2-3b-instruct" };
-    expect(parseSplitBody({ agent, model })).toEqual({
+    expect(parseCreateTabBody({ agent, model })).toEqual({
       ok: true,
       value: { name: null, agent, model, effort: null },
     });
   },
 );
 
-test.each([null, undefined])("parseSplitBody rejects model overrides for %s", (agent) => {
-  expect(parseSplitBody({ agent, model: { provider: "example", id: "beam" } }).ok).toBe(false);
-  expect(parseSplitBody({ agent, model: null }).ok).toBe(true);
+test.each([null, undefined])("parseCreateTabBody rejects model overrides for %s", (agent) => {
+  expect(parseCreateTabBody({ agent, model: { provider: "example", id: "beam" } }).ok).toBe(false);
+  expect(parseCreateTabBody({ agent, model: null }).ok).toBe(true);
 });
 
 test.each(["pi", "claude", "codex", "opencode"])(
-  "parseSplitBody accepts native effort values for an explicit %s model",
+  "parseCreateTabBody accepts native effort values for an explicit %s model",
   (agent) => {
     const model = { provider: "example", id: "beam" };
-    expect(parseSplitBody({ agent, model, effort: "じっくり review" })).toEqual({
+    expect(parseCreateTabBody({ agent, model, effort: "じっくり review" })).toEqual({
       ok: true,
       value: { name: null, agent, model, effort: "じっくり review" },
     });
@@ -233,19 +233,19 @@ test.each(["pi", "claude", "codex", "opencode"])(
 );
 
 test.each(["pi", "codex", "opencode", null, undefined])(
-  "parseSplitBody rejects effort without an explicit model for %s",
+  "parseCreateTabBody rejects effort without an explicit model for %s",
   (agent) => {
-    expect(parseSplitBody({ agent, effort: "high" }).ok).toBe(false);
-    expect(parseSplitBody({ agent, model: null, effort: "high" }).ok).toBe(false);
-    expect(parseSplitBody({ agent, effort: null }).ok).toBe(true);
+    expect(parseCreateTabBody({ agent, effort: "high" }).ok).toBe(false);
+    expect(parseCreateTabBody({ agent, model: null, effort: "high" }).ok).toBe(false);
+    expect(parseCreateTabBody({ agent, effort: null }).ok).toBe(true);
   },
 );
 
 test.each(
   ["", " ", 1, {}, [], "high\n", "high\u0000", "x".repeat(129)].map((effort) => ({ effort })),
-)("parseSplitBody rejects malformed effort: %j", ({ effort }) => {
+)("parseCreateTabBody rejects malformed effort: %j", ({ effort }) => {
   expect(
-    parseSplitBody({ agent: "pi", model: { provider: "example", id: "beam" }, effort }).ok,
+    parseCreateTabBody({ agent: "pi", model: { provider: "example", id: "beam" }, effort }).ok,
   ).toBe(false);
 });
 
@@ -260,8 +260,8 @@ test.each([
   { provider: "example", id: "@cf/beam\r" },
   { provider: "example", id: "@cf/beam\u0000" },
   { provider: "example", id: "@cf/beam$(command)" },
-])("parseSplitBody rejects malformed model identifiers: %j", (model) => {
-  expect(parseSplitBody({ agent: "pi", model }).ok).toBe(false);
+])("parseCreateTabBody rejects malformed model identifiers: %j", (model) => {
+  expect(parseCreateTabBody({ agent: "pi", model }).ok).toBe(false);
 });
 
 test("parseStartBody keeps the pane to hand over from", () => {
