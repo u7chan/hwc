@@ -15,6 +15,7 @@ import {
   conversationBranch,
   INTERRUPT_MARKERS,
   isLocalCommandEcho,
+  parseShell,
   parseTaskNotification,
   stripPastedContent,
   SYNTHETIC_MODEL,
@@ -368,6 +369,22 @@ function projectUser(entry: TranscriptEntry): ChatMessage | null {
       at: entry.at,
       ...(task.status === null ? {} : { taskStatus: task.status }),
       ...(task.detail === null ? {} : { taskDetail: task.detail }),
+    };
+  }
+
+  const shell = parseShell(body);
+  if (shell !== null) {
+    const id = entry.uuid ?? "";
+    if (shell.kind === "input") {
+      return { id, role: "shell", text: shell.command, at: entry.at, shellKind: "input" };
+    }
+    return {
+      id,
+      role: "shell",
+      text: shell.stdout,
+      at: entry.at,
+      shellKind: "output",
+      ...(shell.stderr === "" ? {} : { shellStderr: shell.stderr }),
     };
   }
 

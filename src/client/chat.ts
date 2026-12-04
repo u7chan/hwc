@@ -262,9 +262,18 @@ export function isPendingConfirmed(pending: PendingMessage, messages: ChatMessag
         message.text.trim() === pending.text.trim(),
     );
   }
+  // `!` で打ったシェルは user の発話ではなく、入力の行として現れる。
   return messages.some(
-    (message) => message.role === "user" && message.synthetic !== true && message.at > pending.from,
+    (message) =>
+      (message.role === "user" || (message.role === "shell" && message.shellKind === "input")) &&
+      message.synthetic !== true &&
+      message.at > pending.from,
   );
+}
+
+// シェルの出力は stdout と stderr に分かれて届く。コピーでは続けて 1 つにする。
+export function shellCopyText(message: ChatMessage): string {
+  return [message.text, message.shellStderr ?? ""].filter((part) => part !== "").join("\n");
 }
 
 // ask_user の控えは、その質問が pending でなくなったら短い猶予で畳む。BFF が合成する前に

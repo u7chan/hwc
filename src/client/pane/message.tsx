@@ -369,6 +369,53 @@ export function TaskNotice(props: { message: ChatMessage }) {
   );
 }
 
+// `!` で打ったシェルの入力。利用者が打ったものなので右に置くが、発話の青い吹き出しにはせず、
+// コマンドの控えと同じ面にして発話と区別する。
+export function ShellInput(props: { message: ChatMessage; copyButton: ComponentChildren }) {
+  return (
+    <>
+      <div class="hwc-shell-input">
+        <span class="hwc-visually-hidden">シェルで実行: </span>
+        <span class="hwc-shell-prompt" aria-hidden="true">
+          !
+        </span>
+        <span class="hwc-shell-command">{props.message.text}</span>
+      </div>
+      <div class="hwc-msg-meta">
+        {props.copyButton}
+        <span class="hwc-msg-time">{formatClock(props.message.at)}</span>
+      </div>
+    </>
+  );
+}
+
+// シェルの出力。stdout と stderr は混ぜず、stderr は記号と見出しで分ける。本文は端末の出力なので
+// Markdown として解釈せず、そのまま出す。
+export function ShellOutput(props: { message: ChatMessage; copyButton: ComponentChildren }) {
+  const { text, shellStderr } = props.message;
+  return (
+    <>
+      <div class="hwc-shell-output">
+        {text === "" && shellStderr === undefined ? <p class="hwc-shell-empty">出力なし</p> : null}
+        {text === "" ? null : <pre class="hwc-shell-stdout">{text}</pre>}
+        {shellStderr === undefined ? null : (
+          <div class="hwc-shell-stderr">
+            <span class="hwc-shell-stderr-head">
+              <StatusMark tone="attention" size={12} />
+              stderr
+            </span>
+            <pre class="hwc-shell-stderr-text">{shellStderr}</pre>
+          </div>
+        )}
+      </div>
+      <div class="hwc-msg-meta">
+        <span class="hwc-msg-time">{formatClock(props.message.at)}</span>
+        {props.copyButton}
+      </div>
+    </>
+  );
+}
+
 // ローカルで送った /compact の控え。セッションには残らないので、リロードや
 // ペイン切り替えで消える。完了した compaction の直前、実行中は後から送ったメッセージの前に置く。
 export function CommandEcho(props: { text: string; at: number }) {

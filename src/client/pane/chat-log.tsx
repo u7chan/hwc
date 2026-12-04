@@ -6,6 +6,7 @@ import {
   chatRows,
   compactionInsertIndex,
   echoInsertIndex,
+  shellCopyText,
   type ChatRow,
   type PendingMessage,
 } from "../chat";
@@ -17,6 +18,8 @@ import {
   CommandEcho,
   Compaction,
   ErrorMessage,
+  ShellInput,
+  ShellOutput,
   TaskNotice,
   UserMessage,
 } from "./message";
@@ -48,7 +51,7 @@ export function ChatLog(props: {
   ) => Promise<AnswerResult>;
   reveal: MessageReveal | null;
 }) {
-  const copyButton = (message: ChatMessage) => {
+  const copyButton = (message: ChatMessage, text = message.text) => {
     const copied = props.copiedId === message.id;
     return (
       <button
@@ -56,7 +59,7 @@ export function ChatLog(props: {
         class="hwc-msg-copy"
         data-copied={copied}
         aria-label={copied ? "コピーしました" : "このメッセージをコピー"}
-        onClick={() => props.onCopy(message.id, message.text)}
+        onClick={() => props.onCopy(message.id, text)}
       >
         <CopyGlyph copied={copied} size={14} />
       </button>
@@ -138,6 +141,7 @@ export function ChatLog(props: {
               <li
                 class="hwc-msg"
                 data-role={row.message.role}
+                data-shell={row.message.shellKind}
                 data-pending={row.echo === "pending" ? "true" : undefined}
               >
                 {row.message.role === "agent" ? (
@@ -155,6 +159,19 @@ export function ChatLog(props: {
                   <ErrorMessage message={row.message} copyButton={copyButton(row.message)} />
                 ) : row.message.role === "task" ? (
                   <TaskNotice message={row.message} />
+                ) : row.message.role === "shell" ? (
+                  row.message.shellKind === "input" ? (
+                    <ShellInput message={row.message} copyButton={copyButton(row.message)} />
+                  ) : (
+                    <ShellOutput
+                      message={row.message}
+                      copyButton={
+                        shellCopyText(row.message) === ""
+                          ? null
+                          : copyButton(row.message, shellCopyText(row.message))
+                      }
+                    />
+                  )
                 ) : (
                   <UserMessage
                     paneId={props.paneId}

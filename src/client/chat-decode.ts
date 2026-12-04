@@ -169,7 +169,8 @@ function toChatMessage(value: unknown): ChatMessage | null {
     message.role !== "user" &&
     message.role !== "agent" &&
     message.role !== "error" &&
-    message.role !== "task"
+    message.role !== "task" &&
+    message.role !== "shell"
   ) {
     return null;
   }
@@ -182,6 +183,13 @@ function toChatMessage(value: unknown): ChatMessage | null {
   const count = message.role === "error" ? toRetryCount(message.count) : undefined;
   const taskStatus = message.role === "task" ? toNonEmptyString(message.taskStatus) : undefined;
   const taskDetail = message.role === "task" ? toNonEmptyString(message.taskDetail) : undefined;
+  const shellKind =
+    message.role === "shell" && (message.shellKind === "input" || message.shellKind === "output")
+      ? message.shellKind
+      : undefined;
+  // 入力か出力か分からないシェルの行は、描き分けられない。
+  if (message.role === "shell" && shellKind === undefined) return null;
+  const shellStderr = shellKind === "output" ? toNonEmptyString(message.shellStderr) : undefined;
   const synthetic = message.synthetic === true ? true : undefined;
   const askId =
     typeof message.askId === "string" && message.askId !== "" ? message.askId : undefined;
@@ -198,6 +206,8 @@ function toChatMessage(value: unknown): ChatMessage | null {
     ...(count === undefined ? {} : { count }),
     ...(taskStatus === undefined ? {} : { taskStatus }),
     ...(taskDetail === undefined ? {} : { taskDetail }),
+    ...(shellKind === undefined ? {} : { shellKind }),
+    ...(shellStderr === undefined ? {} : { shellStderr }),
     ...(attachments === undefined ? {} : { attachments }),
     ...(files === undefined ? {} : { files }),
     ...(links === undefined ? {} : { links }),

@@ -24,6 +24,7 @@ import {
   formatTokens,
   idleEchoExpired,
   isPendingConfirmed,
+  shellCopyText,
   latestReplyAt,
   latestUserAt,
   messageFileDisplayName,
@@ -561,6 +562,34 @@ test("a pending message is confirmed by a new user message after its baseline", 
     ]),
   ).toBe(false);
   expect(isPendingConfirmed(pending, [])).toBe(false);
+});
+
+test("a `!` shell input confirms a pending message, its output does not", () => {
+  const input: ChatMessage = {
+    id: "s1",
+    role: "shell",
+    shellKind: "input",
+    text: "ls",
+    at: pending.from + 1,
+  };
+  expect(isPendingConfirmed(pending, [input])).toBe(true);
+  expect(isPendingConfirmed(pending, [{ ...input, shellKind: "output" }])).toBe(false);
+});
+
+test("copying shell output joins stdout and stderr", () => {
+  const output: ChatMessage = {
+    id: "s1",
+    role: "shell",
+    shellKind: "output",
+    text: "out",
+    shellStderr: "err",
+    at: 1,
+  };
+  expect(shellCopyText(output)).toBe("out\nerr");
+  expect(shellCopyText({ ...output, text: "" })).toBe("err");
+  const { shellStderr: _, ...stdoutOnly } = output;
+  expect(shellCopyText(stdoutOnly)).toBe("out");
+  expect(shellCopyText({ ...stdoutOnly, text: "" })).toBe("");
 });
 
 test("an answer echo leaves only when the same question is synthesized", () => {

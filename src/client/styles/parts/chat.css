@@ -257,16 +257,20 @@ p.hwc-compaction,
   align-items: flex-end;
 }
 
-/* ローカルで送った /compact の控え。通常会話の青い吹き出しと区別する。 */
-.hwc-msg[data-role="command"] {
+/* ローカルで送った /compact の控えと、`!` で打ったシェルの入力。通常会話の青い吹き出しと
+   区別する。 */
+.hwc-msg[data-role="command"],
+.hwc-msg[data-shell="input"] {
   align-items: flex-end;
 }
 
-.hwc-msg[data-role="command"] .hwc-msg-meta {
+.hwc-msg[data-role="command"] .hwc-msg-meta,
+.hwc-msg[data-shell="input"] .hwc-msg-meta {
   justify-content: flex-end;
 }
 
-.hwc-command-echo {
+.hwc-command-echo,
+.hwc-shell-input {
   max-width: 85%;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-panel);
@@ -277,6 +281,67 @@ p.hwc-compaction,
   line-height: var(--line-body);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.hwc-shell-input {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* 入力の先頭の `!`。TUI がシェルへ入るときの記号と同じにして、コマンドだと読ませる。 */
+.hwc-shell-prompt {
+  flex: none;
+  color: var(--color-accent);
+  font-weight: 700;
+}
+
+.hwc-shell-command {
+  min-width: 0;
+}
+
+/* シェルの出力。吹き出しではなく、端末の出力として枠だけの面に置く。長い出力は枠の中で
+   スクロールさせ、会話の流れを押し流さない。 */
+.hwc-shell-output {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 20rem;
+  padding: var(--space-2) var(--space-3);
+  overflow: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+  color: var(--color-text);
+  font: 400 var(--text-secondary) / var(--line-body) var(--font-mono);
+}
+
+.hwc-shell-stdout,
+.hwc-shell-stderr-text {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hwc-shell-empty {
+  margin: 0;
+  color: var(--color-secondary);
+}
+
+/* stderr は失敗の記録と同じく左に線を置く。色だけに意味を持たせないよう、記号と見出しも添える。 */
+.hwc-shell-stderr {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--color-attention);
+}
+
+.hwc-shell-stderr-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-attention);
+  line-height: var(--line-tight);
 }
 
 /* 失敗したターン。吹き出しにせず、応答が返らなかった記録として左に線を置く。

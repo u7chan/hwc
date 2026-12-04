@@ -41,14 +41,19 @@ export type ChatMessage = {
   id: string;
   // error はターンが失敗した記録。本文はプロバイダや CLI が返した失敗の文言で、
   // エージェントの発話ではない。task は背景タスクの完了通知で、本文はその要約。
-  // CLI が user の行として書くが、利用者の発話ではない。
-  role: "user" | "agent" | "error" | "task";
+  // shell は `!` で打ったシェルの入力と出力。どちらも CLI が user の行として書くが、
+  // 利用者の発話ではない。
+  role: "user" | "agent" | "error" | "task" | "shell";
   text: string;
   at: number;
   // CLI が書いた文字列のまま持つ（completed / failed / stopped など）。
   taskStatus?: string;
   // task の要約のほかに通知が運んだ本文（Monitor が拾った行や CLI の注記）。
   taskDetail?: string;
+  // shell の入力（text はコマンド）か出力（text は stdout）か。
+  shellKind?: "input" | "output";
+  // shell の出力の stderr。出力が無いときは持たない。
+  shellStderr?: string;
   // 同一文言の失敗が連続したときの試行回数。1 のときは持たない。
   count?: number;
   // ペイン配下のファイル名だけを持つ。
