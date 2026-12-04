@@ -22,8 +22,14 @@ const CANCEL = "esc to cancel";
 // フッターと status line の後に出る行の上限。これを超えて出力が続くなら、承諾済みの画面が
 // 残っているだけか、別のプロンプトを読んでいる。
 const MAX_LINES_BELOW_STATUS = 2;
-// agy の status line 右側（`auto · Gemini 4 Beam · low` と任意の背景タスク表示）。
-const AGY_STATUS_RIGHT = /^[^·]+(?: · [^·]+){2,}$/;
+// agy の status line 右側（`mode · model · effort` と任意の `· N task(s) · /tasks`）。
+const AGY_STATUS_COMPLETE =
+  /^[^\s·]+ · [^·]+ · (?:low|medium|high|xhigh|max)(?: · \d+ task\(s\) · \/tasks)?$/;
+const AGY_STATUS_WITH_TASKS =
+  /^[^\s·]+ · [^·]+ · (?:low|medium|high|xhigh|max) · \d+ task\(s\) · \/tasks$/;
+const AGY_STATUS_TASK_PREFIX =
+  /^[^\s·]+ · [^·]+ · (?:low|medium|high|xhigh|max) ·(?: \d+(?: task\(s\)(?: ·)?)?)?$/;
+const AGY_STATUS_BASE_PREFIX = /^[^\s·]+(?: ·(?: [^·]+(?: ·)?)?)?$/;
 const MAX_AGY_STATUS_WRAP_LINES = 6;
 
 // Codex の承認（permission prompt）の画面（docs/adr/codex-integration.md）。2 番の
@@ -87,40 +93,38 @@ function agyStatusRest(entries: readonly NonEmptyLine[], status: LineSpan): stri
     .trim();
 }
 
-// `esc to cancel` に続く status line 右側の折り返し終端を探す。後続出力とは `·` 区切りと
-// 空行の有無で分け、描画途中の未完の続きは `partial: true` として端末表示へ倒す。
+// `esc to cancel` に続く status line 右側の折り返し終端を探す。`mode · model · effort` と
+// 任意の `· N task(s) · /tasks` だけを続きとして認め、箇条書きなどの後続出力は取り込まない。
 function scanAgyStatus(
   entries: readonly NonEmptyLine[],
   status: LineSpan,
 ): { end: number; partial: boolean } {
   let joined = agyStatusRest(entries, status);
   let end = status.end;
-  let complete = AGY_STATUS_RIGHT.test(joined);
   let partial = false;
+  if (AGY_STATUS_WITH_TASKS.test(joined)) return { end, partial };
   const limit = Math.min(entries.length - 1, status.end + MAX_AGY_STATUS_WRAP_LINES);
   for (let index = status.end + 1; index <= limit; index += 1) {
     if (entries[index]!.index !== entries[index - 1]!.index + 1) break;
     const part = oneLine(entries[index]!.line);
-    if (complete) {
-      const continues =
-        part.startsWith("·") ||
-        (/(?:^| )· \d+$/.test(joined) && /^(?:task\(s\)|\/tasks\b)/.test(part));
-      if (!continues) break;
-      joined = `${joined} ${part}`;
-      complete = AGY_STATUS_RIGHT.test(joined);
-      partial = !complete && index === entries.length - 1;
-      if (complete) end = index;
+    const next = joined === "" ? part : `${joined} ${part}`;
+    if (AGY_STATUS_COMPLETE.test(next)) {
+      joined = next;
+      end = index;
+      partial = false;
+      if (AGY_STATUS_WITH_TASKS.test(next)) break;
       continue;
     }
-    joined = joined === "" ? part : `${joined} ${part}`;
-    if (index - status.end >= 2 && !joined.includes("·")) break;
-    if (AGY_STATUS_RIGHT.test(joined)) {
-      complete = true;
-      partial = false;
-      end = index;
-    } else {
-      partial = joined.includes("·") && index === entries.length - 1;
+    if (AGY_STATUS_TASK_PREFIX.test(next)) {
+      joined = next;
+      partial = index === entries.length - 1;
+      continue;
     }
+    if (AGY_STATUS_COMPLETE.test(joined)) break;
+    if (!AGY_STATUS_BASE_PREFIX.test(next)) break;
+    if (index - status.end >= 2 && !next.includes("·")) break;
+    joined = next;
+    partial = next.includes("·") && index === entries.length - 1;
   }
   return { end, partial: partial && entries.length - 1 <= limit };
 }

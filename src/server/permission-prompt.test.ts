@@ -799,6 +799,25 @@ test("a narrow wrapped agy permission prompt is still readable", () => {
     command: AGY_PERMISSION_COMMAND,
     reason: null,
   });
+  // 背景タスク表示まで折り返されても status line として読む。
+  const wrappedTasks = AGY_NARROW_SCREEN.replace(
+    "auto · Gemini 4\nBeam · low",
+    "auto · Gemini 4\nHydrogen · low\n· 1 task(s) ·\n/tasks",
+  );
+  expect(parseAgyPermissionPrompt(wrappedTasks)).toMatchObject({
+    command: AGY_PERMISSION_COMMAND,
+    reason: null,
+  });
+});
+
+test("bullet output starting with middle dot below agy status line is not treated as status", async () => {
+  const bullets = "· first item\n· second item\n· third item\n";
+  expect(parseAgyPermissionPrompt(`${AGY_PERMISSION_SCREEN}${bullets}`)).toBeNull();
+  expect(parseAgyPermissionPrompt(`${AGY_NARROW_SCREEN}${bullets}`)).toBeNull();
+  const { client, setScreen } = setup({}, `${AGY_PERMISSION_SCREEN}${bullets}`);
+  expect(await client.inspect(pane)).toBeNull();
+  setScreen(`${AGY_NARROW_SCREEN}${bullets}`);
+  expect(await client.inspect(pane)).toBeNull();
 });
 
 test("a narrow wrapped agy prompt reflowing the status continuation falls back to terminal", async () => {
