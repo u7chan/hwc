@@ -91,6 +91,17 @@ describe("the model list in the pickers", () => {
     ]);
   });
 
+  test("a provider named after an Object member keeps its id in the label", () => {
+    const models = [
+      { provider: "constructor", id: "beam" },
+      { provider: "opencode", id: "beam" },
+    ];
+    expect(modelOptions("opencode", models, null).map((option) => option.label)).toEqual([
+      "beam（constructor）",
+      "beam（Zen）",
+    ]);
+  });
+
   test("a unique id is labeled without its provider", () => {
     expect(
       modelOptions("opencode", [{ provider: "opencode", id: "kimi-k3.1-pro" }], null).map(
