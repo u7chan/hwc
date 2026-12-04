@@ -2,6 +2,9 @@ import { type AgentKind, type AgentModel, type ModelLabels, modelLabel } from ".
 
 export type ModelOption = { model: AgentModel; label: string };
 
+// OpenCode の provider は課金経路で、id のままでは何を選んでいるのか伝わらない。
+const OPENCODE_PROVIDERS: Record<string, string> = { opencode: "Zen", "opencode-go": "Go" };
+
 // 数字を含む id（`gpt-5.10`）を辞書順に並べると `gpt-5.4` より前に来るので、数字は数値で比べる。
 function compareNatural(left: string, right: string): number {
   const parts = (value: string) => value.match(/\d+|\D+/g) ?? [];
@@ -40,7 +43,7 @@ export function modelOptions(
   }
   return ordered.map((model) => {
     const label = modelLabel(agent, model, labels);
-    if ((providers.get(model.id)?.size ?? 0) < 2) return { model, label };
-    return { model, label: `${label}（${model.provider}）` };
+    if (agent !== "opencode" || (providers.get(model.id)?.size ?? 0) < 2) return { model, label };
+    return { model, label: `${label}（${OPENCODE_PROVIDERS[model.provider] ?? model.provider}）` };
   });
 }

@@ -47,16 +47,27 @@ describe("the model list in the pickers", () => {
     ).toEqual(["gpt-5.4", "gpt-5.4-mini", "gpt-5.10", "gpt-10"]);
   });
 
-  test("a model offered by two providers is labeled with its provider", () => {
+  test("a model offered by two providers is labeled with its billing route", () => {
     const models = [
       { provider: "opencode-go", id: "deepseek-v4.1-flash" },
       { provider: "opencode", id: "deepseek-v4.1-flash-free" },
       { provider: "opencode", id: "deepseek-v4.1-flash" },
     ];
     expect(modelOptions("opencode", models, null).map((option) => option.label)).toEqual([
-      "deepseek-v4.1-flash（opencode）",
-      "deepseek-v4.1-flash（opencode-go）",
+      "deepseek-v4.1-flash（Zen）",
+      "deepseek-v4.1-flash（Go）",
       "deepseek-v4.1-flash-free",
+    ]);
+  });
+
+  test("an unknown provider keeps its id in the label", () => {
+    const models = [
+      { provider: "local", id: "beam" },
+      { provider: "opencode", id: "beam" },
+    ];
+    expect(modelOptions("opencode", models, null).map((option) => option.label)).toEqual([
+      "beam（local）",
+      "beam（Zen）",
     ]);
   });
 
@@ -68,11 +79,21 @@ describe("the model list in the pickers", () => {
     ).toEqual(["kimi-k3.1-pro"]);
   });
 
-  test("Pi keeps the provider-qualified label", () => {
+  test("Pi keeps the provider-qualified label and never gains a billing route", () => {
     expect(
       modelOptions("pi", [{ provider: "opencode-go", id: "qwen3.8-max" }], null).map(
         (option) => option.label,
       ),
     ).toEqual(["opencode-go/qwen3.8-max"]);
+    expect(
+      modelOptions(
+        "pi",
+        [
+          { provider: "example", id: "beam" },
+          { provider: "other", id: "beam" },
+        ],
+        null,
+      ).map((option) => option.label),
+    ).toEqual(["example/beam", "other/beam"]);
   });
 });
