@@ -227,6 +227,17 @@ test("URL の直後の全角の開き括弧は本文で、URL に含めない", 
   ]);
 });
 
+test("全角のピリオドは URL の終端にしない", () => {
+  assert.deepEqual(parseInline("https://example．com/docs"), [
+    {
+      kind: "link",
+      href: "https://example．com/docs",
+      title: null,
+      children: [text("https://example．com/docs")],
+    },
+  ]);
+});
+
 test("画像記法は描画先の照合キーとして保持する", () => {
   assert.deepEqual(parseInline("![図](/assets/diagram.png)"), [
     {

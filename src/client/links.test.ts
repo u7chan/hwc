@@ -94,6 +94,18 @@ test("a full-width bracket after a URL ends the URL", () => {
   ]);
 });
 
+// 全角のピリオドはホスト名の `.` として解釈される。終端にすると別のホストのリンクになる。
+test("a full-width period stays in the URL", () => {
+  expect(linkify([text("https://example．com/docs")])).toEqual([
+    {
+      kind: "link",
+      text: "https://example．com/docs",
+      href: "https://example.com/docs",
+      style: DEFAULT_ANSI_STYLE,
+    },
+  ]);
+});
+
 test("quotes and angle brackets end the URL", () => {
   const link = (value: string) => {
     const part = linkify([text(value)]).find((item) => item.kind === "link");

@@ -1,5 +1,6 @@
 // 移植元: u7chan/monorepo の projects/u7agent/client/src/lib/markdown/inline.ts
 // 解析できない記法は消さずに literal (原文) へ落とし、例外は投げない。
+import { URL_END_CHARS } from "./url-end";
 import type { MdImage, MdInline } from "./types";
 
 const ESCAPABLE = "\\`*_{}[]()#+-.!~|<>$";
@@ -416,16 +417,14 @@ function parseDestination(inner: string): { url: string; title: string | null } 
   return { url, title: match[3] ?? match[4] ?? match[5] ?? null };
 }
 
-// 文末の句読点はリンクに含めない。全角の括弧も本文の記号で、`http://localhost:30000/（LAN`
-// の `（LAN` をリンクにすると、開かない括弧の入った URL へ飛ぶ。
+// 文末の句読点はリンクに含めない。
+const BARE_URL = new RegExp(`^https?:\\/\\/[^\\s<>"${URL_END_CHARS}]+`, "i");
+
 function readBareUrl(text: string, start: number): { node: MdInline; end: number } | null {
   const before = text[start - 1];
   // 語の続きの判定は ASCII に限る (日本語の直後の URL もリンクにする)
   if (before !== undefined && /[0-9A-Za-z_]/.test(before)) return null;
-  const match =
-    /^https?:\/\/[^\s<>"'`、。，．…！？：；（）［］｛｝＜＞「」『』【】《》〈〉〔〕〖〗〘〙〚〛｟｠｢｣]+/i.exec(
-      text.slice(start),
-    );
+  const match = BARE_URL.exec(text.slice(start));
   if (match === null) return null;
   let url = match[0].replace(/[.,;:!?]+$/, "");
   while (url.endsWith(")") && (url.match(/\(/g)?.length ?? 0) < (url.match(/\)/g)?.length ?? 0)) {

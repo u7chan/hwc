@@ -1,4 +1,5 @@
 import type { AnsiSegment, AnsiStyle } from "./ansi";
+import { URL_END_CHARS } from "./markdown/url-end";
 
 export type OutputPart =
   | { kind: "text"; text: string; style: AnsiStyle }
@@ -10,10 +11,7 @@ export function linkify(segments: readonly AnsiSegment[]): OutputPart[] {
   const parts: OutputPart[] = [];
 
   for (const segment of segments) {
-    // 全角の括弧と句読点は本文の記号で、URL の文字ではない。`http://localhost:30000/（LAN`
-    // の `（LAN` をリンクにすると、開かない括弧の入った URL へ飛ぶ。
-    const pattern =
-      /https?:\/\/[^\s<>"'`、。，．…！？：；（）［］｛｝＜＞「」『』【】《》〈〉〔〕〖〗〘〙〚〛｟｠｢｣]+/gi;
+    const pattern = new RegExp(`https?:\\/\\/[^\\s<>"'\`${URL_END_CHARS}]+`, "gi");
     let cursor = 0;
 
     for (;;) {
