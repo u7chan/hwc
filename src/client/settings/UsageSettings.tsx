@@ -65,7 +65,7 @@ export function UsageSettings(props: UsageSettingsProps) {
         </p>
       ) : null}
       <p class="hwc-section-note">
-        オフにしたプロバイダーは、足元の Usage から外れます。契約していないものを切ってください。
+        オフにしたプロバイダーは、足元の利用枠から外れます。契約していないものを切ってください。
       </p>
       <p class="hwc-section-note">
         すべての端末で共通です。エージェントの CLI が入っているかとは関係なく選べます。
