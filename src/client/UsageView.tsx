@@ -1,3 +1,4 @@
+import { Fragment } from "preact";
 import { AgentGlyphIcon, WarningIcon } from "./icons";
 import { Sheet } from "./Sheet";
 import type { UsageAgent } from "../shared/usage-providers";
@@ -7,6 +8,7 @@ import {
   fetchedText,
   oldestFetch,
   usageDim,
+  usageMonth,
   usageName,
   usageWindows,
   windowFill,
@@ -19,6 +21,7 @@ import {
 
 const FIVE_HOUR = "5 時間";
 const WEEK = "週";
+const MONTH = "月";
 
 // 取得に失敗した旨。足元の 1 行は図だけなので、文字で言える場所（シート・設定）で使う。
 export function UsageError() {
@@ -102,6 +105,7 @@ export function UsageItems(props: {
     <span class="hwc-usage-items">
       {props.providers.map((usage) => {
         const [fiveHour, week] = usageWindows(usage, props.now);
+        const month = usageMonth(usage, props.now);
         return (
           <span
             key={usage.agent}
@@ -112,6 +116,7 @@ export function UsageItems(props: {
             <span class="hwc-usage-mini">
               <UsageBar value={fiveHour} direction={props.direction} />
               <UsageBar value={week} direction={props.direction} />
+              {month === undefined ? null : <UsageBar value={month} direction={props.direction} />}
             </span>
           </span>
         );
@@ -133,32 +138,57 @@ export function UsageRows(props: {
       </div>
       {props.providers.map((usage) => {
         const [fiveHour, week] = usageWindows(usage, props.now);
+        const month = usageMonth(usage, props.now);
         const fiveHourTip = windowTip(FIVE_HOUR, fiveHour, props.now);
         const weekTip = windowTip(WEEK, week, props.now);
+        const monthTip = month === undefined ? undefined : windowTip(MONTH, month, props.now);
+        const dim = usageDim(usage, props.now) ? "true" : undefined;
         return (
-          <div
-            key={usage.agent}
-            class="hwc-usage-row"
-            role="group"
-            aria-label={usageName(usage.agent)}
-            data-dim={usageDim(usage, props.now) ? "true" : undefined}
-          >
-            <UsageMark agent={usage.agent} size={16} failed={noValue(usage)} warn={usage.failed} />
-            <UsageBar value={fiveHour} direction={props.direction} tip={fiveHourTip} />
-            <UsageValue
-              value={fiveHour}
-              direction={props.direction}
-              label={windowHeading(FIVE_HOUR, props.direction)}
-              tip={fiveHourTip}
-            />
-            <UsageBar value={week} direction={props.direction} tip={weekTip} />
-            <UsageValue
-              value={week}
-              direction={props.direction}
-              label={windowHeading(WEEK, props.direction)}
-              tip={weekTip}
-            />
-          </div>
+          <Fragment key={usage.agent}>
+            <div
+              class="hwc-usage-row"
+              role="group"
+              aria-label={usageName(usage.agent)}
+              data-dim={dim}
+            >
+              <UsageMark
+                agent={usage.agent}
+                size={16}
+                failed={noValue(usage)}
+                warn={usage.failed}
+              />
+              <UsageBar value={fiveHour} direction={props.direction} tip={fiveHourTip} />
+              <UsageValue
+                value={fiveHour}
+                direction={props.direction}
+                label={windowHeading(FIVE_HOUR, props.direction)}
+                tip={fiveHourTip}
+              />
+              <UsageBar value={week} direction={props.direction} tip={weekTip} />
+              <UsageValue
+                value={week}
+                direction={props.direction}
+                label={windowHeading(WEEK, props.direction)}
+                tip={weekTip}
+              />
+            </div>
+            {month === undefined ? null : (
+              <div
+                class="hwc-usage-row hwc-usage-row-month"
+                role="group"
+                aria-label={`${usageName(usage.agent)} ${MONTH}`}
+                data-dim={dim}
+              >
+                <UsageBar value={month} direction={props.direction} tip={monthTip} />
+                <UsageValue
+                  value={month}
+                  direction={props.direction}
+                  label={windowHeading(MONTH, props.direction)}
+                  tip={monthTip}
+                />
+              </div>
+            )}
+          </Fragment>
         );
       })}
     </div>
@@ -220,6 +250,7 @@ export function UsageSheet(props: {
       <div class="hwc-usage-cards">
         {props.providers.map((usage) => {
           const [fiveHour, week] = usageWindows(usage, props.now);
+          const month = usageMonth(usage, props.now);
           return (
             <section key={usage.agent} class="hwc-usage-card" aria-label={usageName(usage.agent)}>
               <h3 class="hwc-usage-card-name">
@@ -243,6 +274,14 @@ export function UsageSheet(props: {
                   direction={props.direction}
                   now={props.now}
                 />
+                {month === undefined ? null : (
+                  <UsageColumn
+                    label={MONTH}
+                    value={month}
+                    direction={props.direction}
+                    now={props.now}
+                  />
+                )}
               </div>
             </section>
           );

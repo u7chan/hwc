@@ -102,14 +102,19 @@ function readWindow(value: unknown): LimitedWindow | null {
   };
 }
 
-// 上流の endpoint は公開された契約ではない。monthly は足元に出さないので読まない。
+// 上流の endpoint は公開された契約ではない。monthly だけを持つ応答は、形が変わったとみなして失敗にする。
 export function parseOpencodeGoUsage(body: unknown): UsageWindows {
   const usage = asRecord(asRecord(body)?.usage);
   if (usage === null) throw new Error("opencode go usage has no usage");
   const fiveHour = readWindow(usage.rolling);
   const week = readWindow(usage.weekly);
+  const month = readWindow(usage.monthly);
   if (fiveHour === null && week === null) throw new Error("opencode go usage has no window");
-  return { fiveHour: fiveHour ?? { kind: "unlimited" }, week: week ?? { kind: "unlimited" } };
+  return {
+    fiveHour: fiveHour ?? { kind: "unlimited" },
+    week: week ?? { kind: "unlimited" },
+    ...(month === null ? {} : { month }),
+  };
 }
 
 // Bun の `curl` は、送信ヘッダーを素の Authorization ごと標準エラー出力へ出す。トレースを止める手段が

@@ -8,6 +8,7 @@ import {
   usageLabel,
   usageName,
   usageSettingsLock,
+  usageMonth,
   usageWindows,
   visibleUsage,
   windowFill,
@@ -34,6 +35,7 @@ const read = (
     fetchedAt?: number;
     fiveHour?: UsageWindow;
     week?: UsageWindow;
+    month?: UsageWindow;
   } = {},
 ): ProviderUsage => ({
   agent,
@@ -41,6 +43,7 @@ const read = (
   reading: {
     fiveHour: options.fiveHour ?? limited(10),
     week: options.week ?? limited(20),
+    ...(options.month === undefined ? {} : { month: options.month }),
     fetchedAt: options.fetchedAt ?? NOW,
   },
 });
@@ -212,6 +215,13 @@ test("a window past its reset time is shown as unread, not as the value from bef
 test("a window without a reset time never expires, and a window the account lacks stays", () => {
   const usage = read("codex", { fiveHour: UNLIMITED, week: limited(30, null) });
   expect(usageWindows(usage, NOW + 10 * 24 * 60 * 60_000)).toEqual([UNLIMITED, limited(30, null)]);
+});
+
+test("only a provider that has a month shows one, and it expires like the other windows", () => {
+  expect(usageMonth(read("claude"), NOW)).toBeUndefined();
+  expect(usageMonth(unread("opencode"), NOW)).toBeUndefined();
+  expect(usageMonth(read("opencode", { month: limited(83) }), NOW)).toEqual(limited(83));
+  expect(usageMonth(read("opencode", { month: limited(83, minutes(-1)) }), NOW)).toBeNull();
 });
 
 test("a provider that never read has nothing to show, and says so", () => {

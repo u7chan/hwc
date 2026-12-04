@@ -92,11 +92,29 @@ const outcomeOf = (read: () => Promise<unknown>) =>
     (reason: unknown) => String((reason as Error).message),
   );
 
-test("rolling is the five-hour window and weekly the week; monthly is left out", () => {
+test("rolling is the five-hour window, weekly the week and monthly the month", () => {
   expect(parseOpencodeGoUsage(BOTH)).toEqual({
     fiveHour: { kind: "limited", percent: 35, resetsAt: Date.UTC(2026, 11, 4, 9, 36, 43) },
     week: { kind: "limited", percent: 62, resetsAt: Date.UTC(2026, 11, 8) },
+    month: { kind: "limited", percent: 12, resetsAt: Date.UTC(2026, 11, 31) },
   });
+});
+
+test("a response without a monthly window has no month, which is not the same as unlimited", () => {
+  for (const usage of [
+    { rolling: window(35), weekly: window(62) },
+    { rolling: window(35), weekly: window(62), monthly: null },
+  ]) {
+    expect(parseOpencodeGoUsage(body(usage))).not.toHaveProperty("month");
+  }
+});
+
+test("a monthly window that cannot be read fails the whole response", () => {
+  for (const monthly of [window("12"), window(null), {}, "12"]) {
+    expect(() =>
+      parseOpencodeGoUsage(body({ rolling: window(1), weekly: window(1), monthly })),
+    ).toThrow();
+  }
 });
 
 test("a window the response does not have is unlimited, and the other one is still read", () => {
