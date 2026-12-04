@@ -22,6 +22,9 @@ const CANCEL = "esc to cancel";
 // フッターと status line の後に出る行の上限。これを超えて出力が続くなら、承諾済みの画面が
 // 残っているだけか、別のプロンプトを読んでいる。
 const MAX_LINES_BELOW_STATUS = 2;
+// agy の status line 右側（`auto · Gemini 4 Beam · low` と任意の背景タスク表示）。
+const AGY_STATUS_RIGHT = /^[^·]+(?: · [^·]+){2,}$/;
+const MAX_AGY_STATUS_WRAP_LINES = 6;
 
 // Codex の承認（permission prompt）の画面（docs/adr/codex-integration.md）。2 番の
 // 「今後は確認しない」はコマンドのパスが入って折り返されるので、行頭と末尾の形だけを読む。
@@ -52,10 +55,74 @@ export type PermissionPrompt = {
 };
 
 type LineSpan = { start: number; end: number };
+type NonEmptyLine = { line: string; index: number };
 
 // 端末幅で折り返された固定文言を、行数に依存せず 1 行として比べる。
 function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
+}
+
+function nonEmptyLines(raw: readonly string[]): NonEmptyLine[] {
+  return raw
+    .map((line) => line.trim())
+    .map((line, index) => ({ line, index }))
+    .filter((entry) => entry.line !== "");
+}
+
+function isPartialSpan(lines: readonly string[], target: string): boolean {
+  if (lines.length === 0) return false;
+  const joined = oneLine(lines.join(" "));
+  if (joined === "" || joined === target) return false;
+  return target.startsWith(`${joined} `) || (joined.includes(" ") && target.startsWith(joined));
+}
+
+function agyStatusRest(entries: readonly NonEmptyLine[], status: LineSpan): string {
+  return oneLine(
+    entries
+      .slice(status.start, status.end + 1)
+      .map((entry) => entry.line)
+      .join(" "),
+  )
+    .slice(CANCEL.length)
+    .trim();
+}
+
+// `esc to cancel` に続く status line 右側の折り返し終端を探す。後続出力とは `·` 区切りと
+// 空行の有無で分け、描画途中の未完の続きは `partial: true` として端末表示へ倒す。
+function scanAgyStatus(
+  entries: readonly NonEmptyLine[],
+  status: LineSpan,
+): { end: number; partial: boolean } {
+  let joined = agyStatusRest(entries, status);
+  let end = status.end;
+  let complete = AGY_STATUS_RIGHT.test(joined);
+  let partial = false;
+  const limit = Math.min(entries.length - 1, status.end + MAX_AGY_STATUS_WRAP_LINES);
+  for (let index = status.end + 1; index <= limit; index += 1) {
+    if (entries[index]!.index !== entries[index - 1]!.index + 1) break;
+    const part = oneLine(entries[index]!.line);
+    if (complete) {
+      const continues =
+        part.startsWith("·") ||
+        (/(?:^| )· \d+$/.test(joined) && /^(?:task\(s\)|\/tasks\b)/.test(part));
+      if (!continues) break;
+      joined = `${joined} ${part}`;
+      complete = AGY_STATUS_RIGHT.test(joined);
+      partial = !complete && index === entries.length - 1;
+      if (complete) end = index;
+      continue;
+    }
+    joined = joined === "" ? part : `${joined} ${part}`;
+    if (index - status.end >= 2 && !joined.includes("·")) break;
+    if (AGY_STATUS_RIGHT.test(joined)) {
+      complete = true;
+      partial = false;
+      end = index;
+    } else {
+      partial = joined.includes("·") && index === entries.length - 1;
+    }
+  }
+  return { end, partial: partial && entries.length - 1 <= limit };
 }
 
 function matchSpanAt(lines: readonly string[], start: number, target: string): LineSpan | null {
@@ -164,10 +231,7 @@ function startsNumberedItem(line: string, num: "2" | "3"): boolean {
 // 承認として読む（Enter が選ぶのはカーソルのある項目で、2 番以降では別の意味になる）。
 export function parseAgyPermissionPrompt(text: string): PermissionPrompt | null {
   const raw = text.split(/\r?\n/);
-  const entries = raw
-    .map((line) => line.trim())
-    .map((line, index) => ({ line, index }))
-    .filter((entry) => entry.line !== "");
+  const entries = nonEmptyLines(raw);
   const lines = entries.map((entry) => entry.line);
   const title = findLastSpan(lines, TITLE);
   if (title === null) return null;
@@ -186,15 +250,18 @@ export function parseAgyPermissionPrompt(text: string): PermissionPrompt | null 
   if (footer === null) return null;
   const status = findFirstPrefixSpan(lines, CANCEL, footer.end + 1);
   if (status === null) return null;
-  if (lines.length - status.end - 1 > MAX_LINES_BELOW_STATUS) return null;
+  const statusTail = scanAgyStatus(entries, status);
+  if (lines.length - statusTail.end - 1 > MAX_LINES_BELOW_STATUS) return null;
 
   const request = findLastSpan(lines, REQUEST, title.start - 1);
   if (request === null) return null;
   const command = flatText(lines.slice(request.end + 1, title.start).join(" "));
   if (command === "") return null;
-  // 同じ描画かは、trim する前の行で比べる。コマンド本文の行頭の空白や空行を落とすと、
-  // 意味の違うコマンドが同じ key になってしまう。
-  const key = raw.slice(entries[request.start]!.index, entries[status.end]!.index + 1).join("\n");
+  // 同じ描画かは、trim する前の行で比べる。status line の折り返し続きも含めて照合し、
+  // 行頭の空白や空行・折り返し位置の変化を同じ key にしない。
+  const key = raw
+    .slice(entries[request.start]!.index, entries[lines.length - 1]!.index + 1)
+    .join("\n");
   return { command, reason: null, key };
 }
 
@@ -202,10 +269,7 @@ export function parseAgyPermissionPrompt(text: string): PermissionPrompt | null 
 // コマンド本文に同じ文言が入っていても選択肢とみなさない。1 番以外の位置では読まない。
 export function parseCodexPermissionPrompt(text: string): PermissionPrompt | null {
   const raw = text.split(/\r?\n/);
-  const entries = raw
-    .map((line) => line.trim())
-    .map((line, index) => ({ line, index }))
-    .filter((entry) => entry.line !== "");
+  const entries = nonEmptyLines(raw);
   const lines = entries.map((entry) => entry.line);
 
   // フッターの下に出力が続くなら、回答済みのダイアログが会話に残っているだけ。
@@ -228,10 +292,27 @@ export function parseCodexPermissionPrompt(text: string): PermissionPrompt | nul
 
   const title = findLastSpan(lines, CODEX_TITLE, approve.start - 1);
   if (title === null) return null;
-  const dollar = lines.findLastIndex(
-    (line, index) =>
-      index > title.end && index < approve.start && (line === "$" || line.startsWith("$ ")),
-  );
+  const dollarWithSpace: number[] = [];
+  const standaloneDollar: number[] = [];
+  for (let index = title.end + 1; index < approve.start; index += 1) {
+    const line = lines[index]!;
+    if (line.startsWith("$ ")) dollarWithSpace.push(index);
+    else if (line === "$") standaloneDollar.push(index);
+  }
+  let dollar = -1;
+  if (dollarWithSpace.length > 0) {
+    const candidate = dollarWithSpace.at(-1)!;
+    // 先行する単独 `$` が折り返し開始マーカーの可能性があるなら、本文と誤認せず端末へ倒す。
+    if (standaloneDollar.some((index) => index < candidate)) return null;
+    dollar = candidate;
+  } else if (standaloneDollar.length === 1) {
+    const candidate = standaloneDollar[0]!;
+    // 折り返された `$` は直後の生行にコマンド本体が続く。
+    const next = entries[candidate + 1];
+    if (next !== undefined && next.index === entries[candidate]!.index + 1) {
+      dollar = candidate;
+    }
+  }
   if (dollar <= title.end) return null;
   const command = flatText(
     [lines[dollar]!.slice(1).trim(), ...lines.slice(dollar + 1, approve.start)].join(" "),
@@ -283,10 +364,8 @@ function optionText(line: string): string {
 // メニューの末尾は、選択肢の行のうち最後のもの。コマンド本文に同じ行があっても、実メニュー
 // の選択肢の方が後ろにあるので、本文の行は使わない。
 function looksLikePermission(agent: PermissionAgent, text: string): boolean {
-  const lines = text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line !== "");
+  const entries = nonEmptyLines(text.split(/\r?\n/));
+  const lines = entries.map((entry) => entry.line);
   const options = lines.map(optionText);
   if (agent === "agy") {
     const title = findLastSpan(lines, TITLE);
@@ -303,11 +382,23 @@ function looksLikePermission(agent: PermissionAgent, text: string): boolean {
     );
     if (tail === -1) return false;
     const status = findFirstPrefixSpan(lines, CANCEL, tail + 1);
-    if (status !== null) return lines.length - status.end - 1 <= MAX_LINES_BELOW_STATUS;
-    // status line が欠けた部分描画。選択肢かフッターが画面の末尾にある。
+    if (status !== null) {
+      const statusTail = scanAgyStatus(entries, status);
+      return lines.length - statusTail.end - 1 <= MAX_LINES_BELOW_STATUS || statusTail.partial;
+    }
+    // status line が欠けた部分描画。選択肢・フッター・未完の status line が画面の末尾にある。
     if (tail === lines.length - 1) return true;
+    if (isPartialSpan(options.slice(tail + 1), DENY)) return true;
     const footer = findFirstPrefixSpan(lines, FOOTER, tail + 1);
-    return footer !== null && lines.length - footer.end - 1 <= MAX_LINES_BELOW_STATUS;
+    if (footer !== null) {
+      return (
+        lines.length - footer.end - 1 <= MAX_LINES_BELOW_STATUS ||
+        isPartialSpan(lines.slice(footer.end + 1), CANCEL)
+      );
+    }
+    return (
+      isPartialSpan(lines.slice(tail + 1), FOOTER) || isPartialSpan(lines.slice(tail + 1), CANCEL)
+    );
   }
   const title = findLastSpan(lines, CODEX_TITLE);
   if (title === null) return false;
@@ -329,8 +420,12 @@ function looksLikePermission(agent: PermissionAgent, text: string): boolean {
   // 後ろのフッターだけを見る。
   const footer = findFirstSpan(lines, CODEX_FOOTER, tail + 1);
   if (footer !== null) return footer.end === lines.length - 1;
-  // フッターが欠けた部分描画。実メニューの選択肢が画面の末尾にある。
-  return tail === lines.length - 1;
+  // フッターや末尾選択肢が途中で切れた部分描画は消失とみなさない。
+  return (
+    tail === lines.length - 1 ||
+    isPartialSpan(lines.slice(tail + 1), CODEX_FOOTER) ||
+    isPartialSpan(options.slice(tail + 1), CODEX_DENY)
+  );
 }
 
 function parsePermission(agent: PermissionAgent, text: string): PermissionPrompt | null {
