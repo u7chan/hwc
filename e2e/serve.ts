@@ -26,7 +26,7 @@ process.env.HWC_SKILLS_HOME = join(fake.root, "home");
 // 偽の agy は、この変数の有無で利用枠の読み取りとモデル候補の取得を見分ける。継ぐと、候補の取得も
 // calls.log に記録される。
 delete process.env.AGY_CLI_DISABLE_AUTO_UPDATE;
-// OpenCode Go の利用枠は、本物のキーを本物の URL へ送り得る。架空の取得先と auth.json を揃えられない
+// OpenCode Go の利用枠は、本物のキーを本物の URL へ送り得る。架空の取得先と opencode.db を揃えられない
 // ときは、BFF を import せずに止める。
 try {
   Object.assign(process.env, await opencodeUsageEnv({ root: fake.root, ...fake.opencodeUsage }));

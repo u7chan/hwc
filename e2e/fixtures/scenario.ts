@@ -64,7 +64,7 @@ export function e2eUsageDir(root: string): string {
   return join(root, "usage");
 }
 
-// 架空の OpenCode の auth.json に置くキー。架空サービスが、この値の素の Authorization だけを通す。
+// 架空の OpenCode の opencode.db に置くキー。架空サービスが、この値の素の Authorization だけを通す。
 export const E2E_OPENCODE_GO_KEY = "e2e-only-opencode-go-key";
 
 // 実機の `/usage` の日時の書式。年は、リセットが翌年に落ちるときだけ付く。取得は TZ=UTC で起動する。
@@ -979,7 +979,7 @@ export async function createScenario(root: string): Promise<Scenario> {
         },
       }),
     ),
-    // usage-portal の実装とテストに基づく形で、実機では未確認。rolling・weekly・monthly を
+    // 実機（OpenCode 2.4.4）の応答と同じ形。status が ok 以外のときの percent は未確認。rolling・weekly・monthly を
     // { status, percent, resetsAt } で返す。percent は百分率。monthly は読まない対象で、読み違えたら
     // 値が変わるよう食い違う値を入れる（値は架空）。
     writeFile(

@@ -1,4 +1,5 @@
-import { readFile } from "node:fs/promises";
+import { Database } from "bun:sqlite";
+import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { asRecord, nonEmptyText } from "../../shared/json";
@@ -14,21 +15,22 @@ const USER_AGENT = "hwc-usage";
 
 type LimitedWindow = Extract<UsageWindow, { kind: "limited" }>;
 
-// 取得先と auth.json の場所。差し替えは E2E 専用で、2 つがそろって loopback の http のときだけ有効。
-// 片方だけ・空文字・loopback でない・読めない fixture のときに本物へ戻ると、本物のキーを E2E が送り得る
-// ので、設定の不備として失敗にする。未設定は undefined だけで、空文字は設定とみなす。
-type Target = { url: string; authPath: string; overridden: boolean };
+// 取得先とキーの置き場（OpenCode の opencode.db）。差し替えは E2E 専用で、2 つがそろって loopback の
+// http のときだけ有効。片方だけ・空文字・loopback でない・読めない fixture のときに本物へ戻ると、
+// 本物のキーを E2E が送り得るので、設定の不備として失敗にする。未設定は undefined だけで、空文字は
+// 設定とみなす。
+type Target = { url: string; dbPath: string; overridden: boolean };
 
 function resolveTarget(env: Record<string, string | undefined>, home: string): Target {
-  if (env.HWC_OPENCODE_USAGE_URL === undefined && env.HWC_OPENCODE_AUTH === undefined) {
+  if (env.HWC_OPENCODE_USAGE_URL === undefined && env.HWC_OPENCODE_DB === undefined) {
     const dataHome = env.XDG_DATA_HOME;
     const root =
       dataHome !== undefined && isAbsolute(dataHome) ? dataHome : join(home, ".local", "share");
-    return { url: USAGE_URL, authPath: join(root, "opencode", "auth.json"), overridden: false };
+    return { url: USAGE_URL, dbPath: join(root, "opencode", "opencode.db"), overridden: false };
   }
   const urlText = nonEmptyText(env.HWC_OPENCODE_USAGE_URL);
-  const authPath = nonEmptyText(env.HWC_OPENCODE_AUTH);
-  if (urlText === null || authPath === null) {
+  const dbPath = nonEmptyText(env.HWC_OPENCODE_DB);
+  if (urlText === null || dbPath === null) {
     throw new Error("opencode go usage override is incomplete");
   }
   let url: URL;
@@ -40,31 +42,45 @@ function resolveTarget(env: Record<string, string | undefined>, home: string): T
   if (url.protocol !== "http:" || !isLoopback(url.hostname)) {
     throw new Error("opencode go usage override is not on loopback");
   }
-  return { url: url.href, authPath, overridden: true };
+  return { url: url.href, dbPath, overridden: true };
 }
 
+// 同じ integration に active が複数あっても、最後に更新された 1 件だけを使う。
+const CREDENTIAL_SQL =
+  "select value from credential where active = 1 and integration_id = 'opencode' order by time_updated desc limit 1";
+
 // null は未認証。読み出しの失敗は未認証と決めず reject にして、前回の値を残す。
-// 例外の文言は固定の分類だけにして、キーも JSON の中身も含めない。
+// 例外の文言は固定の分類だけにして、キーも JSON の中身も sqlite のエラー文も含めない。
 async function readKey(target: Target): Promise<string | null> {
-  let text: string;
   try {
-    text = await readFile(target.authPath, "utf8");
+    await stat(target.dbPath);
   } catch (error) {
     // 差し替え中の欠落は、未ログインではなく fixture の不備。
     if (!target.overridden && asRecord(error)?.code === "ENOENT") return null;
-    throw new Error("opencode auth file could not be read");
+    throw new Error("opencode credential store could not be read");
   }
+  let row: { value: unknown } | null;
+  try {
+    // OpenCode が書き込み中でも、読み取り専用なら WAL の読み手として並行できる。
+    const db = new Database(target.dbPath, { readonly: true });
+    try {
+      row = db.query<{ value: unknown }, []>(CREDENTIAL_SQL).get();
+    } finally {
+      db.close();
+    }
+  } catch {
+    throw new Error("opencode credential store could not be read");
+  }
+  if (row === null) return null;
   let body: unknown;
   try {
-    body = JSON.parse(text);
+    body = JSON.parse(String(row.value));
   } catch {
-    throw new Error("opencode auth file is not JSON");
+    throw new Error("opencode credential is not JSON");
   }
-  const file = asRecord(body);
-  if (file === null) throw new Error("opencode auth file is not an object");
-  // 読むのは opencode-go.key だけ。ほかのプロバイダーの項目は触れない。
-  const entry = asRecord(file["opencode-go"]);
-  if (entry === null || entry.type !== "api") return null;
+  const entry = asRecord(body);
+  if (entry === null) throw new Error("opencode credential is not an object");
+  if (entry.type !== "key") return null;
   const key = nonEmptyText(entry.key);
   return key !== null && key.trim() !== "" ? key : null;
 }
