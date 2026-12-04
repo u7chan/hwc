@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ChatFile } from "../../server/chat/contract";
 import { formatFileSize } from "../../shared/attachments";
 import {
+  isHtmlName,
   looksBinary,
   messageFileLabel,
   messageLinkKindFromName,
@@ -14,6 +15,7 @@ import { fileReference } from "../file-reference";
 import { ChevronLeftIcon, CodeIcon, CopyGlyph, EyeIcon } from "../icons";
 import { Markdown } from "../Markdown";
 import { markdownHrefs } from "../markdown/parse";
+import { PreviewFrame } from "../PreviewFrame";
 import { Spinner } from "../Spinner";
 import {
   isMarkdownPreviewPath,
@@ -134,8 +136,13 @@ export function FilePreview(props: FilePreviewProps) {
   const { copiedId, copy } = useCopy();
   const copied = copiedId === "path";
   const backRef = useRef<HTMLButtonElement>(null);
+  // Markdown と HTML は既定でプレビューを出し、同じボタンでソースと切り替える。
   const markdown = isMarkdownPreviewPath(props.path);
-  const showMarkdown = markdown && !source;
+  const html = isHtmlName(props.path);
+  const previewLabel = markdown ? "Markdown" : "HTML";
+  const showPreview = (markdown || html) && !source;
+  const showMarkdown = markdown && showPreview;
+  const showHtml = html && showPreview;
   // コピーするのは、貼り付け先でそのまま使える絶対パス。ツリーの行を composer へ
   // 落としたときと同じ文字列になるよう、組み立ては fileReference に任せる。
   const copyPath = fileReference(props.workspacePath, props.path, false);
@@ -162,7 +169,7 @@ export function FilePreview(props: FilePreviewProps) {
   // 行番号と色付けは本文が届いたときに 1 回だけ作る。トークン列から VNode まで
   // 作っておき、新しい返答のバッジなど無関係な再描画で作り直さない。
   const code = useMemo(() => {
-    if (body.kind !== "text" || showMarkdown) return null;
+    if (body.kind !== "text" || showPreview) return null;
     const tokens = previewTokens(body.text, props.path);
     return {
       numbers: previewLineNumbers(body.text),
@@ -181,7 +188,7 @@ export function FilePreview(props: FilePreviewProps) {
               ),
             ),
     };
-  }, [body, props.path, showMarkdown]);
+  }, [body, props.path, showPreview]);
 
   // Markdown を描くときだけ、本文中の相対参照を URL へ直す。ソース表示では使わない。
   const refs = useMemo(() => {
@@ -222,11 +229,13 @@ export function FilePreview(props: FilePreviewProps) {
             <CopyGlyph copied={copied} />
           </button>
         </span>
-        {markdown ? (
+        {markdown || html ? (
           <button
             type="button"
             class="hwc-file-preview-mode"
-            aria-label={source ? "Markdown のプレビューを表示" : "Markdown のソースを表示"}
+            aria-label={
+              source ? `${previewLabel} のプレビューを表示` : `${previewLabel} のソースを表示`
+            }
             onClick={() => setSource((current) => !current)}
           >
             {source ? <EyeIcon size={16} /> : <CodeIcon size={16} />}
@@ -256,7 +265,7 @@ export function FilePreview(props: FilePreviewProps) {
           </div>
         ) : (
           <>
-            {body.totalBytes > PREVIEW_DISPLAY_BYTES ? (
+            {!showHtml && body.totalBytes > PREVIEW_DISPLAY_BYTES ? (
               <p class="hwc-output-notice hwc-file-preview-notice">
                 大きいファイルのため先頭 256KB を表示しています（全
                 {formatFileSize(body.totalBytes)}）。
@@ -279,6 +288,14 @@ export function FilePreview(props: FilePreviewProps) {
                   links={refs?.links}
                   onOpenImage={props.onOpenImage}
                   onOpenPreview={props.onOpenPreview}
+                />
+              </div>
+            ) : showHtml ? (
+              <div class="hwc-file-preview-html">
+                <PreviewFrame
+                  paneId={props.paneId}
+                  file={{ root: 0, name: props.path }}
+                  title={`${name} のプレビュー`}
                 />
               </div>
             ) : (

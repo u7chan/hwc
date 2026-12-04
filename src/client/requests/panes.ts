@@ -105,7 +105,7 @@ export async function readFileTree(
 // 送るので、sandbox の iframe とは別経路でヘッダーを読める。失敗と期限切れは案内を出さない。
 export async function probePreviewWarning(
   paneId: string,
-  file: ChatFile,
+  file: { root: number; name: string },
   signal: AbortSignal,
 ): Promise<PreviewWarning | null> {
   try {
