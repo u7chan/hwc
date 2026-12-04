@@ -11,6 +11,7 @@ import {
   CODEX_PERMISSION_REASON,
   CODEX_PERMISSION_SCREEN,
 } from "../../e2e/fixtures/codex-permission";
+import { AGY_EFFORTS } from "./agy-model-id";
 import {
   createPermissionPrompts,
   parseAgyPermissionPrompt,
@@ -790,15 +791,17 @@ test("a narrow wrapped agy permission prompt is still readable", () => {
     command: AGY_PERMISSION_COMMAND,
     reason: null,
   });
-  // status line の続きが 3 行に折り返されても、後続出力と誤認せず承認として読む。
-  const wrappedThree = AGY_NARROW_SCREEN.replace(
-    "auto · Gemini 4\nBeam · low",
-    "auto · Gemini\n4 Beam ·\nlow",
-  );
-  expect(parseAgyPermissionPrompt(wrappedThree)).toMatchObject({
-    command: AGY_PERMISSION_COMMAND,
-    reason: null,
-  });
+  // status line の続きが 3 行に折り返されても、AGY_EFFORTS の全段階で後続出力と誤認せず読む。
+  for (const effort of AGY_EFFORTS) {
+    const wrappedThree = AGY_NARROW_SCREEN.replace(
+      "auto · Gemini 4\nBeam · low",
+      `auto · Gemini\n4 Beam ·\n${effort}`,
+    );
+    expect(parseAgyPermissionPrompt(wrappedThree)).toMatchObject({
+      command: AGY_PERMISSION_COMMAND,
+      reason: null,
+    });
+  }
   // 背景タスク表示まで折り返されても status line として読む。
   const wrappedTasks = AGY_NARROW_SCREEN.replace(
     "auto · Gemini 4\nBeam · low",
