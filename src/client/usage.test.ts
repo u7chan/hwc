@@ -5,6 +5,7 @@ import {
   oldestFetch,
   remainingText,
   usageDim,
+  usageLabel,
   usageName,
   usageSettingsLock,
   usageWindows,
@@ -166,6 +167,13 @@ test("OpenCode is named by the plan that is metered", () => {
   expect(usageName("opencode")).toBe("OpenCode Go");
   expect(usageName("claude")).toBe("Claude");
   expect(usageName("agy")).toBe("Antigravity");
+});
+
+test("the footer strip names the providers whose latest fetch failed, so they are not only drawn", () => {
+  expect(usageLabel(ALL)).toBe("利用枠");
+  expect(usageLabel([read("claude", { failed: true }), unread("opencode")])).toBe(
+    "利用枠（取得に失敗: Claude・OpenCode Go）",
+  );
 });
 
 test("a provider that is turned off leaves the footer, and the rest keep their order", () => {

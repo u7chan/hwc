@@ -5,6 +5,7 @@ import type { CodeFontSize } from "../code-font-size";
 import type { FileTreeIcons, FileTreeSize } from "../file-tree-display";
 import type { FileTreeSide } from "../file-tree-side";
 import { type ModelLabels, supportsAgentSkills } from "../../shared/agents";
+import type { ProviderUsage } from "../../shared/usage";
 import type { UsageAgent, UsageProviders } from "../../shared/usage-providers";
 import { useModelLabels } from "../launch-candidates";
 import { ChevronLeftIcon, CloseIcon } from "../icons";
@@ -43,6 +44,7 @@ type SettingsProps = {
   codeSize: CodeFontSize;
   onCodeSizeChange: (size: CodeFontSize) => void;
   usageProviders: UsageProviders | null;
+  usage: ProviderUsage[];
   usageDirection: UsageDirection;
   onUsageDirectionChange: (direction: UsageDirection) => void;
   usageSaving: boolean;
@@ -93,6 +95,7 @@ function section(
       return (
         <UsageSettings
           providers={props.usageProviders}
+          readings={props.usage}
           direction={props.usageDirection}
           onDirectionChange={props.onUsageDirectionChange}
           live={props.connection === "live"}

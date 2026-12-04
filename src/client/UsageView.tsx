@@ -1,4 +1,4 @@
-import { AgentGlyphIcon } from "./icons";
+import { AgentGlyphIcon, WarningIcon } from "./icons";
 import { Sheet } from "./Sheet";
 import type { UsageAgent } from "../shared/usage-providers";
 import type { ProviderUsage, UsageWindow } from "../shared/usage";
@@ -20,14 +20,37 @@ import {
 const FIVE_HOUR = "5 時間";
 const WEEK = "週";
 
-export function UsageMark(props: { agent: UsageAgent; size: number; failed: boolean }) {
+// 取得に失敗した旨。足元の 1 行は図だけなので、文字で言える場所（シート・設定）で使う。
+export function UsageError() {
+  return (
+    <span class="hwc-usage-error">
+      <WarningIcon size={14} />
+      取得に失敗
+    </span>
+  );
+}
+
+// failed は値が無くて薄くする印、warn は最新の試行の失敗。前回の値が残っていても warn は出す。
+export function UsageMark(props: {
+  agent: UsageAgent;
+  size: number;
+  failed: boolean;
+  warn?: boolean;
+}) {
   return (
     <span
       class="hwc-usage-mark"
       data-agent={props.agent}
       data-failed={props.failed ? "true" : undefined}
     >
-      <AgentGlyphIcon agent={props.agent} size={props.size} />
+      <span class="hwc-usage-glyph">
+        <AgentGlyphIcon agent={props.agent} size={props.size} />
+      </span>
+      {props.warn ? (
+        <span class="hwc-usage-warn" role="img" aria-label="取得に失敗" title="取得に失敗">
+          <WarningIcon size={12} />
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -85,7 +108,7 @@ export function UsageItems(props: {
             class="hwc-usage-item"
             data-dim={usageDim(usage, props.now) ? "true" : undefined}
           >
-            <UsageMark agent={usage.agent} size={16} failed={noValue(usage)} />
+            <UsageMark agent={usage.agent} size={16} failed={noValue(usage)} warn={usage.failed} />
             <span class="hwc-usage-mini">
               <UsageBar value={fiveHour} direction={props.direction} />
               <UsageBar value={week} direction={props.direction} />
@@ -120,7 +143,7 @@ export function UsageRows(props: {
             aria-label={usageName(usage.agent)}
             data-dim={usageDim(usage, props.now) ? "true" : undefined}
           >
-            <UsageMark agent={usage.agent} size={16} failed={noValue(usage)} />
+            <UsageMark agent={usage.agent} size={16} failed={noValue(usage)} warn={usage.failed} />
             <UsageBar value={fiveHour} direction={props.direction} tip={fiveHourTip} />
             <UsageValue
               value={fiveHour}
@@ -202,7 +225,7 @@ export function UsageSheet(props: {
               <h3 class="hwc-usage-card-name">
                 <UsageMark agent={usage.agent} size={18} failed={noValue(usage)} />
                 {usageName(usage.agent)}
-                {usage.failed ? <span class="hwc-usage-card-error">取得に失敗</span> : null}
+                {usage.failed ? <UsageError /> : null}
               </h3>
               <div
                 class="hwc-usage-card-columns"

@@ -5,6 +5,7 @@ import type { ConnectionStatus } from "../connection";
 import { ChevronUpIcon } from "../icons";
 import type { ProviderUsage } from "../../shared/usage";
 import type { UsageDirection } from "../usage-direction";
+import { usageLabel } from "../usage";
 import { UsageFooter, UsageItems, UsageRows, UsageSheet } from "../UsageView";
 import { FooterBrand } from "./Placeholders";
 
@@ -67,7 +68,7 @@ export function SidebarFoot(props: Props) {
               ref={strip}
               type="button"
               class="hwc-usage-strip"
-              aria-label="利用枠"
+              aria-label={usageLabel(props.usage)}
               aria-expanded={wide ? expanded : undefined}
               aria-controls={wide ? panelId : undefined}
               aria-haspopup={wide ? undefined : "dialog"}

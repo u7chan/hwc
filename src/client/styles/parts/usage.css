@@ -1,16 +1,35 @@
 /* 一覧の足元の Usage。色は使用率の意味で決め、プロバイダーのブランド色はマークだけに使う。 */
 
 .hwc-usage-mark {
+  position: relative;
   flex: none;
   display: grid;
   place-items: center;
   color: var(--color-agent);
 }
 
-/* 取得できなかったプロバイダーは、消さずに薄くして残す。 */
-.hwc-usage-mark[data-failed="true"] {
+.hwc-usage-glyph {
+  display: grid;
+}
+
+/* 取得できなかったプロバイダーは、消さずに薄くして残す。薄くするのはグリフだけで、警告は薄くしない。 */
+.hwc-usage-mark[data-failed="true"] > .hwc-usage-glyph {
   opacity: 0.4;
   filter: grayscale(1);
+}
+
+/* 最新の取得に失敗したプロバイダーのグリフの角に付ける。前回の値が薄く残っていても、見落とさない。 */
+.hwc-usage-warn {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: grid;
+  color: var(--color-danger);
+}
+
+.hwc-usage-warn > svg {
+  fill: var(--color-bg);
+  stroke-width: 2.4;
 }
 
 .hwc-usage-bar {
@@ -237,11 +256,17 @@
   font-weight: 600;
 }
 
-.hwc-usage-card-error {
-  margin-left: auto;
+.hwc-usage-error {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   color: var(--color-danger);
   font-size: var(--text-secondary);
   font-weight: 500;
+}
+
+.hwc-usage-card-name > .hwc-usage-error {
+  margin-left: auto;
 }
 
 .hwc-usage-card-columns {
@@ -275,9 +300,9 @@
 }
 
 /* 古い値と、失敗した直後の前回の値は、読めている値より薄く出す。 */
-.hwc-usage-item[data-dim="true"],
-.hwc-usage-row[data-dim="true"],
-.hwc-usage-card-columns[data-dim="true"] {
+.hwc-usage-card-columns[data-dim="true"],
+:is(.hwc-usage-item, .hwc-usage-row)[data-dim="true"] > :not(.hwc-usage-mark),
+:is(.hwc-usage-item, .hwc-usage-row)[data-dim="true"] > .hwc-usage-mark > .hwc-usage-glyph {
   opacity: 0.5;
 }
 
