@@ -1,4 +1,4 @@
-import type { ComponentChildren } from "preact";
+import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { FILE_TREE_LIMIT, type FileTreeEntry, type FileTreeListing } from "../../shared/file-tree";
 import { previewUrl } from "../requests/panes";
@@ -52,6 +52,8 @@ type FileTreeProps = {
   onCloseMenu: (path: string) => void;
   // path を渡さないときは、行のボタンごと消えたとしてとにかく捨てる。
   onClearMenu: (path?: string) => void;
+  // メニューを閉じたとき、行ごと消えて戻り先が無ければここへ焦点を戻す。
+  fallbackFocusRef: RefObject<HTMLElement | null>;
 };
 
 // ツリーの行へ渡すもの。メニューの開閉は store が持ち、行は開く合図だけを送る。
@@ -72,8 +74,20 @@ export function indent(depth: number) {
 // 行の左の印。アイコンを出すときは開閉をフォルダの形で示し、出さないときは
 // 開閉のシェブロン 1 つにする（印を出さないだけで、開閉の合図は残す）。
 // 開いた行の印は、名前と同じ濃さにして、いま開いている枝を行の色でも示す。
-function TreeMark(props: { entry: FileTreeEntry; expanded: boolean; icons: FileTreeIcons }) {
-  const { entry, expanded, icons } = props;
+function TreeMark(props: {
+  entry: FileTreeEntry;
+  expanded: boolean;
+  icons: FileTreeIcons;
+  loading?: boolean;
+}) {
+  const { entry, expanded, icons, loading } = props;
+  if (entry.kind === "dir" && loading === true) {
+    return (
+      <span class="hwc-tree-mark" aria-hidden="true">
+        <Spinner size={14} />
+      </span>
+    );
+  }
   if (entry.kind === "dir") {
     if (icons === "none") {
       return (
@@ -208,9 +222,11 @@ function TreeRow(props: { entry: FileTreeEntry; depth: number; tree: TreeContext
     // 高さのアニメーションだけを走らせる。
     const loaded = tree.view.dirs.has(entry.path);
     const failed = tree.view.failed.has(entry.path);
+    // 子の一覧がまだ無い展開中の行。更新中に開いた枝の取得を、行の印で示す。
+    const loading = expanded && !loaded && entry.expandable && tree.view.loading.has(entry.path);
     const content = (
       <>
-        <TreeMark entry={entry} expanded={expanded} icons={tree.icons} />
+        <TreeMark entry={entry} expanded={expanded} icons={tree.icons} loading={loading} />
         <span class="hwc-tree-name">{entry.name}</span>
       </>
     );
@@ -221,6 +237,7 @@ function TreeRow(props: { entry: FileTreeEntry; depth: number; tree: TreeContext
         class="hwc-tree-row"
         style={style}
         aria-expanded={expanded}
+        aria-busy={loading ? "true" : undefined}
         title={entry.path}
         onClick={() => tree.onToggle(entry.path)}
         {...dragProps(tree, entry)}
@@ -242,7 +259,7 @@ function TreeRow(props: { entry: FileTreeEntry; depth: number; tree: TreeContext
           row={row}
           tree={tree}
         />
-        {expanded || loaded || failed ? (
+        {entry.expandable && (expanded || loaded || failed) ? (
           <div
             class="hwc-tree-slot"
             // 読み込みが終わるまでは 0fr のまま。届いたら開いて高さを動かす。
@@ -444,15 +461,21 @@ export function FileTree(props: FileTreeProps) {
     focusTarget(root)?.focus();
   }, [props.focusRequest, props.view.dirs]);
 
-  // 行のボタンが作り直されると、控えた要素は切り離される。並べ方の切り替え（重ね表示から
-  // 並べ表示へ移る）では、この描画ではまだ DOM に残っているので、確定を待って確かめる。
-  // 描画前に捨てるので、上端に置かれた面が見えることはない。
+  // 行が作り直されてメニューのトリガーが外れたら、使えなくなった面を残さない。
+  // 焦点は、消える面の中なら「ファイル」へ、外の生きた行ならそこへ戻す。
   useLayoutEffect(() => {
     const opening = props.view.menu;
     if (opening === null || opening.trigger.isConnected) return;
     const card = document.getElementById(TREE_MENU_ID);
-    if (card !== null && card.contains(document.activeElement)) {
-      focusedBefore.current?.focus({ preventScroll: true });
+    const active = document.activeElement;
+    if (active !== document.body && (card === null || !card.contains(active))) return;
+
+    const before = focusedBefore.current;
+    const inMenu = card !== null && before !== null && card.contains(before);
+    if (before !== null && before !== opening.trigger && !inMenu && before.isConnected) {
+      before.focus({ preventScroll: true });
+    } else {
+      props.fallbackFocusRef.current?.focus({ preventScroll: true });
     }
     props.onClearMenu();
   });

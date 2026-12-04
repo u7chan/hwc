@@ -855,7 +855,7 @@ export function CollapseIcon({ size = 20 }: IconProps) {
   );
 }
 
-// 同じ内容を読み直す。プレビューの再読み込みにだけ使う。
+// 同じ内容を読み直す。プレビューとファイルツリーの更新に使う。
 export function ReloadIcon({ size = 20 }: IconProps) {
   return (
     <Svg size={size}>
