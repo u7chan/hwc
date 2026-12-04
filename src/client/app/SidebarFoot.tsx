@@ -67,7 +67,7 @@ export function SidebarFoot(props: Props) {
               ref={strip}
               type="button"
               class="hwc-usage-strip"
-              aria-label="Usage"
+              aria-label="利用枠"
               aria-expanded={wide ? expanded : undefined}
               aria-controls={wide ? panelId : undefined}
               aria-haspopup={wide ? undefined : "dialog"}

@@ -50,7 +50,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   { id: "live", label: "ライブ更新", group: "settings" },
   { id: "templates", label: "定型文", group: "settings" },
   { id: "notifications", label: "通知", group: "settings" },
-  { id: "usage", label: "Usage", group: "settings" },
+  { id: "usage", label: "利用枠", group: "settings" },
   { id: "restart", label: "再起動", group: "settings" },
   ...AGENT_KINDS.filter(supportsModelSelection).map((agent): SettingsCategory => ({
     id: `agent-${agent}`,
