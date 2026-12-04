@@ -119,6 +119,45 @@ test("muted text keeps 4.5:1 on every content background", async () => {
   expect(weak).toEqual([]);
 });
 
+// Usage の段階色はテーマで変えない。暖色の accent だと、余裕のある棒が警告に見えるため。
+// 棒の塗りは 3:1、文字にも使う warn と crit は 4.5:1 を、全テーマの地で保つ。
+test("usage level colors are fixed per scheme and readable on every theme", async () => {
+  const css = await Bun.file("src/client/styles/tokens.css").text();
+  const light = /:root\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+  const dark = /:root\[data-scheme="dark"\]\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+  const levels = [
+    { token: "usage-ok", min: 3 },
+    { token: "usage-warn", min: 4.5 },
+    { token: "usage-crit", min: 4.5 },
+  ];
+
+  for (const { token } of levels) {
+    expect(css.split(`--color-${token}:`).length - 1).toBe(2);
+  }
+
+  const weak: string[] = [];
+  for (const theme of THEMES) {
+    const selector = theme.id === "light" ? ":root {" : `:root[data-theme="${theme.id}"] {`;
+    const start = css.indexOf(selector);
+    const block = css.slice(start, css.indexOf("}", start));
+    const palette = theme.scheme === "light" ? light : dark;
+    for (const { token, min } of levels) {
+      const color = colorValue(palette, token);
+      for (const ground of ["bg", "surface", "content"]) {
+        const base = colorValue(block, ground);
+        if (color === null || base === null) {
+          weak.push(`${theme.id}: ${token} on ${ground} missing`);
+          continue;
+        }
+        const ratio = contrast(color, base);
+        if (ratio < min) weak.push(`${theme.id}: ${token} on ${ground} ${ratio.toFixed(2)}`);
+      }
+    }
+  }
+
+  expect(weak).toEqual([]);
+});
+
 // シンタックスハイライトの色（key / str / num / com / fn / type）も、各テーマの content
 // 背景で 4.5:1 を下回らない。ANSI と muted は明暗 2 系統なので、テーマの scheme で選ぶ。
 test("syntax colors keep 4.5:1 on every content background", async () => {
