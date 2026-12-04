@@ -212,6 +212,21 @@ test("全角の閉じ括弧は URL に含めない", () => {
   }
 });
 
+test("URL の直後の全角の開き括弧は本文で、URL に含めない", () => {
+  assert.deepEqual(parseInline("URL: http://localhost:30000/（LAN バインド `0.0.0.0:30000`）"), [
+    text("URL: "),
+    {
+      kind: "link",
+      href: "http://localhost:30000/",
+      title: null,
+      children: [text("http://localhost:30000/")],
+    },
+    text("（LAN バインド "),
+    { kind: "code", text: "0.0.0.0:30000" },
+    text("）"),
+  ]);
+});
+
 test("画像記法は描画先の照合キーとして保持する", () => {
   assert.deepEqual(parseInline("![図](/assets/diagram.png)"), [
     {

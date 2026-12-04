@@ -416,12 +416,16 @@ function parseDestination(inner: string): { url: string; title: string | null } 
   return { url, title: match[3] ?? match[4] ?? match[5] ?? null };
 }
 
-// 文末の句読点はリンクに含めない。
+// 文末の句読点はリンクに含めない。全角の括弧も本文の記号で、`http://localhost:30000/（LAN`
+// の `（LAN` をリンクにすると、開かない括弧の入った URL へ飛ぶ。
 function readBareUrl(text: string, start: number): { node: MdInline; end: number } | null {
   const before = text[start - 1];
   // 語の続きの判定は ASCII に限る (日本語の直後の URL もリンクにする)
   if (before !== undefined && /[0-9A-Za-z_]/.test(before)) return null;
-  const match = /^https?:\/\/[^\s<>"）］｝＞」』】》〉〕〗〙〛｣。、！？]+/i.exec(text.slice(start));
+  const match =
+    /^https?:\/\/[^\s<>"'`、。，．…！？：；（）［］｛｝＜＞「」『』【】《》〈〉〔〕〖〗〘〙〚〛｟｠｢｣]+/i.exec(
+      text.slice(start),
+    );
   if (match === null) return null;
   let url = match[0].replace(/[.,;:!?]+$/, "");
   while (url.endsWith(")") && (url.match(/\(/g)?.length ?? 0) < (url.match(/\)/g)?.length ?? 0)) {
