@@ -104,6 +104,17 @@ test("the percent stays a percentage, so 0.5 is half a percent, and is kept with
   expect(percentOf(-3)).toMatchObject({ percent: 0 });
 });
 
+test("a window that is null is absent like a missing one, so the other window is still read", () => {
+  expect(parseOpencodeGoUsage(body({ rolling: null, weekly: window(47) }))).toMatchObject({
+    fiveHour: { kind: "unlimited" },
+    week: { kind: "limited", percent: 47 },
+  });
+  expect(parseOpencodeGoUsage(body({ rolling: window(12), weekly: null }))).toMatchObject({
+    fiveHour: { kind: "limited", percent: 12 },
+    week: { kind: "unlimited" },
+  });
+});
+
 test("a window whose percent is not a number fails the whole response, not just that window", () => {
   for (const percent of ["35", null, undefined, {}, Number.NaN]) {
     expect(() =>
@@ -111,7 +122,7 @@ test("a window whose percent is not a number fails the whole response, not just 
     ).toThrow();
   }
   // 窓があるのに読めないものは、無い窓とは区別する。
-  for (const unreadable of [null, "35", 35, [], {}]) {
+  for (const unreadable of ["35", 35, [], {}]) {
     expect(() => parseOpencodeGoUsage(body({ rolling: window(1), weekly: unreadable }))).toThrow();
   }
 });
@@ -139,6 +150,8 @@ test("a response without a usable window is a failure, not unlimited", () => {
     { usage: null },
     { usage: [] },
     { usage: {} },
+    { usage: { rolling: null, weekly: null } },
+    { usage: { rolling: null, monthly: window(10) } },
     { usage: { monthly: window(10) } },
     { usage: { daily: window(10) } },
   ]) {
@@ -348,10 +361,26 @@ test("with neither override set, an XDG_DATA_HOME pointing at an empty directory
   const empty = await tempDirectory();
   const { read, calls } = await setup({
     auth: null,
-    env: { XDG_DATA_HOME: empty, HWC_OPENCODE_USAGE_URL: "", HWC_OPENCODE_AUTH: "" },
+    env: { XDG_DATA_HOME: empty, HWC_OPENCODE_USAGE_URL: undefined, HWC_OPENCODE_AUTH: undefined },
   });
   expect(await read()).toBeNull();
   expect(calls).toHaveLength(0);
+});
+
+test("an override that is set to an empty string is a defect, not unset, and the real auth file is not read", async () => {
+  const loopback = "http://127.0.0.1:31001/inference/go/v1/usage";
+  for (const env of [
+    { HWC_OPENCODE_USAGE_URL: "", HWC_OPENCODE_AUTH: "" },
+    { HWC_OPENCODE_USAGE_URL: "" },
+    { HWC_OPENCODE_AUTH: "" },
+    { HWC_OPENCODE_USAGE_URL: loopback, HWC_OPENCODE_AUTH: "" },
+    { HWC_OPENCODE_USAGE_URL: "", HWC_OPENCODE_AUTH: "/nonexistent/auth.json" },
+  ]) {
+    // 本物の場所に有効なキーがあっても、そこへ戻らない。
+    const { read, calls } = await setup({ env });
+    await expect(read()).rejects.toThrow("opencode go usage override is incomplete");
+    expect(calls).toHaveLength(0);
+  }
 });
 
 async function override(urlText: string | undefined, auth: string | undefined | null) {
@@ -394,6 +423,7 @@ test("an override that is only half set, off loopback, or missing its fixture fa
   const loopback = "http://127.0.0.1:31001/inference/go/v1/usage";
   const cases: [string | undefined, string | undefined | null][] = [
     [loopback, undefined],
+    ["", GOOD_AUTH],
     [undefined, GOOD_AUTH],
     ["https://opencode.ai/inference/go/v1/usage", GOOD_AUTH],
     ["https://127.0.0.1:31001/inference/go/v1/usage", GOOD_AUTH],
@@ -454,6 +484,23 @@ test("the key is in no result, error message, or log, whichever way the read fai
   expect(outcomes.join("\n")).not.toContain(KEY);
   expect(outcomes.join("\n")).not.toContain(OTHER_TOKEN);
   expect(printed.join("\n")).not.toContain(KEY);
+});
+
+test("while Bun's fetch tracing would print the headers, the key is not sent", async () => {
+  for (const value of ["curl", "1", "true", "headers"]) {
+    const { read, calls } = await setup({ env: { BUN_CONFIG_VERBOSE_FETCH: value } });
+    await expect(read()).rejects.toThrow("opencode go usage is not sent while fetch tracing is on");
+    expect(calls).toHaveLength(0);
+  }
+  for (const value of [undefined, "", "0", "false"]) {
+    const { read, calls } = await setup({ env: { BUN_CONFIG_VERBOSE_FETCH: value } });
+    expect(await read()).not.toBeNull();
+    expect(calls).toHaveLength(1);
+  }
+  // 送るものが無いときは、トレースの有無に関わらず何も出ない。
+  const { read, calls } = await setup({ auth: null, env: { BUN_CONFIG_VERBOSE_FETCH: "curl" } });
+  expect(await read()).toBeNull();
+  expect(calls).toHaveLength(0);
 });
 
 test("a real request to a loopback server carries the bare key and stops at a redirect", async () => {

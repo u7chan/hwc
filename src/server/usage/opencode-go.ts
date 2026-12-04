@@ -15,19 +15,19 @@ const USER_AGENT = "hwc-usage";
 type LimitedWindow = Extract<UsageWindow, { kind: "limited" }>;
 
 // 取得先と auth.json の場所。差し替えは E2E 専用で、2 つがそろって loopback の http のときだけ有効。
-// 片方だけ・loopback でない・読めない fixture のときに本物へ戻ると、本物のキーを E2E が送り得るので、
-// 設定の不備として失敗にする。
+// 片方だけ・空文字・loopback でない・読めない fixture のときに本物へ戻ると、本物のキーを E2E が送り得る
+// ので、設定の不備として失敗にする。未設定は undefined だけで、空文字は設定とみなす。
 type Target = { url: string; authPath: string; overridden: boolean };
 
 function resolveTarget(env: Record<string, string | undefined>, home: string): Target {
-  const urlText = nonEmptyText(env.HWC_OPENCODE_USAGE_URL);
-  const authPath = nonEmptyText(env.HWC_OPENCODE_AUTH);
-  if (urlText === null && authPath === null) {
+  if (env.HWC_OPENCODE_USAGE_URL === undefined && env.HWC_OPENCODE_AUTH === undefined) {
     const dataHome = env.XDG_DATA_HOME;
     const root =
       dataHome !== undefined && isAbsolute(dataHome) ? dataHome : join(home, ".local", "share");
     return { url: USAGE_URL, authPath: join(root, "opencode", "auth.json"), overridden: false };
   }
+  const urlText = nonEmptyText(env.HWC_OPENCODE_USAGE_URL);
+  const authPath = nonEmptyText(env.HWC_OPENCODE_AUTH);
   if (urlText === null || authPath === null) {
     throw new Error("opencode go usage override is incomplete");
   }
@@ -71,7 +71,8 @@ async function readKey(target: Target): Promise<string | null> {
 
 // percent は百分率のまま（0.5 は 0.5%）。status は意味が実機で確かめられるまで読まない。
 function readWindow(value: unknown): LimitedWindow | null {
-  if (value === undefined) return null;
+  // キーが無いことと null は、どちらも枠が無いことを表す（#568）。
+  if (value === undefined || value === null) return null;
   const record = asRecord(value);
   const percent = record?.percent;
   // 窓があるのに読めないと、枠の有無を言えない。無い扱いにせず、応答全体を失敗にする。
@@ -95,6 +96,13 @@ export function parseOpencodeGoUsage(body: unknown): UsageWindows {
   return { fiveHour: fiveHour ?? { kind: "unlimited" }, week: week ?? { kind: "unlimited" } };
 }
 
+// Bun の `curl` は、送信ヘッダーを素の Authorization ごと標準エラー出力へ出す。トレースを止める手段が
+// 呼び出し側に無いので、有効なあいだは、キーを読んだあとでも送らない。
+function fetchTraceEnabled(env: Record<string, string | undefined>): boolean {
+  const value = env.BUN_CONFIG_VERBOSE_FETCH;
+  return value !== undefined && !["", "0", "false"].includes(value);
+}
+
 export function createOpencodeGoUsageReader(
   options: {
     env?: Record<string, string | undefined>;
@@ -108,6 +116,9 @@ export function createOpencodeGoUsageReader(
     const target = resolveTarget(options.env ?? process.env, options.home ?? homedir());
     const key = await readKey(target);
     if (key === null) return null;
+    if (fetchTraceEnabled(options.env ?? process.env)) {
+      throw new Error("opencode go usage is not sent while fetch tracing is on");
+    }
     let response: Response;
     try {
       response = await send(target.url, {

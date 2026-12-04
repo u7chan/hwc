@@ -979,8 +979,9 @@ export async function createScenario(root: string): Promise<Scenario> {
         },
       }),
     ),
-    // 実機の OpenCode Go は、rolling・weekly・monthly を { status, percent, resetsAt } で返す。
-    // percent は百分率。monthly は読まない対象で、読み違えたら値が変わるよう食い違う値を入れる（値は架空）。
+    // usage-portal の実装とテストに基づく形で、実機では未確認。rolling・weekly・monthly を
+    // { status, percent, resetsAt } で返す。percent は百分率。monthly は読まない対象で、読み違えたら
+    // 値が変わるよう食い違う値を入れる（値は架空）。
     writeFile(
       join(e2eUsageDir(root), "opencode-go-usage.json"),
       JSON.stringify({
