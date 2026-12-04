@@ -1,11 +1,13 @@
 import { USAGE_AGENTS, type UsageAgent, type UsageProviders } from "../../shared/usage-providers";
 import { Segmented } from "../Segmented";
-import { UsageMark } from "../UsageView";
+import type { ProviderUsage } from "../../shared/usage";
+import { UsageError, UsageMark } from "../UsageView";
 import { usageName, usageSettingsLock } from "../usage";
 import { USAGE_DIRECTIONS, type UsageDirection } from "../usage-direction";
 
 type UsageSettingsProps = {
   providers: UsageProviders | null;
+  readings: ProviderUsage[];
   direction: UsageDirection;
   onDirectionChange: (direction: UsageDirection) => void;
   live: boolean;
@@ -29,11 +31,13 @@ export function UsageSettings(props: UsageSettingsProps) {
         {USAGE_AGENTS.map((agent) => {
           const on = providers?.[agent] ?? false;
           const label = usageName(agent);
+          const failed = props.readings.some((usage) => usage.agent === agent && usage.failed);
           return (
             <div class="hwc-setting-row" key={agent}>
               <span class="hwc-setting-label hwc-usage-setting-name">
                 <UsageMark agent={agent} size={18} failed={false} />
                 {label}
+                {failed ? <UsageError /> : null}
               </span>
               <button
                 type="button"

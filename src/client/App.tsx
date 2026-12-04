@@ -1400,6 +1400,7 @@ export function App() {
               codeSize={codeSize}
               onCodeSizeChange={changeCodeSize}
               usageProviders={usageProviders}
+              usage={usage}
               usageDirection={usageDirection}
               onUsageDirectionChange={changeUsageDirection}
               usageSaving={usageSaving}

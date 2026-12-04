@@ -376,6 +376,16 @@ export function InfoIcon({ size = 16 }: IconProps) {
   );
 }
 
+export function WarningIcon({ size = 16 }: IconProps) {
+  return (
+    <Svg size={size}>
+      <path d="M12 3.5l9.5 16.5h-19z" />
+      <path d="M12 10v4.5" />
+      <path d="M12 17.2h.01" />
+    </Svg>
+  );
+}
+
 // スペースの親ペイン。左端にいる作業の起点を、状態記号とは別の形で示す。
 export function ParentIcon({ size = 14 }: IconProps) {
   return (

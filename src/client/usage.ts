@@ -16,6 +16,12 @@ export function usageName(agent: UsageAgent): string {
   return agent === "opencode" ? "OpenCode Go" : AGENT_LABELS[agent];
 }
 
+// 足元の 1 行は図だけなので、失敗は名前に含めないと読み上げに出ない。
+export function usageLabel(providers: readonly ProviderUsage[]): string {
+  const failed = providers.filter((usage) => usage.failed).map((usage) => usageName(usage.agent));
+  return failed.length === 0 ? "Usage" : `Usage（取得に失敗: ${failed.join("・")}）`;
+}
+
 export type UsageSettingsLock = "unread" | "offline" | "saving";
 
 // 反映は SSE の状態でしか受け取れない。状態を読めていない間と、つながっていない間は、保存しても
