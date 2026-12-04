@@ -1,0 +1,46 @@
+import { type AgentKind, type AgentModel, type ModelLabels, modelLabel } from "../shared/agents";
+
+export type ModelOption = { model: AgentModel; label: string };
+
+// 数字を含む id（`gpt-5.10`）を辞書順に並べると `gpt-5.4` より前に来るので、数字は数値で比べる。
+function compareNatural(left: string, right: string): number {
+  const parts = (value: string) => value.match(/\d+|\D+/g) ?? [];
+  const a = parts(left);
+  const b = parts(right);
+  for (let index = 0; index < a.length && index < b.length; index += 1) {
+    if (a[index] === b[index]) continue;
+    if (/^\d/.test(a[index]) && /^\d/.test(b[index])) {
+      const order = Number(a[index]) - Number(b[index]);
+      if (order !== 0) return order;
+      continue;
+    }
+    return a[index] < b[index] ? -1 : 1;
+  }
+  return a.length - b.length;
+}
+
+function compareModels(left: AgentModel, right: AgentModel): number {
+  return compareNatural(left.id, right.id) || compareNatural(left.provider, right.provider);
+}
+
+// OpenCode の候補は provider ごとの固まりを連結した順で、一覧として読めない。他の CLI は
+// 新しい順・強い順を返すので、その順を使う（docs/adr/agent-launch.md）。同じ id を複数の
+// provider が提供するときは、どちらの課金経路かを選ぶ必要があるので provider を添える。
+export function modelOptions(
+  agent: AgentKind,
+  models: readonly AgentModel[],
+  labels: ModelLabels | null,
+): ModelOption[] {
+  const ordered = agent === "opencode" ? [...models].sort(compareModels) : models;
+  const providers = new Map<string, Set<string>>();
+  for (const model of models) {
+    const known = providers.get(model.id) ?? new Set<string>();
+    known.add(model.provider);
+    providers.set(model.id, known);
+  }
+  return ordered.map((model) => {
+    const label = modelLabel(agent, model, labels);
+    if ((providers.get(model.id)?.size ?? 0) < 2) return { model, label };
+    return { model, label: `${label}（${model.provider}）` };
+  });
+}

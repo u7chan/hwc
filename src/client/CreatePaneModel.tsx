@@ -1,13 +1,8 @@
-import {
-  type AgentKind,
-  type AgentModel,
-  type ModelLabels,
-  modelKey,
-  modelLabel,
-} from "../shared/agents";
+import { type AgentKind, type AgentModel, type ModelLabels, modelKey } from "../shared/agents";
 import type { LaunchDefault } from "../shared/launch-defaults";
 import { CreatePaneSelect } from "./CreatePaneSelect";
 import { type ModelCandidates, sameModel } from "./launch-choice";
+import { modelOptions } from "./model-options";
 
 function modelNote(candidates: ModelCandidates): string | null {
   if (candidates === "opencode_not_running")
@@ -30,6 +25,7 @@ export function CreatePaneModel(props: {
   onRetry: () => void;
 }) {
   const models = Array.isArray(props.candidates) ? props.candidates : [];
+  const options = modelOptions(props.agent, models, props.labels);
   const note = modelNote(props.candidates);
 
   return (
@@ -50,11 +46,11 @@ export function CreatePaneModel(props: {
         {/* 未選択の間だけ出す。選んでも何も変わらない。disabled にすると、ほかに選択肢が
             無いときに空欄で描かれる。 */}
         {props.model === null ? <option value="">モデルを選択</option> : null}
-        {models.map((model) => (
+        {options.map(({ model, label }) => (
           <option key={modelKey(model)} value={modelKey(model)}>
             {props.saved !== null && sameModel(model, props.saved.model)
-              ? `${modelLabel(props.agent, model, props.labels)}（既定）`
-              : modelLabel(props.agent, model, props.labels)}
+              ? `${label}（既定）`
+              : label}
           </option>
         ))}
       </CreatePaneSelect>

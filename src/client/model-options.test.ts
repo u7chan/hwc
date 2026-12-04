@@ -1,0 +1,78 @@
+import { describe, expect, test } from "bun:test";
+import { modelOptions } from "./model-options";
+
+const ids = (
+  agent: Parameters<typeof modelOptions>[0],
+  models: { provider: string; id: string }[],
+) => modelOptions(agent, models, null).map((option) => option.model.id);
+
+describe("the model list in the pickers", () => {
+  test("other CLIs keep the order their CLI returned", () => {
+    const models = [
+      { provider: "example", id: "zeta" },
+      { provider: "example", id: "alpha" },
+    ];
+    expect(ids("codex", models)).toEqual(["zeta", "alpha"]);
+    expect(modelOptions("codex", models, null).map((option) => option.label)).toEqual([
+      "zeta",
+      "alpha",
+    ]);
+  });
+
+  test("OpenCode candidates are sorted by model id, and the candidates themselves stay as they are", () => {
+    const models = [
+      { provider: "opencode", id: "gemini-4-neon" },
+      { provider: "opencode", id: "deepseek-v4.1-flash" },
+      { provider: "opencode", id: "claude-fable-5-2" },
+    ];
+    expect(ids("opencode", models)).toEqual([
+      "claude-fable-5-2",
+      "deepseek-v4.1-flash",
+      "gemini-4-neon",
+    ]);
+    expect(models.map((model) => model.id)).toEqual([
+      "gemini-4-neon",
+      "deepseek-v4.1-flash",
+      "claude-fable-5-2",
+    ]);
+  });
+
+  test("numbers in an id are compared as numbers", () => {
+    const models = ["gpt-5.10", "gpt-5.4", "gpt-5.4-mini", "gpt-10"];
+    expect(
+      ids(
+        "opencode",
+        models.map((id) => ({ provider: "opencode", id })),
+      ),
+    ).toEqual(["gpt-5.4", "gpt-5.4-mini", "gpt-5.10", "gpt-10"]);
+  });
+
+  test("a model offered by two providers is labeled with its provider", () => {
+    const models = [
+      { provider: "opencode-go", id: "deepseek-v4.1-flash" },
+      { provider: "opencode", id: "deepseek-v4.1-flash-free" },
+      { provider: "opencode", id: "deepseek-v4.1-flash" },
+    ];
+    expect(modelOptions("opencode", models, null).map((option) => option.label)).toEqual([
+      "deepseek-v4.1-flash（opencode）",
+      "deepseek-v4.1-flash（opencode-go）",
+      "deepseek-v4.1-flash-free",
+    ]);
+  });
+
+  test("a unique id is labeled without its provider", () => {
+    expect(
+      modelOptions("opencode", [{ provider: "opencode", id: "kimi-k3.1-pro" }], null).map(
+        (option) => option.label,
+      ),
+    ).toEqual(["kimi-k3.1-pro"]);
+  });
+
+  test("Pi keeps the provider-qualified label", () => {
+    expect(
+      modelOptions("pi", [{ provider: "opencode-go", id: "qwen3.8-max" }], null).map(
+        (option) => option.label,
+      ),
+    ).toEqual(["opencode-go/qwen3.8-max"]);
+  });
+});
