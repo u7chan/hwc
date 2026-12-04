@@ -7,6 +7,7 @@ import type { UsageDirection } from "./usage-direction";
 import {
   fetchedText,
   oldestFetch,
+  usageBlocker,
   usageDim,
   usageMonth,
   usageName,
@@ -17,11 +18,14 @@ import {
   windowHeading,
   windowNote,
   windowTip,
+  type UsageBlocker,
 } from "./usage";
 
 const FIVE_HOUR = "5 時間";
 const WEEK = "週";
 const MONTH = "月";
+
+const BLOCKER_LABEL: Record<UsageBlocker, string> = { month: MONTH, week: WEEK };
 
 // 取得に失敗した旨。足元の 1 行は図だけなので、文字で言える場所（シート・設定）で使う。
 export function UsageError() {
@@ -58,12 +62,18 @@ export function UsageMark(props: {
   );
 }
 
-function UsageBar(props: { value: UsageWindow | null; direction: UsageDirection; tip?: string }) {
+function UsageBar(props: {
+  value: UsageWindow | null;
+  direction: UsageDirection;
+  blocked?: boolean;
+  tip?: string;
+}) {
   const { value } = props;
   return (
     <span
       class="hwc-usage-bar"
       data-level={value === null ? "failed" : windowLevel(value)}
+      data-blocked={props.blocked ? "true" : undefined}
       style={{ "--hwc-usage-fill": `${value === null ? 0 : windowFill(value, props.direction)}%` }}
       title={props.tip}
     >
@@ -77,6 +87,7 @@ function UsageValue(props: {
   direction: UsageDirection;
   label?: string;
   tip?: string;
+  blockedBy?: string;
 }) {
   const { value } = props;
   const text = value === null ? { value: "—", unit: "" } : windowLabel(value, props.direction);
@@ -89,6 +100,10 @@ function UsageValue(props: {
       {props.label === undefined ? null : <span class="hwc-visually-hidden">{props.label} </span>}
       {text.value}
       {text.unit === "" ? null : <small>{text.unit}</small>}
+      {/* 色は自分の使用率のままなのだ、止まっていることを文字でも言う。 */}
+      {props.blockedBy === undefined ? null : (
+        <span class="hwc-visually-hidden">（{props.blockedBy}の上限で停止）</span>
+      )}
     </span>
   );
 }
@@ -106,6 +121,7 @@ export function UsageItems(props: {
       {props.providers.map((usage) => {
         const [fiveHour, week] = usageWindows(usage, props.now);
         const month = usageMonth(usage, props.now);
+        const blocker = usageBlocker(usage, props.now);
         return (
           <span
             key={usage.agent}
@@ -114,8 +130,8 @@ export function UsageItems(props: {
           >
             <UsageMark agent={usage.agent} size={16} failed={noValue(usage)} warn={usage.failed} />
             <span class="hwc-usage-mini">
-              <UsageBar value={fiveHour} direction={props.direction} />
-              <UsageBar value={week} direction={props.direction} />
+              <UsageBar value={fiveHour} direction={props.direction} blocked={blocker !== null} />
+              <UsageBar value={week} direction={props.direction} blocked={blocker === "month"} />
               {month === undefined ? null : <UsageBar value={month} direction={props.direction} />}
             </span>
           </span>
@@ -139,8 +155,12 @@ export function UsageRows(props: {
       {props.providers.map((usage) => {
         const [fiveHour, week] = usageWindows(usage, props.now);
         const month = usageMonth(usage, props.now);
-        const fiveHourTip = windowTip(FIVE_HOUR, fiveHour, props.now);
-        const weekTip = windowTip(WEEK, week, props.now);
+        const blocker = usageBlocker(usage, props.now);
+        // 5 時間は何かが尽きていれば止まり、週は月が尽きたときだけ止まる。
+        const stoppedBy = blocker === null ? null : BLOCKER_LABEL[blocker];
+        const weekStoppedBy = blocker === "month" ? MONTH : null;
+        const fiveHourTip = windowTip(FIVE_HOUR, fiveHour, props.now, stoppedBy ?? undefined);
+        const weekTip = windowTip(WEEK, week, props.now, weekStoppedBy ?? undefined);
         const monthTip = month === undefined ? undefined : windowTip(MONTH, month, props.now);
         const dim = usageDim(usage, props.now) ? "true" : undefined;
         return (
@@ -157,19 +177,31 @@ export function UsageRows(props: {
                 failed={noValue(usage)}
                 warn={usage.failed}
               />
-              <UsageBar value={fiveHour} direction={props.direction} tip={fiveHourTip} />
+              <UsageBar
+                value={fiveHour}
+                direction={props.direction}
+                blocked={stoppedBy !== null}
+                tip={fiveHourTip}
+              />
               <UsageValue
                 value={fiveHour}
                 direction={props.direction}
                 label={windowHeading(FIVE_HOUR, props.direction)}
                 tip={fiveHourTip}
+                blockedBy={stoppedBy ?? undefined}
               />
-              <UsageBar value={week} direction={props.direction} tip={weekTip} />
+              <UsageBar
+                value={week}
+                direction={props.direction}
+                blocked={weekStoppedBy !== null}
+                tip={weekTip}
+              />
               <UsageValue
                 value={week}
                 direction={props.direction}
                 label={windowHeading(WEEK, props.direction)}
                 tip={weekTip}
+                blockedBy={weekStoppedBy ?? undefined}
               />
             </div>
             {month === undefined ? null : (
@@ -222,6 +254,7 @@ function UsageColumn(props: {
   value: UsageWindow | null;
   direction: UsageDirection;
   now: number;
+  blockedBy?: string;
 }) {
   return (
     <div class="hwc-usage-column">
@@ -229,8 +262,12 @@ function UsageColumn(props: {
         <span>{windowHeading(props.label, props.direction)}</span>
         <UsageValue value={props.value} direction={props.direction} />
       </div>
-      <UsageBar value={props.value} direction={props.direction} />
-      <div class="hwc-usage-note">{windowNote(props.value, props.now)}</div>
+      <UsageBar
+        value={props.value}
+        direction={props.direction}
+        blocked={props.blockedBy !== undefined}
+      />
+      <div class="hwc-usage-note">{windowNote(props.value, props.now, props.blockedBy)}</div>
     </div>
   );
 }
@@ -251,6 +288,9 @@ export function UsageSheet(props: {
         {props.providers.map((usage) => {
           const [fiveHour, week] = usageWindows(usage, props.now);
           const month = usageMonth(usage, props.now);
+          const blocker = usageBlocker(usage, props.now);
+          const stoppedBy = blocker === null ? null : BLOCKER_LABEL[blocker];
+          const weekStoppedBy = blocker === "month" ? MONTH : null;
           return (
             <section key={usage.agent} class="hwc-usage-card" aria-label={usageName(usage.agent)}>
               <h3 class="hwc-usage-card-name">
@@ -267,12 +307,14 @@ export function UsageSheet(props: {
                   value={fiveHour}
                   direction={props.direction}
                   now={props.now}
+                  blockedBy={stoppedBy ?? undefined}
                 />
                 <UsageColumn
                   label={WEEK}
                   value={week}
                   direction={props.direction}
                   now={props.now}
+                  blockedBy={weekStoppedBy ?? undefined}
                 />
                 {month === undefined ? null : (
                   <UsageColumn

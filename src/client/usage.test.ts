@@ -4,6 +4,7 @@ import {
   fetchedText,
   oldestFetch,
   remainingText,
+  usageBlocker,
   usageDim,
   usageLabel,
   usageName,
@@ -143,6 +144,39 @@ test("the remaining time is spelled in the two largest units that apply", () => 
 test("a few seconds left rounds up to a minute and a past reset reads zero", () => {
   expect(remainingText(NOW + 30_000, NOW)).toBe("あと 1分");
   expect(remainingText(NOW - 5_000, NOW)).toBe("あと 0分");
+});
+
+test("a spent window stops the ones below it, and the outermost one is named", () => {
+  expect(usageBlocker(read("opencode", { month: limited(100) }), NOW)).toBe("month");
+  expect(usageBlocker(read("claude", { week: limited(100) }), NOW)).toBe("week");
+  // 月も週も尽きていれば、外側の月を言う。
+  expect(usageBlocker(read("opencode", { week: limited(100), month: limited(100) }), NOW)).toBe(
+    "month",
+  );
+});
+
+test("only a live window at its limit stops the rest", () => {
+  expect(usageBlocker(read("claude", { week: limited(99.9) }), NOW)).toBeNull();
+  expect(usageBlocker(read("claude", { week: UNLIMITED }), NOW)).toBeNull();
+  expect(usageBlocker(read("opencode", { month: UNLIMITED }), NOW)).toBeNull();
+  expect(usageBlocker(unread("opencode"), NOW)).toBeNull();
+  // 月を持たない提供者は週だけで決まる。月の無いことは、尽きていることではない。
+  expect(usageBlocker(read("claude", { month: undefined }), NOW)).toBeNull();
+  // リセット時刻を過ぎた枠は、もう尽きていない。
+  expect(usageBlocker(read("claude", { week: limited(100, minutes(-1)) }), NOW)).toBeNull();
+  expect(usageBlocker(read("opencode", { month: limited(100, minutes(-1)) }), NOW)).toBeNull();
+  // 古い値でも、枠が尽きている限り止まったまま。
+  expect(usageBlocker(read("claude", { week: limited(100), fetchedAt: minutes(-31) }), NOW)).toBe(
+    "week",
+  );
+});
+
+test("a stopped window says so instead of the reset it will not reach", () => {
+  expect(windowNote(limited(12), NOW, "月")).toBe("月の上限で停止");
+  expect(windowTip("5 時間", limited(12), NOW, "月")).toBe("5 時間：月の上限で停止");
+  // 値の無い枠でも、止まっている理由を先に言う。
+  expect(windowNote(null, NOW, "週")).toBe("週の上限で停止");
+  expect(windowNote(limited(12), NOW)).toBe("あと 1時間");
 });
 
 test("the tip names the window and when it resets, or why it has nothing to say", () => {
