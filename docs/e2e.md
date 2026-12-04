@@ -308,7 +308,7 @@ Claude の帯は transcript の進行行から導く（[Claude 連携](adr/claud
 1. `quickstart` を開き、`/activity` を送る。すぐに帯が出て、3 点と経過時間だけの 1 行になる。ターンの最初の取得では新しい prompt がまだ書かれていないので、段階は出ない。thinking 用の枠は出ない。
 2. 2 秒ほどで「考えています」に変わり、続けて経過時間の左に `68.4 tok/s` が出る。帯は 1 行のまま（高さは約 37px）。16 秒ほどで「Read を実行中」に変わり、速度は消え、段階の右に対象の `quickstart.md` が出る。会話の末尾に載る「手順を確認しています。」は帯には出ない。帯の高さはこの間ずっと同じで、会話の見える範囲が動かない。
 3. 対象を持たないツールも確かめる。`tool_use` が追記されてから `tool_result` が来るまでの間（16 秒から 20 秒の間）に、`<root>/claude/projects/<project>/<session uuid>.jsonl` の `tool_use` の `name` を `TodoWrite` に、`input` を `{}` に書き換える。次の取得で「TodoWrite を実行中」になり、対象は出ない。
-4. 20 秒ほどで transcript に `tool_result` が書かれ、次の取得は `activity: null` になる。帯は直前の「Read を実行中」と対象の `quickstart.md` をそのまま保つ（最後に非 null を得てから 10 秒）。
+4. 20 秒ほどで transcript に `tool_result` が書かれ、次の取得は `activity: null` になる。帯は直前に出していた段階と対象をそのまま保つ（手順 3 を行っていなければ「Read を実行中」と `quickstart.md`、行っていれば「TodoWrite を実行中」。最後に非 null を得てから 10 秒）。
 5. 10 秒ほど待つと保持が切れ、段階と対象が消えて 3 点と経過時間だけになる。
 6. 停止ボタンで `idle` に戻すと帯が消える。もう一度 `/activity` を送ってから `/blocked` を送ると、本文が端末出力に変わり、入力欄と帯が消える。`/done` で戻すと会話表示に戻り、帯は出ない。
 7. `/compact` を送る（+ のメニューか直接入力）。「会話を圧縮しています」の帯が出る。`中断` を押すと帯が消えて元の表示に戻る。Claude は `compaction` を返さないので、この表示は中断するまで残る。

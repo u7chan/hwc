@@ -866,7 +866,7 @@ export function PaneDetail(props: PaneDetailProps) {
   const livePhase = compacting || activity === null ? null : activityLabel(activity);
   const liveThought = compacting || activity === null ? "" : activitySnippet(activity.text);
   const liveTarget = compacting || activity === null ? "" : activityTarget(pane.agent, activity);
-  // 低いセルは段階と経過時間だけにし、会話へ高さを回す。速度は通常セルでだけ出す。
+  // 低いセルは会話へ高さを回すので、速度は通常セルでだけ出す。
   const liveTokPerSecond =
     compacting || compact || activity === null ? null : activity.tokPerSecond;
 
