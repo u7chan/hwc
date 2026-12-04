@@ -79,6 +79,13 @@ test("a line whose percent cannot be read is a failure, and no value is guessed"
   expect(() => parseClaudeUsage(usage(session("3% used"), week("")), NOW)).toThrow();
 });
 
+test("a percent that is not at the start of the line is not read from the middle of a number", () => {
+  for (const text of ["1,5% used", "about 5% used", "x5% used", "5%", "5% usedish"]) {
+    expect(() => parseClaudeUsage(usage(session(text), week("3% used")), NOW)).toThrow();
+    expect(() => parseClaudeUsage(usage(session("3% used"), week(text)), NOW)).toThrow();
+  }
+});
+
 test("the percentage stays within 0 to 100 and keeps its fraction", () => {
   expect(parseClaudeUsage(usage(session("0% used"), week("100% used")), NOW)).toMatchObject({
     fiveHour: { percent: 0 },
@@ -168,8 +175,11 @@ test("a fetch inside the minute that was shown does not send the reset a year ah
   expect(parseClaudeResetDate("Dec 4, 12:50am", "UTC", Date.UTC(2026, 11, 4, 0, 50, 59))).toBe(
     Date.UTC(2026, 11, 4, 0, 50),
   );
-  // 次の分に入っていれば、表示は過ぎた時刻の読み違いか、次の年のもの。
+  // 1 分ちょうどまでは読んだ時刻のまま。これを 1 ミリ秒でも超えたら、次の年のものとみなす。
   expect(parseClaudeResetDate("Dec 4, 12:50am", "UTC", Date.UTC(2026, 11, 4, 0, 51))).toBe(
+    Date.UTC(2026, 11, 4, 0, 50),
+  );
+  expect(parseClaudeResetDate("Dec 4, 12:50am", "UTC", Date.UTC(2026, 11, 4, 0, 51, 0, 1))).toBe(
     Date.UTC(2027, 11, 4, 0, 50),
   );
   expect(
@@ -206,6 +216,28 @@ test("the time is read in the time zone in parentheses", () => {
   );
 });
 
+test("a wall-clock time that happens twice takes the nearest candidate that is still ahead", () => {
+  // 2026-11-01 の 2 時に 1 時へ戻る。1:30am は 05:30Z（夏時間）と 06:30Z（標準時）の 2 回ある。
+  const at = (text: string, now: number) => parseClaudeResetDate(text, "America/New_York", now);
+  expect(at("Nov 1, 1:30am", Date.UTC(2026, 10, 1, 5, 0))).toBe(Date.UTC(2026, 10, 1, 5, 30));
+  expect(at("Nov 1, 1:30am", Date.UTC(2026, 10, 1, 6, 0))).toBe(Date.UTC(2026, 10, 1, 6, 30));
+  // 来年の夏時間の終わりは 11/7 なので、11/1 の 1:30am は 1 回だけ（夏時間）。
+  expect(at("Nov 1, 1:30am", Date.UTC(2026, 10, 1, 6, 32))).toBe(Date.UTC(2027, 10, 1, 5, 30));
+  expect(at("Nov 1, 2026, 1:30am", Date.UTC(2026, 10, 1, 6, 0))).toBe(Date.UTC(2026, 10, 1, 6, 30));
+  expect(
+    parseClaudeUsage(
+      usage(
+        session("1% used · resets Nov 1, 1:30am (America/New_York)"),
+        week("1% used · resets Nov 6, 9am (America/New_York)"),
+      ),
+      Date.UTC(2026, 10, 1, 6, 0),
+    ),
+  ).toMatchObject({
+    fiveHour: { resetsAt: Date.UTC(2026, 10, 1, 6, 30) },
+    week: { resetsAt: Date.UTC(2026, 10, 6, 14) },
+  });
+});
+
 test("text that is not a date of that shape is unknown rather than guessed", () => {
   for (const text of [
     "",
@@ -239,6 +271,50 @@ test("a logged-in subscription is read, whatever the login expiry says when it c
     { loginExpiresAt: 1_900_000_000 },
   ]) {
     expect(parseClaudeAuth(auth({ ...subscription, ...extra }), NOW)).toBe("subscription");
+  }
+});
+
+test("a login expiry that is not a real date-time is not read, so it never stops /usage", () => {
+  for (const loginExpiresAt of [
+    // Date.parse は存在しない日付を繰り上げる（2 月 30 日が 3 月 2 日になる）。
+    "2026-02-30T00:00:00Z",
+    "2026-02-29T00:00:00Z",
+    "2026-04-31T00:00:00Z",
+    "2026-13-01T00:00:00Z",
+    "2026-12-04T25:00:00Z",
+    "2026-12-04T00:61:00Z",
+    "2026-12-04T00:00:61Z",
+    "2026-12-04T00:00:00+24:00",
+    "2026-12-04T00:00:00+09:60",
+    "2026-12-04",
+    "2026-12-04T00:00:00",
+    "Dec 3, 2026",
+    "",
+  ]) {
+    expect(parseClaudeAuth(auth({ ...subscription, loginExpiresAt }), NOW)).toBe("subscription");
+  }
+});
+
+test("a login expiry is read with a UTC or numeric offset, with or without fractions", () => {
+  for (const past of [
+    "2026-12-04T00:50:07Z",
+    "2026-12-04T00:50:07.999Z",
+    "2026-12-04T09:50:07+09:00",
+    "2026-12-03T19:50:07-05:00",
+    "2024-02-29T00:00:00Z",
+  ]) {
+    expect(() => parseClaudeAuth(auth({ ...subscription, loginExpiresAt: past }), NOW)).toThrow(
+      "expired",
+    );
+  }
+  for (const ahead of [
+    "2026-12-04T00:50:09Z",
+    "2026-12-04T09:50:09+09:00",
+    "2028-02-29T00:00:00Z",
+  ]) {
+    expect(parseClaudeAuth(auth({ ...subscription, loginExpiresAt: ahead }), NOW)).toBe(
+      "subscription",
+    );
   }
 });
 
