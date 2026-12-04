@@ -81,6 +81,9 @@ export function previewTextUrl(paneId: string, file: { root: number; name: strin
   return `${previewUrl(paneId, file)}?raw=1`;
 }
 
+// 1 ディレクトリの取得の期限。無応答のまま更新ボタンが固まらないようにする。
+const FILE_TREE_TIMEOUT_MS = 10_000;
+
 // ツリーの 1 ディレクトリ。path は根からの相対パスで、空なら根。
 // 取得できない理由（根が無い・根の外）は区別せず、画面は 1 行の失敗表示にする。
 export async function readFileTree(
@@ -91,7 +94,7 @@ export async function readFileTree(
   try {
     const input = { ...paneParam(paneId), query: { path } };
     const response = await client.api.panes[":id"].tree.$get(input, {
-      init: { signal },
+      init: { signal: AbortSignal.any([signal, AbortSignal.timeout(FILE_TREE_TIMEOUT_MS)]) },
     });
     if (!response.ok) return null;
     return parseFileTree(await response.json());

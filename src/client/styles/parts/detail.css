@@ -616,6 +616,17 @@ a.hwc-pane-head-repo:focus-visible {
   color: var(--color-on-accent);
 }
 
+/* 更新中は押せない。aria-disabled はフォーカスを残すので、面の反応だけを止める。 */
+.hwc-pane-tool[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.hwc-pane-tool[aria-disabled="true"]:hover {
+  background: transparent;
+  color: var(--color-secondary);
+}
+
 /* 狭い画面では ID とコピーをメニューに任せ、見出しの幅をブランチに回す。 */
 @media (max-width: 899px) {
   .hwc-pane-head .hwc-pane-id {

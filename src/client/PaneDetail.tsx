@@ -926,6 +926,7 @@ export function PaneDetail(props: PaneDetailProps) {
       }
       onCloseMenu={(path) => fileTreeStore.closeRowMenu(pane.id, path)}
       onClearMenu={(path) => fileTreeStore.clearRowMenu(pane.id, path)}
+      fallbackFocusRef={filesButtonRef}
     />
   ) : null;
 
@@ -971,6 +972,8 @@ export function PaneDetail(props: PaneDetailProps) {
           open: treeOpen && !treeClosing,
           buttonRef: filesButtonRef,
           onToggle: () => toggleTree(false),
+          refreshing: fileTree.refreshing,
+          onRefresh: () => fileTreeStore.refresh(pane.id),
         }}
         // 確認ビューの間は本文が確認カードのままで、切り替えても変わらない。
         terminal={

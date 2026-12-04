@@ -3,10 +3,18 @@ import type { PaneState } from "../../server/herdr/state";
 import { gitStatusLabel, type GitSync } from "../../shared/git";
 import type { PullRequest } from "../../shared/pull-request";
 import { GitCount } from "../GitCount";
-import { ChevronDownIcon, CopyGlyph, FolderIcon, MoreIcon, TerminalIcon } from "../icons";
+import {
+  ChevronDownIcon,
+  CopyGlyph,
+  FolderIcon,
+  MoreIcon,
+  ReloadIcon,
+  TerminalIcon,
+} from "../icons";
 import { MENU_ID } from "../Menu";
 import { ParentMark } from "../ParentMark";
 import { placeChip, pullRequestLabel, type PaneContext } from "../select";
+import { Spinner } from "../Spinner";
 
 // 見出しの「ファイル」ボタン。開閉は呼び出し側の hook が持ち、ここは見た目だけを出す。
 type FilesButton = {
@@ -15,6 +23,9 @@ type FilesButton = {
   // ツリーを閉じたあとに焦点を戻す先。閉じる操作はここから入る。
   buttonRef: RefObject<HTMLButtonElement | null>;
   onToggle: () => void;
+  // 表示中の一覧を読み直している間。
+  refreshing: boolean;
+  onRefresh: () => void;
 };
 
 // 会話と端末出力の切り替え。active は端末出力を選んでいる間。
@@ -138,6 +149,25 @@ export function PaneHead(props: PaneHeadProps) {
             <FolderIcon size={16} />
             <span class="hwc-pane-tool-label">ファイル</span>
           </button>
+          {props.files.open ? (
+            <button
+              type="button"
+              class="hwc-pane-tool"
+              data-tree-refresh="true"
+              aria-label={
+                props.files.refreshing ? "ファイルツリーを更新中" : "ファイルツリーを更新"
+              }
+              aria-busy={props.files.refreshing ? "true" : undefined}
+              aria-disabled={props.files.refreshing ? "true" : undefined}
+              onClick={() => {
+                // aria-disabled は押下を止めない。取得中の再押下は store でも弾く。
+                if (!props.files.refreshing) props.files.onRefresh();
+              }}
+            >
+              {props.files.refreshing ? <Spinner size={16} /> : <ReloadIcon size={16} />}
+              <span class="hwc-pane-tool-label">更新</span>
+            </button>
+          ) : null}
           {props.terminal === null ? null : (
             <button
               type="button"

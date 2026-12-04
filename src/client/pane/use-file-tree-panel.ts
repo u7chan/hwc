@@ -130,7 +130,12 @@ export function useFileTreePanel(options: FileTreePanelOptions): FileTreePanel {
     if (open && !closing) {
       // ツリーの中に焦点があるまま閉じると body に落ちる。行き場を見出しの入口へ返す。
       const active = document.activeElement;
-      if (focus && active instanceof Element && active.closest(".hwc-tree-view") !== null) {
+      if (
+        focus &&
+        active instanceof Element &&
+        (active.closest(".hwc-tree-view") !== null ||
+          active.closest("[data-tree-refresh]") !== null)
+      ) {
         buttonRef.current?.focus();
       }
       closeTree();

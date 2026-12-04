@@ -1,4 +1,5 @@
 import type { FileTreeListing } from "../shared/file-tree";
+import { visibleExpanded } from "./file-tree-refresh";
 import { readFileTree } from "./requests/panes";
 
 // ツリーの状態は PaneDetail の外に置く。ペイン切り替えやプレビューでアンマウントされるため。
@@ -14,6 +15,8 @@ export type FileTreeView = {
   dirs: ReadonlyMap<string, FileTreeListing>;
   loading: ReadonlySet<string>;
   failed: ReadonlySet<string>;
+  // 更新で根と表示中のディレクトリを読み直している間。ボタンの状態にだけ使う。
+  refreshing: boolean;
   // 行のメニュー。アプリ全体で 1 つだけ持ち、分割セルでも同時に開かない。
   menu: FileTreeRowMenu | null;
 };
@@ -40,6 +43,7 @@ const CLOSED: FileTreeView = {
   dirs: new Map(),
   loading: new Set(),
   failed: new Set(),
+  refreshing: false,
   menu: null,
 };
 
@@ -58,6 +62,8 @@ export type FileTreeStore = {
   retry: (paneId: string, path: string) => void;
   // アンマウント後に開き直したとき、取得できていないディレクトリを取り直す。
   ensure: (paneId: string) => void;
+  // 根と表示中のディレクトリを、展開状態を保ったまま取り直す。
+  refresh: (paneId: string) => void;
   // スペースの根が変わったら、取得済みの一覧と選択中のファイルを捨てる。
   syncRoot: (paneId: string, root: string | null) => void;
   // プレビュー中のファイル（根からの相対パス）。ツリーの開閉とは独立して持つ。
@@ -110,6 +116,11 @@ export function createFileTreeStore(read: FileTreeReader): FileTreeStore {
     notify(paneId);
   };
 
+  // 一覧を差し替えるときは、開いているメニューを既存の閉じる経路へ乗せる。
+  // 消えた行のパスや、動いた行の位置をメニューに残さない。
+  const closingMenu = (menu: FileTreeRowMenu | null) =>
+    menu === null || !menu.open ? menu : { ...menu, open: false };
+
   const load = (paneId: string, path: string) => {
     const pane = panes.get(paneId);
     if (pane === undefined || !pane.view.open) return;
@@ -129,6 +140,8 @@ export function createFileTreeStore(read: FileTreeReader): FileTreeStore {
         }
         return { ...current, loading, dirs: new Map(current.dirs).set(path, listing) };
       });
+      // 親の一覧が届いて初めて見える子を、その時点で読む。
+      ensure(paneId);
     });
   };
 
@@ -136,7 +149,7 @@ export function createFileTreeStore(read: FileTreeReader): FileTreeStore {
     const pane = panes.get(paneId);
     if (pane === undefined || !pane.view.open) return;
     load(paneId, "");
-    for (const path of pane.view.expanded) load(paneId, path);
+    for (const path of visibleExpanded(pane.view.dirs, pane.view.expanded)) load(paneId, path);
   };
 
   // 根が変わると、取得済みの相対パスは別の場所を指す。開いているツリーは新しい根で
@@ -203,6 +216,73 @@ export function createFileTreeStore(read: FileTreeReader): FileTreeStore {
     load(paneId, path);
   };
 
+  const refresh = (paneId: string) => {
+    const pane = panes.get(paneId);
+    if (pane === undefined || !pane.view.open || pane.view.refreshing) return;
+
+    const paths = ["", ...visibleExpanded(pane.view.dirs, pane.view.expanded)];
+    const visible = new Set(paths);
+    const dirs = new Map([...pane.view.dirs].filter(([path]) => visible.has(path)));
+
+    // 進行中の取得を止め、この更新の応答だけを受け付ける controller に差し替える。
+    pane.controller.abort();
+    const controller = new AbortController();
+    const nextPane = { view: pane.view, controller };
+    panes.set(paneId, nextPane);
+
+    update(paneId, (current) => ({
+      ...current,
+      dirs,
+      loading: new Set(paths),
+      failed: new Set(),
+      refreshing: true,
+      menu: closingMenu(current.menu),
+    }));
+
+    let pending = paths.length;
+    const settle = (path: string, listing: FileTreeListing | null) => {
+      if (controller.signal.aborted || panes.get(paneId) !== nextPane) return;
+      update(paneId, (current) => {
+        const loading = new Set(current.loading);
+        loading.delete(path);
+        const failed = new Set(current.failed);
+        const nextDirs = new Map(current.dirs);
+        if (listing === null) {
+          nextDirs.delete(path);
+          failed.add(path);
+        } else {
+          nextDirs.set(path, listing);
+          failed.delete(path);
+        }
+        return {
+          ...current,
+          loading,
+          dirs: nextDirs,
+          failed,
+          menu: closingMenu(current.menu),
+        };
+      });
+      if (listing !== null) ensure(paneId);
+      pending -= 1;
+      if (pending === 0) {
+        update(paneId, (current) => ({ ...current, refreshing: false }));
+        ensure(paneId);
+      }
+    };
+
+    for (const path of paths) {
+      void (async () => {
+        let listing: FileTreeListing | null = null;
+        try {
+          listing = await read(paneId, path, controller.signal);
+        } catch {
+          listing = null;
+        }
+        settle(path, listing);
+      })();
+    }
+  };
+
   const preview = (paneId: string): string | null => previews.get(paneId) ?? null;
 
   const selectFile = (paneId: string, path: string) => {
@@ -266,6 +346,7 @@ export function createFileTreeStore(read: FileTreeReader): FileTreeStore {
     toggle,
     retry,
     ensure,
+    refresh,
     syncRoot,
     preview,
     selectFile,
