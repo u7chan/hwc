@@ -10,10 +10,12 @@ const LIVE_EXIT_MS = 120;
 type LiveView = {
   phase: string | null;
   thought: string;
+  // 段階の行に添える。空なら出さない。
+  target: string;
   elapsedMs: number | null;
   compacting: boolean;
   stopping: boolean;
-  // 低いセルでは会話の高さを優先する。thinking の枠を出さず、段階と経過だけにする。
+  // 低いセルでは会話の高さを優先する。thinking の枠を出さず、段階・対象・経過だけにする。
   // 出すときは thinking が無い間も 2 行分を空けたままにする。段階の切り替わりで
   // 高さが変わると、上に載る会話の見える範囲が動くため。
   showThought: boolean;
@@ -34,6 +36,7 @@ export function LiveStatus(
   const view: LiveView = {
     phase: props.phase,
     thought: props.thought,
+    target: props.target,
     elapsedMs: props.elapsedMs,
     compacting: props.compacting,
     stopping: props.stopping,
@@ -68,8 +71,9 @@ export function LiveStatus(
       data-state={props.open ? "open" : "closing"}
       data-divider={props.divider ? "true" : undefined}
     >
-      {/* pi 以外や sidecar の無いペインでは、中身が経過時間だけになる。状態名を
-          支援技術へも渡すため、名前は帯に持たせる。消える間は操作も読み上げも止める。 */}
+      {/* 段階が取れないペイン（pi・Claude 以外、sidecar の無い pi）では、中身が経過時間だけに
+          なる。状態名を支援技術へも渡すため、名前は帯に持たせる。消える間は操作も読み上げも
+          止める。 */}
       <div
         class="hwc-live"
         role="group"
@@ -83,6 +87,7 @@ export function LiveStatus(
             <span />
           </span>
           {shown.phase === null ? null : <span class="hwc-live-phase">{shown.phase}</span>}
+          {shown.target === "" ? null : <span class="hwc-live-target">{shown.target}</span>}
           {shown.compacting ? (
             <span class="hwc-compaction-pending">会話を圧縮しています</span>
           ) : null}

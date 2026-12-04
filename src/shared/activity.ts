@@ -15,8 +15,8 @@ export type LivePhase = (typeof LIVE_PHASES)[number];
 
 export type PaneActivity = {
   phase: LivePhase;
-  // thinking のときは現在のブロックの末尾。Claude は tool のときも、対象と方向の 2 行を
-  // 入れる（docs/adr/claude-integration.md）。それ以外は空。
+  // thinking のときは現在のブロックの末尾。Claude は thinking を空にし、tool のときだけ
+  // 対象の 1 行を入れる。それ以外は空。
   text: string;
   // tool のときだけ、最後に開始した実行中ツール。
   tool: string | null;
@@ -38,9 +38,6 @@ export const ACTIVITY_TOK_PER_SECOND_LIMIT = 10_000;
 
 export const TOOL_NAME_LIMIT = 64;
 export const TOOLS_LIMIT = 99;
-
-// Claude の方向（assistant 本文の先頭 1 行）の上限。
-export const DIRECTION_LIMIT = 90;
 
 // 改行と制御文字を 1 行に畳む。
 export function flattenLine(raw: string): string {

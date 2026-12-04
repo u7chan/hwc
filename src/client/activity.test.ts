@@ -3,6 +3,7 @@ import { ACTIVITY_POLL_MS } from "./requests/chat";
 import {
   ACTIVITY_HOLD_MS,
   activityLabel,
+  activityTarget,
   activityLoadAllowed,
   activityPollDelay,
   activitySnippet,
@@ -107,15 +108,8 @@ test("the next run loads again after an idle turn", () => {
   });
 });
 
-test("the two lines of a tool stay together in the snippet", () => {
-  // 対象 60 + 改行 + 方向 90 は、末尾 2 行・160 文字の枠に収まる。
-  const text = `${"対象".repeat(30)}\n${"方向".repeat(45)}`;
-  expect(activitySnippet(text)).toBe(text);
-  expect(activitySnippet(text).split("\n")).toHaveLength(2);
-});
-
 test("Claude keeps the last activity through a null while the turn is running", () => {
-  const activity: PaneActivity = { ...base, phase: "tool", text: "quickstart.md\n手順", at: 1_000 };
+  const activity: PaneActivity = { ...base, phase: "tool", text: "quickstart.md", at: 1_000 };
   const hold = { paneId: "w1:p1", session: "ses_1", activity, at: 1_000 };
   const empty = { activity: null, session: "ses_1" };
 
@@ -131,25 +125,31 @@ test("Claude keeps the last activity through a null while the turn is running", 
   ).toBeNull();
   expect(nextActivityHold(true, null, "w1:p1", empty, 2_000)).toBeNull();
 
-  const next: PaneActivity = { ...base, phase: "thinking", text: "方向", at: 2_000 };
+  const next: PaneActivity = { ...base, phase: "thinking", text: "", at: 2_000 };
   expect(
     nextActivityHold(true, hold, "w1:p1", { activity: next, session: "ses_1" }, 2_000),
   ).toEqual({ paneId: "w1:p1", session: "ses_1", activity: next, at: 2_000 });
 });
 
-test("Claude reserves the second line before the first activity arrives", () => {
-  expect(showActivityFrame("claude", false, null, false)).toBe(true);
-  // 低いセルは会話へ高さを回すので、枠を出さない。
-  expect(showActivityFrame("claude", true, null, false)).toBe(false);
-  // hwc 自身の /compact の表示中も、空の枠を残さない。
-  expect(showActivityFrame("claude", false, null, true)).toBe(false);
-  expect(showActivityFrame("claude", false, base, true)).toBe(false);
-  // pi は activity が届いてから枠を出す。圧縮中は出さない。
+test("only pi gets the thinking frame, and only once its activity arrives", () => {
+  // Claude は thinking の本文を持たない。枠を空けておくと空白だけが残る。
+  expect(showActivityFrame("claude", false, null, false)).toBe(false);
+  expect(showActivityFrame("claude", false, base, false)).toBe(false);
   expect(showActivityFrame("pi", false, null, false)).toBe(false);
   expect(showActivityFrame("pi", false, base, false)).toBe(true);
+  // 低いセルは会話へ高さを回す。圧縮中は段階ではないので、空の枠を残さない。
   expect(showActivityFrame("pi", true, base, false)).toBe(false);
   expect(showActivityFrame("pi", false, base, true)).toBe(false);
   expect(showActivityFrame(null, false, null, false)).toBe(false);
+});
+
+test("a Claude tool puts its target on the phase line, and nothing else does", () => {
+  const tool: PaneActivity = { ...base, phase: "tool", tool: "Read", text: "quickstart.md" };
+  expect(activityTarget("claude", tool)).toBe("quickstart.md");
+  expect(activityTarget("claude", { ...tool, phase: "thinking" })).toBe("");
+  // pi の text は thinking の末尾で、段階の行ではなく枠に出す。
+  expect(activityTarget("pi", tool)).toBe("");
+  expect(activityTarget(null, tool)).toBe("");
 });
 
 test("a disabled hook does not return the previous pane's activity", () => {

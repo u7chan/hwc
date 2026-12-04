@@ -6,7 +6,13 @@ import type { QuestionAnswer } from "../shared/answer";
 import type { FileTreeEntry } from "../shared/file-tree";
 import type { GitSync } from "../shared/git";
 import { attachmentKindOfFileName } from "../shared/attachments";
-import { activityLabel, activitySnippet, showActivityFrame, usePaneActivity } from "./activity";
+import {
+  activityLabel,
+  activitySnippet,
+  activityTarget,
+  showActivityFrame,
+  usePaneActivity,
+} from "./activity";
 import { answerQuestion, editMessage, uploadAttachment } from "./requests/panes";
 import { askUserAnswerText } from "./answer";
 import { attachmentStore } from "./attachment-store";
@@ -858,10 +864,9 @@ export function PaneDetail(props: PaneDetailProps) {
 
   // 圧縮中は hwc のローカル表示が正。拡張の段階と重ねない。
   const livePhase = compacting || activity === null ? null : activityLabel(activity);
-  // 会話に載った本文も帯から外さない。外すと、本文が会話へ届いた瞬間に帯が空になり、
-  // 読み切る前に消える。次の本文が来るかターンが終わるまで残す。
   const liveThought = compacting || activity === null ? "" : activitySnippet(activity.text);
-  // 低いセルは段階と経過時間だけにし、会話へ高さを回す。速度は通常セルでだけ出す。
+  const liveTarget = compacting || activity === null ? "" : activityTarget(pane.agent, activity);
+  // 低いセルは会話へ高さを回すので、速度は通常セルでだけ出す。
   const liveTokPerSecond =
     compacting || compact || activity === null ? null : activity.tokPerSecond;
 
@@ -1140,6 +1145,7 @@ export function PaneDetail(props: PaneDetailProps) {
               divider={previewOpen}
               phase={livePhase}
               thought={liveThought}
+              target={liveTarget}
               elapsedMs={compacting ? compactionElapsedMs : waitingMs}
               compacting={compacting}
               stopping={stopping}
