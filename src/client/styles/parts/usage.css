@@ -60,6 +60,14 @@
   --hwc-usage-color: var(--color-danger);
 }
 
+/* 上位の枠が尽きている枠は、残っていても使えない。棒だけを停止の色にし、数値はその枠自身の
+   段階の色のまま残す（12% の赤は「12% が危険」ではなく「止められている」の意味になる）。
+   塗りが 0% でも止まっていると分かるよう、空の側（トラック）も停止の色に寄せる。 */
+.hwc-usage-bar[data-blocked="true"] {
+  --hwc-usage-color: var(--color-danger);
+  background: color-mix(in oklab, var(--color-danger) 34%, var(--color-line));
+}
+
 /* 枠そのものが無いときは、棒の位置に破線だけを置く。取得できなかったときは空の棒のまま。 */
 .hwc-usage-bar[data-level="unlimited"] {
   background: repeating-linear-gradient(90deg, var(--color-control-line) 0 4px, transparent 4px 7px)
