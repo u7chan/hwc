@@ -25,11 +25,14 @@ import type { UsageRefreshMode } from "../../shared/usage";
 import type { UsageAgent } from "../../shared/usage-providers";
 import { type BodyResponse, client, paneParam, toErrorText } from "../api";
 
+// 画面が使うのは provider・id と無料の印だけ。ほかのフィールドは BFF から漏らさない。
 export function toAgentModels(value: unknown): AgentModel[] | null {
   if (typeof value !== "object" || value === null) return null;
   const models = (value as { models?: unknown }).models;
   if (!Array.isArray(models) || !models.every(isAgentModel)) return null;
-  return models.map(({ provider, id }) => ({ provider, id }));
+  return models.map(({ provider, id, free }) =>
+    free === true ? { provider, id, free } : { provider, id },
+  );
 }
 
 export type AgentModelsRead = AgentModel[] | "opencode_not_running" | null;
