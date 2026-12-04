@@ -32,7 +32,7 @@ import {
   mostUrgentStatus,
   paneDisplayName,
   pullRequestTone,
-  soleTab,
+  tabListEntries,
   type WorkspaceGroup,
 } from "../select";
 import { StatusLabel } from "../StatusLabel";
@@ -236,16 +236,16 @@ export function TreePaneList(props: TreePaneListProps) {
           </span>
         </button>
         <GroupChildren id={tabGroupId} open={tabOpen}>
-          {renderPanes(tab, depth)}
+          {renderPanes(tab.panes, depth)}
         </GroupChildren>
       </li>
     );
   }
 
-  function renderPanes(tab: TabState, depth: number) {
+  function renderPanes(panes: readonly PaneState[], depth: number) {
     return (
       <ul class="hwc-panes" data-depth={depth}>
-        {tab.panes.map((pane) => {
+        {panes.map((pane) => {
           const startedAt = workingSince.get(pane.id);
           const branch = branchOf.get(pane.id) ?? null;
           return (
@@ -311,14 +311,24 @@ export function TreePaneList(props: TreePaneListProps) {
     );
   }
 
-  // タブが 1 つだけなら、タブは何も束ねていない。見出しの有無に関わらずペインを
-  // 直下に並べる。hwc ではタブを作れず、既定名「1」の行が見出しとして残ると段だけが増える。
+  // 1 ペインだけのタブはタブ行を省いてペインを直接並べる。複数ペインがあるタブだけ
+  // 折りたたみ見出しを出す（tabListEntries）。
   function renderTabLevel(workspace: AppState["workspaces"][number], depth: number) {
-    const sole = soleTab(workspace);
-    if (sole !== null) return renderPanes(sole, depth);
+    const entries = tabListEntries(workspace);
+    if (entries.length === 1 && entries[0]?.kind === "panes") {
+      return renderPanes(entries[0].panes, depth);
+    }
     return (
       <ul class="hwc-tabs-list" data-depth={depth}>
-        {workspace.tabs.map((tab) => renderTabs(tab, depth))}
+        {entries.map((entry) =>
+          entry.kind === "tab" ? (
+            renderTabs(entry.tab, depth)
+          ) : (
+            <li class="hwc-tab-block" key={entry.panes[0]?.id}>
+              {renderPanes(entry.panes, depth)}
+            </li>
+          ),
+        )}
       </ul>
     );
   }

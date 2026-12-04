@@ -35,7 +35,7 @@ function defaultModelApp(
   store.setChatSource("w1:p2", { agent: "pi", path: otherSessionPath });
   const { app } = createTestApp({
     store,
-    panes: { split: async () => ({ paneId: "w1:p2" }) },
+    panes: { createTab: async () => ({ paneId: "w1:p2" }) },
     chat: options.chat,
     loadPiDefaults:
       options.load ??
@@ -55,7 +55,7 @@ test("a pi pane launched with its default model is resolved when the chat is sho
     },
   });
 
-  expect((await post(app, "/api/panes/w1:p1/split", { agent: "pi" })).status).toBe(200);
+  expect((await post(app, "/api/panes/w1:p1/create-tab", { agent: "pi" })).status).toBe(200);
 
   const response = await app.request("/api/panes/w1:p2/default-model");
   expect(response.status).toBe(200);
@@ -76,7 +76,7 @@ test("a model chosen at launch is not replaced by the CLI default", async () => 
   };
   const { app: withModels } = createTestApp({
     store: createFakeStore(twoChatPanesState),
-    panes: { split: async () => ({ paneId: "w1:p2" }) },
+    panes: { createTab: async () => ({ paneId: "w1:p2" }) },
     models,
     loadPiDefaults: async (directory) => {
       directories.push(directory);
@@ -86,7 +86,7 @@ test("a model chosen at launch is not replaced by the CLI default", async () => 
 
   expect(
     (
-      await post(withModels, "/api/panes/w1:p1/split", {
+      await post(withModels, "/api/panes/w1:p1/create-tab", {
         agent: "pi",
         model: { provider: "example", id: "beam" },
       })
@@ -148,7 +148,7 @@ test("recording a model drops the resolved default so the next empty conversatio
     },
   });
 
-  expect((await post(app, "/api/panes/w1:p1/split", { agent: "pi" })).status).toBe(200);
+  expect((await post(app, "/api/panes/w1:p1/create-tab", { agent: "pi" })).status).toBe(200);
   expect(await (await app.request("/api/panes/w1:p2/default-model")).json()).toEqual({
     model: "beam",
     effort: "high",
@@ -172,7 +172,7 @@ test("a failed default lookup does not invent a model and does not fail the laun
     },
   });
 
-  expect((await post(app, "/api/panes/w1:p1/split", { agent: "pi" })).status).toBe(200);
+  expect((await post(app, "/api/panes/w1:p1/create-tab", { agent: "pi" })).status).toBe(200);
   const response = await app.request("/api/panes/w1:p2/default-model");
   expect(response.status).toBe(502);
   expect(await response.json()).toEqual({ error: "default_model_unavailable" });
@@ -192,7 +192,7 @@ test("the default model endpoint rejects a missing pane and a missing state", as
 
 test("closing the pane drops the remembered default", async () => {
   const app = defaultModelApp();
-  expect((await post(app, "/api/panes/w1:p1/split", { agent: "pi" })).status).toBe(200);
+  expect((await post(app, "/api/panes/w1:p1/create-tab", { agent: "pi" })).status).toBe(200);
   expect(await (await app.request("/api/panes/w1:p2/default-model")).json()).toEqual({
     model: "beam",
     effort: "high",
@@ -229,7 +229,7 @@ test("a delayed default from a previous launch cannot replace the new launch", a
   const { app } = createTestApp({
     store,
     panes: {
-      split: async () => ({ paneId: "w1:p2" }),
+      createTab: async () => ({ paneId: "w1:p2" }),
       startAgent: async () => {
         store.push(twoChatPanesState, true);
       },
@@ -241,7 +241,7 @@ test("a delayed default from a previous launch cannot replace the new launch", a
   });
 
   // 1 回目の既定起動と、その既定値の解決を始める。
-  expect((await post(app, "/api/panes/w1:p1/split", { agent: "pi" })).status).toBe(200);
+  expect((await post(app, "/api/panes/w1:p1/create-tab", { agent: "pi" })).status).toBe(200);
   const previous = app.request("/api/panes/w1:p2/default-model");
   await waitFor(() => loads === 1);
 

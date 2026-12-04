@@ -17,11 +17,20 @@ const APPROVE = "> 1. Yes, run command";
 const APPROVE_PLAIN = "1. Yes, run command";
 const DENY = "4. No, cancel";
 const REQUEST = "Requesting permission for:";
-const FOOTER = /^↑\/↓ Navigate\b/;
-const CANCEL = /^esc to cancel\b/;
+const FOOTER = "↑/↓ Navigate";
+const CANCEL = "esc to cancel";
 // フッターと status line の後に出る行の上限。これを超えて出力が続くなら、承諾済みの画面が
 // 残っているだけか、別のプロンプトを読んでいる。
 const MAX_LINES_BELOW_STATUS = 2;
+// agy の status line 右側（`mode · model · effort` と任意の `· N task(s) · /tasks`）。
+const AGY_STATUS_COMPLETE =
+  /^[^\s·]+ · [^·]+ · (?:low|medium|high|xhigh|max)(?: · \d+ task\(s\) · \/tasks)?$/;
+const AGY_STATUS_WITH_TASKS =
+  /^[^\s·]+ · [^·]+ · (?:low|medium|high|xhigh|max) · \d+ task\(s\) · \/tasks$/;
+const AGY_STATUS_TASK_PREFIX =
+  /^[^\s·]+ · [^·]+ · (?:low|medium|high|xhigh|max) ·(?: \d+(?: task\(s\)(?: ·)?)?)?$/;
+const AGY_STATUS_BASE_PREFIX = /^[^\s·]+(?: ·(?: [^·]+(?: ·)?)?)?$/;
+const MAX_AGY_STATUS_WRAP_LINES = 6;
 
 // Codex の承認（permission prompt）の画面（docs/adr/codex-integration.md）。2 番の
 // 「今後は確認しない」はコマンドのパスが入って折り返されるので、行頭と末尾の形だけを読む。
@@ -29,10 +38,11 @@ const CODEX_TITLE = "Would you like to run the following command?";
 const CODEX_APPROVE = "› 1. Yes, proceed (y)";
 const CODEX_APPROVE_PLAIN = "1. Yes, proceed (y)";
 const CODEX_ALWAYS_HEAD = "2. Yes, and don't ask again for commands that start with";
+const CODEX_ALWAYS_PREFIX = "2. Yes, and don't ask again";
 const CODEX_ALWAYS_END = "` (p)";
 const CODEX_DENY = "3. No, and tell Codex what to do differently (esc)";
 const CODEX_FOOTER = "Press enter to confirm or esc to cancel";
-const CODEX_REASON = "Reason: ";
+const CODEX_REASON = "Reason:";
 
 // 承認を送ってから画面が変わるまでの読み間隔と、待つ上限。コマンドの実行が始まれば
 // ダイアログは消えるが、描き直しの途中で読むことがあるので少しだけ待つ。
@@ -50,39 +60,212 @@ export type PermissionPrompt = {
   key: string;
 };
 
+type LineSpan = { start: number; end: number };
+type NonEmptyLine = { line: string; index: number };
+
+// 端末幅で折り返された固定文言を、行数に依存せず 1 行として比べる。
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function nonEmptyLines(raw: readonly string[]): NonEmptyLine[] {
+  return raw
+    .map((line) => line.trim())
+    .map((line, index) => ({ line, index }))
+    .filter((entry) => entry.line !== "");
+}
+
+function isPartialSpan(lines: readonly string[], target: string): boolean {
+  if (lines.length === 0) return false;
+  const joined = oneLine(lines.join(" "));
+  if (joined === "" || joined === target) return false;
+  return target.startsWith(`${joined} `) || (joined.includes(" ") && target.startsWith(joined));
+}
+
+function agyStatusRest(entries: readonly NonEmptyLine[], status: LineSpan): string {
+  return oneLine(
+    entries
+      .slice(status.start, status.end + 1)
+      .map((entry) => entry.line)
+      .join(" "),
+  )
+    .slice(CANCEL.length)
+    .trim();
+}
+
+// `esc to cancel` に続く status line 右側の折り返し終端を探す。`mode · model · effort` と
+// 任意の `· N task(s) · /tasks` だけを続きとして認め、箇条書きなどの後続出力は取り込まない。
+function scanAgyStatus(
+  entries: readonly NonEmptyLine[],
+  status: LineSpan,
+): { end: number; partial: boolean } {
+  let joined = agyStatusRest(entries, status);
+  let end = status.end;
+  let partial = false;
+  if (AGY_STATUS_WITH_TASKS.test(joined)) return { end, partial };
+  const limit = Math.min(entries.length - 1, status.end + MAX_AGY_STATUS_WRAP_LINES);
+  for (let index = status.end + 1; index <= limit; index += 1) {
+    if (entries[index]!.index !== entries[index - 1]!.index + 1) break;
+    const part = oneLine(entries[index]!.line);
+    const next = joined === "" ? part : `${joined} ${part}`;
+    if (AGY_STATUS_COMPLETE.test(next)) {
+      joined = next;
+      end = index;
+      partial = false;
+      if (AGY_STATUS_WITH_TASKS.test(next)) break;
+      continue;
+    }
+    if (AGY_STATUS_TASK_PREFIX.test(next)) {
+      joined = next;
+      partial = index === entries.length - 1;
+      continue;
+    }
+    if (AGY_STATUS_COMPLETE.test(joined)) break;
+    if (!AGY_STATUS_BASE_PREFIX.test(next)) break;
+    if (index - status.end >= 2 && !next.includes("·")) break;
+    joined = next;
+    partial = next.includes("·") && index === entries.length - 1;
+  }
+  return { end, partial: partial && entries.length - 1 <= limit };
+}
+
+function matchSpanAt(lines: readonly string[], start: number, target: string): LineSpan | null {
+  let joined = "";
+  for (let end = start; end < lines.length; end += 1) {
+    const part = oneLine(lines[end]!);
+    if (part === "") return null;
+    joined = joined === "" ? part : `${joined} ${part}`;
+    if (joined === target) return { start, end };
+    if (!target.startsWith(`${joined} `)) return null;
+  }
+  return null;
+}
+
+function matchSpanEndingAt(lines: readonly string[], end: number, target: string): LineSpan | null {
+  let joined = "";
+  for (let start = end; start >= 0; start -= 1) {
+    const part = oneLine(lines[start]!);
+    if (part === "") return null;
+    joined = joined === "" ? part : `${part} ${joined}`;
+    if (joined === target) return { start, end };
+    if (!target.endsWith(` ${joined}`)) return null;
+  }
+  return null;
+}
+
+function findFirstSpan(
+  lines: readonly string[],
+  target: string,
+  minStart = 0,
+  maxEnd = lines.length - 1,
+): LineSpan | null {
+  for (let start = minStart; start <= maxEnd; start += 1) {
+    const span = matchSpanAt(lines, start, target);
+    if (span !== null && span.end <= maxEnd) return span;
+  }
+  return null;
+}
+
+function findLastSpan(
+  lines: readonly string[],
+  target: string,
+  maxEnd = lines.length - 1,
+  minStart = 0,
+): LineSpan | null {
+  for (let start = maxEnd; start >= minStart; start -= 1) {
+    const span = matchSpanAt(lines, start, target);
+    if (span !== null && span.end <= maxEnd) return span;
+  }
+  return null;
+}
+
+// 後ろに続きが並ぶ固定語（フッター・status line）を、折り返しをまたいで単語境界まで照合する。
+function matchPrefixSpanAt(
+  lines: readonly string[],
+  start: number,
+  prefix: string,
+): LineSpan | null {
+  let joined = "";
+  for (let end = start; end < lines.length; end += 1) {
+    const part = oneLine(lines[end]!);
+    if (part === "") return null;
+    joined = joined === "" ? part : `${joined} ${part}`;
+    if (
+      joined === prefix ||
+      (joined.startsWith(prefix) && /^\W/.test(joined.slice(prefix.length)))
+    ) {
+      return { start, end };
+    }
+    if (!prefix.startsWith(`${joined} `)) return null;
+  }
+  return null;
+}
+
+function findFirstPrefixSpan(
+  lines: readonly string[],
+  prefix: string,
+  minStart = 0,
+  maxEnd = lines.length - 1,
+): LineSpan | null {
+  for (let start = minStart; start <= maxEnd; start += 1) {
+    const span = matchPrefixSpanAt(lines, start, prefix);
+    if (span !== null && span.end <= maxEnd) return span;
+  }
+  return null;
+}
+
+function findLastPrefixSpan(
+  lines: readonly string[],
+  prefix: string,
+  maxEnd = lines.length - 1,
+  minStart = 0,
+): LineSpan | null {
+  for (let start = maxEnd; start >= minStart; start -= 1) {
+    const span = matchPrefixSpanAt(lines, start, prefix);
+    if (span !== null && span.end <= maxEnd) return span;
+  }
+  return null;
+}
+
+function startsNumberedItem(line: string, num: "2" | "3"): boolean {
+  return line === `${num}.` || line.startsWith(`${num}. `);
+}
+
 // 端末に出ている承認のダイアログを読む。`> 1. Yes, run command` にカーソルがあるときだけ
 // 承認として読む（Enter が選ぶのはカーソルのある項目で、2 番以降では別の意味になる）。
 export function parseAgyPermissionPrompt(text: string): PermissionPrompt | null {
   const raw = text.split(/\r?\n/);
-  const entries = raw
-    .map((line) => line.trim())
-    .map((line, index) => ({ line, index }))
-    .filter((entry) => entry.line !== "");
+  const entries = nonEmptyLines(raw);
   const lines = entries.map((entry) => entry.line);
-  const title = lines.lastIndexOf(TITLE);
-  if (title === -1) return null;
-  if (lines[title + 1] !== APPROVE) return null;
+  const title = findLastSpan(lines, TITLE);
+  if (title === null) return null;
+  const approve = matchSpanAt(lines, title.end + 1, APPROVE);
+  if (approve === null) return null;
 
-  const deny = lines.findIndex((line, index) => index > title && line === DENY);
-  if (deny === -1) return null;
+  const deny = findFirstSpan(lines, DENY, approve.end + 1);
+  if (deny === null) return null;
   // 2 番（この会話では常に許可）と 3 番（settings へ保存）は、コマンドのパスが入って
   // 折り返される。行頭だけを確かめ、位置は固定しない。
-  if (!lines.slice(title + 1, deny).some((line) => line.startsWith("2. "))) return null;
-  if (!lines.slice(title + 1, deny).some((line) => line.startsWith("3. "))) return null;
+  const middle = lines.slice(approve.end + 1, deny.start);
+  if (!middle.some((line) => startsNumberedItem(line, "2"))) return null;
+  if (!middle.some((line) => startsNumberedItem(line, "3"))) return null;
 
-  const footer = lines.findIndex((line, index) => index > deny && FOOTER.test(line));
-  if (footer === -1) return null;
-  const status = lines.findIndex((line, index) => index > footer && CANCEL.test(line));
-  if (status === -1) return null;
-  if (lines.length - status - 1 > MAX_LINES_BELOW_STATUS) return null;
+  const footer = findFirstPrefixSpan(lines, FOOTER, deny.end + 1);
+  if (footer === null) return null;
+  const status = findFirstPrefixSpan(lines, CANCEL, footer.end + 1);
+  if (status === null) return null;
+  const statusTail = scanAgyStatus(entries, status);
+  if (lines.length - statusTail.end - 1 > MAX_LINES_BELOW_STATUS) return null;
 
-  const request = lines.findLastIndex((line, index) => index < title && line === REQUEST);
-  if (request === -1) return null;
-  const command = flatText(lines.slice(request + 1, title).join(" "));
+  const request = findLastSpan(lines, REQUEST, title.start - 1);
+  if (request === null) return null;
+  const command = flatText(lines.slice(request.end + 1, title.start).join(" "));
   if (command === "") return null;
-  // 同じ描画かは、trim する前の行で比べる。コマンド本文の行頭の空白や空行を落とすと、
-  // 意味の違うコマンドが同じ key になってしまう。
-  const key = raw.slice(entries[request]!.index, entries[status]!.index + 1).join("\n");
+  // 同じ描画かは、trim する前の行で比べる。status line の折り返し続きも含めて照合し、
+  // 行頭の空白や空行・折り返し位置の変化を同じ key にしない。
+  const key = raw
+    .slice(entries[request.start]!.index, entries[lines.length - 1]!.index + 1)
+    .join("\n");
   return { command, reason: null, key };
 }
 
@@ -90,54 +273,72 @@ export function parseAgyPermissionPrompt(text: string): PermissionPrompt | null 
 // コマンド本文に同じ文言が入っていても選択肢とみなさない。1 番以外の位置では読まない。
 export function parseCodexPermissionPrompt(text: string): PermissionPrompt | null {
   const raw = text.split(/\r?\n/);
-  const entries = raw
-    .map((line) => line.trim())
-    .map((line, index) => ({ line, index }))
-    .filter((entry) => entry.line !== "");
+  const entries = nonEmptyLines(raw);
   const lines = entries.map((entry) => entry.line);
 
   // フッターの下に出力が続くなら、回答済みのダイアログが会話に残っているだけ。
-  const footer = lines.lastIndexOf(CODEX_FOOTER);
-  if (footer === -1 || footer !== lines.length - 1) return null;
-  const deny = footer - 1;
-  if (lines[deny] !== CODEX_DENY) return null;
+  const footer = matchSpanEndingAt(lines, lines.length - 1, CODEX_FOOTER);
+  if (footer === null) return null;
+  const deny = matchSpanEndingAt(lines, footer.start - 1, CODEX_DENY);
+  if (deny === null) return null;
 
   // 実メニューの 1 番は 2 番の選択肢の直前にある。コマンド本文に同じ行があっても、
   // 後ろから探した最後の候補だけを読む。カーソルが 2 番以降ならここで弾かれる。
-  const approve = lines.findLastIndex(
-    (line, index) => index < deny && (line === CODEX_APPROVE || line === CODEX_APPROVE_PLAIN),
-  );
-  if (approve === -1 || lines[approve] !== CODEX_APPROVE) return null;
+  const approve = findLastSpan(lines, CODEX_APPROVE, deny.start - 1);
+  const approvePlain = findLastSpan(lines, CODEX_APPROVE_PLAIN, deny.start - 1);
+  if (approve === null) return null;
+  if (approvePlain !== null && approvePlain.start > approve.start) return null;
 
   // 2 番はコマンドのパスで折り返され得る。選択肢の並びと末尾の形だけを確かめる。
-  const always = lines.slice(approve + 1, deny).join(" ");
+  const always = oneLine(lines.slice(approve.end + 1, deny.start).join(" "));
   if (!always.startsWith("2. ") || !always.includes(CODEX_ALWAYS_HEAD)) return null;
   if (!always.endsWith(CODEX_ALWAYS_END)) return null;
 
-  const title = lines.lastIndexOf(CODEX_TITLE, approve - 1);
-  if (title === -1) return null;
-  const dollar = lines.findLastIndex(
-    (line, index) => index > title && index < approve && line.startsWith("$ "),
-  );
-  if (dollar <= title) return null;
+  const title = findLastSpan(lines, CODEX_TITLE, approve.start - 1);
+  if (title === null) return null;
+  const dollarWithSpace: number[] = [];
+  const standaloneDollar: number[] = [];
+  for (let index = title.end + 1; index < approve.start; index += 1) {
+    const line = lines[index]!;
+    if (line.startsWith("$ ")) dollarWithSpace.push(index);
+    else if (line === "$") standaloneDollar.push(index);
+  }
+  let dollar = -1;
+  if (dollarWithSpace.length > 0) {
+    const candidate = dollarWithSpace.at(-1)!;
+    // 先行する単独 `$` が折り返し開始マーカーの可能性があるなら、本文と誤認せず端末へ倒す。
+    if (standaloneDollar.some((index) => index < candidate)) return null;
+    dollar = candidate;
+  } else if (standaloneDollar.length === 1) {
+    const candidate = standaloneDollar[0]!;
+    // 折り返された `$` は直後の生行にコマンド本体が続く。
+    const next = entries[candidate + 1];
+    if (next !== undefined && next.index === entries[candidate]!.index + 1) {
+      dollar = candidate;
+    }
+  }
+  if (dollar <= title.end) return null;
   const command = flatText(
-    [lines[dollar]!.slice(2), ...lines.slice(dollar + 1, approve)].join(" "),
+    [lines[dollar]!.slice(1).trim(), ...lines.slice(dollar + 1, approve.start)].join(" "),
   );
   if (command === "") return null;
 
   const reasonLine = lines.findIndex(
-    (line, index) => index > title && index < dollar && line.startsWith(CODEX_REASON),
+    (line, index) =>
+      index > title.end &&
+      index < dollar &&
+      (line === CODEX_REASON || line.startsWith(`${CODEX_REASON} `)),
   );
   const reason =
     reasonLine === -1
       ? null
       : flatText(
           [
-            lines[reasonLine]!.slice(CODEX_REASON.length),
+            lines[reasonLine]!.slice(CODEX_REASON.length).trim(),
             ...lines.slice(reasonLine + 1, dollar),
           ].join(" "),
         ) || null;
-  const key = raw.slice(entries[title]!.index, entries[footer]!.index + 1).join("\n");
+  const key = raw.slice(entries[title.start]!.index, entries[footer.end]!.index + 1).join("\n");
   return { command, reason, key };
 }
 
@@ -167,46 +368,68 @@ function optionText(line: string): string {
 // メニューの末尾は、選択肢の行のうち最後のもの。コマンド本文に同じ行があっても、実メニュー
 // の選択肢の方が後ろにあるので、本文の行は使わない。
 function looksLikePermission(agent: PermissionAgent, text: string): boolean {
-  const lines = text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line !== "");
+  const entries = nonEmptyLines(text.split(/\r?\n/));
+  const lines = entries.map((entry) => entry.line);
   const options = lines.map(optionText);
   if (agent === "agy") {
-    const title = lines.lastIndexOf(TITLE);
-    if (title === -1) return false;
-    const tail = options.findLastIndex(
+    const title = findLastSpan(lines, TITLE);
+    if (title === null) return false;
+    const min = title.end + 1;
+    const numbered = options.findLastIndex(
       (line, index) =>
-        index > title &&
-        (line === APPROVE_PLAIN ||
-          line === DENY ||
-          line.startsWith("2. ") ||
-          line.startsWith("3. ")),
+        index >= min && (startsNumberedItem(line, "2") || startsNumberedItem(line, "3")),
+    );
+    const tail = Math.max(
+      findLastSpan(options, APPROVE_PLAIN, options.length - 1, min)?.end ?? -1,
+      findLastSpan(options, DENY, options.length - 1, min)?.end ?? -1,
+      numbered,
     );
     if (tail === -1) return false;
-    const status = lines.findIndex((line, index) => index > tail && CANCEL.test(line));
-    if (status !== -1) return lines.length - status - 1 <= MAX_LINES_BELOW_STATUS;
-    // status line が欠けた部分描画。選択肢かフッターが画面の末尾にある。
-    const last = lines.at(-1) ?? "";
-    return tail === lines.length - 1 || FOOTER.test(last) || CANCEL.test(last);
+    const status = findFirstPrefixSpan(lines, CANCEL, tail + 1);
+    if (status !== null) {
+      const statusTail = scanAgyStatus(entries, status);
+      return lines.length - statusTail.end - 1 <= MAX_LINES_BELOW_STATUS || statusTail.partial;
+    }
+    // status line が欠けた部分描画。選択肢・フッター・未完の status line が画面の末尾にある。
+    if (tail === lines.length - 1) return true;
+    if (isPartialSpan(options.slice(tail + 1), DENY)) return true;
+    const footer = findFirstPrefixSpan(lines, FOOTER, tail + 1);
+    if (footer !== null) {
+      return (
+        lines.length - footer.end - 1 <= MAX_LINES_BELOW_STATUS ||
+        isPartialSpan(lines.slice(footer.end + 1), CANCEL)
+      );
+    }
+    return (
+      isPartialSpan(lines.slice(tail + 1), FOOTER) || isPartialSpan(lines.slice(tail + 1), CANCEL)
+    );
   }
-  const title = lines.lastIndexOf(CODEX_TITLE);
-  if (title === -1) return false;
-  const tail = options.findLastIndex(
+  const title = findLastSpan(lines, CODEX_TITLE);
+  if (title === null) return false;
+  const min = title.end + 1;
+  const alwaysEnd = options.findLastIndex(
     (line, index) =>
-      index > title &&
-      (line === CODEX_APPROVE_PLAIN ||
-        line === CODEX_DENY ||
-        line.startsWith("2. Yes, and don't ask again") ||
-        line.endsWith(CODEX_ALWAYS_END)),
+      index >= min &&
+      (line.endsWith(CODEX_ALWAYS_END) ||
+        (index > min && oneLine(`${options[index - 1]!} ${line}`).endsWith(CODEX_ALWAYS_END))),
+  );
+  const tail = Math.max(
+    findLastSpan(options, CODEX_APPROVE_PLAIN, options.length - 1, min)?.end ?? -1,
+    findLastSpan(options, CODEX_DENY, options.length - 1, min)?.end ?? -1,
+    findLastPrefixSpan(options, CODEX_ALWAYS_PREFIX, options.length - 1, min)?.end ?? -1,
+    alwaysEnd,
   );
   if (tail === -1) return false;
   // コマンド本文にあるフッターを、実メニューのフッターと誤認しない。実メニューの選択肢より
   // 後ろのフッターだけを見る。
-  const footer = lines.findIndex((line, index) => index > tail && line === CODEX_FOOTER);
-  if (footer !== -1) return footer === lines.length - 1;
-  // フッターが欠けた部分描画。実メニューの選択肢が画面の末尾にある。
-  return tail === lines.length - 1;
+  const footer = findFirstSpan(lines, CODEX_FOOTER, tail + 1);
+  if (footer !== null) return footer.end === lines.length - 1;
+  // フッターや末尾選択肢が途中で切れた部分描画は消失とみなさない。
+  return (
+    tail === lines.length - 1 ||
+    isPartialSpan(lines.slice(tail + 1), CODEX_FOOTER) ||
+    isPartialSpan(options.slice(tail + 1), CODEX_DENY)
+  );
 }
 
 function parsePermission(agent: PermissionAgent, text: string): PermissionPrompt | null {

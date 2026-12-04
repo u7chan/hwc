@@ -9,7 +9,7 @@ import {
   supportsModelSelection,
 } from "../../shared/agents";
 import { READ_SOURCES, type ReadOptions, type ReadSource } from "../herdr/panes";
-import type { SplitRequest, StartRequest } from "../create-pane";
+import type { CreateTabRequest, StartRequest } from "../create-pane";
 
 // Herdr の `lines` は uint32。上限を超える値は Herdr 側で弾かれるので、こちらで 400 にする。
 const MAX_LINES = 4_294_967_295;
@@ -33,7 +33,7 @@ function parsePaneName(record: Record<string, unknown>): Parsed<string | null> {
   return { ok: true, value: name === "" ? null : name };
 }
 
-export function parseSplitBody(body: unknown): Parsed<SplitRequest> {
+export function parseCreateTabBody(body: unknown): Parsed<CreateTabRequest> {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
     return { ok: false, status: 400, error: "body must be an object" };
   }

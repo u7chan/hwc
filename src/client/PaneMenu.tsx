@@ -10,7 +10,6 @@ const CLEAR_FAILED_NOTICE = "出力をクリアできませんでした。もう
 type PaneMenuProps = {
   pane: PaneState;
   workspacePath: string | null;
-  full: boolean;
   closeAction: ReturnType<typeof paneCloseAction>;
   onCreate: () => void;
   onRename: () => void;
@@ -88,17 +87,10 @@ export function PaneMenu(props: PaneMenuProps) {
           ) : null}
         </>
       ) : null}
-      <button
-        type="button"
-        role="menuitem"
-        class="hwc-menu-item"
-        disabled={props.full}
-        onClick={props.onCreate}
-      >
+      <button type="button" role="menuitem" class="hwc-menu-item" onClick={props.onCreate}>
         <PlusIcon size={14} />
         新しいペイン
       </button>
-      {props.full ? <p class="hwc-menu-note">このタブは 4 ペインまで</p> : null}
       <hr class="hwc-menu-separator" />
       <button
         type="button"

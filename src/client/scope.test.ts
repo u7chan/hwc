@@ -320,10 +320,20 @@ test("a group carries the tab of each row and the counts of what it shows", () =
   expect(group?.counts).toEqual({ blocked: 1, working: 1, done: 1 });
 });
 
-test("the tab name is added only when the workspace has more than one tab", () => {
-  // 1 タブの既定名「1」は、どの行でも同じなので出さない。
-  expect(showsTabName(workspace("w1", [pane("w1:p1", "pi", "working")]))).toBe(false);
-  expect(showsTabName(workspace("w1", [pane("w1:p1", "pi", "working")], 2))).toBe(true);
+test("the tab name is added only when the workspace has multiple tabs and the tab holds multiple panes", () => {
+  // 1 タブだけのスペースでは既定名「1」を出さない。
+  const singleTab = workspace("w1", [
+    pane("w1:p1", "pi", "working"),
+    pane("w1:p2", "codex", "idle"),
+  ]);
+  expect(showsTabName(singleTab, singleTab.tabs[0]!)).toBe(false);
+  // 複数タブでも 1 ペインだけのタブはタブ名を省き、複数ペインあるタブだけ添える。
+  const mixed = tabsWorkspace("w1", [
+    [pane("w1:p1", "pi", "working"), pane("w1:p2", "codex", "idle")],
+    [pane("w1:p3", "agy", "idle")],
+  ]);
+  expect(showsTabName(mixed, mixed.tabs[0]!)).toBe(true);
+  expect(showsTabName(mixed, mixed.tabs[1]!)).toBe(false);
 });
 
 test("a space with only shells makes no group", () => {

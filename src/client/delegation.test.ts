@@ -128,13 +128,16 @@ test("a leaf counts as visible through a non-active tab", () => {
   ]);
 });
 
-test("a pane found in another Herdr tab is not opened", () => {
+test("a pane found in another Herdr tab of the same workspace opens beside the visible pane", () => {
   const before = stateWith([[pane("w1:p1", "pi")]]);
   const after = stateWith([[pane("w1:p1", "pi")], [pane("w1:p9", "pi")]]);
   const split = view(leaf(["w1:p1"]));
   const result = applyDelegation(after, split, newAgentPanes(after, allAgentPaneIds(before)));
-  expect(result?.split).toBe(split);
-  expect(result?.outside.map((item) => item.pane.id)).toEqual(["w1:p9"]);
+  expect(result?.outside).toEqual([]);
+  expect(result?.entering).toBe("w1:p9");
+  expect(plainNode(result?.split.layout ?? null)).toEqual(
+    plainNode(row(leaf(["w1:p1"]), leaf(["w1:p9"]))),
+  );
   expect(tabOfPane(after, "w1:p9")?.id).toBe("w1:t2");
 });
 

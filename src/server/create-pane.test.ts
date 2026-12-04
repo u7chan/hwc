@@ -1,23 +1,14 @@
 import { expect, mock, test } from "bun:test";
 import { createPane, startAgentInPane } from "./create-pane";
-import type { AgentStartOptions, LayoutOptions, RenameOptions, SplitOptions } from "./herdr/panes";
+import type { AgentStartOptions, CreateTabOptions, RenameOptions } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
 
 function createFakePanes() {
   const calls: string[] = [];
   const panes = {
     directory: mock(async (_options: { paneId: string }) => "/project"),
-    layout: mock(async (_options: LayoutOptions) => {
-      calls.push("layout");
-      return {
-        cells: [
-          { paneId: "w1:p1", width: 100, height: 47 },
-          { paneId: "w1:p2", width: 160, height: 47 },
-        ],
-      };
-    }),
-    split: mock(async (_options: SplitOptions) => {
-      calls.push("split");
+    createTab: mock(async (_options: CreateTabOptions) => {
+      calls.push("createTab");
       return { paneId: "w1:p3" };
     }),
     startAgent: mock(async (_options: AgentStartOptions) => {
@@ -30,14 +21,13 @@ function createFakePanes() {
   return { panes, calls };
 }
 
-test("creates the pane before starting the agent and applying its display name", async () => {
+test("creates the tab before starting the agent and applying its display name", async () => {
   const { panes, calls } = createFakePanes();
-  const result = await createPane(panes, "w1:p1", { name: "実装", agent: "pi" });
+  const result = await createPane(panes, "w1", { name: "実装", agent: "pi" });
 
   expect(result).toEqual({ ok: true, paneId: "w1:p3" });
-  expect(calls).toEqual(["layout", "split", "start", "rename"]);
-  expect(panes.layout).toHaveBeenCalledWith({ paneId: "w1:p1" });
-  expect(panes.split).toHaveBeenCalledWith({ paneId: "w1:p2", direction: "right", ratio: 0.5 });
+  expect(calls).toEqual(["createTab", "start", "rename"]);
+  expect(panes.createTab).toHaveBeenCalledWith({ workspaceId: "w1" });
   expect(panes.startAgent).toHaveBeenCalledWith({
     paneId: "w1:p3",
     kind: "pi",
@@ -46,12 +36,12 @@ test("creates the pane before starting the agent and applying its display name",
   expect(panes.rename).toHaveBeenCalledWith({ paneId: "w1:p3", label: "実装" });
 });
 
-test("an unnamed shell needs only the layout and split requests", async () => {
+test("an unnamed shell needs only the tab creation request", async () => {
   const { panes, calls } = createFakePanes();
-  const result = await createPane(panes, "w1:p1", { name: null, agent: null });
+  const result = await createPane(panes, "w1", { name: null, agent: null });
 
   expect(result).toEqual({ ok: true, paneId: "w1:p3" });
-  expect(calls).toEqual(["layout", "split"]);
+  expect(calls).toEqual(["createTab"]);
   expect(panes.directory).not.toHaveBeenCalled();
 });
 
@@ -143,45 +133,22 @@ test.each(["pi", "claude", "codex", "opencode"] as const)(
 
 test("a named shell is renamed without starting an agent", async () => {
   const { panes, calls } = createFakePanes();
-  const result = await createPane(panes, "w1:p1", { name: "ログ", agent: null });
+  const result = await createPane(panes, "w1", { name: "ログ", agent: null });
 
   expect(result).toEqual({ ok: true, paneId: "w1:p3" });
-  expect(calls).toEqual(["layout", "split", "rename"]);
+  expect(calls).toEqual(["createTab", "rename"]);
   expect(panes.rename).toHaveBeenCalledWith({ paneId: "w1:p3", label: "ログ" });
 });
 
-test.each([0, 4])("a layout with %i cells cannot create another pane", async (count) => {
+test("a createTab failure is propagated before starting or renaming anything", async () => {
   const { panes } = createFakePanes();
-  panes.layout.mockResolvedValue({
-    cells: Array.from({ length: count }, (_, index) => ({
-      paneId: `w1:p${index + 1}`,
-      width: 60,
-      height: 47,
-    })),
-  });
+  const failure = new HerdrError("workspace_not_found", "workspace is gone");
+  panes.createTab.mockRejectedValue(failure);
 
-  expect(await createPane(panes, "w1:p1", { name: "実装", agent: "pi" })).toEqual({
-    ok: false,
-    error: "pane_limit",
-  });
-  expect(panes.split).not.toHaveBeenCalled();
+  await expect(createPane(panes, "w1", { name: "実装", agent: "pi" })).rejects.toBe(failure);
   expect(panes.startAgent).not.toHaveBeenCalled();
   expect(panes.rename).not.toHaveBeenCalled();
 });
-
-test.each(["layout", "split"] as const)(
-  "a %s failure is propagated before starting or renaming anything",
-  async (operation) => {
-    const { panes } = createFakePanes();
-    const failure = new HerdrError("pane_not_found", "pane is gone");
-    panes[operation].mockRejectedValue(failure);
-
-    await expect(createPane(panes, "w1:p1", { name: "実装", agent: "pi" })).rejects.toBe(failure);
-    if (operation === "layout") expect(panes.split).not.toHaveBeenCalled();
-    expect(panes.startAgent).not.toHaveBeenCalled();
-    expect(panes.rename).not.toHaveBeenCalled();
-  },
-);
 
 test("an agent waiting at its startup prompt is still a successful creation", async () => {
   const { panes } = createFakePanes();
@@ -205,7 +172,7 @@ test.each([null, "実装"])(
       error: "agent_start_failed",
       paneId: "w1:p3",
     });
-    expect(panes.split).toHaveBeenCalledTimes(1);
+    expect(panes.createTab).toHaveBeenCalledTimes(1);
     expect(panes.startAgent).toHaveBeenCalledTimes(1);
     if (name === null) expect(panes.rename).not.toHaveBeenCalled();
     else expect(panes.rename).toHaveBeenCalledWith({ paneId: "w1:p3", label: name });
@@ -221,7 +188,7 @@ test("a rename failure reports the new pane without retrying the creation", asyn
     error: "pane_rename_failed",
     paneId: "w1:p3",
   });
-  expect(panes.split).toHaveBeenCalledTimes(1);
+  expect(panes.createTab).toHaveBeenCalledTimes(1);
   expect(panes.startAgent).toHaveBeenCalledTimes(1);
   expect(panes.rename).toHaveBeenCalledTimes(1);
 });
@@ -371,7 +338,7 @@ test("a pi launch with no model is remembered before the agent can appear", asyn
 
   // 起動後に置くと、名前の付け直しを待つ間の最初の会話取得が預かりより先に届く。
   expect(defaults.calls).toEqual(["remember w1:p3"]);
-  expect(calls).toEqual(["layout", "split", "start", "rename"]);
+  expect(calls).toEqual(["createTab", "start", "rename"]);
 });
 
 test("only pi launches without a model are remembered", async () => {

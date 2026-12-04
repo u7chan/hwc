@@ -125,7 +125,7 @@ export function createApp(options: CreateAppOptions) {
       .post("/api/panes/:id/rename", requireJson, panesHandlers.rename)
       .post("/api/panes/:id/close", requireJson, panesHandlers.close)
       .post("/api/panes/:id/exit", requireJson, panesHandlers.exit)
-      .post("/api/panes/:id/split", requireJson, panesHandlers.split)
+      .post("/api/panes/:id/create-tab", requireJson, panesHandlers.createTab)
       .post("/api/panes/:id/agent", requireJson, panesHandlers.agent)
       .post("/api/panes/:id/retry-handoff", requireJson, panesHandlers.retryHandoff)
       .post("/api/panes/:id/create-space", requireJson, workspacesHandlers.createSpace)

@@ -64,7 +64,7 @@ test("the JSON pane routes expose their media type rejection through RPC", () =>
     | "focus"
     | "close"
     | "exit"
-    | "split"
+    | "create-tab"
     | "confirm-folder-trust";
   type Rejections = {
     [Action in JsonAction]: Extract<
@@ -101,7 +101,9 @@ test("the request builders keep the pane id in a single path segment", () => {
     paneRoutes("clear-output"),
   );
   expect(api.api.panes[":id"].close.$url(paneParam("w1/p2")).pathname).toBe(paneRoutes("close"));
-  expect(api.api.panes[":id"].split.$url(paneParam("w1/p2")).pathname).toBe(paneRoutes("split"));
+  expect(api.api.panes[":id"]["create-tab"].$url(paneParam("w1/p2")).pathname).toBe(
+    paneRoutes("create-tab"),
+  );
 });
 
 test("the input request keeps the pane id and JSON body together", () => {
@@ -236,12 +238,15 @@ test("the created pane id is read from the response", () => {
   expect(toCreatedPane(null)).toBeNull();
 });
 
-test("a create error keeps the pane id only when the split already happened", () => {
+test("a create error keeps the pane id only when the tab was already created", () => {
   expect(toCreateError({ error: "agent_start_failed", paneId: "w1:p3" })).toEqual({
     error: "agent_start_failed",
     paneId: "w1:p3",
   });
-  expect(toCreateError({ error: "pane_limit" })).toEqual({ error: "pane_limit", paneId: null });
+  expect(toCreateError({ error: "pane_not_found" })).toEqual({
+    error: "pane_not_found",
+    paneId: null,
+  });
   expect(toCreateError({ error: "pane_rename_failed", paneId: "w1:p3" })).toEqual({
     error: "pane_rename_failed",
     paneId: "w1:p3",
@@ -254,8 +259,10 @@ test("a create error keeps the pane id only when the split already happened", ()
     paneId: "w1:p3",
   });
   // ペインの作成では、応答に workspaceId が混ざっていても返さない。
-  expect(toCreateError({ error: "pane_limit", workspaceId: "w1", paneId: "w1:p3" })).toEqual({
-    error: "pane_limit",
+  expect(
+    toCreateError({ error: "pane_rename_failed", workspaceId: "w1", paneId: "w1:p3" }),
+  ).toEqual({
+    error: "pane_rename_failed",
     paneId: "w1:p3",
   });
 });
@@ -264,7 +271,7 @@ test("a start error keeps only the codes the BFF can return", () => {
   expect(toStartError({ error: "pane_busy" })).toBe("pane_busy");
   expect(toStartError({ error: "agent_start_failed" })).toBe("agent_start_failed");
   // 起動の失敗と作成の失敗で、通す一覧は違う。
-  expect(toStartError({ error: "pane_limit" })).toBe("failed");
+  expect(toStartError({ error: "pane_rename_failed" })).toBe("failed");
   expect(toStartError({ error: 3 })).toBe("failed");
   expect(toStartError(null)).toBe("failed");
 });

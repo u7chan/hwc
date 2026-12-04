@@ -32,7 +32,7 @@ import {
   shortenPath,
   shortenPaneName,
   shortenSpaceName,
-  soleTab,
+  tabListEntries,
   statusLabel,
   statusTone,
   tabLabel,
@@ -270,11 +270,27 @@ test("agents are counted apart from shells", () => {
   expect(countWorkspaceAgents(singleTab)).toBe(0);
 });
 
-test("a tab row is only worth showing when it gathers more than one tab", () => {
+test("only multi-pane tabs in a multi-tab workspace get a tab row", () => {
   const [multiTab, singleTab] = state.workspaces;
 
-  expect(soleTab(multiTab)).toBeNull();
-  expect(soleTab(singleTab)).toBe(singleTab.tabs[0]);
+  // 複数タブのうち、2 ペインある t1 だけタブ見出しを出し、1 ペインの t2 は直接並べる。
+  expect(tabListEntries(multiTab)).toEqual([
+    { kind: "tab", tab: multiTab.tabs[0] },
+    { kind: "panes", panes: multiTab.tabs[1].panes },
+  ]);
+  // 単一タブはペインが何枚でもタブ見出しを出さない。
+  expect(tabListEntries(singleTab)).toEqual([{ kind: "panes", panes: singleTab.tabs[0].panes }]);
+  // 複数タブがすべて 1 ペインずつなら、タブ見出しを省いて 1 つの並びへまとめる。
+  const onePerTab: WorkspaceState = {
+    ...multiTab,
+    tabs: [
+      { ...multiTab.tabs[0], panes: [multiTab.tabs[0].panes[0]] },
+      { ...multiTab.tabs[1], panes: [multiTab.tabs[1].panes[0]] },
+    ],
+  };
+  expect(tabListEntries(onePerTab)).toEqual([
+    { kind: "panes", panes: [multiTab.tabs[0].panes[0], multiTab.tabs[1].panes[0]] },
+  ]);
 });
 
 test("status maps to a tone and a label", () => {

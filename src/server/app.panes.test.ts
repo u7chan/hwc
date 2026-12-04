@@ -119,7 +119,7 @@ const paneActionCases = [
     body: {},
     guardsPane: true,
   },
-  { action: "split", method: "POST", call: "layout", state, body: {}, guardsPane: true },
+  { action: "create-tab", method: "POST", call: "createTab", state, body: {}, guardsPane: true },
 ] as const;
 
 function requestPaneAction(
@@ -225,7 +225,7 @@ const jsonPaneActions = [
   "rename",
   "close",
   "exit",
-  "split",
+  "create-tab",
   "confirm-folder-trust",
 ] as const;
 
@@ -302,7 +302,7 @@ test.each(["stop", "focus", "close", "exit"])(
   },
 );
 
-test.each(["stop", "clear-output", "focus", "split"])(
+test.each(["stop", "clear-output", "focus", "create-tab"])(
   "POST /api/panes/:id/%s leaves snapshot refresh to Herdr events",
   async (action) => {
     let refreshes = 0;

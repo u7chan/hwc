@@ -38,20 +38,20 @@ import { CreatePaneEffort } from "./CreatePaneEffort";
 import { Segmented } from "./Segmented";
 import type { LaunchIntent } from "./starting";
 
-// 何を作るか。split は paneId のタブを分割する。start は既存のシェルペイン（paneId）で
+// 何を作るか。tab は paneId のスペースに新しいタブを作る。start は既存のシェルペイン（paneId）で
 // 起動し、ペインを作らないので名前と種類の切り替えは出さない。worktree と space は新しい
 // スペースを作り、その root pane で起動する。space の path は paneId のツリーの根からの
 // 相対パス。
 export type CreateTarget =
-  | { kind: "split" }
-  // split と同じく分割し、起動の後に paneId の会話を BFF が送る。シェルは選べない。
+  | { kind: "tab" }
+  // tab と同じく新しいタブを作り、起動の後に paneId の会話を BFF が送る。シェルは選べない。
   | { kind: "handoff" }
   | { kind: "start" }
   | { kind: "worktree"; workspaceId: string }
   | { kind: "space"; path: string };
 
 type CreatePaneProps = {
-  // 分割・起動の対象のペイン。ワークツリーとスペースではモデル一覧の取得元。
+  // 作成・起動の対象のペイン。ワークツリーとスペースではモデル一覧の取得元。
   paneId: string;
   target: CreateTarget;
   // エージェントの起動を頼む内容。シェルだけを作る場合は null。起動そのものは
@@ -63,7 +63,7 @@ type CreatePaneProps = {
 type Mode = "agent" | "shell";
 
 const TITLES: Record<CreateTarget["kind"], string> = {
-  split: "新しいペイン",
+  tab: "新しいペイン",
   handoff: "別のエージェントで続ける",
   start: "エージェントを起動",
   worktree: "新しいワークツリー",
@@ -76,9 +76,7 @@ type FailureView = { message: string; retry: boolean };
 function failureMessage(error: CreatePaneFailure): string {
   switch (error) {
     case "timeout":
-      return "作成できたか確認できませんでした。タブを確認してから、必要ならもう一度お試しください。";
-    case "pane_limit":
-      return "このタブは 4 ペインまでです。";
+      return "作成できたか確認できませんでした。一覧を確認してから、必要ならもう一度お試しください。";
     case "pane_not_found":
       return PANE_NOT_FOUND_NOTICE;
     case "invalid_request":
@@ -375,7 +373,7 @@ export function CreatePane(props: CreatePaneProps) {
                   <span class="hwc-spinner" aria-hidden="true" />
                   {start
                     ? "起動中…"
-                    : (target.kind === "split" || target.kind === "handoff") && mode === "agent"
+                    : (target.kind === "tab" || target.kind === "handoff") && mode === "agent"
                       ? "起動中…"
                       : "作成中…"}
                 </>

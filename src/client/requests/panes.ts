@@ -569,7 +569,6 @@ export function toHandoffResult(value: unknown): HandoffResult {
 export type CreatePaneFailure =
   | "agent_start_failed"
   | "pane_rename_failed"
-  | "pane_limit"
   | "pane_not_found"
   | "invalid_request"
   | "timeout"
@@ -587,12 +586,11 @@ export function toCreatedPane(value: unknown): string | null {
 const CREATE_FAILURES: readonly CreatePaneFailure[] = [
   "agent_start_failed",
   "pane_rename_failed",
-  "pane_limit",
   "pane_not_found",
   "invalid_request",
 ];
 
-// 分割の後に失敗した場合は paneId が付く。ペインが既にあるかをこの値で分ける。
+// タブ作成の後に失敗した場合は paneId が付く。ペインが既にあるかをこの値で分ける。
 export function toCreateError(value: unknown): { error: CreatePaneFailure; paneId: string | null } {
   const { error, paneId } = toCreationFailure(value, CREATE_FAILURES);
   return { error, paneId };
@@ -614,7 +612,7 @@ export async function createPane(
   );
   try {
     const input = { ...paneParam(paneId), json: request };
-    const response = await client.api.panes[":id"].split.$post(input, {
+    const response = await client.api.panes[":id"]["create-tab"].$post(input, {
       init: { signal },
     });
     const body: unknown = await response.json().catch(() => null);

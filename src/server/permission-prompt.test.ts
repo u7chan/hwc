@@ -655,3 +655,213 @@ test("an unreadable screen falls back to the terminal instead of claiming there 
   });
   expect(await client.inspect(pane)).toEqual({ kind: "terminal" });
 });
+
+// 狭いペイン（幅 35 列前後）で固定文言・選択肢・フッターが折り返された Codex の承認画面。
+const CODEX_NARROW_SCREEN = [
+  "  Would you like to run the",
+  "  following command?",
+  "",
+  "  Environment: local",
+  "",
+  "  Reason:",
+  "  架空の PR を作成して、",
+  "  通知の表示を確認します。",
+  "",
+  "  $",
+  "  /opt/hwc-demo/bin/gh-demo.sh",
+  "  pr.create",
+  "  /opt/hwc-demo/scratch/pr-create.json",
+  "",
+  "› 1. Yes, proceed",
+  "  (y)",
+  "  2. Yes, and don't ask again for",
+  "     commands that start with",
+  "     `/opt/hwc-demo/bin/gh-demo.sh`",
+  "     (p)",
+  "  3. No, and tell Codex what to do",
+  "     differently (esc)",
+  "",
+  "  Press enter to confirm or esc to",
+  "  cancel",
+  "",
+].join("\n");
+
+// 狭いペイン（幅 20 列前後）で固定文言・選択肢・フッター・status line が折り返された agy の承認画面。
+const AGY_NARROW_SCREEN = [
+  "Command",
+  "────────────────────",
+  "",
+  "Requesting permission",
+  "for:",
+  "  /opt/hwc-demo/bin/gh-demo.sh",
+  "  pr.create",
+  "  /opt/hwc-demo/scratch/pr-create.json",
+  "",
+  "Run this",
+  "command?",
+  "> 1. Yes, run",
+  "  command",
+  "  2.",
+  "  Yes, and always",
+  "  3.",
+  "  Yes, and persist",
+  "  4. No,",
+  "  cancel",
+  "",
+  "  ↑/↓",
+  "  Navigate · tab",
+  "  Amend · ctrl+g",
+  "esc to",
+  "cancel",
+  "auto · Gemini 4",
+  "Beam · low",
+  "",
+].join("\n");
+
+test("a narrow wrapped Codex permission prompt is still readable", () => {
+  expect(parseCodexPermissionPrompt(CODEX_NARROW_SCREEN)).toMatchObject({
+    command: CODEX_PERMISSION_COMMAND,
+    reason: "架空の PR を作成して、 通知の表示を確認します。",
+  });
+});
+
+test("a narrow wrapped Codex prompt still rejects non-selected or answered screens", async () => {
+  const moved = CODEX_NARROW_SCREEN.replace("› 1. Yes, proceed", "  1. Yes, proceed").replace(
+    "  3. No, and tell Codex what to do",
+    "› 3. No, and tell Codex what to do",
+  );
+  expect(parseCodexPermissionPrompt(moved)).toBeNull();
+  const { client, setScreen } = setup({}, moved);
+  // カーソルが動いた折り返し画面は、消えたとみなさず端末表示に倒す。
+  expect(await client.inspect(codexPane)).toEqual({ kind: "terminal" });
+
+  // フッターの下に出力が続く回答済みメニューはダイアログとみなさない。
+  setScreen(`${CODEX_NARROW_SCREEN}✔ You approved codex\n`);
+  expect(parseCodexPermissionPrompt(`${CODEX_NARROW_SCREEN}✔ You approved codex\n`)).toBeNull();
+  expect(await client.inspect(codexPane)).toBeNull();
+});
+
+test("a narrow wrapped Codex prompt with a truncated footer keeps the submitted record", async () => {
+  const { client, keys, setScreen } = setup(
+    {
+      sendKeys: async (options) => {
+        keys.push([...options.keys]);
+        throw new Error("unknown outcome");
+      },
+    },
+    CODEX_NARROW_SCREEN,
+  );
+  const prompt = await promptOf(client, codexPane);
+  expect(await client.answer(codexPane, prompt.id, "approve")).toBe("send_failed");
+  // 折り返されたフッターの末尾行 `cancel` だけが欠けた部分描画。消失扱いせず端末表示へ倒す。
+  setScreen(CODEX_NARROW_SCREEN.replace("\n  cancel\n", "\n"));
+  expect(await client.inspect(codexPane)).toEqual({ kind: "terminal" });
+  setScreen(CODEX_NARROW_SCREEN);
+  expect(await client.inspect(codexPane)).toMatchObject({ id: prompt.id, submitted: true });
+  expect(await client.answer(codexPane, prompt.id, "approve")).toBe("changed");
+  expect(keys).toEqual([["enter"]]);
+});
+
+test("a standalone $ inside a Codex heredoc body does not hide the start of the command", async () => {
+  const screen = codexHeredoc("  $\n  echo hello");
+  expect(parseCodexPermissionPrompt(screen)).toMatchObject({
+    command: "cat <<'EOF' $ echo hello EOF",
+  });
+  // 折り返された `$` がコマンド先頭にも本文にもある場合は曖昧なので端末表示へ倒す。
+  const ambiguous = CODEX_NARROW_SCREEN.replace(
+    "  pr.create",
+    "  cat <<'EOF'\n  $\n  echo hello\n  EOF",
+  );
+  expect(parseCodexPermissionPrompt(ambiguous)).toBeNull();
+  const { client } = setup({}, ambiguous);
+  expect(await client.inspect(codexPane)).toEqual({ kind: "terminal" });
+});
+
+test("a narrow wrapped Codex prompt with a menu-shaped command body still refuses approval", () => {
+  const injected = CODEX_NARROW_SCREEN.replace(
+    "  /opt/hwc-demo/scratch/pr-create.json",
+    "  /opt/hwc-demo/scratch/pr-create.json\n› 1. Yes, proceed\n  (y)",
+  ).replace("› 1. Yes, proceed\n  (y)\n  2.", "  1. Yes, proceed\n  (y)\n› 2.");
+  expect(parseCodexPermissionPrompt(injected)).toBeNull();
+});
+
+test("a narrow wrapped agy permission prompt is still readable", () => {
+  expect(parseAgyPermissionPrompt(AGY_NARROW_SCREEN)).toMatchObject({
+    command: AGY_PERMISSION_COMMAND,
+    reason: null,
+  });
+  // status line の続きが 3 行に折り返されても、後続出力と誤認せず承認として読む。
+  const wrappedThree = AGY_NARROW_SCREEN.replace(
+    "auto · Gemini 4\nBeam · low",
+    "auto · Gemini\n4 Beam ·\nlow",
+  );
+  expect(parseAgyPermissionPrompt(wrappedThree)).toMatchObject({
+    command: AGY_PERMISSION_COMMAND,
+    reason: null,
+  });
+  // 背景タスク表示まで折り返されても status line として読む。
+  const wrappedTasks = AGY_NARROW_SCREEN.replace(
+    "auto · Gemini 4\nBeam · low",
+    "auto · Gemini 4\nHydrogen · low\n· 1 task(s) ·\n/tasks",
+  );
+  expect(parseAgyPermissionPrompt(wrappedTasks)).toMatchObject({
+    command: AGY_PERMISSION_COMMAND,
+    reason: null,
+  });
+});
+
+test("bullet output starting with middle dot below agy status line is not treated as status", async () => {
+  const bullets = "· first item\n· second item\n· third item\n";
+  expect(parseAgyPermissionPrompt(`${AGY_PERMISSION_SCREEN}${bullets}`)).toBeNull();
+  expect(parseAgyPermissionPrompt(`${AGY_NARROW_SCREEN}${bullets}`)).toBeNull();
+  const { client, setScreen } = setup({}, `${AGY_PERMISSION_SCREEN}${bullets}`);
+  expect(await client.inspect(pane)).toBeNull();
+  setScreen(`${AGY_NARROW_SCREEN}${bullets}`);
+  expect(await client.inspect(pane)).toBeNull();
+});
+
+test("a narrow wrapped agy prompt reflowing the status continuation falls back to terminal", async () => {
+  const { client, keys, setScreen } = setup(
+    {
+      sendKeys: async (options) => {
+        keys.push([...options.keys]);
+        throw new Error("unknown outcome");
+      },
+    },
+    AGY_NARROW_SCREEN,
+  );
+  const prompt = await promptOf(client, pane);
+  expect(await client.answer(pane, prompt.id, "approve")).toBe("send_failed");
+  // status line の続きの折り返しだけが変わった画面は、同じ id で答えさせず端末表示に倒す。
+  setScreen(
+    AGY_NARROW_SCREEN.replace("auto · Gemini 4\nBeam · low", "auto · Gemini\n4 Beam · low"),
+  );
+  expect(await client.inspect(pane)).toEqual({ kind: "terminal" });
+  expect(await client.answer(pane, prompt.id, "approve")).toBe("changed");
+  // status line が 3 行の途中までしか描けていない画面でも記録を消さない。
+  setScreen(AGY_NARROW_SCREEN.replace("auto · Gemini 4\nBeam · low", "auto ·\nGemini 4\nBeam ·"));
+  expect(await client.inspect(pane)).toEqual({ kind: "terminal" });
+  setScreen(AGY_NARROW_SCREEN);
+  expect(await client.inspect(pane)).toMatchObject({ id: prompt.id, submitted: true });
+  expect(keys).toEqual([["enter"]]);
+});
+
+test("a narrow wrapped agy prompt with moved cursor or missing status line stays terminal", async () => {
+  const moved = AGY_NARROW_SCREEN.replace("> 1. Yes, run", "  1. Yes, run").replace(
+    "  4. No,",
+    "> 4. No,",
+  );
+  expect(parseAgyPermissionPrompt(moved)).toBeNull();
+  const { client, setScreen } = setup({}, moved);
+  expect(await client.inspect(pane)).toEqual({ kind: "terminal" });
+
+  // status line が欠けた折り返し画面（フッターが末尾）。
+  const partial = AGY_NARROW_SCREEN.replace(/esc to[\s\S]*$/, "");
+  setScreen(partial);
+  expect(parseAgyPermissionPrompt(partial)).toBeNull();
+  expect(await client.inspect(pane)).toEqual({ kind: "terminal" });
+
+  // status line の下に 3 行以上続く回答済みメニューはダイアログとみなさない。
+  setScreen(`${AGY_NARROW_SCREEN}done\ndone again\ndone more\n`);
+  expect(await client.inspect(pane)).toBeNull();
+});

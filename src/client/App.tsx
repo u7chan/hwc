@@ -796,7 +796,7 @@ export function App() {
 
   // 名前とエージェントはダイアログで決める。メニューは入口だけ。
   const openCreateDialog = (paneId: string) => {
-    setCreating({ paneId, target: { kind: "split" } });
+    setCreating({ paneId, target: { kind: "tab" } });
     closeMenu();
   };
 

@@ -1,4 +1,4 @@
-import type { AgentStatus, AppState, WorkspaceState } from "../server/herdr/state";
+import type { AgentStatus, AppState, TabState, WorkspaceState } from "../server/herdr/state";
 import { parentPaneOf } from "../shared/parent-pane";
 import type { PaneRow } from "./select";
 
@@ -107,9 +107,10 @@ function countRows(rows: readonly PaneRow[]): Record<ActiveStatus, number> {
   return counts;
 }
 
-// タブが 1 つだけなら、行にタブ名を添えても同じ値を繰り返すだけ。既定名の「1」は出さない。
-export function showsTabName(workspace: WorkspaceState): boolean {
-  return workspace.tabs.length > 1;
+// 複数タブがあり、かつそのタブに複数ペインがあるときだけタブ名を添える。
+// 1 タブだけのスペースや 1 ペインだけのタブでは既定名の繰り返しになるため出さない。
+export function showsTabName(workspace: WorkspaceState, tab: TabState): boolean {
+  return workspace.tabs.length > 1 && tab.panes.length > 1;
 }
 
 // 3 桁を超えたら数えても読めない。件数は目安で足りる。
