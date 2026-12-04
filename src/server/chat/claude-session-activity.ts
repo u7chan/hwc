@@ -1,11 +1,5 @@
 import { basename } from "node:path";
-import {
-  DIRECTION_LIMIT,
-  flattenLine,
-  sliceHead,
-  TOOL_NAME_LIMIT,
-  TOOLS_LIMIT,
-} from "../../shared/activity";
+import { flattenLine, sliceHead, TOOL_NAME_LIMIT, TOOLS_LIMIT } from "../../shared/activity";
 import { asRecord, nonEmptyText } from "../../shared/json";
 import {
   activeBranch,
@@ -20,7 +14,7 @@ import type { SessionActivity } from "./contract";
 // api-request / tool_use の ID で応答の有無を判定できる版（docs/adr/claude-integration.md）。
 const MIN_ACTIVITY_VERSION = [2, 1, 327] as const;
 
-// 帯の 2 行は activitySnippet の 160 文字に収める。対象 60 + 改行 + 方向 90。
+// 帯の段階の行に添える長さ。長いと帯で省略されるだけなので、ここで切る。
 const TARGET_LIMIT = 60;
 
 type ToolUse = {
@@ -80,7 +74,6 @@ export function sessionActivityOf(
     }
   }
 
-  const direction = directionOf(branch, start.index);
   const finished = new Set(
     toolResults.flatMap((result) => (result.toolUseId === null ? [] : [result.toolUseId])),
   );
@@ -100,7 +93,7 @@ export function sessionActivityOf(
       prompt,
       activity: {
         phase: "tool",
-        text: joinLines(toolTarget(representative), direction),
+        text: toolTarget(representative),
         tool: toolNameOf(representative),
         tools: Math.min(unfinished.length, TOOLS_LIMIT),
         tokPerSecond: null,
@@ -132,7 +125,7 @@ export function sessionActivityOf(
         prompt,
         activity: {
           phase: "thinking",
-          text: direction,
+          text: "",
           tool: null,
           tools: 1,
           tokPerSecond: null,
@@ -171,31 +164,6 @@ function isPrompt(entry: TranscriptEntry): boolean {
   return false;
 }
 
-// 方向は、起点より後ろの枝にある最後の assistant の text の先頭 1 行。無ければ thinking の
-// 本文の末尾。thinking は要約のことも生の本文のこともあるが、transcript に載った文を使う。
-function directionOf(branch: readonly TranscriptEntry[], startIndex: number): string {
-  let text = "";
-  let thinking = "";
-  for (const entry of branch) {
-    if (entry.index <= startIndex || entry.sidechain || entry.type !== "assistant") continue;
-    if (entry.apiError) continue;
-    for (const block of blocksOf(entry.message?.content)) {
-      if (block.type === "text" && block.text !== undefined && block.text.trim() !== "") {
-        text = block.text;
-      } else if (
-        block.type === "thinking" &&
-        block.thinking !== undefined &&
-        block.thinking.trim() !== ""
-      ) {
-        thinking = block.thinking;
-      }
-    }
-  }
-  if (text !== "") return headLine(text, DIRECTION_LIMIT);
-  if (thinking !== "") return tailLine(thinking, DIRECTION_LIMIT);
-  return "";
-}
-
 // ツールの対象。コマンドの本文は会話の内容そのものなので出さない。
 function toolTarget(tool: ToolUse): string {
   const input = asRecord(tool.input);
@@ -203,43 +171,33 @@ function toolTarget(tool: ToolUse): string {
   const field = (key: string): string => nonEmptyText(input[key]) ?? "";
   let target = "";
   switch (tool.name.toLowerCase()) {
+    // task は agent の旧名。版の差を残す。
     case "bash":
     case "task":
+    case "agent":
       target = field("description");
       break;
     case "read":
     case "edit":
     case "write":
-    case "grep":
-    case "glob": {
-      const path = field("file_path");
-      target = path === "" ? "" : basename(path);
+      target = baseNameOf(field("file_path"));
       break;
-    }
+    // 検索式（pattern）は出さない。コマンドの本文と同じく、会話の内容そのものになる。
+    case "grep":
+    case "glob":
+      target = baseNameOf(field("path"));
+      break;
   }
   return sliceHead(flattenLine(target), TARGET_LIMIT);
 }
 
+function baseNameOf(path: string): string {
+  const name = path === "" ? "" : basename(path);
+  return name === "." || name === ".." ? "" : name;
+}
+
 function toolNameOf(tool: ToolUse): string | null {
   return tool.name === "" ? null : sliceHead(tool.name, TOOL_NAME_LIMIT);
-}
-
-function joinLines(target: string, direction: string): string {
-  if (target === "") return direction;
-  if (direction === "") return target;
-  return `${target}\n${direction}`;
-}
-
-function headLine(raw: string, limit: number): string {
-  for (const line of raw.split(/\r?\n/)) {
-    const text = flattenLine(line);
-    if (text !== "") return sliceHead(text, limit);
-  }
-  return "";
-}
-
-function tailLine(raw: string, limit: number): string {
-  return Array.from(flattenLine(raw)).slice(-limit).join("");
 }
 
 function versionAtLeast(version: string | null): boolean {

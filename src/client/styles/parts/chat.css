@@ -1163,6 +1163,17 @@ p.hwc-compaction,
   text-overflow: ellipsis;
 }
 
+/* 段階の右の余りだけを使う。足りないときは対象が先に省略され、段階は削らない。 */
+.hwc-live-target {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-secondary);
+  font-size: var(--text-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* 実行中であることを文字自体でも示す。段階の文字だけを光が通り、点・経過時間・速度は
    止めたままにする。loading-ui の既定は地の色を currentColor の 55% まで薄めるが、
    明るいテーマでは secondary が読めないほど薄くなるため、地は currentColor のまま、

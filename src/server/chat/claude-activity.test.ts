@@ -209,33 +209,17 @@ test("without the mod's file the band has no rate", async () => {
   expect(state.activity?.tokPerSecond).toBeNull();
 });
 
-test("the direction comes from the last assistant text in the turn", async () => {
+test("thinking carries no text, even when the turn already has text and thinking bodies", async () => {
   const state = await readActivity([
     prompt("p1", null),
     apiRequest("api-1"),
-    assistant("a1", "p1", [text("方針を確認しています。\n2 行目は出しません。")], {
+    assistant("a1", "p1", [thinking("考えの本文"), text("方針を確認しています。")], {
       requestRef: "api-1",
     }),
     apiRequest("api-2"),
   ]);
 
-  expect(state.activity).toMatchObject({
-    phase: "thinking",
-    text: "方針を確認しています。",
-  });
-});
-
-test("thinking falls back to the tail of the last thinking body", async () => {
-  const state = await readActivity([
-    prompt("p1", null),
-    apiRequest("api-1"),
-    assistant("a1", "p1", [thinking(`${"い".repeat(200)}末尾`)]),
-    apiRequest("api-2"),
-  ]);
-
-  const text = state.activity?.text ?? "";
-  expect(text.endsWith("末尾")).toBe(true);
-  expect(Array.from(text)).toHaveLength(90);
+  expect(state.activity).toMatchObject({ phase: "thinking", text: "" });
 });
 
 test("an API error ends the request instead of leaving it thinking", async () => {
@@ -283,7 +267,7 @@ test("old versions and empty start ids are undecidable", async () => {
   expect(boundary.activity).toMatchObject({ phase: "tool", tool: "Read" });
 });
 
-test("a tool shows its target on the first line and the direction on the second", async () => {
+test("a tool shows its target and not the sentence the conversation already has", async () => {
   const state = await readActivity([
     prompt("p1", null),
     apiRequest("api-1"),
@@ -295,7 +279,7 @@ test("a tool shows its target on the first line and the direction on the second"
     prompt: "p1",
     activity: {
       phase: "tool",
-      text: "quickstart.md\n手順を確認しています。",
+      text: "quickstart.md",
       tool: "Read",
       tools: 1,
       tokPerSecond: null,
@@ -429,22 +413,6 @@ test("a clipped window whose prompt fell outside is undecidable", async () => {
   expect(state).toEqual({ prompt: null, activity: null });
 });
 
-test("the direction keeps one line and at most 90 characters", async () => {
-  const lines = await readActivity([
-    prompt("p1", null),
-    assistant("a1", "p1", [text("1 行目です。\n2 行目は出しません。")], { requestRef: "api-1" }),
-    apiRequest("api-2"),
-  ]);
-  expect(lines.activity?.text).toBe("1 行目です。");
-
-  const long = await readActivity([
-    prompt("p1", null),
-    assistant("a1", "p1", [text("あ".repeat(200))], { requestRef: "api-1" }),
-    apiRequest("api-2"),
-  ]);
-  expect(Array.from(long.activity?.text ?? "")).toHaveLength(90);
-});
-
 test("a tool target is one line of at most 60 characters and never the command", async () => {
   const state = await readActivity([
     prompt("p1", null),
@@ -481,7 +449,57 @@ test("a tool target folds newlines and keeps the file name only", async () => {
   expect(state.activity?.text).toBe("notes .md");
 });
 
-test("a tool without a target shows only the direction", async () => {
+test("a sub-agent shows its description, under both its old and new names", async () => {
+  for (const name of ["Agent", "Task"]) {
+    const state = await readActivity([
+      prompt("p1", null),
+      assistant(
+        "a1",
+        "p1",
+        [toolUse("t1", name, { description: "差分を確かめる", prompt: "秘密" })],
+        {
+          requestRef: "api-1",
+        },
+      ),
+    ]);
+
+    expect(state.activity).toMatchObject({ phase: "tool", tool: name, text: "差分を確かめる" });
+    expect(JSON.stringify(state.activity)).not.toContain("秘密");
+  }
+});
+
+test("a search shows where it looks and never what it looks for", async () => {
+  const state = await readActivity([
+    prompt("p1", null),
+    assistant(
+      "a1",
+      "p1",
+      [toolUse("t1", "Grep", { pattern: "secret-pattern", path: "/tmp/demo/src" })],
+      {
+        requestRef: "api-1",
+      },
+    ),
+  ]);
+  expect(state.activity).toMatchObject({ phase: "tool", tool: "Grep", text: "src" });
+  expect(JSON.stringify(state.activity)).not.toContain("secret-pattern");
+
+  const everywhere = await readActivity([
+    prompt("p1", null),
+    assistant("a1", "p1", [toolUse("t1", "Glob", { pattern: "**/*.ts" })], { requestRef: "api-1" }),
+  ]);
+  expect(everywhere.activity).toMatchObject({ phase: "tool", tool: "Glob", text: "" });
+
+  // 「.」は名前ではないので、対象に出さない。
+  const here = await readActivity([
+    prompt("p1", null),
+    assistant("a1", "p1", [toolUse("t1", "Grep", { pattern: "x", path: "." })], {
+      requestRef: "api-1",
+    }),
+  ]);
+  expect(here.activity).toMatchObject({ phase: "tool", tool: "Grep", text: "" });
+});
+
+test("a tool without a target has no text, even when the turn has a sentence", async () => {
   const state = await readActivity([
     prompt("p1", null),
     apiRequest("api-1"),
@@ -489,11 +507,7 @@ test("a tool without a target shows only the direction", async () => {
     assistant("a2", "a1", [toolUse("t1", "TodoWrite", { todos: [] })]),
   ]);
 
-  expect(state.activity).toMatchObject({
-    phase: "tool",
-    tool: "TodoWrite",
-    text: "結果をまとめています。",
-  });
+  expect(state.activity).toMatchObject({ phase: "tool", tool: "TodoWrite", text: "" });
 });
 
 test("an interrupted tool-use marker is not the start of the next turn", async () => {

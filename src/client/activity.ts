@@ -52,18 +52,23 @@ export function selectActivity(
   return enabled && entry !== null && entry.paneId === paneId ? entry.activity : null;
 }
 
-// 帯の thinking の枠を出すか。Claude は最初の activity が届く前も 2 行分を空け、段階の
-// 切り替わりで帯の高さを動かさない。低いセルは会話へ高さを回すので枠を出さない。hwc 自身の
-// /compact は段階ではないので、空の枠を残さない。
+// 帯の thinking の枠を出すか。Claude は thinking の本文を持たない。枠を空けておくと、本文が
+// 無い間も 2 行分の高さが空のまま残るので出さない（ツールの対象は activityTarget）。低いセルは
+// 会話へ高さを回すので出さない。hwc 自身の /compact は段階ではないので、空の枠を残さない。
 export function showActivityFrame(
   agent: string | null,
   compact: boolean,
   activity: PaneActivity | null,
   compacting: boolean,
 ): boolean {
-  if (compact || compacting) return false;
-  if (agent === "claude") return true;
+  if (compact || compacting || agent === "claude") return false;
   return activity !== null;
+}
+
+// 段階の行に添える、実行中ツールの対象。pi が将来 tool に text を書いても、枠の thinking と
+// 二重に出さないよう Claude に限る。
+export function activityTarget(agent: string | null, activity: PaneActivity): string {
+  return agent === "claude" && activity.phase === "tool" ? activity.text : "";
 }
 
 // TUI の tok-rate と同じ桁感にする。100 以上は整数、それ未満は小数 1 桁。
