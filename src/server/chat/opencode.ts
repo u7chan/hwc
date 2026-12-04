@@ -169,7 +169,7 @@ export async function readServiceFile(path = defaultServicePath()): Promise<Open
   };
 }
 
-function isLoopback(hostname: string): boolean {
+export function isLoopback(hostname: string): boolean {
   return (
     hostname === "127.0.0.1" ||
     hostname === "localhost" ||

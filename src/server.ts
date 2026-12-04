@@ -38,6 +38,7 @@ import { createAgentInstallReader } from "./server/agent-installs";
 import { createAgyUsageReader } from "./server/usage/agy";
 import { createClaudeUsageReader } from "./server/usage/claude";
 import { createCodexUsageReader } from "./server/usage/codex";
+import { createOpencodeGoUsageReader } from "./server/usage/opencode-go";
 import { createUsageService } from "./server/usage/service";
 import { createActiveOrderFile, createActiveOrderStore } from "./server/active-order";
 import index from "../index.html";
@@ -60,6 +61,7 @@ const usage = createUsageService({
     agy: createAgyUsageReader({ stateRoot }),
     claude: createClaudeUsageReader({ stateRoot }),
     codex: createCodexUsageReader({ stateRoot }),
+    opencode: createOpencodeGoUsageReader(),
   },
   enabled: () => usageProviders.get(),
   installed: createAgentInstallReader(),

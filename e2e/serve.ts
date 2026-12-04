@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { startFakeHerdr } from "./fake-herdr";
 import { e2eStateDir } from "./fixtures/scenario";
+import { opencodeUsageEnv } from "./opencode-usage-env";
 
 const fake = await startFakeHerdr();
 
@@ -25,6 +26,15 @@ process.env.HWC_SKILLS_HOME = join(fake.root, "home");
 // 偽の agy は、この変数の有無で利用枠の読み取りとモデル候補の取得を見分ける。継ぐと、候補の取得も
 // calls.log に記録される。
 delete process.env.AGY_CLI_DISABLE_AUTO_UPDATE;
+// OpenCode Go の利用枠は、本物のキーを本物の URL へ送り得る。架空の取得先と auth.json を揃えられない
+// ときは、BFF を import せずに止める。
+try {
+  Object.assign(process.env, await opencodeUsageEnv({ root: fake.root, ...fake.opencodeUsage }));
+} catch (error) {
+  console.error(`hwc e2e: ${error instanceof Error ? error.message : "usage env failed"}`);
+  await fake.close().catch(() => {});
+  process.exit(1);
+}
 process.env.HOST = "127.0.0.1";
 process.env.PORT ??= "31000";
 
