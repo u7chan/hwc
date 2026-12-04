@@ -22,6 +22,9 @@ process.env.HWC_AGY_HOME = join(fake.root, "agy");
 process.env.CLAUDE_CONFIG_DIR = join(fake.root, "claude");
 // グローバルスキルも架空のホームだけを読む。実ホームのスキルを画面に出さない。
 process.env.HWC_SKILLS_HOME = join(fake.root, "home");
+// 偽の agy は、この変数の有無で利用枠の読み取りとモデル候補の取得を見分ける。継ぐと、候補の取得も
+// calls.log に記録される。
+delete process.env.AGY_CLI_DISABLE_AUTO_UPDATE;
 process.env.HOST = "127.0.0.1";
 process.env.PORT ??= "31000";
 

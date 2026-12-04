@@ -76,6 +76,18 @@ function claudeResetText(at: number, now: number): string {
   return `${month} ${date.getUTCDate()}, ${year}${clock} (UTC)`;
 }
 
+// 実機の reset_time は秒までの UTC の ISO 8601。
+function agyBucket(id: string, window: "5h" | "weekly", remaining: number, resetsAt: number) {
+  return {
+    id,
+    name: `Demo ${id}`,
+    description: "Demo bucket",
+    window,
+    remaining_fraction: remaining,
+    reset_time: new Date(resetsAt).toISOString().replace(/\.\d{3}Z$/, "Z"),
+  };
+}
+
 // 偽の CLI の起動ラッパー。fixture の根をここで渡し、BFF が子プロセスの環境変数を絞っても、
 // 偽の CLI が応答のファイルを見つけられるようにする。cwd が空でも動くよう、絶対パスで指す。
 async function writeWrapper(root: string, command: string, script: string) {
@@ -926,6 +938,39 @@ export async function createScenario(root: string): Promise<Scenario> {
         "Last 7d · 80 requests · 14 sessions",
         "  Top skills: /demo-skill 55%, /other-skill 45%",
       ].join("\n"),
+    ),
+    // 実機の agy は、`models` の終了コードで接続を示し、`/usage` の JSON に bucket を並べる。
+    // `3p-*`（Claude・GPT 経由の枠）の reset_time は epoch。response の TSV は読まない対象で、
+    // 読み違えたら足元の値が変わるよう、bucket と食い違う値を入れる（値は架空）。
+    writeFile(join(e2eUsageDir(root), "agy-auth.json"), JSON.stringify({ signedIn: true })),
+    writeFile(
+      join(e2eUsageDir(root), "agy-usage.json"),
+      JSON.stringify({
+        conversation_id: "",
+        status: "SUCCESS",
+        response: "gemini-5h\t5%\ngemini-weekly\t5%",
+        duration_seconds: 0,
+        num_turns: 0,
+        usage: { input_tokens: 0, output_tokens: 0, total_tokens: 0 },
+        command: {
+          name: "usage",
+          data: {
+            description: "Usage for demo models",
+            groups: [
+              {
+                name: "Gemini Models",
+                description: "Demo group",
+                buckets: [
+                  agyBucket("gemini-weekly", "weekly", 0.3412, Date.now() + 4 * 24 * 60 * 60_000),
+                  agyBucket("gemini-5h", "5h", 0.7931, Date.now() + 2 * 60 * 60_000),
+                  agyBucket("3p-weekly", "weekly", 1, 0),
+                  agyBucket("3p-5h", "5h", 1, 0),
+                ],
+              },
+            ],
+          },
+        },
+      }),
     ),
     writeWrapper(root, "claude", "fake-claude.ts"),
     writeWrapper(root, "codex", "fake-codex.ts"),
