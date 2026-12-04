@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  AGENT_KINDS,
   claudeModelName,
   isAgentKind,
   isClaudeAlias,
@@ -9,6 +10,10 @@ import {
   supportsChat,
   supportsModelSelection,
 } from "./agents";
+
+test("作成ダイアログは Claude、Codex、Antigravity、OpenCode の順に並べ、Pi は最後にする", () => {
+  expect(AGENT_KINDS).toEqual(["claude", "codex", "agy", "opencode", "pi"]);
+});
 
 test("Claude のエイリアスは family 名だけにする", () => {
   expect(claudeModelName("opus")).toBe("Opus");

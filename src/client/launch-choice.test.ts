@@ -101,36 +101,36 @@ describe("whether the agent can be launched", () => {
 });
 
 describe("the agent to launch", () => {
-  const all: AgentInstalls = { pi: true, claude: true, codex: true, opencode: true, agy: true };
+  const all: AgentInstalls = { claude: true, codex: true, agy: true, opencode: true, pi: true };
   const none: AgentInstalls = {
-    pi: false,
     claude: false,
     codex: false,
-    opencode: false,
     agy: false,
+    opencode: false,
+    pi: false,
   };
 
   test("the first agent is selected until the user picks another", () => {
-    expect(chooseAgent(all, null)).toBe("pi");
+    expect(chooseAgent(all, null)).toBe("claude");
     expect(chooseAgent(all, "codex")).toBe("codex");
   });
 
   test("the first installed agent is selected when the first one is missing", () => {
-    expect(chooseAgent({ ...all, pi: false }, null)).toBe("claude");
-    expect(chooseAgent({ ...none, agy: true }, null)).toBe("agy");
+    expect(chooseAgent({ ...all, claude: false }, null)).toBe("codex");
+    expect(chooseAgent({ ...none, pi: true }, null)).toBe("pi");
   });
 
   test("a picked agent that turns out to be missing falls back to an installed one", () => {
-    expect(chooseAgent({ ...all, codex: false }, "codex")).toBe("pi");
+    expect(chooseAgent({ ...all, codex: false }, "codex")).toBe("claude");
   });
 
   test("with no agent installed the first one stays selected but cannot be launched", () => {
-    expect(chooseAgent(none, null)).toBe("pi");
-    expect(isAgentInstalled(none, "pi")).toBe(false);
+    expect(chooseAgent(none, null)).toBe("claude");
+    expect(isAgentInstalled(none, "claude")).toBe(false);
   });
 
   test("an unread install state leaves every agent usable", () => {
-    expect(chooseAgent(null, null)).toBe("pi");
+    expect(chooseAgent(null, null)).toBe("claude");
     expect(chooseAgent(null, "agy")).toBe("agy");
     expect(isAgentInstalled(null, "claude")).toBe(true);
   });

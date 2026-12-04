@@ -1,7 +1,8 @@
-// 作成ダイアログの並び順と、BFF が受け付ける kind を 1 か所で決める。
-// エージェントの追加はこの配列に足し、クライアントのアイコンだけ対応させる。
+// 作成ダイアログの並び順と、BFF が受け付ける kind を 1 か所で決める。先頭が既定の選択になる
+// ので、Pi は先頭に置かず末尾へ回す。エージェントの追加はこの配列に足し、クライアントのアイコン
+// だけ対応させる。
 // kind は Herdr の `agent.start` の kind と同じ綴りにし、変換表を持たない（`agy` は Antigravity CLI）。
-export const AGENT_KINDS = ["pi", "claude", "codex", "opencode", "agy"] as const;
+export const AGENT_KINDS = ["claude", "codex", "agy", "opencode", "pi"] as const;
 
 export type AgentKind = (typeof AGENT_KINDS)[number];
 
