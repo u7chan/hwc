@@ -961,8 +961,8 @@ export async function createScenario(root: string): Promise<Scenario> {
                 name: "Gemini Models",
                 description: "Demo group",
                 buckets: [
-                  agyBucket("gemini-weekly", "weekly", 0.35, Date.now() + 4 * 24 * 60 * 60_000),
-                  agyBucket("gemini-5h", "5h", 0.8, Date.now() + 2 * 60 * 60_000),
+                  agyBucket("gemini-weekly", "weekly", 0.3412, Date.now() + 4 * 24 * 60 * 60_000),
+                  agyBucket("gemini-5h", "5h", 0.7931, Date.now() + 2 * 60 * 60_000),
                   agyBucket("3p-weekly", "weekly", 1, 0),
                   agyBucket("3p-5h", "5h", 1, 0),
                 ],

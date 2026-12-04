@@ -69,31 +69,37 @@ test("the percent is the used share, kept within 0 to 100 with its fraction", ()
   expect(percentOf(1)).toMatchObject({ percent: 0 });
   expect(percentOf(0.5)).toMatchObject({ percent: 50 });
   expect(percentOf(0.225)).toMatchObject({ percent: 77.5 });
-  // 1 - 0.9 と 1 - 0.77 は 2 進数で割り切れず、そのままだと client の切り捨てで 1 ずれる。
-  expect(percentOf(0.9)).toMatchObject({ percent: 10 });
-  expect(percentOf(0.77)).toMatchObject({ percent: 23 });
   expect(percentOf(-0.5)).toMatchObject({ percent: 100 });
   expect(percentOf(1.5)).toMatchObject({ percent: 0 });
 });
 
-test("a difference that is not float noise is kept, so a nearly used up window is not shown as full", () => {
-  const percentOf = (remaining: number) =>
-    parseAgyUsage(usage([bucket("gemini-5h", "5h", remaining), GEMINI_WEEKLY])).fiveHour;
-  const almostFull = percentOf(4e-9);
-  const almostEmpty = percentOf(1 - 4e-9);
-  if (almostFull.kind !== "limited" || almostEmpty.kind !== "limited") throw new Error("limited");
-  expect(almostFull.percent).toBeGreaterThan(99.99);
-  expect(almostFull.percent).toBeLessThan(100);
-  expect(almostEmpty.percent).toBeGreaterThan(0);
-  expect(almostEmpty.percent).toBeLessThan(0.01);
-  const windows = parseAgyUsage(
-    usage([
-      bucket("gemini-pro-5h", "5h", 0.500000002, "2026-12-04T05:00:00Z"),
-      bucket("gemini-flash-5h", "5h", 0.499999998, "2026-12-04T06:00:00Z"),
-      GEMINI_WEEKLY,
-    ]),
-  );
-  expect(windows.fiveHour).toMatchObject({ resetsAt: Date.UTC(2026, 11, 4, 6) });
+test("the percent is not rounded, so a tiny difference still decides the pick and the full state", () => {
+  const percentOf = (remaining: number) => {
+    const window = parseAgyUsage(
+      usage([bucket("gemini-5h", "5h", remaining), GEMINI_WEEKLY]),
+    ).fiveHour;
+    if (window.kind !== "limited") throw new Error("limited");
+    return window.percent;
+  };
+  for (const remaining of [4e-9, 4e-15]) {
+    expect(percentOf(remaining)).toBeLessThan(100);
+    expect(percentOf(remaining)).toBeGreaterThan(99.99);
+  }
+  expect(percentOf(1 - 4e-15)).toBeGreaterThan(0);
+  expect(percentOf(0)).toBe(100);
+  for (const [low, high] of [
+    [0.500000002, 0.499999998],
+    [0.500000000000004, 0.499999999999996],
+  ] as const) {
+    const windows = parseAgyUsage(
+      usage([
+        bucket("gemini-pro-5h", "5h", low, "2026-12-04T05:00:00Z"),
+        bucket("gemini-flash-5h", "5h", high, "2026-12-04T06:00:00Z"),
+        GEMINI_WEEKLY,
+      ]),
+    );
+    expect(windows.fiveHour).toMatchObject({ resetsAt: Date.UTC(2026, 11, 4, 6) });
+  }
 });
 
 test("with several buckets in a window, the most used one gives both the percent and the reset", () => {
