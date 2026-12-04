@@ -23,12 +23,13 @@ function compareNatural(left: string, right: string): number {
 }
 
 function compareModels(left: AgentModel, right: AgentModel): number {
-  return compareNatural(left.id, right.id) || compareNatural(left.provider, right.provider);
+  const free = Number(left.free === true) - Number(right.free === true);
+  return free || compareNatural(left.id, right.id) || compareNatural(left.provider, right.provider);
 }
 
 // OpenCode の候補は provider ごとの固まりを連結した順で、一覧として読めない。他の CLI は
-// 新しい順・強い順を返すので、その順を使う（docs/adr/agent-launch.md）。同じ id を複数の
-// provider が提供するときは、どちらの課金経路かを選ぶ必要があるので provider を添える。
+// 新しい順・強い順を返すので、その順を使う（docs/adr/agent-launch.md）。無料のモデルは
+// 末尾にまとめ、同じ id を複数の provider が提供するときは課金経路を添える。
 export function modelOptions(
   agent: AgentKind,
   models: readonly AgentModel[],

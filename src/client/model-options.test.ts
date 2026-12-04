@@ -3,7 +3,7 @@ import { modelOptions } from "./model-options";
 
 const ids = (
   agent: Parameters<typeof modelOptions>[0],
-  models: { provider: string; id: string }[],
+  models: Parameters<typeof modelOptions>[1],
 ) => modelOptions(agent, models, null).map((option) => option.model.id);
 
 describe("the model list in the pickers", () => {
@@ -45,6 +45,16 @@ describe("the model list in the pickers", () => {
         models.map((id) => ({ provider: "opencode", id })),
       ),
     ).toEqual(["gpt-5.4", "gpt-5.4-mini", "gpt-5.10", "gpt-10"]);
+  });
+
+  test("free models come after the paid ones, each group by id", () => {
+    const models = [
+      { provider: "opencode", id: "alpha-free", free: true as const },
+      { provider: "opencode", id: "beta" },
+      { provider: "opencode", id: "gamma-free", free: true as const },
+      { provider: "opencode", id: "delta" },
+    ];
+    expect(ids("opencode", models)).toEqual(["beta", "delta", "alpha-free", "gamma-free"]);
   });
 
   test("a model offered by two providers is labeled with its billing route", () => {
