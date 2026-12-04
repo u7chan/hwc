@@ -497,7 +497,7 @@ button.hwc-tree-row {
   opacity: 0.72;
 }
 
-/* Markdown のソース表示との切り替え。ファイル名の幅を削りすぎないよう、
+/* Markdown と HTML のソース表示との切り替え。ファイル名の幅を削りすぎないよう、
    2 択のセグメントではなく 1 つのボタンにする。 */
 .hwc-file-preview-mode {
   flex: none;
@@ -647,6 +647,13 @@ button.hwc-tree-row {
   max-width: var(--hwc-measure);
   margin-inline: auto;
   padding: var(--space-4) var(--space-4) var(--space-6);
+}
+
+/* HTML は iframe に本文の高さをそのまま渡す。警告の行は iframe の上に置く。 */
+.hwc-file-preview-html {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 
 /* 行番号と本文は、同じ文字寸法の 2 つの pre を横に並べる。行ごとの要素を作らずに
