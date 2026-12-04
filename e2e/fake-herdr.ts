@@ -18,8 +18,8 @@ import { createWorkspaces } from "./fake-herdr/workspaces";
 export type FakeHerdr = {
   socketPath: string;
   root: string;
-  // OpenCode Go の利用枠の取得先と、架空の auth.json。BFF へ渡す前に e2e/serve.ts が確かめる。
-  opencodeUsage: { url: string; authPath: string };
+  // OpenCode Go の利用枠の取得先と、架空の opencode.db。BFF へ渡す前に e2e/serve.ts が確かめる。
+  opencodeUsage: { url: string; dbPath: string };
   close: () => Promise<void>;
 };
 

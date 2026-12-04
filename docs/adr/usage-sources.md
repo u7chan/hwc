@@ -48,13 +48,14 @@ hwc の ADR は、二次ストアを持たないこと（[状態の保存](state
 
 ## OpenCode Go
 
-- 公式 CLI に利用枠を返すコマンドが無い（`opencode stats` は利用統計で、サブスクリプションの枠ではない）ので、共通の取り決め「トークンや資格情報ファイルを取り出して直接叩かない」の唯一の例外として、HTTP で取る。`GET https://opencode.ai/inference/go/v1/usage` に、OpenCode の `auth.json` の `opencode-go.key` を素の `Authorization` で渡す（`Bearer` を付けると 401）。この endpoint は公開された契約ではなく、変われば失敗になる
-- 読むのは `auth.json` の `opencode-go.key` だけで、`type` が `api` のときに限る。取得のたびに読み、メモリ上だけで使う。保存・ログ・応答・例外の文言に出さない（例外は固定の分類だけにする）。このキーは固定で、更新のたびに入れ替わる Codex の refresh token と違い、読んでも OpenCode の認証を壊さない。Claude の `.credentials.json` と Codex の `auth.json` は、これまでどおり読まない。hwc の設定にキーを登録する案は、秘密の置き場が 2 つになり、OpenCode 側で更新したキーとずれるので採らない
+- 公式 CLI に利用枠を返すコマンドが無い（`opencode stats` は利用統計で、サブスクリプションの枠ではない）ので、共通の取り決め「トークンや資格情報ファイルを取り出して直接叩かない」の唯一の例外として、HTTP で取る。`GET https://opencode.ai/inference/go/v1/usage` に、OpenCode が保存したキーを素の `Authorization` で渡す（`Bearer` を付けると 401）。この endpoint は公開された契約ではなく、変われば失敗になる
+- 読むのは OpenCode の `opencode.db`（SQLite）の `credential` 表のうち、`integration_id` が `opencode` で `active` が 1 の行の `value`（JSON）の `key` だけで、`type` が `key` のときに限る。該当の行が複数あれば `time_updated` が最後の 1 件。`opencode.db` は読み取り専用で開き、取得のたびに読んで、メモリ上だけでキーを使う。保存・ログ・応答・例外の文言に出さない（例外は固定の分類だけにして、sqlite のエラー文も含めない）。このキーは固定で、更新のたびに入れ替わる Codex の refresh token と違い、読んでも OpenCode の認証を壊さない。同じ DB の `account`・`control_account`（アクセストークンと refresh token）、ほかの integration の行、Claude の `.credentials.json`、Codex の `auth.json` は読まない。hwc の設定にキーを登録する案は、秘密の置き場が 2 つになり、OpenCode 側で更新したキーとずれるので採らない
+- `auth.json` は読まない。OpenCode 2.x（2.4.4 で確認）は今のキーを `opencode.db` に持ち、`auth.json` を更新しないので、古いまま残った失効済みのキーを読むと 401 になる。`auth.json` だけを持つ 1.x は対象外。`opencode.db` の形は OpenCode の内部で公開された契約ではなく、変われば失敗になる
 - 送り先は `https://opencode.ai` だけで、リダイレクトは追わない（3xx は失敗）。追うと、キーを付けたまま別のパスへ進む。Bun の通信トレース（`BUN_CONFIG_VERBOSE_FETCH=curl`）は送信ヘッダーを素のキーごと出力するので、有効なあいだは送らず失敗にする。200 以外の本文は読まない。User-Agent は版・ホスト名・ユーザー名を含まない固定の文字列にする
-- `auth.json` の場所は `$XDG_DATA_HOME/opencode/auth.json`（`XDG_DATA_HOME` が絶対パスでなければ `~/.local/share`）。`auth.json` が無い、`opencode-go` の項目が無い、`type` が `api` でない、`key` が空のときは未認証として、取得もせず、載せず、前回の値も捨てる。ファイルは在るのに読めない（I/O のエラー、壊れた JSON）ときは未認証と決めず、失敗にして前回の値を残す
+- `opencode.db` の場所は `$XDG_DATA_HOME/opencode/opencode.db`（`XDG_DATA_HOME` が絶対パスでなければ `~/.local/share`）。`opencode.db` が無い、該当の行が無い、`type` が `key` でない、`key` が空のときは未認証として、取得もせず、載せず、前回の値も捨てる。ファイルは在るのに読めない（開けない、`credential` 表が無い、`value` が JSON でない・オブジェクトでない）ときは未認証と決めず、失敗にして前回の値を残す
 - 401（キー無効）は失敗で、前回の値を残す。403（契約が無い・期限切れ）は一時的な失敗ではなく、足元に出す理由が無いので、未認証と同じく載せず前回の値も捨てる。「失敗時は前回の値を残す」の例外
 - 読むのは `usage.rolling`（5 時間枠）と `usage.weekly`（週枠）の `percent`（百分率のまま）と `resetsAt` だけ。`monthly` は出さない。`status` は、`ok` 以外のときの `percent` が実機で確かめられるまで読まない
-- 取得先と `auth.json` の場所を差し替える環境変数（`HWC_OPENCODE_USAGE_URL`・`HWC_OPENCODE_AUTH`）は E2E 専用で、2 つがそろい、URL が loopback の `http` のときだけ有効にする。それ以外（片方だけ、空文字、loopback でない、fixture の欠落）は設定の不備として失敗にし、本物の URL にも本物の `auth.json` にも戻らない。環境変数だけでは E2E の起動と見分けられないので、本物のキーを E2E が送らない防御は E2E の起動側が持つ（[E2E](../e2e.md)）
+- 取得先と `opencode.db` の場所を差し替える環境変数（`HWC_OPENCODE_USAGE_URL`・`HWC_OPENCODE_DB`）は E2E 専用で、2 つがそろい、URL が loopback の `http` のときだけ有効にする。それ以外（片方だけ、空文字、loopback でない、fixture の欠落）は設定の不備として失敗にし、本物の URL にも本物の `opencode.db` にも戻らない。環境変数だけでは E2E の起動と見分けられないので、本物のキーを E2E が送らない防御は E2E の起動側が持つ（[E2E](../e2e.md)）
 
 ## Alternatives
 

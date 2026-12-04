@@ -1,5 +1,6 @@
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { writeOpencodeDb } from "./fixtures/opencode-db";
 import { E2E_OPENCODE_GO_KEY, STARTUP_MODELS, e2eUsageDir } from "./fixtures/scenario";
 
 const GO_PATH_PREFIX = "/inference/";
@@ -75,14 +76,13 @@ export async function startFakeOpencode(root: string) {
       writeFile(join(root, "opencode", name), service),
     ),
   );
-  // OpenCode の auth.json の形。BFF は取得のたびに読むので、手順の中で書き換えて未認証を再現する。
-  const authPath = join(root, "opencode", "auth.json");
-  await writeFile(
-    authPath,
-    JSON.stringify({ "opencode-go": { type: "api", key: E2E_OPENCODE_GO_KEY } }),
-  );
+  // OpenCode の opencode.db の形。BFF は取得のたびに読むので、手順の中で書き換えて未認証を再現する。
+  const dbPath = join(root, "opencode", "opencode.db");
+  writeOpencodeDb(dbPath, [
+    { integrationId: "opencode", value: { type: "key", key: E2E_OPENCODE_GO_KEY } },
+  ]);
   return {
     close: () => server.stop(true),
-    usage: { url: new URL(GO_USAGE_PATH, server.url).href, authPath },
+    usage: { url: new URL(GO_USAGE_PATH, server.url).href, dbPath },
   };
 }

@@ -64,7 +64,7 @@ export function e2eUsageDir(root: string): string {
   return join(root, "usage");
 }
 
-// 架空の OpenCode の auth.json に置くキー。架空サービスが、この値の素の Authorization だけを通す。
+// 架空の OpenCode の opencode.db に置くキー。架空サービスが、この値の素の Authorization だけを通す。
 export const E2E_OPENCODE_GO_KEY = "e2e-only-opencode-go-key";
 
 // 実機の `/usage` の日時の書式。年は、リセットが翌年に落ちるときだけ付く。取得は TZ=UTC で起動する。

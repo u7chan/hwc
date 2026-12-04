@@ -1,7 +1,9 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { Database } from "bun:sqlite";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { writeOpencodeDb, type OpencodeCredential } from "../../../e2e/fixtures/opencode-db";
 import { DEFAULT_USAGE_PROVIDERS } from "../../shared/usage-providers";
 import { createOpencodeGoUsageReader, parseOpencodeGoUsage } from "./opencode-go";
 import { createUsageService } from "./service";
@@ -19,8 +21,8 @@ const BOTH = body({
   monthly: window(12, "2026-12-31T00:00:00Z"),
 });
 
-const KEY = "sk-example-SECRET-opencode-go-key";
-const OTHER_TOKEN = "other-provider-SECRET-token";
+const KEY = "oc_example-SECRET-opencode-key";
+const OTHER_TOKEN = "other-integration-SECRET-token";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -33,28 +35,42 @@ async function tempDirectory() {
   return directory;
 }
 
-const authFile = (entry: unknown) =>
-  JSON.stringify({
-    anthropic: { type: "oauth", refresh: OTHER_TOKEN },
-    ...(entry === undefined ? {} : { "opencode-go": entry }),
-  });
-const GOOD_AUTH = authFile({ type: "api", key: KEY });
+// 実機の credential の行。キーを持つ行の value は { type: "key", key }。
+const credential = (
+  value: unknown,
+  overrides: Partial<OpencodeCredential> = {},
+): OpencodeCredential => ({ integrationId: "opencode", value, ...overrides });
+const keyCredential = (key: unknown, overrides: Partial<OpencodeCredential> = {}) =>
+  credential({ type: "key", key }, overrides);
+// ほかの integration の行は、読まれても送られてもいけない。
+const otherIntegration: OpencodeCredential = {
+  integrationId: "anthropic",
+  value: { type: "key", key: OTHER_TOKEN },
+};
+const database = (...rows: OpencodeCredential[]) => [otherIntegration, ...rows];
+const GOOD_DB = database(keyCredential(KEY));
+
+// credentials が文字列なら、データベースではない中身をそのまま置く。
+async function putDatabase(path: string, credentials: OpencodeCredential[] | string) {
+  if (typeof credentials === "string") await writeFile(path, credentials);
+  else writeOpencodeDb(path, credentials);
+}
 
 type Call = { url: string; init: RequestInit };
 
-// 本番と同じ規則で、XDG_DATA_HOME の下の auth.json を読む構成。
+// 本番と同じ規則で、XDG_DATA_HOME の下の opencode.db を読む構成。
 async function setup(
   options: {
-    auth?: string | null;
+    db?: OpencodeCredential[] | string | null;
     respond?: (call: Call) => Response | Promise<Response>;
     env?: Record<string, string | undefined>;
     timeoutMs?: number;
   } = {},
 ) {
   const dataHome = await tempDirectory();
-  if (options.auth !== null) {
+  if (options.db !== null) {
     await mkdir(join(dataHome, "opencode"));
-    await writeFile(join(dataHome, "opencode", "auth.json"), options.auth ?? GOOD_AUTH);
+    await putDatabase(join(dataHome, "opencode", "opencode.db"), options.db ?? GOOD_DB);
   }
   const calls: Call[] = [];
   const read = createOpencodeGoUsageReader({
@@ -295,39 +311,72 @@ test("a service keeps the last value on 401, a redirect, 500 and a connection er
 });
 
 test("an account without a usable key is not listed, and nothing is sent", async () => {
-  for (const auth of [
+  for (const db of [
     null,
-    authFile(undefined),
-    authFile(null),
-    authFile("not an object"),
-    authFile({ type: "oauth", key: KEY }),
-    authFile({ key: KEY }),
-    authFile({ type: "api" }),
-    authFile({ type: "api", key: "" }),
-    authFile({ type: "api", key: "   " }),
-    authFile({ type: "api", key: 1234 }),
-    authFile({ type: "api", key: null }),
+    [],
+    database(),
+    database(keyCredential(KEY, { integrationId: "other" })),
+    database(keyCredential(KEY, { integrationId: null })),
+    database(keyCredential(KEY, { active: 0 })),
+    database(keyCredential(KEY, { active: null })),
+    database(credential({ type: "oauth", key: KEY })),
+    database(credential({ key: KEY })),
+    database(credential({ type: "key" })),
+    database(keyCredential("")),
+    database(keyCredential("   ")),
+    database(keyCredential(1234)),
+    database(keyCredential(null)),
   ]) {
-    const { read, calls } = await setup({ auth });
+    const { read, calls } = await setup({ db });
     expect(await read()).toBeNull();
     expect(calls).toHaveLength(0);
   }
 });
 
-test("a file that exists but cannot be read is a failure, not a missing key, and nothing is sent", async () => {
-  for (const auth of ["{ broken", "", "[]", "null", '"text"']) {
-    const { read, calls } = await setup({ auth });
+test("a database that exists but cannot be read is a failure, not a missing key, and nothing is sent", async () => {
+  for (const db of [
+    "not a database",
+    "",
+    database(credential("{ broken")),
+    database(credential("")),
+    database(credential("[]")),
+    database(credential("null")),
+    database(credential('"text"')),
+  ]) {
+    const { read, calls } = await setup({ db });
     await expect(read()).rejects.toThrow();
     expect(calls).toHaveLength(0);
   }
-  // 読み出しの I/O のエラー（ここではファイルがディレクトリ）。
-  const { read, calls, dataHome } = await setup({ auth: null });
-  await mkdir(join(dataHome, "opencode", "auth.json"), { recursive: true });
-  await expect(read()).rejects.toThrow("opencode auth file could not be read");
+  // credential の表が無い、つまり OpenCode が資格情報をここに持たない版や形。
+  const { read, calls, dataHome } = await setup({ db: null });
+  await mkdir(join(dataHome, "opencode"));
+  const empty = new Database(join(dataHome, "opencode", "opencode.db"), { create: true });
+  empty.run("create table other (x text)");
+  empty.close();
+  await expect(read()).rejects.toThrow("opencode credential store could not be read");
   expect(calls).toHaveLength(0);
 });
 
-test("only the opencode-go key is read, and another provider's token is never sent", async () => {
+test("each way the credential cannot be read has its own fixed message", async () => {
+  const messageOf = async (db: OpencodeCredential[] | string) =>
+    outcomeOf((await setup({ db })).read);
+  expect(await messageOf("not a database")).toBe("opencode credential store could not be read");
+  expect(await messageOf(database(credential("{ broken")))).toBe("opencode credential is not JSON");
+  expect(await messageOf(database(credential("[]")))).toBe("opencode credential is not an object");
+  // 読み出しの I/O のエラー（ここではデータベースがディレクトリ）。
+  const { read, dataHome } = await setup({ db: null });
+  await mkdir(join(dataHome, "opencode", "opencode.db"), { recursive: true });
+  expect(await outcomeOf(read)).toBe("opencode credential store could not be read");
+});
+
+test("a missing database is not created by reading it", async () => {
+  const { read, dataHome } = await setup({ db: null });
+  await mkdir(join(dataHome, "opencode"));
+  expect(await read()).toBeNull();
+  expect(await readdir(join(dataHome, "opencode"))).toEqual([]);
+});
+
+test("only the opencode integration's key is read, and another integration's token is never sent", async () => {
   const { read, calls } = await setup();
   await read();
   const sent = JSON.stringify([...new Headers(calls[0]?.init.headers).entries()]);
@@ -335,10 +384,40 @@ test("only the opencode-go key is read, and another provider's token is never se
   expect(sent).not.toContain(OTHER_TOKEN);
 });
 
-test("the auth file is under XDG_DATA_HOME, or the home directory when that is empty or not absolute", async () => {
+test("of several active credentials for the integration, the most recently updated one is used", async () => {
+  const { read, calls } = await setup({
+    db: database(
+      keyCredential("newest-key", { updatedAt: 30 }),
+      keyCredential("older-key", { updatedAt: 20 }),
+      keyCredential("inactive-newer-key", { active: 0, updatedAt: 40 }),
+      keyCredential("oldest-key", { updatedAt: 10 }),
+    ),
+  });
+  await read();
+  expect(new Headers(calls[0]?.init.headers).get("authorization")).toBe("newest-key");
+});
+
+test("a key that only OpenCode's live write-ahead log holds is still read", async () => {
+  const { read, calls, dataHome } = await setup({ db: database(keyCredential("flushed-key")) });
+  // OpenCode は接続を開いたまま WAL へ書く。接続が閉じると WAL が畳まれるので、開いたままにする。
+  const writer = new Database(join(dataHome, "opencode", "opencode.db"));
+  try {
+    writer.run("pragma journal_mode = wal");
+    writer.run(
+      "update credential set value = ?, time_updated = 1000 where value like '%flushed-key%'",
+      [JSON.stringify({ type: "key", key: "logged-key" })],
+    );
+    expect(await read()).not.toBeNull();
+    expect(new Headers(calls[0]?.init.headers).get("authorization")).toBe("logged-key");
+  } finally {
+    writer.close();
+  }
+});
+
+test("the database is under XDG_DATA_HOME, or the home directory when that is empty or not absolute", async () => {
   const home = await tempDirectory();
   await mkdir(join(home, ".local", "share", "opencode"), { recursive: true });
-  await writeFile(join(home, ".local", "share", "opencode", "auth.json"), GOOD_AUTH);
+  await putDatabase(join(home, ".local", "share", "opencode", "opencode.db"), GOOD_DB);
   for (const dataHome of [undefined, "", "relative/data"]) {
     const calls: Call[] = [];
     const read = createOpencodeGoUsageReader({
@@ -352,7 +431,18 @@ test("the auth file is under XDG_DATA_HOME, or the home directory when that is e
     expect(await read()).not.toBeNull();
     expect(calls).toHaveLength(1);
   }
-  const { read, calls } = await setup({ auth: null });
+  const { read, calls } = await setup({ db: null });
+  expect(await read()).toBeNull();
+  expect(calls).toHaveLength(0);
+});
+
+test("the credentials OpenCode used to keep in auth.json are not read", async () => {
+  const { read, calls, dataHome } = await setup({ db: null });
+  await mkdir(join(dataHome, "opencode"));
+  await writeFile(
+    join(dataHome, "opencode", "auth.json"),
+    JSON.stringify({ "opencode-go": { type: "api", key: KEY } }),
+  );
   expect(await read()).toBeNull();
   expect(calls).toHaveLength(0);
 });
@@ -360,21 +450,21 @@ test("the auth file is under XDG_DATA_HOME, or the home directory when that is e
 test("with neither override set, an XDG_DATA_HOME pointing at an empty directory sends nothing", async () => {
   const empty = await tempDirectory();
   const { read, calls } = await setup({
-    auth: null,
-    env: { XDG_DATA_HOME: empty, HWC_OPENCODE_USAGE_URL: undefined, HWC_OPENCODE_AUTH: undefined },
+    db: null,
+    env: { XDG_DATA_HOME: empty, HWC_OPENCODE_USAGE_URL: undefined, HWC_OPENCODE_DB: undefined },
   });
   expect(await read()).toBeNull();
   expect(calls).toHaveLength(0);
 });
 
-test("an override that is set to an empty string is a defect, not unset, and the real auth file is not read", async () => {
+test("an override that is set to an empty string is a defect, not unset, and the real database is not read", async () => {
   const loopback = "http://127.0.0.1:31001/inference/go/v1/usage";
   for (const env of [
-    { HWC_OPENCODE_USAGE_URL: "", HWC_OPENCODE_AUTH: "" },
+    { HWC_OPENCODE_USAGE_URL: "", HWC_OPENCODE_DB: "" },
     { HWC_OPENCODE_USAGE_URL: "" },
-    { HWC_OPENCODE_AUTH: "" },
-    { HWC_OPENCODE_USAGE_URL: loopback, HWC_OPENCODE_AUTH: "" },
-    { HWC_OPENCODE_USAGE_URL: "", HWC_OPENCODE_AUTH: "/nonexistent/auth.json" },
+    { HWC_OPENCODE_DB: "" },
+    { HWC_OPENCODE_USAGE_URL: loopback, HWC_OPENCODE_DB: "" },
+    { HWC_OPENCODE_USAGE_URL: "", HWC_OPENCODE_DB: "/nonexistent/opencode.db" },
   ]) {
     // 本物の場所に有効なキーがあっても、そこへ戻らない。
     const { read, calls } = await setup({ env });
@@ -383,17 +473,20 @@ test("an override that is set to an empty string is a defect, not unset, and the
   }
 });
 
-async function override(urlText: string | undefined, auth: string | undefined | null) {
+async function override(
+  urlText: string | undefined,
+  db: OpencodeCredential[] | string | undefined | null,
+) {
   const directory = await tempDirectory();
-  const authPath = join(directory, "fixture-auth.json");
-  if (typeof auth === "string") await writeFile(authPath, auth);
+  const dbPath = join(directory, "fixture.db");
+  if (db !== undefined && db !== null) await putDatabase(dbPath, db);
   const calls: Call[] = [];
   const read = createOpencodeGoUsageReader({
     // 本物の場所にも有効なキーがある状態で、そこへ戻らないことを確かめる。
     env: {
       XDG_DATA_HOME: join(directory, "real"),
       HWC_OPENCODE_USAGE_URL: urlText,
-      HWC_OPENCODE_AUTH: auth === undefined ? undefined : authPath,
+      HWC_OPENCODE_DB: db === undefined ? undefined : dbPath,
     },
     home: directory,
     fetch: async (url, init) => {
@@ -402,17 +495,17 @@ async function override(urlText: string | undefined, auth: string | undefined | 
     },
   });
   await mkdir(join(directory, "real", "opencode"), { recursive: true });
-  await writeFile(join(directory, "real", "opencode", "auth.json"), GOOD_AUTH);
+  await putDatabase(join(directory, "real", "opencode", "opencode.db"), GOOD_DB);
   return { read, calls };
 }
 
-test("both overrides on a loopback http url use that url and that auth file", async () => {
+test("both overrides on a loopback http url use that url and that database", async () => {
   for (const url of [
     "http://127.0.0.1:31001/inference/go/v1/usage",
     "http://localhost:31001/inference/go/v1/usage",
     "http://[::1]:31001/inference/go/v1/usage",
   ]) {
-    const { read, calls } = await override(url, authFile({ type: "api", key: "e2e-only-key" }));
+    const { read, calls } = await override(url, database(keyCredential("e2e-only-key")));
     expect(await read()).toEqual(parseOpencodeGoUsage(BOTH));
     expect(calls.map((call) => call.url)).toEqual([url]);
     expect(new Headers(calls[0]?.init.headers).get("authorization")).toBe("e2e-only-key");
@@ -421,28 +514,28 @@ test("both overrides on a loopback http url use that url and that auth file", as
 
 test("an override that is only half set, off loopback, or missing its fixture fails and sends nothing", async () => {
   const loopback = "http://127.0.0.1:31001/inference/go/v1/usage";
-  const cases: [string | undefined, string | undefined | null][] = [
+  const cases: [string | undefined, OpencodeCredential[] | string | undefined | null][] = [
     [loopback, undefined],
-    ["", GOOD_AUTH],
-    [undefined, GOOD_AUTH],
-    ["https://opencode.ai/inference/go/v1/usage", GOOD_AUTH],
-    ["https://127.0.0.1:31001/inference/go/v1/usage", GOOD_AUTH],
-    ["http://192.0.2.10:31001/inference/go/v1/usage", GOOD_AUTH],
-    ["http://example.com/inference/go/v1/usage", GOOD_AUTH],
-    ["not a url", GOOD_AUTH],
+    ["", GOOD_DB],
+    [undefined, GOOD_DB],
+    ["https://opencode.ai/inference/go/v1/usage", GOOD_DB],
+    ["https://127.0.0.1:31001/inference/go/v1/usage", GOOD_DB],
+    ["http://192.0.2.10:31001/inference/go/v1/usage", GOOD_DB],
+    ["http://example.com/inference/go/v1/usage", GOOD_DB],
+    ["not a url", GOOD_DB],
     [loopback, null],
   ];
-  for (const [url, auth] of cases) {
-    const { read, calls } = await override(url, auth);
+  for (const [url, db] of cases) {
+    const { read, calls } = await override(url, db);
     await expect(read()).rejects.toThrow();
     expect(calls).toHaveLength(0);
   }
 });
 
-test("an override whose fixture has no opencode-go entry is not listed, and nothing is sent", async () => {
+test("an override whose fixture has no opencode credential is not listed, and nothing is sent", async () => {
   const { read, calls } = await override(
     "http://127.0.0.1:31001/inference/go/v1/usage",
-    authFile(undefined),
+    database(),
   );
   expect(await read()).toBeNull();
   expect(calls).toHaveLength(0);
@@ -473,11 +566,15 @@ test("the key is in no result, error message, or log, whichever way the read fai
     const { read } = await setup({ respond });
     outcomes.push(await outcomeOf(read));
   }
-  for (const auth of ["{ broken " + KEY, `[${JSON.stringify(KEY)}]`]) {
-    const { read } = await setup({ auth });
+  for (const db of [
+    "{ broken " + KEY,
+    database(credential("{ broken " + KEY)),
+    database(credential(`[${JSON.stringify(KEY)}]`)),
+  ]) {
+    const { read } = await setup({ db });
     outcomes.push(await outcomeOf(read));
   }
-  const { read: overridden } = await override(`http://example.com/${KEY}`, GOOD_AUTH);
+  const { read: overridden } = await override(`http://example.com/${KEY}`, GOOD_DB);
   outcomes.push(await outcomeOf(overridden));
   const printed = logs.flatMap((log) => log.mock.calls.flat().map(String));
   for (const spy of logs) spy.mockRestore();
@@ -498,7 +595,7 @@ test("while Bun's fetch tracing would print the headers, the key is not sent", a
     expect(calls).toHaveLength(1);
   }
   // 送るものが無いときは、トレースの有無に関わらず何も出ない。
-  const { read, calls } = await setup({ auth: null, env: { BUN_CONFIG_VERBOSE_FETCH: "curl" } });
+  const { read, calls } = await setup({ db: null, env: { BUN_CONFIG_VERBOSE_FETCH: "curl" } });
   expect(await read()).toBeNull();
   expect(calls).toHaveLength(0);
 });
@@ -520,12 +617,12 @@ test("a real request to a loopback server carries the bare key and stops at a re
   });
   try {
     const directory = await tempDirectory();
-    const authPath = join(directory, "auth.json");
-    await writeFile(authPath, authFile({ type: "api", key: KEY }));
+    const dbPath = join(directory, "opencode.db");
+    await putDatabase(dbPath, database(keyCredential(KEY)));
     const read = createOpencodeGoUsageReader({
       env: {
         HWC_OPENCODE_USAGE_URL: new URL("/inference/go/v1/usage", server.url).href,
-        HWC_OPENCODE_AUTH: authPath,
+        HWC_OPENCODE_DB: dbPath,
       },
     });
     await expect(read()).rejects.toThrow("HTTP 302");
