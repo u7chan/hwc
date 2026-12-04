@@ -229,6 +229,41 @@ test("a task notification keeps its status and detail", () => {
   ).toEqual([user]);
 });
 
+test("a shell row keeps its kind and stderr, and is refused when the kind is unknown", () => {
+  const input = {
+    id: "s1",
+    role: "shell" as const,
+    text: "ls",
+    at: 1_000,
+    shellKind: "input" as const,
+  };
+  const output = {
+    id: "s2",
+    role: "shell" as const,
+    text: "",
+    at: 1_001,
+    shellKind: "output" as const,
+    shellStderr: "no such file",
+  };
+  expect(toChatSnapshot({ ...chatBody, messages: [input, output] })?.messages).toEqual([
+    input,
+    output,
+  ]);
+  // stderr は出力にだけ付く。壊れた値で行ごと落とさない。
+  const { shellStderr: _, ...bare } = output;
+  expect(
+    toChatSnapshot({
+      ...chatBody,
+      messages: [
+        { ...input, shellStderr: "stray" },
+        { ...output, shellStderr: 3 },
+      ],
+    })?.messages,
+  ).toEqual([input, bare]);
+  // 未知の role と同じく、描き分けられない行を含む会話は読まない。
+  expect(toChatSnapshot({ ...chatBody, messages: [{ ...input, shellKind: "other" }] })).toBeNull();
+});
+
 test("a retry count is kept only when it is a real count", () => {
   const error = { id: "e1", role: "error" as const, text: "429: busy", at: 1_000 };
   expect(toChatSnapshot({ ...chatBody, messages: [{ ...error, count: 4 }] })?.messages).toEqual([

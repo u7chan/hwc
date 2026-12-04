@@ -339,6 +339,30 @@ function taskField(body: string, tag: string): string | null {
   return value === undefined || value === "" ? null : value;
 }
 
+// `!` で打ったシェルは、入力と出力が別々の user の行になる。どちらも利用者の発話ではないので、
+// 会話の行にするときは発話と区別する。形が読めない版では null を返し、今までどおり本文として
+// 出す（隠すより、出るほうが害が小さい）。
+export type ShellRecord =
+  | { kind: "input"; command: string }
+  | { kind: "output"; stdout: string; stderr: string };
+
+const SHELL_INPUT = /^\s*<bash-input>([\s\S]*)<\/bash-input>\s*$/;
+const SHELL_OUTPUT =
+  /^\s*<bash-stdout>([\s\S]*)<\/bash-stdout>\s*<bash-stderr>([\s\S]*?)<\/bash-stderr>\s*$/;
+
+export function parseShell(text: string): ShellRecord | null {
+  const command = SHELL_INPUT.exec(text)?.[1];
+  if (command !== undefined) return { kind: "input", command: command.trim() };
+  const output = SHELL_OUTPUT.exec(text);
+  if (output === null) return null;
+  // 出力の字下げは意味を持つので、末尾の改行だけを落とす。
+  return {
+    kind: "output",
+    stdout: (output[1] ?? "").trimEnd(),
+    stderr: (output[2] ?? "").trimEnd(),
+  };
+}
+
 // user の本文は文字列のことが多い。配列のときは text ブロックだけを拾い、tool_result だけの
 // entry はメッセージにしない。画像は v1 では出さないので、画像だけの entry も空になる。
 export function userText(content: TranscriptContent | undefined): string {

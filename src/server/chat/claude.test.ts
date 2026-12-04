@@ -612,6 +612,74 @@ test("a task notification is its own row, kept apart from what the user said", a
   });
 });
 
+test("a `!` shell is a pair of shell rows, not something the user said", async () => {
+  await withRoot(async (root) => {
+    const input = user("s1", null, "<bash-input> bun run probe.ts</bash-input>");
+    const failed = user(
+      "s2",
+      "s1",
+      '<bash-stdout></bash-stdout><bash-stderr>error: Module not found "probe.ts"\n</bash-stderr>',
+    );
+    const listed = user("s3", "s2", "<bash-input>ls</bash-input>");
+    const out = user(
+      "s4",
+      "s3",
+      "<bash-stdout>a.ts\n  b.ts\n</bash-stdout><bash-stderr></bash-stderr>",
+    );
+    const silent = user("s5", "s4", "<bash-input>true</bash-input>");
+    const nothing = user("s6", "s5", "<bash-stdout></bash-stdout><bash-stderr></bash-stderr>");
+    await writeTranscript(root, [input, failed, listed, out, silent, nothing]);
+
+    const snapshot = await createClaudeChatClient().snapshot(SESSION);
+
+    expect(snapshot.messages).toEqual([
+      {
+        id: "s1",
+        role: "shell",
+        text: "bun run probe.ts",
+        at: Date.parse(input.timestamp),
+        shellKind: "input",
+      },
+      {
+        id: "s2",
+        role: "shell",
+        text: "",
+        at: Date.parse(failed.timestamp),
+        shellKind: "output",
+        shellStderr: 'error: Module not found "probe.ts"',
+      },
+      { id: "s3", role: "shell", text: "ls", at: Date.parse(listed.timestamp), shellKind: "input" },
+      // 出力の字下げは残し、末尾の改行だけを落とす。
+      {
+        id: "s4",
+        role: "shell",
+        text: "a.ts\n  b.ts",
+        at: Date.parse(out.timestamp),
+        shellKind: "output",
+      },
+      {
+        id: "s5",
+        role: "shell",
+        text: "true",
+        at: Date.parse(silent.timestamp),
+        shellKind: "input",
+      },
+      { id: "s6", role: "shell", text: "", at: Date.parse(nothing.timestamp), shellKind: "output" },
+    ]);
+  });
+});
+
+test("a shell record whose shape cannot be read stays as what it says", async () => {
+  await withRoot(async (root) => {
+    const raw = "<bash-stdout>half written";
+    await writeTranscript(root, [user("s1", null, raw)]);
+
+    const snapshot = await createClaudeChatClient().snapshot(SESSION);
+
+    expect(snapshot.messages).toMatchObject([{ role: "user", text: raw }]);
+  });
+});
+
 test("a notification whose shape cannot be read stays as what it says", async () => {
   await withRoot(async (root) => {
     const raw = "<task-notification>\n<status>completed</status>\n</task-notification>";

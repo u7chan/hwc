@@ -229,11 +229,25 @@ export function latestReplyAt(messages: readonly ChatMessage[]): number | null {
   return null;
 }
 
+// `!` で打ったシェルの入力は user の発話ではなく shell の行として現れる。送信の基準時刻と確定では、
+// 利用者が送ったものとして user と同じに数える（数えないと、既存の入力が次の送信を即座に確定させる）。
+function isSentByUser(message: ChatMessage): boolean {
+  return message.role === "user" || (message.role === "shell" && message.shellKind === "input");
+}
+
 export function latestUserAt(messages: ChatMessage[]): number {
   return messages.reduce(
-    (latest, message) => (message.role === "user" ? Math.max(latest, message.at) : latest),
+    (latest, message) => (isSentByUser(message) ? Math.max(latest, message.at) : latest),
     0,
   );
+}
+
+// composer から送った `!cmd` が、shell の入力の行では `!` を除いた本文になる。
+function sentShellCommand(text: string): string | null {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("!")) return null;
+  const command = trimmed.slice(1).trim();
+  return command === "" ? null : command;
 }
 
 // 本文は pi 側で trim やテンプレート展開されることがあるため、送信時点の最後の user 発話より後に
@@ -254,17 +268,28 @@ export function isPendingConfirmed(pending: PendingMessage, messages: ChatMessag
   if (pending.command) {
     // コマンドの本文は展開されない。位置だけで判定すると、次の通常のメッセージでも
     // コマンドの控えが消える。同じ文言の user 発話が現れたときだけ置き換える。
+    // `!cmd` は猶予を過ぎてから shell の入力の行として届くことがあるので、同じ本文なら置き換える。
+    const shell = sentShellCommand(pending.text);
     return messages.some(
       (message) =>
-        message.role === "user" &&
         message.synthetic !== true &&
         message.at > pending.from &&
-        message.text.trim() === pending.text.trim(),
+        (message.role === "user"
+          ? message.text.trim() === pending.text.trim()
+          : shell !== null &&
+            message.role === "shell" &&
+            message.shellKind === "input" &&
+            message.text.trim() === shell),
     );
   }
   return messages.some(
-    (message) => message.role === "user" && message.synthetic !== true && message.at > pending.from,
+    (message) => isSentByUser(message) && message.synthetic !== true && message.at > pending.from,
   );
+}
+
+// シェルの出力は stdout と stderr に分かれて届く。コピーでは続けて 1 つにする。
+export function shellCopyText(message: ChatMessage): string {
+  return [message.text, message.shellStderr ?? ""].filter((part) => part !== "").join("\n");
 }
 
 // ask_user の控えは、その質問が pending でなくなったら短い猶予で畳む。BFF が合成する前に
@@ -292,9 +317,10 @@ export function answerEchoReleaseAt(
   return pending.answerReleaseAt ?? now + ANSWER_ECHO_GRACE_MS;
 }
 
-// TUI のコマンド（/reload、!bash など）は user 発話を残さず、agent_status も working に
+// TUI のコマンド（/reload など）は user 発話を残さず、agent_status も working に
 // ならない。待っても isPendingConfirmed では確定しないので、動き出さなかった送信は
-// コマンドの控えに切り替える。working を観測できた echo はターンの確認まで残す。
+// コマンドの控えに切り替える。`!` のシェルは入力の行が猶予より遅れても同じ本文で置き換える。
+// working を観測できた echo はターンの確認まで残す。
 export const PENDING_TURN_GRACE_MS = 3_000;
 
 export function idleEchoExpired(pending: PendingMessage, now: number): boolean {

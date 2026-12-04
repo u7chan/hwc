@@ -442,6 +442,18 @@ function claudeChatTranscript(): ClaudeEntry[] {
       ].join("\n"),
       { origin: { kind: "task-notification" } },
     );
+    // `!` で打ったシェル。入力と出力は別々の user の行で、どちらも発話ではなくシェルの行になる。
+    // stdout・stderr だけ・出力なしの 3 通りを置く。
+    user("<bash-input> git status --short</bash-input>");
+    user(
+      "<bash-stdout> M docs/quickstart.md\n M docs/setup.md\n?? notes/todo.txt</bash-stdout><bash-stderr></bash-stderr>",
+    );
+    user("<bash-input> bun run /tmp/example/probe.ts</bash-input>");
+    user(
+      '<bash-stdout></bash-stdout><bash-stderr>error: Module not found "/tmp/example/probe.ts"\n</bash-stderr>',
+    );
+    user("<bash-input> true</bash-input>");
+    user("<bash-stdout></bash-stdout><bash-stderr></bash-stderr>");
     // ここで 1 回圧縮している。区切りの後ろは、キャッシュを確かめる最後の 1 往復だけになる。
     // 要約の前置きは実物と同じ形にして、hwc が落とすことを目で確かめられるようにする。
     compact(

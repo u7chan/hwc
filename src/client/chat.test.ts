@@ -24,6 +24,7 @@ import {
   formatTokens,
   idleEchoExpired,
   isPendingConfirmed,
+  shellCopyText,
   latestReplyAt,
   latestUserAt,
   messageFileDisplayName,
@@ -561,6 +562,73 @@ test("a pending message is confirmed by a new user message after its baseline", 
     ]),
   ).toBe(false);
   expect(isPendingConfirmed(pending, [])).toBe(false);
+});
+
+test("a `!` shell input confirms a pending message, its output does not", () => {
+  const input: ChatMessage = {
+    id: "s1",
+    role: "shell",
+    shellKind: "input",
+    text: "ls",
+    at: pending.from + 1,
+  };
+  expect(isPendingConfirmed(pending, [input])).toBe(true);
+  expect(isPendingConfirmed(pending, [{ ...input, shellKind: "output" }])).toBe(false);
+});
+
+test("an earlier `!` shell input does not confirm the next send", () => {
+  const messages: ChatMessage[] = [
+    { id: "u1", role: "user", text: "old", at: 100 },
+    { id: "s1", role: "shell", shellKind: "input", text: "ls", at: 200 },
+    { id: "s2", role: "shell", shellKind: "output", text: "a.ts", at: 201 },
+  ];
+  // 出力の行は送信ではない。入力の行までを、送信の基準として数える。
+  expect(latestUserAt(messages)).toBe(200);
+  const next: PendingMessage = { ...pending, from: latestUserAt(messages) };
+  expect(isPendingConfirmed(next, messages)).toBe(false);
+  expect(
+    isPendingConfirmed(next, [
+      ...messages,
+      { id: "s3", role: "shell", shellKind: "input", text: "pwd", at: 300 },
+    ]),
+  ).toBe(true);
+});
+
+test("a command echo of `!cmd` is replaced by the same shell input, even when it arrives late", () => {
+  const echo: PendingMessage = { ...pending, text: "  !ls -la  ", waiting: false, command: true };
+  const input = (text: string, at: number): ChatMessage => ({
+    id: `s${at}`,
+    role: "shell",
+    shellKind: "input",
+    text,
+    at,
+  });
+  expect(isPendingConfirmed(echo, [input("ls -la", echo.from + 1)])).toBe(true);
+  // 別のコマンド、古い入力、出力の行では置き換えない。
+  expect(isPendingConfirmed(echo, [input("pwd", echo.from + 1)])).toBe(false);
+  expect(isPendingConfirmed(echo, [input("ls -la", echo.from)])).toBe(false);
+  expect(
+    isPendingConfirmed(echo, [{ ...input("ls -la", echo.from + 1), shellKind: "output" }]),
+  ).toBe(false);
+  // `!` で始まらない送信（/reload など）は、同じ本文のシェル入力でも置き換えない。
+  const reload: PendingMessage = { ...echo, text: "/reload" };
+  expect(isPendingConfirmed(reload, [input("/reload", echo.from + 1)])).toBe(false);
+});
+
+test("copying shell output joins stdout and stderr", () => {
+  const output: ChatMessage = {
+    id: "s1",
+    role: "shell",
+    shellKind: "output",
+    text: "out",
+    shellStderr: "err",
+    at: 1,
+  };
+  expect(shellCopyText(output)).toBe("out\nerr");
+  expect(shellCopyText({ ...output, text: "" })).toBe("err");
+  const { shellStderr: _, ...stdoutOnly } = output;
+  expect(shellCopyText(stdoutOnly)).toBe("out");
+  expect(shellCopyText({ ...stdoutOnly, text: "" })).toBe("");
 });
 
 test("an answer echo leaves only when the same question is synthesized", () => {
