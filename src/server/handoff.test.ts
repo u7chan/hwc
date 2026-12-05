@@ -100,6 +100,24 @@ test("a handoff that runs out of the response budget keeps the text for another 
   expect(prompts).toHaveLength(1);
 });
 
+test("a handoff without room for the last check is not sent", async () => {
+  let clock = 0;
+  const { handoff, prompts } = setup({
+    now: () => clock,
+    // 予算の内側でも、最後の照合に要る時間を残さない。
+    onWorkingTree: () => {
+      clock = RESPONSE_BUDGET_MS - 5_000;
+    },
+  });
+
+  const baseline = await handoff.baseline("w1:p1", "w1:p2");
+  expect(await handoff.send("w1:p2", baseline, "claude", "hwc-w1-p2-ab12")).toEqual({
+    result: "skipped",
+    reason: "slow",
+  });
+  expect(prompts).toHaveLength(0);
+});
+
 test("the wait gets what is left of the response budget", async () => {
   let clock = 0;
   const { handoff, prompts } = setup({

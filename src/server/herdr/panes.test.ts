@@ -369,7 +369,7 @@ test("prompt reconciles the launch and sends the text through the guarded agent 
     },
     {
       method: "agent.prompt",
-      params: { target: "w1:p2", text: "[引継ぎ]\n続けて" },
+      params: { target: "hwc-w1-p2", text: "[引継ぎ]\n続けて" },
       options: { path: "/tmp/test.sock", timeoutMs: 8_000 },
     },
   ]);

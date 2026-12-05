@@ -431,9 +431,11 @@ export function createPaneClient(
             throw refusal ?? new HerdrError("agent_not_ready", `agent ${paneId} is not ready`);
           }
           try {
+            // 送り先はペインではなく、起動した相手の名前で指定する。照会と送信の間に相手が
+            // 入れ替わっても、名前が無ければ Herdr が送らずに断る。
             await call(
               "agent.prompt",
-              { target: paneId, text },
+              { target: expectName, text },
               { path, timeoutMs: Math.min(REQUEST_TIMEOUT_MS, leftToSend) },
             );
             return;

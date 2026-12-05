@@ -63,9 +63,13 @@ export type HandoffBaseline =
 
 const skipped = (reason: HandoffSkip): HandoffResult => ({ result: "skipped", reason });
 
-// 引継ぎの応答（照会・状態の再取得・起動待ち・送信自体）を client の期限の内側に収める予算。
-// client は起動で 100 秒、送り直しで 45 秒待つ。
+// 引継ぎの応答を client の期限の内側に収める予算。作業を始めてよい期限で、始めた照会は
+// 自前の期限までかかり得る。client は起動で 120 秒、送り直しで 60 秒待つ。
 export const HANDOFF_RESPONSE_BUDGET_MS = 30_000;
+
+// 送信前の最後の照合（状態の再取得と 2 つの照会）に残しておく時間。これを切ったら、照合を
+// 始めずに「送らなかった」を返す。
+const HANDOFF_RECHECK_RESERVE_MS = 10_000;
 
 // 会話の在り処が同じか。どちらも無いときだけ同じとみなす。
 function sameSource(a: ChatSource | null, b: ChatSource | null): boolean {
@@ -223,6 +227,12 @@ export function createHandoff(deps: HandoffDeps) {
       return skipped("slow");
     }
 
+    // 最後の照合を始める余裕が無ければ、送らずに預かりを残す。
+    if (remainingWait(startedAt) < HANDOFF_RECHECK_RESERVE_MS) {
+      keep(targetPaneId, pendingRecord());
+      return skipped("slow");
+    }
+
     // 同じ値に戻る遷移と、この照合の後の TUI 操作は防げない（docs/adr/agent-input.md）。
     const [now, targetNow] = await Promise.all([
       observe(observation.paneId),
@@ -324,7 +334,7 @@ export function createHandoff(deps: HandoffDeps) {
       invalidate();
       return skipped("changed");
     }
-    if (overBudget(startedAt)) return skipped("slow");
+    if (remainingWait(startedAt) < HANDOFF_RECHECK_RESERVE_MS) return skipped("slow");
     const now = await observeOf(latest, record.observation.paneId);
     if (!now.ok) {
       invalidate();

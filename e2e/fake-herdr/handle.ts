@@ -157,9 +157,14 @@ export function createHandle(
         return;
       }
       case "agent.prompt": {
-        const paneId = typeof params.target === "string" ? params.target : "";
+        const target = typeof params.target === "string" ? params.target : "";
+        // 実 Herdr と同じく、ペイン ID でもエージェント名でも指定できる。hwc は名前で送る。
+        const targetAgent = snapshot.agents?.find(
+          (item) => item.pane_id === target || item.name === target,
+        );
+        const paneId = targetAgent?.pane_id ?? target;
+        const agent = targetAgent;
         const pane = findPane(paneId);
-        const agent = snapshot.agents?.find((item) => item.pane_id === paneId);
         if (pane === null || !isAgentKind(agent?.agent)) {
           send(socket, { id, error: { code: "agent_not_ready", message: paneId } });
           return;

@@ -607,12 +607,12 @@ export const CREATE_TIMEOUT_MS = 65_000;
 export const MODEL_CREATE_TIMEOUT_MS = 120_000;
 
 // 拒否された引継ぎ文を送り直す。BFF は応答の予算（30 秒）の中で照会・起動待ち・送信を行い、
-// 送信自体の期限（8 秒）を足してもこの内側に収まる。ここで打ち切ると、拒否を「届いたか
+// 始めた照会が自前の期限までかかってもこの内側に収まる。ここで打ち切ると、拒否を「届いたか
 // 分からない」に変えて再送ボタンを消してしまう。
-export const HANDOFF_RETRY_TIMEOUT_MS = 45_000;
+export const HANDOFF_RETRY_TIMEOUT_MS = 60_000;
 
 // 引継ぎ付きの起動。agent.start の待ちに、BFF の応答の予算（30 秒）を足しても収まる期限。
-export const HANDOFF_START_TIMEOUT_MS = 100_000;
+export const HANDOFF_START_TIMEOUT_MS = 120_000;
 
 export async function createPane(
   paneId: string,
