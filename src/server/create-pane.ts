@@ -72,6 +72,7 @@ export async function createPane(
 }
 
 // 既存のシェルペインで起動する。ペインは作らないので、分割も名前の付け直しもしない。
+// 起動に使った名前を返す。呼び出し元は、その名前の相手にだけ引継ぎ文を送る。
 export async function startAgentInPane(
   panes: SetupClient,
   paneId: string,
@@ -79,16 +80,18 @@ export async function startAgentInPane(
   models?: AgentModelsClient,
   piDefaults?: DefaultLaunchTracker,
   claudeSettings?: ClaudeSettingsProvider,
-): Promise<PaneSetupFailure | null> {
-  return setupPane(
+): Promise<{ failure: PaneSetupFailure | null; agentName: string }> {
+  const agentName = restartAgentName(paneId);
+  const failure = await setupPane(
     panes,
     paneId,
     { name: null, agent: request.agent, model: request.model, effort: request.effort },
     models,
     piDefaults,
-    { agentName: restartAgentName(paneId), waitForShell: request.waitForShell },
+    { agentName, waitForShell: request.waitForShell },
     claudeSettings,
   );
+  return { failure, agentName };
 }
 
 // 起動に失敗しても、作成済みのペインは表示名を付けて残す。

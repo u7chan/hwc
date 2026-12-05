@@ -1,12 +1,11 @@
 import { expect, test } from "bun:test";
 import { createFakeStore, emptyChat, pane, state } from "./app.test-helpers";
 import { ChatMissingError } from "./chat/errors";
-import { createHandoff } from "./handoff";
+import { createHandoff, HANDOFF_RESPONSE_BUDGET_MS } from "./handoff";
 import { HerdrError } from "./herdr/socket";
 import type { AppState, PaneState } from "./herdr/state";
 
-// 応答の予算。ここを過ぎたら、送る前の照会を打ち切って「送り直せる」結果を返す。
-const RESPONSE_BUDGET_MS = 20_000;
+const RESPONSE_BUDGET_MS = HANDOFF_RESPONSE_BUDGET_MS;
 const TARGET_SESSION = "session-b";
 
 // 引継ぎ元 w1:p1（会話を持つ Claude）と、起動したばかりの送り先 w1:p2。
@@ -38,7 +37,7 @@ function setup(options: Setup) {
   const store = createFakeStore(handoffState());
   store.setChatSource("w1:p1", { agent: "claude", sessionId: "session-a" });
   store.setChatSource("w1:p2", { agent: "claude", sessionId: TARGET_SESSION });
-  const prompts: string[] = [];
+  const prompts: Array<{ text: string; expectName: string; budgetMs?: number }> = [];
   const directories: Record<string, string> = {
     "w1:p1": "/work/acme/src",
     "w1:p2": "/work/acme",
@@ -48,9 +47,9 @@ function setup(options: Setup) {
     now: options.now,
     panes: {
       directory: async ({ paneId }) => directories[paneId] ?? "/",
-      prompt: async ({ text }) => {
+      prompt: async ({ text, expectName, budgetMs }) => {
         await options.prompt?.();
-        prompts.push(text);
+        prompts.push({ text, expectName, budgetMs });
       },
     },
     git: {
@@ -90,7 +89,7 @@ test("a handoff that runs out of the response budget keeps the text for another 
   });
 
   const baseline = await handoff.baseline("w1:p1", "w1:p2");
-  expect(await handoff.send("w1:p2", baseline, "claude")).toEqual({
+  expect(await handoff.send("w1:p2", baseline, "claude", "hwc-w1-p2-ab12")).toEqual({
     result: "skipped",
     reason: "slow",
   });
@@ -99,6 +98,25 @@ test("a handoff that runs out of the response budget keeps the text for another 
   // 預かった本文は、予算の外でも次の要求で送れる。
   expect(await handoff.retry("w1:p2")).toEqual({ result: "sent" });
   expect(prompts).toHaveLength(1);
+});
+
+test("the wait gets what is left of the response budget", async () => {
+  let clock = 0;
+  const { handoff, prompts } = setup({
+    now: () => clock,
+    // 事前照合で 17 秒使う。待ちには残りの 13 秒だけを渡す。
+    onWorkingTree: () => {
+      clock = 17_000;
+    },
+  });
+
+  const baseline = await handoff.baseline("w1:p1", "w1:p2");
+  expect(await handoff.send("w1:p2", baseline, "claude", "hwc-w1-p2-ab12")).toEqual({
+    result: "sent",
+  });
+  expect(prompts).toHaveLength(1);
+  expect(prompts[0]!.expectName).toBe("hwc-w1-p2-ab12");
+  expect(prompts[0]!.budgetMs).toBe(RESPONSE_BUDGET_MS - 17_000);
 });
 
 test("a slow retry stops before the next lookup and keeps the text", async () => {
@@ -120,7 +138,7 @@ test("a slow retry stops before the next lookup and keeps the text", async () =>
   });
 
   const baseline = await handoff.baseline("w1:p1", "w1:p2");
-  expect(await handoff.send("w1:p2", baseline, "claude")).toEqual({
+  expect(await handoff.send("w1:p2", baseline, "claude", "hwc-w1-p2-ab12")).toEqual({
     result: "skipped",
     reason: "rejected",
   });
@@ -167,7 +185,7 @@ test("a retry of a pane with a conversation that cannot be read stops", async ()
 
   expect(handoff).toBeDefined();
   const baseline = await failing.baseline("w1:p1", "w1:p2");
-  expect(await failing.send("w1:p2", baseline, "claude")).toEqual({
+  expect(await failing.send("w1:p2", baseline, "claude", "hwc-w1-p2-ab12")).toEqual({
     result: "skipped",
     reason: "rejected",
   });

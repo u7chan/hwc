@@ -44,6 +44,8 @@ type Observation = {
 type PendingHandoff = {
   text: string;
   agent: AgentKind;
+  // 起動した相手の名前。送り直しはこの相手にだけ送る。
+  agentName: string;
   observation: Observation;
   // 拒否の時点で Herdr が報告していた送り先の会話。種別が同じでも入れ替わりを見分ける。
   source: ChatSource | null;
@@ -61,9 +63,9 @@ export type HandoffBaseline =
 
 const skipped = (reason: HandoffSkip): HandoffResult => ({ result: "skipped", reason });
 
-// 引継ぎの応答（照会・状態の再取得・起動待ち）を client の期限の内側に収める予算。client は
-// 起動で 65 秒（モデル指定ありは 120 秒）、送り直しで 30 秒待つ。
-const HANDOFF_RESPONSE_BUDGET_MS = 20_000;
+// 引継ぎの応答（照会・状態の再取得・起動待ち・送信自体）を client の期限の内側に収める予算。
+// client は起動で 100 秒、送り直しで 45 秒待つ。
+export const HANDOFF_RESPONSE_BUDGET_MS = 30_000;
 
 // 会話の在り処が同じか。どちらも無いときだけ同じとみなす。
 function sameSource(a: ChatSource | null, b: ChatSource | null): boolean {
@@ -75,7 +77,7 @@ export function createHandoff(deps: HandoffDeps) {
   const { store, panes, git, chats, newSessions } = deps;
   const clock = deps.now ?? (() => performance.now());
 
-  // 起動待ちに残せる時間。予算を使い切っていても、送る試みは 1 回だけ行う。
+  // 起動待ちと送信に残せる時間。0 なら送らずに、預かりを残して `slow` を返す。
   const remainingWait = (startedAt: number): number =>
     Math.max(0, HANDOFF_RESPONSE_BUDGET_MS - (clock() - startedAt));
 
@@ -181,6 +183,7 @@ export function createHandoff(deps: HandoffDeps) {
     targetPaneId: string,
     base: HandoffBaseline,
     agent: AgentKind,
+    agentName: string,
   ): Promise<HandoffResult> => {
     if (!base.ok) return skipped(base.reason);
     if (git === undefined) return skipped("not_git");
@@ -208,8 +211,15 @@ export function createHandoff(deps: HandoffDeps) {
     const text = buildHandoffText(tree, snapshot.messages);
 
     // 応答の予算を使い切った。本文は預かり、送り直せるようにする。
+    const pendingRecord = (): PendingHandoff => ({
+      text,
+      agent,
+      agentName,
+      observation,
+      source: store.chatSource(targetPaneId),
+    });
     if (overBudget(startedAt)) {
-      keep(targetPaneId, { text, agent, observation, source: store.chatSource(targetPaneId) });
+      keep(targetPaneId, pendingRecord());
       return skipped("slow");
     }
 
@@ -229,8 +239,13 @@ export function createHandoff(deps: HandoffDeps) {
       return skipped("changed");
     }
 
+    const budget = remainingWait(startedAt);
+    if (budget <= 0) {
+      keep(targetPaneId, pendingRecord());
+      return skipped("slow");
+    }
     try {
-      await panes.prompt({ paneId: targetPaneId, text, waitMs: remainingWait(startedAt) });
+      await panes.prompt({ paneId: targetPaneId, text, expectName: agentName, budgetMs: budget });
       return { result: "sent" };
     } catch (error) {
       // 待つ間にペインの相手が入れ替わった。本文は預からず、送り直させない。
@@ -241,6 +256,7 @@ export function createHandoff(deps: HandoffDeps) {
         keep(targetPaneId, {
           text,
           agent,
+          agentName,
           observation,
           source: store.chatSource(targetPaneId),
         });
@@ -340,6 +356,10 @@ export function createHandoff(deps: HandoffDeps) {
       return skipped("changed");
     }
 
+    // 予算を使い切っていれば、預かりを残したまま「送り直せる」結果を返す。
+    const budget = remainingWait(startedAt);
+    if (budget <= 0) return skipped("slow");
+
     // 預かりを取ってから送る。同じペインへの再送要求が重なっても、送るのは 1 回だけ。
     if (!owned()) return skipped("no_pending");
     pending.delete(targetPaneId);
@@ -348,7 +368,8 @@ export function createHandoff(deps: HandoffDeps) {
       await panes.prompt({
         paneId: targetPaneId,
         text: record.text,
-        waitMs: remainingWait(startedAt),
+        expectName: record.agentName,
+        budgetMs: budget,
       });
       finishSending(targetPaneId, record);
       return { result: "sent" };

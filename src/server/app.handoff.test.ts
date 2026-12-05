@@ -42,7 +42,12 @@ type Setup = {
   targetSnapshot?: () => Promise<ChatSnapshot>;
   targetForgetMissing?: (sessionId: string) => void;
   snapshot?: () => Promise<ChatSnapshot>;
-  prompt?: (options: { paneId: string; text: string; waitMs?: number }) => Promise<void>;
+  prompt?: (options: {
+    paneId: string;
+    text: string;
+    expectName: string;
+    budgetMs?: number;
+  }) => Promise<void>;
   // agent.start の間に起きたことを写す。
   duringStart?: (store: ReturnType<typeof createFakeStore>) => void;
   duringGit?: () => Promise<void>;
@@ -58,7 +63,12 @@ function setup(options: Setup = {}) {
   const store = createFakeStore(handoffState(options.status, agent));
   store.setChatSource("w1:p1", { agent, sessionId: "session-a" });
   const calls: string[] = [];
-  const prompts: Array<{ paneId: string; text: string; waitMs?: number }> = [];
+  const prompts: Array<{
+    paneId: string;
+    text: string;
+    expectName: string;
+    budgetMs?: number;
+  }> = [];
   const directories = { "w1:p1": "/work/acme/src", "w1:p2": "/work/acme", ...options.directories };
   const defaults: Record<string, string> = {
     "/work/acme/src": "/work/acme",
@@ -158,11 +168,13 @@ test("the handoff is sent once to the new agent after it starts", async () => {
   expect(await response.json()).toEqual({ ok: true, handoff: { result: "sent" } });
   expect(calls).toEqual(["start", "git:/work/acme", "prompt"]);
   expect(prompts).toHaveLength(1);
-  const { paneId, text, waitMs } = prompts[0]!;
+  const { paneId, text, expectName, budgetMs } = prompts[0]!;
   expect(paneId).toBe("w1:p2");
-  // 応答の予算（20 秒）の内側で、起動待ちを残している。
-  expect(waitMs).toBeGreaterThan(0);
-  expect(waitMs).toBeLessThanOrEqual(20_000);
+  // 起動に使った名前の相手にだけ送る。
+  expect(expectName).toMatch(/^hwc-w1-p2(-[0-9a-z]{4})?$/);
+  // 応答の予算（30 秒）の内側で、起動待ちを残している。
+  expect(budgetMs).toBeGreaterThan(0);
+  expect(budgetMs).toBeLessThanOrEqual(30_000);
   expect(text.startsWith(HANDOFF_NOTE)).toBe(true);
   expect(text).toContain(" M src/login.ts");
   expect(text).toContain(" src/login.ts | 4 ++--");

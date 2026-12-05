@@ -2,7 +2,7 @@ import net from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const DEFAULT_TIMEOUT_MS = 8_000;
+export const REQUEST_TIMEOUT_MS = 8_000;
 const DEFAULT_RECONNECT_DELAY_MS = 1_000;
 const MAX_MESSAGE_CHARS = 16 * 1024 * 1024;
 
@@ -84,7 +84,7 @@ export function request<T>(
   options: RequestOptions = {},
 ): Promise<T> {
   const path = options.path ?? socketPath();
-  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
   const id = `hwc-${++sequence}`;
 
   return new Promise<T>((resolve, reject) => {

@@ -359,7 +359,7 @@ test("prompt reconciles the launch and sends the text through the guarded agent 
   });
   const client = createPaneClient({ path: "/tmp/test.sock", call });
 
-  await client.prompt({ paneId: "w1:p2", text: "[引継ぎ]\n続けて" });
+  await client.prompt({ paneId: "w1:p2", text: "[引継ぎ]\n続けて", expectName: "hwc-w1-p2" });
 
   expect(calls).toEqual([
     {
@@ -370,7 +370,7 @@ test("prompt reconciles the launch and sends the text through the guarded agent 
     {
       method: "agent.prompt",
       params: { target: "w1:p2", text: "[引継ぎ]\n続けて" },
-      options: { path: "/tmp/test.sock" },
+      options: { path: "/tmp/test.sock", timeoutMs: 8_000 },
     },
   ]);
 });
@@ -382,7 +382,9 @@ test("prompt reports a refusal instead of falling back to plain input", async ()
   });
   const client = createPaneClient({ call });
 
-  await expect(client.prompt({ paneId: "w1:p2", text: "続けて" })).rejects.toThrow("agent_blocked");
+  await expect(
+    client.prompt({ paneId: "w1:p2", text: "続けて", expectName: "hwc-w1-p2" }),
+  ).rejects.toThrow("agent_blocked");
   expect(calls.map((call) => call.method)).toEqual(["agent.get", "agent.prompt"]);
 });
 
@@ -402,7 +404,7 @@ test("prompt waits for an agent that is still starting and sends the text once",
   };
   const client = createPaneClient({ call });
 
-  await client.prompt({ paneId: "w1:p2", text: "[引継ぎ]\n続けて" });
+  await client.prompt({ paneId: "w1:p2", text: "[引継ぎ]\n続けて", expectName: "hwc-w1-p2" });
 
   expect(calls.map((call) => call.method)).toEqual([
     "agent.get",
@@ -418,7 +420,9 @@ test("prompt does not wait while the agent is waiting for an answer", async () =
   });
   const client = createPaneClient({ call });
 
-  await expect(client.prompt({ paneId: "w1:p2", text: "続けて" })).rejects.toThrow("agent_blocked");
+  await expect(
+    client.prompt({ paneId: "w1:p2", text: "続けて", expectName: "hwc-w1-p2" }),
+  ).rejects.toThrow("agent_blocked");
   expect(calls.map((call) => call.method)).toEqual(["agent.get"]);
 });
 
@@ -429,9 +433,9 @@ test("prompt does not send to a pane that has no agent", async () => {
   });
   const client = createPaneClient({ call });
 
-  await expect(client.prompt({ paneId: "w1:p2", text: "続けて" })).rejects.toThrow(
-    "agent_not_found",
-  );
+  await expect(
+    client.prompt({ paneId: "w1:p2", text: "続けて", expectName: "hwc-w1-p2" }),
+  ).rejects.toThrow("agent_not_found");
   expect(calls.map((call) => call.method)).toEqual(["agent.get"]);
 });
 
@@ -456,7 +460,7 @@ test("prompt keeps checking the agent before sending again", async () => {
   };
   const client = createPaneClient({ call });
 
-  await client.prompt({ paneId: "w1:p2", text: "続けて" });
+  await client.prompt({ paneId: "w1:p2", text: "続けて", expectName: "hwc-w1-p2" });
 
   // 照会できなかった間は送らない（2 回目の照会の後に送信がない）。
   expect(calls.map((call) => call.method)).toEqual([
@@ -482,17 +486,22 @@ test("prompt does not send after the pane got another agent while waiting", asyn
   };
   const client = createPaneClient({ call });
 
-  await expect(client.prompt({ paneId: "w1:p2", text: "続けて" })).rejects.toThrow("agent_changed");
+  await expect(
+    client.prompt({ paneId: "w1:p2", text: "続けて", expectName: "hwc-w1-p2" }),
+  ).rejects.toThrow("agent_changed");
   expect(prompts).toBe(1);
 });
 
-test("prompt does not send to an agent hwc did not start", async () => {
+test("prompt does not send to another agent with a valid hwc name", async () => {
+  // 名前の形は同じでも、起動したときの名前と違えば別の相手。
   const { calls, call } = recordingCaller({
-    "agent.get": { type: "agent_info", agent: { name: "my-agent", agent_status: "idle" } },
+    "agent.get": { type: "agent_info", agent: { name: "hwc-w1-p2-zz99", agent_status: "idle" } },
   });
   const client = createPaneClient({ call });
 
-  await expect(client.prompt({ paneId: "w1:p2", text: "続けて" })).rejects.toThrow("agent_changed");
+  await expect(
+    client.prompt({ paneId: "w1:p2", text: "続けて", expectName: "hwc-w1-p2-ab12" }),
+  ).rejects.toThrow("agent_changed");
   expect(calls.map((call) => call.method)).toEqual(["agent.get"]);
 });
 
@@ -501,7 +510,7 @@ test("prompt caps the caller's wait at the ready wait", async () => {
   let prompts = 0;
   const call = async <T>(method: string): Promise<T> => {
     if (method === "agent.get") {
-      clock += 1_200;
+      clock += 600;
       return { type: "agent_info", agent: { name: "hwc-w1-p2", agent_status: "unknown" } } as T;
     }
     prompts += 1;
@@ -510,9 +519,9 @@ test("prompt caps the caller's wait at the ready wait", async () => {
   // 呼び出し元が 60 秒を渡しても、待ちは上限の 1 秒を越えない。
   const client = createPaneClient({ call, readyWaitMs: 1_000, now: () => clock });
 
-  await expect(client.prompt({ paneId: "w1:p2", text: "続けて", waitMs: 60_000 })).rejects.toThrow(
-    "agent_not_ready",
-  );
+  await expect(
+    client.prompt({ paneId: "w1:p2", text: "続けて", expectName: "hwc-w1-p2", budgetMs: 60_000 }),
+  ).rejects.toThrow("agent_not_ready");
   expect(prompts).toBe(1);
 });
 
@@ -521,8 +530,8 @@ test("prompt does not send after the wait deadline", async () => {
   let prompts = 0;
   const call = async <T>(method: string): Promise<T> => {
     if (method === "agent.get") {
-      // 照会のたびに 1200ms 進む。2 回目の照会で、最初の拒否から数えた 1 秒の期限を越える。
-      clock += 1_200;
+      // 照会のたびに 600ms 進む。2 回目の照会で 1 秒の期限を越える。
+      clock += 600;
       return { type: "agent_info", agent: { name: "hwc-w1-p2", agent_status: "unknown" } } as T;
     }
     prompts += 1;
@@ -530,9 +539,9 @@ test("prompt does not send after the wait deadline", async () => {
   };
   const client = createPaneClient({ call, readyWaitMs: 1_000, now: () => clock });
 
-  await expect(client.prompt({ paneId: "w1:p2", text: "続けて" })).rejects.toThrow(
-    "agent_not_ready",
-  );
+  await expect(
+    client.prompt({ paneId: "w1:p2", text: "続けて", expectName: "hwc-w1-p2" }),
+  ).rejects.toThrow("agent_not_ready");
   expect(prompts).toBe(1);
 });
 
@@ -554,15 +563,15 @@ test("prompt bounds the lookup by the remaining wait", async () => {
   };
   const client = createPaneClient({ call, readyWaitMs: 1_500, now: () => clock });
 
-  await expect(client.prompt({ paneId: "w1:p2", text: "続けて" })).rejects.toThrow(
-    "agent_not_ready",
-  );
+  await expect(
+    client.prompt({ paneId: "w1:p2", text: "続けて", expectName: "hwc-w1-p2" }),
+  ).rejects.toThrow("agent_not_ready");
 
   const timeoutOf = (call: Call) => (call.options as { timeoutMs: number }).timeoutMs;
   const agentCalls = calls.filter((call) => call.method === "agent.get");
-  expect(timeoutOf(agentCalls[0]!)).toBe(2_000);
-  // 2 回目は、最初の拒否から数えた待ちの残りが照会の期限になる。
-  expect(timeoutOf(agentCalls[1]!)).toBe(1_500);
+  expect(timeoutOf(agentCalls[0]!)).toBe(1_500);
+  // 2 回目は、期限の残り（1,500 - 1,000）が照会の期限になる。
+  expect(timeoutOf(agentCalls[1]!)).toBe(500);
 });
 
 test("createTab asks Herdr to create a tab in the workspace without moving focus", async () => {

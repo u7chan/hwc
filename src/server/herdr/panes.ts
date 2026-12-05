@@ -3,7 +3,7 @@ import { IDLE_PANE_PROCESS, type PaneProcess } from "../../shared/panes";
 import { listeningPorts } from "../ports";
 import type { AgentKind } from "../../shared/agents";
 import { type PaneRead, parsePaneDirectory, parsePaneRead, parseTabCreated } from "./contract";
-import { HerdrError, request } from "./socket";
+import { HerdrError, REQUEST_TIMEOUT_MS, request } from "./socket";
 
 export const READ_SOURCES = ["visible", "recent", "recent_unwrapped", "detection"] as const;
 export type ReadSource = (typeof READ_SOURCES)[number];
@@ -106,8 +106,13 @@ export type PaneClient = {
   startAgent: (options: AgentStartOptions) => Promise<void>;
   rename: (options: RenameOptions) => Promise<void>;
   // agent.prompt で送る。シェルや要対応の画面には Herdr が拒否を返す（send と違う）。
-  // waitMs は、起動したばかりで受け付けない相手を待つ上限。
-  prompt: (options: { paneId: string; text: string; waitMs?: number }) => Promise<void>;
+  // expectName は起動した相手の名前。budgetMs は受け付けるまで待つ時間の上限。
+  prompt: (options: {
+    paneId: string;
+    text: string;
+    expectName: string;
+    budgetMs?: number;
+  }) => Promise<void>;
 };
 
 // 上限は注記を組み立てた後の本文で測る。文字数ではなくバイト数。
@@ -392,16 +397,13 @@ export function createPaneClient(
         }
       }
     },
-    async prompt({ paneId, text, waitMs }) {
-      // 起動したばかりのエージェントは名前が付いても入力を断る（agent_not_ready）。受け付ける
-      // まで待って 1 回だけ送り、待つ間に相手が入れ替われば送らない。1 回目はすぐに試し、
-      // 拒否されたらそこから waitMs まで待つ。
-      let deadline = Number.POSITIVE_INFINITY;
-      let agentName: string | null = null;
+    async prompt({ paneId, text, expectName, budgetMs }) {
+      // 起動したばかりのエージェントは名前が付いても入力を断る（agent_not_ready）。起動した
+      // 相手（expectName）のままであることを確かめながら、受け付けるまで待って 1 回だけ送る。
+      // 待ちは budgetMs と上限の小さい方に収め、照会と送信自体も期限で切る。
+      const deadline = now() + Math.min(budgetMs ?? readyWaitMs, readyWaitMs);
       let refusal: HerdrError | null = null;
-      for (let attempt = 0; ; attempt += 1) {
-        // 照会自体も期限の内側に収める。期限の直後に 2 秒の照会を始めると、拒否を返すのが
-        // 期限より遅れてしまう。
+      for (;;) {
         const beforeLookup = deadline - now();
         if (beforeLookup <= 0) {
           throw refusal ?? new HerdrError("agent_not_ready", `agent ${paneId} is not ready`);
@@ -416,33 +418,32 @@ export function createPaneClient(
           // 起動した相手が消えた。待っても戻らない。
           throw refusal ?? new HerdrError("agent_not_found", `agent ${paneId} is gone`);
         }
-        // 相手を確かめられないまま送らない。最初の照会が失敗している間に別の相手へ
-        // 入れ替わっても、名前が hwc の付けたものでなければ気づける。
-        const name = agent.state === "found" ? agent.name : null;
         if (agent.state === "found" && agent.blocked) {
           throw new HerdrError("agent_blocked", "agent is waiting for an answer");
         }
-        if (name !== null) {
-          if (!isAgentNameForPane(paneId, name) || (agentName !== null && name !== agentName)) {
-            throw new HerdrError("agent_changed", `pane ${paneId} has another agent`);
-          }
-          agentName = name;
-          // 期限は送る直前にも見る。照会に時間がかかっても、期限を過ぎて送らない。
-          if (now() >= deadline) {
+        // 起動した相手のままでなければ送らない。名前を確かめられない間も送らない。
+        if (agent.state === "found" && agent.name !== expectName) {
+          throw new HerdrError("agent_changed", `pane ${paneId} has another agent`);
+        }
+        if (agent.state === "found") {
+          const leftToSend = deadline - now();
+          if (leftToSend <= 0) {
             throw refusal ?? new HerdrError("agent_not_ready", `agent ${paneId} is not ready`);
           }
           try {
-            await call("agent.prompt", { target: paneId, text }, { path });
+            await call(
+              "agent.prompt",
+              { target: paneId, text },
+              { path, timeoutMs: Math.min(REQUEST_TIMEOUT_MS, leftToSend) },
+            );
             return;
           } catch (error) {
-            // 受け付けなかっただけなら、期限まで待って送り直す。それ以外はそのまま返す。
+            // 受け付けなかっただけなら、期限まで待って送り直す。期限切れは届いたか
+            // 分からないので、そのまま返す（呼んだ側が unknown として扱う）。
             if (!isAgentNotReady(error)) throw error;
             refusal = error;
           }
         }
-        // 待ちの期限は最初の拒否から数える。照会に時間がかかっても期限は延ばさない。
-        // 呼び出し元の予算は、この上限を縮めるだけで延ばさない。
-        if (attempt === 0) deadline = now() + Math.min(waitMs ?? readyWaitMs, readyWaitMs);
         const remaining = deadline - now();
         if (remaining <= 0) {
           throw refusal ?? new HerdrError("agent_not_ready", `agent ${paneId} is not ready`);
