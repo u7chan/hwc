@@ -486,6 +486,36 @@ test("prompt does not send after the pane got another agent while waiting", asyn
   expect(prompts).toBe(1);
 });
 
+test("prompt does not send to an agent hwc did not start", async () => {
+  const { calls, call } = recordingCaller({
+    "agent.get": { type: "agent_info", agent: { name: "my-agent", agent_status: "idle" } },
+  });
+  const client = createPaneClient({ call });
+
+  await expect(client.prompt({ paneId: "w1:p2", text: "続けて" })).rejects.toThrow("agent_changed");
+  expect(calls.map((call) => call.method)).toEqual(["agent.get"]);
+});
+
+test("prompt caps the caller's wait at the ready wait", async () => {
+  let clock = 0;
+  let prompts = 0;
+  const call = async <T>(method: string): Promise<T> => {
+    if (method === "agent.get") {
+      clock += 1_200;
+      return { type: "agent_info", agent: { name: "hwc-w1-p2", agent_status: "unknown" } } as T;
+    }
+    prompts += 1;
+    throw new HerdrError("agent_not_ready", "agent w1:p2 is not an active named agent");
+  };
+  // 呼び出し元が 60 秒を渡しても、待ちは上限の 1 秒を越えない。
+  const client = createPaneClient({ call, readyWaitMs: 1_000, now: () => clock });
+
+  await expect(client.prompt({ paneId: "w1:p2", text: "続けて", waitMs: 60_000 })).rejects.toThrow(
+    "agent_not_ready",
+  );
+  expect(prompts).toBe(1);
+});
+
 test("prompt does not send after the wait deadline", async () => {
   let clock = 0;
   let prompts = 0;

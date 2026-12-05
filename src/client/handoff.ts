@@ -23,6 +23,8 @@ export function handoffNotice(result: HandoffResult): string | null {
       case "empty_chat":
       case "no_chat":
         return "引継ぎ元に渡せる会話がありませんでした。";
+      case "slow":
+        return "新しいペインの確認に時間がかかったため、送る前に打ち切りました。時間をおいてもう一度お試しください。";
       default:
         return "会話か作業ツリーを読めませんでした。";
     }
@@ -30,8 +32,8 @@ export function handoffNotice(result: HandoffResult): string | null {
   return `引継ぎ文は送っていません。${why}エージェントは起動しています。`;
 }
 
-// 拒否は Herdr が送る前に断ったと分かる場合だけ。期限切れなど、届いたか分からない
-// 結果では送り直させない（重複を避ける）。
+// 送っていないと確定した拒否だけ。期限切れなど、届いたか分からない結果では送り直させない
+// （重複を避ける）。
 export function canRetryHandoff(result: HandoffResult): boolean {
-  return result.result === "skipped" && result.reason === "rejected";
+  return result.result === "skipped" && (result.reason === "rejected" || result.reason === "slow");
 }

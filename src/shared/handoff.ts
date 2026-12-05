@@ -9,6 +9,8 @@ export type HandoffSkip =
   | "unreadable"
   | "changed"
   | "rejected"
+  // 送る前の確認に時間がかかり、応答の予算を使い切った。送っていない。
+  | "slow"
   // 利用者が送り直そうとしたときだけ返る。BFF に送り直せる本文が残っていない。
   | "no_pending";
 

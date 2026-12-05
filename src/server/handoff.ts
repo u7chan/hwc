@@ -23,6 +23,8 @@ type ChatReader = {
 
 export type HandoffDeps = {
   store: Pick<StateStore, "refresh" | "chatSource" | "onChange">;
+  // 経過時間。テストが仮想の時計で応答の予算を確かめる。
+  now?: () => number;
   panes: Pick<PaneClient, "directory" | "prompt">;
   git: Pick<GitClient, "readToplevel" | "readWorkingTree"> | undefined;
   chats: Partial<Record<ChatSource["agent"], ChatReader>>;
@@ -63,10 +65,6 @@ const skipped = (reason: HandoffSkip): HandoffResult => ({ result: "skipped", re
 // 起動で 65 秒（モデル指定ありは 120 秒）、送り直しで 30 秒待つ。
 const HANDOFF_RESPONSE_BUDGET_MS = 20_000;
 
-// 起動待ちに残せる時間。予算を使い切っていても、送る試みは 1 回だけ行う。
-const remainingWait = (startedAt: number): number =>
-  Math.max(0, HANDOFF_RESPONSE_BUDGET_MS - (performance.now() - startedAt));
-
 // 会話の在り処が同じか。どちらも無いときだけ同じとみなす。
 function sameSource(a: ChatSource | null, b: ChatSource | null): boolean {
   if (a === null || b === null) return a === b;
@@ -75,6 +73,15 @@ function sameSource(a: ChatSource | null, b: ChatSource | null): boolean {
 
 export function createHandoff(deps: HandoffDeps) {
   const { store, panes, git, chats, newSessions } = deps;
+  const clock = deps.now ?? (() => performance.now());
+
+  // 起動待ちに残せる時間。予算を使い切っていても、送る試みは 1 回だけ行う。
+  const remainingWait = (startedAt: number): number =>
+    Math.max(0, HANDOFF_RESPONSE_BUDGET_MS - (clock() - startedAt));
+
+  // 応答の予算を使い切ったか。以降の照会を打ち切り、送らずに「送り直せる」結果を返す。
+  const overBudget = (startedAt: number): boolean =>
+    clock() - startedAt >= HANDOFF_RESPONSE_BUDGET_MS;
 
   // 断られた引継ぎ文は、利用者が同じ内容を送り直せるよう、送り先のペインごとに預かる。
   // 拒否は Herdr が送る前に断ったと分かる場合だけなので、送り直しても二重には届かない。
@@ -177,7 +184,7 @@ export function createHandoff(deps: HandoffDeps) {
   ): Promise<HandoffResult> => {
     if (!base.ok) return skipped(base.reason);
     if (git === undefined) return skipped("not_git");
-    const startedAt = performance.now();
+    const startedAt = clock();
     const { observation } = base;
 
     const target = await toplevelOf(targetPaneId);
@@ -199,6 +206,12 @@ export function createHandoff(deps: HandoffDeps) {
     const tree = await git.readWorkingTree(observation.toplevel);
     if (tree === null) return skipped("unreadable");
     const text = buildHandoffText(tree, snapshot.messages);
+
+    // 応答の予算を使い切った。本文は預かり、送り直せるようにする。
+    if (overBudget(startedAt)) {
+      keep(targetPaneId, { text, agent, observation, source: store.chatSource(targetPaneId) });
+      return skipped("slow");
+    }
 
     // 同じ値に戻る遷移と、この照合の後の TUI 操作は防げない（docs/adr/agent-input.md）。
     const [now, targetNow] = await Promise.all([
@@ -243,7 +256,7 @@ export function createHandoff(deps: HandoffDeps) {
     if (sending.has(targetPaneId)) return skipped("no_pending");
     const record = pending.get(targetPaneId);
     if (record === undefined) return skipped("no_pending");
-    const startedAt = performance.now();
+    const startedAt = clock();
 
     // 古い要求が、同じペインの新しい起動の預かりを消したり、その本文を送ったりしないよう、
     // 破棄と送信は最初に読んだレコードが今も同じときだけ行う。
@@ -267,6 +280,10 @@ export function createHandoff(deps: HandoffDeps) {
       return skipped("changed");
     }
 
+    // 照会に時間がかかり続けると、client の期限の外で拒否を返すことになる。以降の照会は
+    // 打ち切り、預かりを残したまま「送り直せる」結果を返す。
+    if (overBudget(startedAt)) return skipped("slow");
+
     if (source !== null) {
       const chat = await readChat(source, { refreshMissing: true });
       if (chat.kind === "unreadable") return skipped("unreadable");
@@ -276,6 +293,8 @@ export function createHandoff(deps: HandoffDeps) {
         return skipped("changed");
       }
     }
+
+    if (overBudget(startedAt)) return skipped("slow");
 
     // 会話を読む間にも状態は動く。送り先の状態と引継ぎ元を、同じ再取得から確かめる
     // （docs/adr/agent-input.md）。
@@ -289,6 +308,7 @@ export function createHandoff(deps: HandoffDeps) {
       invalidate();
       return skipped("changed");
     }
+    if (overBudget(startedAt)) return skipped("slow");
     const now = await observeOf(latest, record.observation.paneId);
     if (!now.ok) {
       invalidate();
