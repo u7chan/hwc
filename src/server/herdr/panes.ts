@@ -106,7 +106,8 @@ export type PaneClient = {
   startAgent: (options: AgentStartOptions) => Promise<void>;
   rename: (options: RenameOptions) => Promise<void>;
   // agent.prompt で送る。シェルや要対応の画面には Herdr が拒否を返す（send と違う）。
-  prompt: (options: { paneId: string; text: string }) => Promise<void>;
+  // waitMs は、起動したばかりで受け付けない相手を待つ上限。
+  prompt: (options: { paneId: string; text: string; waitMs?: number }) => Promise<void>;
 };
 
 // 上限は注記を組み立てた後の本文で測る。文字数ではなくバイト数。
@@ -183,13 +184,14 @@ async function reconcileAgentLaunch(call: Caller, paneId: string, path?: string)
   await readAgent(call, paneId, path);
 }
 
-async function readAgent(call: Caller, paneId: string, path?: string): Promise<AgentLookup> {
+async function readAgent(
+  call: Caller,
+  paneId: string,
+  path?: string,
+  timeoutMs: number = LAUNCH_RECONCILE_TIMEOUT_MS,
+): Promise<AgentLookup> {
   try {
-    const value = await call<unknown>(
-      "agent.get",
-      { target: paneId },
-      { path, timeoutMs: LAUNCH_RECONCILE_TIMEOUT_MS },
-    );
+    const value = await call<unknown>("agent.get", { target: paneId }, { path, timeoutMs });
     const agent = agentOf(value);
     // 読めない応答は、不在ではなく照会できなかったものとして扱う。
     if (agent === null) return { state: "unknown" };
@@ -390,20 +392,31 @@ export function createPaneClient(
         }
       }
     },
-    async prompt({ paneId, text }) {
-      // 起動したばかりのエージェントは、名前が付いても入力を受け付けない。Herdr は
-      // agent_not_ready を返して送らずに断るので、受け付けるまで待ってから 1 回だけ送る。
-      // この待ちが無いと、起動直後の引継ぎ文は必ず断られる。待つ間にペインの相手が
-      // 入れ替われば送らない。断られた本文が、起動時とは別の相手に届いてしまうため。
-      const deadline = now() + readyWaitMs;
+    async prompt({ paneId, text, waitMs }) {
+      // 起動したばかりのエージェントは名前が付いても入力を断る（agent_not_ready）。受け付ける
+      // まで待って 1 回だけ送り、待つ間に相手が入れ替われば送らない。1 回目はすぐに試し、
+      // 拒否されたらそこから waitMs まで待つ。
+      let deadline = Number.POSITIVE_INFINITY;
       let agentName: string | null = null;
       let refusal: HerdrError | null = null;
-      for (;;) {
-        const agent = await readAgent(call, paneId, path);
+      for (let attempt = 0; ; attempt += 1) {
+        // 照会自体も期限の内側に収める。期限の直後に 2 秒の照会を始めると、拒否を返すのが
+        // 期限より遅れてしまう。
+        const beforeLookup = deadline - now();
+        if (beforeLookup <= 0) {
+          throw refusal ?? new HerdrError("agent_not_ready", `agent ${paneId} is not ready`);
+        }
+        const agent = await readAgent(
+          call,
+          paneId,
+          path,
+          Math.min(LAUNCH_RECONCILE_TIMEOUT_MS, beforeLookup),
+        );
         if (agent.state === "missing") {
           // 起動した相手が消えた。待っても戻らない。
           throw refusal ?? new HerdrError("agent_not_found", `agent ${paneId} is gone`);
         }
+        // 相手を確かめられないまま送らない。照会が回復するまで待ち、期限で断る。
         if (agent.state === "found") {
           if (agent.blocked) {
             throw new HerdrError("agent_blocked", "agent is waiting for an answer");
@@ -414,21 +427,25 @@ export function createPaneClient(
               throw new HerdrError("agent_changed", `pane ${paneId} has another agent`);
             }
           }
+          // 期限は送る直前にも見る。照会に時間がかかっても、期限を過ぎて送らない。
+          if (now() >= deadline) {
+            throw refusal ?? new HerdrError("agent_not_ready", `agent ${paneId} is not ready`);
+          }
+          try {
+            await call("agent.prompt", { target: paneId, text }, { path });
+            return;
+          } catch (error) {
+            // 受け付けなかっただけなら、期限まで待って送り直す。それ以外はそのまま返す。
+            if (!isAgentNotReady(error)) throw error;
+            refusal = error;
+          }
         }
-        // 期限は送る直前にも見る。照会に時間がかかっても、期限を過ぎて送らない。
-        if (now() >= deadline) {
+        // 待ちの期限は最初の拒否から数える。照会に時間がかかっても期限は延ばさない。
+        if (attempt === 0) deadline = now() + (waitMs ?? readyWaitMs);
+        const remaining = deadline - now();
+        if (remaining <= 0) {
           throw refusal ?? new HerdrError("agent_not_ready", `agent ${paneId} is not ready`);
         }
-        try {
-          await call("agent.prompt", { target: paneId, text }, { path });
-          return;
-        } catch (error) {
-          // 受け付けなかっただけなら、期限まで待って送り直す。それ以外はそのまま返す。
-          if (!isAgentNotReady(error)) throw error;
-          refusal = error;
-        }
-        const remaining = deadline - now();
-        if (remaining <= 0) throw refusal;
         await new Promise((resolve) =>
           setTimeout(resolve, Math.min(AGENT_READY_RETRY_MS, remaining)),
         );

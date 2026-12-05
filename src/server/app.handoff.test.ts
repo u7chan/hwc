@@ -42,7 +42,7 @@ type Setup = {
   targetSnapshot?: () => Promise<ChatSnapshot>;
   targetForgetMissing?: (sessionId: string) => void;
   snapshot?: () => Promise<ChatSnapshot>;
-  prompt?: (options: { paneId: string; text: string }) => Promise<void>;
+  prompt?: (options: { paneId: string; text: string; waitMs?: number }) => Promise<void>;
   // agent.start の間に起きたことを写す。
   duringStart?: (store: ReturnType<typeof createFakeStore>) => void;
   duringGit?: () => Promise<void>;
@@ -58,7 +58,7 @@ function setup(options: Setup = {}) {
   const store = createFakeStore(handoffState(options.status, agent));
   store.setChatSource("w1:p1", { agent, sessionId: "session-a" });
   const calls: string[] = [];
-  const prompts: Array<{ paneId: string; text: string }> = [];
+  const prompts: Array<{ paneId: string; text: string; waitMs?: number }> = [];
   const directories = { "w1:p1": "/work/acme/src", "w1:p2": "/work/acme", ...options.directories };
   const defaults: Record<string, string> = {
     "/work/acme/src": "/work/acme",
@@ -158,8 +158,11 @@ test("the handoff is sent once to the new agent after it starts", async () => {
   expect(await response.json()).toEqual({ ok: true, handoff: { result: "sent" } });
   expect(calls).toEqual(["start", "git:/work/acme", "prompt"]);
   expect(prompts).toHaveLength(1);
-  const { paneId, text } = prompts[0]!;
+  const { paneId, text, waitMs } = prompts[0]!;
   expect(paneId).toBe("w1:p2");
+  // 応答の予算（20 秒）の内側で、起動待ちを残している。
+  expect(waitMs).toBeGreaterThan(0);
+  expect(waitMs).toBeLessThanOrEqual(20_000);
   expect(text.startsWith(HANDOFF_NOTE)).toBe(true);
   expect(text).toContain(" M src/login.ts");
   expect(text).toContain(" src/login.ts | 4 ++--");
@@ -444,7 +447,11 @@ test("a refused handoff is sent again by hand, with the same text", async () => 
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ ok: true, handoff: { result: "sent" } });
   expect(prompts).toHaveLength(2);
-  expect(prompts[1]).toEqual(prompts[0]);
+  // 本文は同じ。起動待ちの予算は要求ごとに測り直すので、そこだけは違い得る。
+  expect({ paneId: prompts[1]!.paneId, text: prompts[1]!.text }).toEqual({
+    paneId: prompts[0]!.paneId,
+    text: prompts[0]!.text,
+  });
   expect(calls.filter((call) => call === "prompt")).toHaveLength(2);
   expect(calls).not.toContain("send");
 });

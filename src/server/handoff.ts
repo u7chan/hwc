@@ -59,6 +59,14 @@ export type HandoffBaseline =
 
 const skipped = (reason: HandoffSkip): HandoffResult => ({ result: "skipped", reason });
 
+// 引継ぎの応答（照会・状態の再取得・起動待ち）を client の期限の内側に収める予算。client は
+// 起動で 65 秒（モデル指定ありは 120 秒）、送り直しで 30 秒待つ。
+const HANDOFF_RESPONSE_BUDGET_MS = 20_000;
+
+// 起動待ちに残せる時間。予算を使い切っていても、送る試みは 1 回だけ行う。
+const remainingWait = (startedAt: number): number =>
+  Math.max(0, HANDOFF_RESPONSE_BUDGET_MS - (performance.now() - startedAt));
+
 // 会話の在り処が同じか。どちらも無いときだけ同じとみなす。
 function sameSource(a: ChatSource | null, b: ChatSource | null): boolean {
   if (a === null || b === null) return a === b;
@@ -169,6 +177,7 @@ export function createHandoff(deps: HandoffDeps) {
   ): Promise<HandoffResult> => {
     if (!base.ok) return skipped(base.reason);
     if (git === undefined) return skipped("not_git");
+    const startedAt = performance.now();
     const { observation } = base;
 
     const target = await toplevelOf(targetPaneId);
@@ -208,7 +217,7 @@ export function createHandoff(deps: HandoffDeps) {
     }
 
     try {
-      await panes.prompt({ paneId: targetPaneId, text });
+      await panes.prompt({ paneId: targetPaneId, text, waitMs: remainingWait(startedAt) });
       return { result: "sent" };
     } catch (error) {
       // 待つ間にペインの相手が入れ替わった。本文は預からず、送り直させない。
@@ -234,6 +243,7 @@ export function createHandoff(deps: HandoffDeps) {
     if (sending.has(targetPaneId)) return skipped("no_pending");
     const record = pending.get(targetPaneId);
     if (record === undefined) return skipped("no_pending");
+    const startedAt = performance.now();
 
     // 古い要求が、同じペインの新しい起動の預かりを消したり、その本文を送ったりしないよう、
     // 破棄と送信は最初に読んだレコードが今も同じときだけ行う。
@@ -315,7 +325,11 @@ export function createHandoff(deps: HandoffDeps) {
     pending.delete(targetPaneId);
     sending.set(targetPaneId, record);
     try {
-      await panes.prompt({ paneId: targetPaneId, text: record.text });
+      await panes.prompt({
+        paneId: targetPaneId,
+        text: record.text,
+        waitMs: remainingWait(startedAt),
+      });
       finishSending(targetPaneId, record);
       return { result: "sent" };
     } catch (error) {
