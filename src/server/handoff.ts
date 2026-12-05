@@ -2,7 +2,7 @@ import type { ChatSnapshot } from "./chat/contract";
 import { ChatMissingError } from "./chat/errors";
 import type { GitClient } from "./git";
 import { buildHandoffText } from "./handoff-text";
-import type { PaneClient } from "./herdr/panes";
+import { isAgentChanged, type PaneClient } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
 import {
   type AgentStatus,
@@ -211,6 +211,8 @@ export function createHandoff(deps: HandoffDeps) {
       await panes.prompt({ paneId: targetPaneId, text });
       return { result: "sent" };
     } catch (error) {
+      // 待つ間にペインの相手が入れ替わった。本文は預からず、送り直させない。
+      if (isAgentChanged(error)) return skipped("changed");
       // Herdr の応答で拒否と分かったものだけを「送らなかった」にする。期限切れや切断は
       // 届いたかどうか分からない。拒否だけ本文を預かり、後から送り直せるようにする。
       if (error instanceof HerdrError) {
@@ -320,6 +322,8 @@ export function createHandoff(deps: HandoffDeps) {
       const restorable = sending.get(targetPaneId) === record;
       finishSending(targetPaneId, record);
       if (error instanceof HerdrError) {
+        // 待つ間に相手が入れ替わった。送り直せる本文ではないので預かりを戻さない。
+        if (isAgentChanged(error)) return skipped("changed");
         // 送る前に断られた。送信中に終了・入れ替わり・通常入力が無ければ、預かりを戻す。
         if (restorable && pending.get(targetPaneId) === undefined) keep(targetPaneId, record);
         return skipped("rejected");

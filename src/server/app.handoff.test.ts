@@ -372,6 +372,28 @@ test("a refusal from the new agent is reported once and never falls back to plai
   expect(calls).not.toContain("send");
 });
 
+test("a handoff whose new pane got another agent is not sent and not kept", async () => {
+  const { calls, start, retry } = setup({
+    prompt: async () => {
+      throw new HerdrError("agent_changed", "pane w1:p2 has another agent");
+    },
+  });
+
+  const response = await start();
+
+  expect(await response.json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "changed" },
+  });
+  // 相手が変わった本文は、送り直せる預かりとして残さない。
+  expect(await (await retry()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "no_pending" },
+  });
+  expect(calls.filter((call) => call === "prompt")).toHaveLength(1);
+  expect(calls).not.toContain("send");
+});
+
 test("an unknown outcome is reported as unknown and not retried", async () => {
   const { calls, start } = setup({
     prompt: async () => {
@@ -425,6 +447,35 @@ test("a refused handoff is sent again by hand, with the same text", async () => 
   expect(prompts[1]).toEqual(prompts[0]);
   expect(calls.filter((call) => call === "prompt")).toHaveLength(2);
   expect(calls).not.toContain("send");
+});
+
+test("a refused handoff is dropped once the new pane got another agent", async () => {
+  let refused = true;
+  const { store, prompts, start, retry } = setup({
+    prompt: async () => {
+      if (!refused) throw new HerdrError("agent_changed", "pane w1:p2 has another agent");
+      refused = false;
+      throw new HerdrError("agent_not_ready", "first screen");
+    },
+  });
+
+  store.setChatSource("w1:p2", { agent: "codex", sessionId: "session-b" });
+  expect(await (await start()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "rejected" },
+  });
+  store.push(startedTarget(), true);
+
+  expect(await (await retry()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "changed" },
+  });
+  // 送り先が入れ替わったら、もう一度送れる預かりには戻さない。
+  expect(await (await retry()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "no_pending" },
+  });
+  expect(prompts).toHaveLength(2);
 });
 
 test("the handoff is not sent again once the new pane has its own conversation", async () => {

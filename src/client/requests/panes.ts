@@ -653,8 +653,10 @@ export async function startAgent(
   }
 }
 
-// 拒否された引継ぎ文を送り直す。agent.prompt の再照会（最大 2 秒）と送信を待つ。
-export const HANDOFF_RETRY_TIMEOUT_MS = 15_000;
+// 拒否された引継ぎ文を送り直す。BFF は起動待ち（最大 15 秒）を挟んでから照会と送信を行い、
+// 状態と会話の再取得も足すので、BFF の確定拒否（送らなかった）を受け取れる期限にする。
+// ここで打ち切ると、拒否を「届いたか分からない」に変えて再送ボタンを消してしまう。
+export const HANDOFF_RETRY_TIMEOUT_MS = 30_000;
 
 export async function retryHandoff(paneId: string): Promise<HandoffResult> {
   try {
