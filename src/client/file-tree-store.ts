@@ -4,8 +4,8 @@ import { readFileTree } from "./requests/panes";
 
 // ツリーの状態は PaneDetail の外に置く。ペイン切り替えやプレビューでアンマウントされるため。
 // 正はこの store だけで、表示側は購読して描く（添付チップと同じ扱い）。
-// ツリーを閉じたら一覧の状態は捨てる。開き直しがそのまま取り直しになる。
-// 選択中のファイルは一覧とは別に保ち、ツリーを閉じてもプレビューを残す。
+// 閉じたら一覧は捨てるが、展開と選択中のファイルは残す。狭いセルではファイルを選ぶと
+// ツリーが閉じるので、プレビューから戻ったときに同じ階層から選び直せるようにする。
 
 export type FileTreeView = {
   open: boolean;
@@ -88,6 +88,8 @@ type PaneTree = {
 export function createFileTreeStore(read: FileTreeReader): FileTreeStore {
   const panes = new Map<string, PaneTree>();
   const previews = new Map<string, string>();
+  // 閉じたツリーの展開状態。根が変わったら相対パスの意味が変わるので捨てる。
+  const closedExpanded = new Map<string, ReadonlySet<string>>();
   // ペインがどの根の一覧を持っているか。根が変わると相対パスの意味が変わる。
   const roots = new Map<string, string | null>();
   // 購読はペインごと。表示中のセルだけが購読するので、他のペインの変更を配り直さない。
@@ -165,6 +167,7 @@ export function createFileTreeStore(read: FileTreeReader): FileTreeStore {
 
     const pane = panes.get(paneId);
     const hadPreview = previews.delete(paneId);
+    closedExpanded.delete(paneId);
     if (pane === undefined) {
       if (hadPreview) notify(paneId);
       return;
@@ -182,7 +185,12 @@ export function createFileTreeStore(read: FileTreeReader): FileTreeStore {
     if (panes.get(paneId)?.view.open === true) return;
     panes.get(paneId)?.controller.abort();
     panes.set(paneId, {
-      view: { ...CLOSED, open: true, expanded: new Set(), dirs: new Map() },
+      view: {
+        ...CLOSED,
+        open: true,
+        expanded: closedExpanded.get(paneId) ?? new Set(),
+        dirs: new Map(),
+      },
       controller: new AbortController(),
     });
     notify(paneId);
@@ -193,6 +201,7 @@ export function createFileTreeStore(read: FileTreeReader): FileTreeStore {
     const pane = panes.get(paneId);
     if (pane === undefined) return;
     pane.controller.abort();
+    closedExpanded.set(paneId, pane.view.expanded);
     panes.delete(paneId);
     notify(paneId);
   };
@@ -335,6 +344,9 @@ export function createFileTreeStore(read: FileTreeReader): FileTreeStore {
     }
     for (const paneId of roots.keys()) {
       if (!isAlive(paneId)) roots.delete(paneId);
+    }
+    for (const paneId of closedExpanded.keys()) {
+      if (!isAlive(paneId)) closedExpanded.delete(paneId);
     }
   };
 

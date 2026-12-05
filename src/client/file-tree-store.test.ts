@@ -68,7 +68,7 @@ test("opens the root, expands one directory at a time, and keeps loaded children
   expect(requests).toEqual(["", "docs"]);
 });
 
-test("closing discards the tree, and a late result from the old tree is ignored", async () => {
+test("closing discards the listings, and a late result from the old tree is ignored", async () => {
   const requests: string[] = [];
   const first = deferred<FileTreeListing | null>();
   const second = deferred<FileTreeListing | null>();
@@ -93,6 +93,32 @@ test("closing discards the tree, and a late result from the old tree is ignored"
   second.resolve(rootListing);
   await flush();
   expect(store.view("w1:p1").dirs.get("")).toEqual(rootListing);
+});
+
+test("keeps the expanded directories when the tree closes, and fetches them again on reopen", async () => {
+  const requests: string[] = [];
+  const read: FileTreeReader = async (_paneId, path) => {
+    requests.push(path);
+    return path === "" ? rootListing : docsListing;
+  };
+  const store = createFileTreeStore(read);
+
+  store.open("w1:p1");
+  await flush();
+  store.toggle("w1:p1", "docs");
+  await flush();
+  store.selectFile("w1:p1", "docs/mock.html");
+
+  // 狭いセルではファイルを選ぶとツリーが閉じる。開き直したときに同じ階層から選び直せるよう、
+  // 一覧だけを捨てて展開は残す。
+  store.close("w1:p1");
+  expect(store.view("w1:p1").expanded.size).toBe(0);
+  store.open("w1:p1");
+  expect(store.view("w1:p1").expanded.has("docs")).toBe(true);
+  await flush();
+  expect(requests).toEqual(["", "docs", "", "docs"]);
+  expect(store.view("w1:p1").dirs.get("docs")).toEqual(docsListing);
+  expect(store.preview("w1:p1")).toBe("docs/mock.html");
 });
 
 test("a failed directory stays a failed row and can be retried", async () => {
@@ -216,6 +242,24 @@ test("a root change while the tree is closed clears the selected file", async ()
   expect(store.preview("w1:p1")).toBe("README.md");
   store.syncRoot("w1:p1", "/work");
   expect(store.preview("w1:p1")).toBeNull();
+});
+
+test("a root change while the tree is closed clears the expanded directories", async () => {
+  const store = createFileTreeStore(async (_paneId, path) =>
+    path === "" ? rootListing : docsListing,
+  );
+
+  store.syncRoot("w1:p1", "/work/scratch");
+  store.open("w1:p1");
+  await flush();
+  store.toggle("w1:p1", "docs");
+  await flush();
+  store.close("w1:p1");
+
+  // 閉じたまま根が変わると、同じ "docs" は別の場所を指す。覚えていた展開も捨てる。
+  store.syncRoot("w1:p1", "/work");
+  store.open("w1:p1");
+  expect(store.view("w1:p1").expanded.size).toBe(0);
 });
 
 test("opens the row menu in one pane at a time", () => {
