@@ -216,7 +216,7 @@ test("starts an agent in an existing shell pane without splitting or renaming", 
       effort: null,
       waitForShell: false,
     }),
-  ).toBeNull();
+  ).toEqual({ failure: null, agentName: expect.stringMatching(/^hwc-w1-p[12]-[0-9a-z]{4}$/) });
   expect(calls).toEqual(["start"]);
   // 名前は同じペインで起動し直しても重ならないよう、起動のたびに接尾辞が変わる。
   expect(panes.startAgent).toHaveBeenCalledWith({
@@ -238,7 +238,7 @@ test("a fresh split waits for the shell before starting the agent", async () => 
       effort: null,
       waitForShell: true,
     }),
-  ).toBeNull();
+  ).toEqual({ failure: null, agentName: expect.stringMatching(/^hwc-w1-p[12]-[0-9a-z]{4}$/) });
   // 待つのは Herdr 側の既定。明示の false を渡さない。
   expect(panes.startAgent).toHaveBeenCalledWith({
     paneId: "w1:p2",
@@ -258,7 +258,10 @@ test("a fresh split reports a shell that never became ready as a failed start", 
       effort: null,
       waitForShell: true,
     }),
-  ).toBe("agent_start_failed");
+  ).toEqual({
+    failure: "agent_start_failed",
+    agentName: expect.stringMatching(/^hwc-w1-p2-[0-9a-z]{4}$/),
+  });
   expect(panes.startAgent).toHaveBeenCalledTimes(1);
 });
 
@@ -278,7 +281,7 @@ test("an existing shell takes the selected model arguments for the pane's direct
       { agent: "codex", model, effort: "low", waitForShell: false },
       models,
     ),
-  ).toBeNull();
+  ).toEqual({ failure: null, agentName: expect.stringMatching(/^hwc-w1-p1-[0-9a-z]{4}$/) });
   expect(panes.directory).toHaveBeenCalledWith({ paneId: "w1:p1" });
   expect(models.startArgs).toHaveBeenCalledWith("codex", model, "/project", "low");
   expect(panes.startAgent).toHaveBeenCalledWith({
@@ -301,7 +304,7 @@ test("an existing shell keeps the pane when the agent waits at its startup promp
       effort: null,
       waitForShell: false,
     }),
-  ).toBeNull();
+  ).toEqual({ failure: null, agentName: expect.stringMatching(/^hwc-w1-p[12]-[0-9a-z]{4}$/) });
 });
 
 test("a failed start on an existing shell reports the failure without retrying", async () => {
@@ -315,7 +318,10 @@ test("a failed start on an existing shell reports the failure without retrying",
       effort: null,
       waitForShell: false,
     }),
-  ).toBe("agent_start_failed");
+  ).toEqual({
+    failure: "agent_start_failed",
+    agentName: expect.stringMatching(/^hwc-w1-p1-[0-9a-z]{4}$/),
+  });
   expect(panes.startAgent).toHaveBeenCalledTimes(1);
 });
 

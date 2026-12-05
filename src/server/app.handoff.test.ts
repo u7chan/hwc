@@ -42,7 +42,12 @@ type Setup = {
   targetSnapshot?: () => Promise<ChatSnapshot>;
   targetForgetMissing?: (sessionId: string) => void;
   snapshot?: () => Promise<ChatSnapshot>;
-  prompt?: (options: { paneId: string; text: string }) => Promise<void>;
+  prompt?: (options: {
+    paneId: string;
+    text: string;
+    expectName: string;
+    budgetMs?: number;
+  }) => Promise<void>;
   // agent.start の間に起きたことを写す。
   duringStart?: (store: ReturnType<typeof createFakeStore>) => void;
   duringGit?: () => Promise<void>;
@@ -58,7 +63,12 @@ function setup(options: Setup = {}) {
   const store = createFakeStore(handoffState(options.status, agent));
   store.setChatSource("w1:p1", { agent, sessionId: "session-a" });
   const calls: string[] = [];
-  const prompts: Array<{ paneId: string; text: string }> = [];
+  const prompts: Array<{
+    paneId: string;
+    text: string;
+    expectName: string;
+    budgetMs?: number;
+  }> = [];
   const directories = { "w1:p1": "/work/acme/src", "w1:p2": "/work/acme", ...options.directories };
   const defaults: Record<string, string> = {
     "/work/acme/src": "/work/acme",
@@ -158,8 +168,13 @@ test("the handoff is sent once to the new agent after it starts", async () => {
   expect(await response.json()).toEqual({ ok: true, handoff: { result: "sent" } });
   expect(calls).toEqual(["start", "git:/work/acme", "prompt"]);
   expect(prompts).toHaveLength(1);
-  const { paneId, text } = prompts[0]!;
+  const { paneId, text, expectName, budgetMs } = prompts[0]!;
   expect(paneId).toBe("w1:p2");
+  // 起動に使った名前の相手にだけ送る。
+  expect(expectName).toMatch(/^hwc-w1-p2(-[0-9a-z]{4})?$/);
+  // 応答の予算（30 秒）の内側で、起動待ちを残している。
+  expect(budgetMs).toBeGreaterThan(0);
+  expect(budgetMs).toBeLessThanOrEqual(30_000);
   expect(text.startsWith(HANDOFF_NOTE)).toBe(true);
   expect(text).toContain(" M src/login.ts");
   expect(text).toContain(" src/login.ts | 4 ++--");
@@ -372,6 +387,28 @@ test("a refusal from the new agent is reported once and never falls back to plai
   expect(calls).not.toContain("send");
 });
 
+test("a handoff whose new pane got another agent is not sent and not kept", async () => {
+  const { calls, start, retry } = setup({
+    prompt: async () => {
+      throw new HerdrError("agent_changed", "pane w1:p2 has another agent");
+    },
+  });
+
+  const response = await start();
+
+  expect(await response.json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "changed" },
+  });
+  // 相手が変わった本文は、送り直せる預かりとして残さない。
+  expect(await (await retry()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "no_pending" },
+  });
+  expect(calls.filter((call) => call === "prompt")).toHaveLength(1);
+  expect(calls).not.toContain("send");
+});
+
 test("an unknown outcome is reported as unknown and not retried", async () => {
   const { calls, start } = setup({
     prompt: async () => {
@@ -422,9 +459,42 @@ test("a refused handoff is sent again by hand, with the same text", async () => 
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ ok: true, handoff: { result: "sent" } });
   expect(prompts).toHaveLength(2);
-  expect(prompts[1]).toEqual(prompts[0]);
+  // 本文は同じ。起動待ちの予算は要求ごとに測り直すので、そこだけは違い得る。
+  expect({ paneId: prompts[1]!.paneId, text: prompts[1]!.text }).toEqual({
+    paneId: prompts[0]!.paneId,
+    text: prompts[0]!.text,
+  });
   expect(calls.filter((call) => call === "prompt")).toHaveLength(2);
   expect(calls).not.toContain("send");
+});
+
+test("a refused handoff is dropped once the new pane got another agent", async () => {
+  let refused = true;
+  const { store, prompts, start, retry } = setup({
+    prompt: async () => {
+      if (!refused) throw new HerdrError("agent_changed", "pane w1:p2 has another agent");
+      refused = false;
+      throw new HerdrError("agent_not_ready", "first screen");
+    },
+  });
+
+  store.setChatSource("w1:p2", { agent: "codex", sessionId: "session-b" });
+  expect(await (await start()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "rejected" },
+  });
+  store.push(startedTarget(), true);
+
+  expect(await (await retry()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "changed" },
+  });
+  // 送り先が入れ替わったら、もう一度送れる預かりには戻さない。
+  expect(await (await retry()).json()).toEqual({
+    ok: true,
+    handoff: { result: "skipped", reason: "no_pending" },
+  });
+  expect(prompts).toHaveLength(2);
 });
 
 test("the handoff is not sent again once the new pane has its own conversation", async () => {

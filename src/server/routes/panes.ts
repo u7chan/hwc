@@ -447,7 +447,7 @@ export function createPanesHandlers(ctx: AppContext) {
       if (handoffFrom !== null) baseline = await handoff.baseline(handoffFrom, paneId);
 
       try {
-        const failure = await startAgentInPane(
+        const started = await startAgentInPane(
           panes,
           paneId,
           request.value,
@@ -455,7 +455,7 @@ export function createPanesHandlers(ctx: AppContext) {
           piDefaults,
           claudeSettings,
         );
-        if (failure !== null) return c.json({ error: failure }, 502);
+        if (started.failure !== null) return c.json({ error: started.failure }, 502);
         // 分割 API と同じく、最初のメッセージを送るまでのモデル表示に使う。
         launchModels.select(
           paneId,
@@ -467,7 +467,7 @@ export function createPanesHandlers(ctx: AppContext) {
           // 取り直しは pane.updated に任せる。
           return c.json({ ok: true });
         }
-        const result = await handoff.send(paneId, baseline, request.value.agent);
+        const result = await handoff.send(paneId, baseline, request.value.agent, started.agentName);
         if (result.result === "sent") forgetClaudeMissing(paneId);
         return c.json({ ok: true, handoff: result });
       } catch (error) {

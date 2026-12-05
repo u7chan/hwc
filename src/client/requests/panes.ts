@@ -606,6 +606,14 @@ export const CREATE_TIMEOUT_MS = 65_000;
 // モデル指定時は cwd と候補を確認し、effort 指定なら対応段階も再取得する。
 export const MODEL_CREATE_TIMEOUT_MS = 120_000;
 
+// 拒否された引継ぎ文を送り直す。BFF は応答の予算（30 秒）の中で照会・起動待ち・送信を行い、
+// 始めた照会が自前の期限までかかってもこの内側に収まる。ここで打ち切ると、拒否を「届いたか
+// 分からない」に変えて再送ボタンを消してしまう。
+export const HANDOFF_RETRY_TIMEOUT_MS = 60_000;
+
+// 引継ぎ付きの起動。agent.start の待ちに、BFF の応答の予算（30 秒）を足しても収まる期限。
+export const HANDOFF_START_TIMEOUT_MS = 120_000;
+
 export async function createPane(
   paneId: string,
   request: CreatePaneRequest,
@@ -638,8 +646,11 @@ export async function startAgent(
   paneId: string,
   request: StartAgentRequest,
 ): Promise<StartAgentOutcome> {
+  const createTimeout = request.model === null ? CREATE_TIMEOUT_MS : MODEL_CREATE_TIMEOUT_MS;
   const signal = AbortSignal.timeout(
-    request.model === null ? CREATE_TIMEOUT_MS : MODEL_CREATE_TIMEOUT_MS,
+    request.handoffFrom === null
+      ? createTimeout
+      : Math.max(createTimeout, HANDOFF_START_TIMEOUT_MS),
   );
   try {
     const input = { ...paneParam(paneId), json: request };
@@ -652,9 +663,6 @@ export async function startAgent(
     return { ok: false, error: signal.aborted ? "timeout" : "failed" };
   }
 }
-
-// 拒否された引継ぎ文を送り直す。agent.prompt の再照会（最大 2 秒）と送信を待つ。
-export const HANDOFF_RETRY_TIMEOUT_MS = 15_000;
 
 export async function retryHandoff(paneId: string): Promise<HandoffResult> {
   try {

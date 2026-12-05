@@ -3,7 +3,7 @@ import { IDLE_PANE_PROCESS, type PaneProcess } from "../../shared/panes";
 import { listeningPorts } from "../ports";
 import type { AgentKind } from "../../shared/agents";
 import { type PaneRead, parsePaneDirectory, parsePaneRead, parseTabCreated } from "./contract";
-import { HerdrError, request } from "./socket";
+import { HerdrError, REQUEST_TIMEOUT_MS, request } from "./socket";
 
 export const READ_SOURCES = ["visible", "recent", "recent_unwrapped", "detection"] as const;
 export type ReadSource = (typeof READ_SOURCES)[number];
@@ -106,7 +106,13 @@ export type PaneClient = {
   startAgent: (options: AgentStartOptions) => Promise<void>;
   rename: (options: RenameOptions) => Promise<void>;
   // agent.prompt で送る。シェルや要対応の画面には Herdr が拒否を返す（send と違う）。
-  prompt: (options: { paneId: string; text: string }) => Promise<void>;
+  // expectName は起動した相手の名前。budgetMs は受け付けるまで待つ時間の上限。
+  prompt: (options: {
+    paneId: string;
+    text: string;
+    expectName: string;
+    budgetMs?: number;
+  }) => Promise<void>;
 };
 
 // 上限は注記を組み立てた後の本文で測る。文字数ではなくバイト数。
@@ -126,8 +132,14 @@ export function isInvalidRequest(error: unknown): boolean {
 }
 
 // 初回の trust / login 待ちで Herdr が返す。エージェント自体は起動している。
-export function isAgentNotReady(error: unknown): boolean {
+export function isAgentNotReady(error: unknown): error is HerdrError {
   return error instanceof HerdrError && error.code === "agent_not_ready";
+}
+
+// 起動待ちの間に、ペインのエージェントが別の相手に変わった。送る前の話なので、送り直しても
+// 同じ本文は届かない。
+export function isAgentChanged(error: unknown): error is HerdrError {
+  return error instanceof HerdrError && error.code === "agent_changed";
 }
 
 // ペインのシェルが起動を受け付けられない。分割直後（準備待ち）と、前景のコマンドが
@@ -148,11 +160,57 @@ type Caller = <T>(
 // 追加の照会で終了の期限を削らないよう、この 1 回だけ短く切る。
 const LAUNCH_RECONCILE_TIMEOUT_MS = 2_000;
 
+// 起動したエージェントが入力を受け付けるまで待つ期限。Herdr の agent.start の期限（30 秒）と
+// client の起動の期限（65 秒）の内側に収める。
+const AGENT_READY_WAIT_MS = 15_000;
+const AGENT_READY_RETRY_MS = 150;
+
+// 照会の結果。missing は Herdr がエージェント不在を明言した場合だけで、照会できなかった
+// （期限切れ・一時切断）は unknown として区別する。
+type AgentLookup =
+  | { state: "found"; name: string | null; blocked: boolean }
+  | { state: "missing" }
+  | { state: "unknown" };
+
+// agent.get の agent。名前は、待つ間にペインの相手が入れ替わっていないかを見るのに使う。
+function agentOf(value: unknown): { name: string | null; status: string | null } | null {
+  if (typeof value !== "object" || value === null) return null;
+  const result = value as Record<string, unknown>;
+  if (result.type !== "agent_info") return null;
+  const agent = result.agent as Record<string, unknown> | undefined;
+  return {
+    name: typeof agent?.name === "string" ? agent.name : null,
+    status: typeof agent?.agent_status === "string" ? agent.agent_status : null,
+  };
+}
+
 async function reconcileAgentLaunch(call: Caller, paneId: string, path?: string) {
+  // 起動の判定を進めるだけで、結果は使わない。照会できなくても止めない。
+  await readAgent(call, paneId, path);
+}
+
+async function readAgent(
+  call: Caller,
+  paneId: string,
+  path?: string,
+  timeoutMs: number = LAUNCH_RECONCILE_TIMEOUT_MS,
+): Promise<AgentLookup> {
   try {
-    await call("agent.get", { target: paneId }, { path, timeoutMs: LAUNCH_RECONCILE_TIMEOUT_MS });
-  } catch {
-    // 準備完了かどうかは agent.prompt が改めて判定する。
+    const value = await call<unknown>("agent.get", { target: paneId }, { path, timeoutMs });
+    const agent = agentOf(value);
+    // 読めない応答は、不在ではなく照会できなかったものとして扱う。
+    if (agent === null) return { state: "unknown" };
+    return { state: "found", name: agent.name, blocked: agent.status === "blocked" };
+  } catch (error) {
+    // 不在を Herdr が明言した場合だけ、待たずに諦める。期限切れや切断は照会できなかった
+    // だけなので、エージェントが起動中で照会が重いこともあり、待ちを続ける。
+    if (
+      error instanceof HerdrError &&
+      (error.code === "agent_not_found" || error.code === "pane_not_found")
+    ) {
+      return { state: "missing" };
+    }
+    return { state: "unknown" };
   }
 }
 
@@ -214,9 +272,20 @@ function hasParentShell(value: unknown, paneId: string): boolean {
   );
 }
 
-export function createPaneClient(options: { path?: string; call?: Caller } = {}): PaneClient {
+export function createPaneClient(
+  options: {
+    path?: string;
+    call?: Caller;
+    // 起動待ちの期限と経過時間。テストが仮想時計で期限の境界を確かめる。
+    readyWaitMs?: number;
+    now?: () => number;
+  } = {},
+): PaneClient {
   const { path } = options;
   const call: Caller = options.call ?? request;
+  // 時刻補正で期限が伸びないよう、経過は単調時計で測る。
+  const now = options.now ?? (() => performance.now());
+  const readyWaitMs = options.readyWaitMs ?? AGENT_READY_WAIT_MS;
   const sendKeys = ({ paneId, keys }: SendKeysOptions) =>
     call("pane.send_keys", { pane_id: paneId, keys }, { path }).then(() => undefined);
 
@@ -328,9 +397,63 @@ export function createPaneClient(options: { path?: string; call?: Caller } = {})
         }
       }
     },
-    async prompt({ paneId, text }) {
-      await reconcileAgentLaunch(call, paneId, path);
-      await call("agent.prompt", { target: paneId, text }, { path });
+    async prompt({ paneId, text, expectName, budgetMs }) {
+      // 起動したばかりのエージェントは名前が付いても入力を断る（agent_not_ready）。起動した
+      // 相手（expectName）のままであることを確かめながら、受け付けるまで待って 1 回だけ送る。
+      // 待ちは budgetMs と上限の小さい方に収め、照会と送信自体も期限で切る。
+      const deadline = now() + Math.min(budgetMs ?? readyWaitMs, readyWaitMs);
+      let refusal: HerdrError | null = null;
+      for (;;) {
+        const beforeLookup = deadline - now();
+        if (beforeLookup <= 0) {
+          throw refusal ?? new HerdrError("agent_not_ready", `agent ${paneId} is not ready`);
+        }
+        const agent = await readAgent(
+          call,
+          paneId,
+          path,
+          Math.min(LAUNCH_RECONCILE_TIMEOUT_MS, beforeLookup),
+        );
+        if (agent.state === "missing") {
+          // 起動した相手が消えた。待っても戻らない。
+          throw refusal ?? new HerdrError("agent_not_found", `agent ${paneId} is gone`);
+        }
+        if (agent.state === "found" && agent.blocked) {
+          throw new HerdrError("agent_blocked", "agent is waiting for an answer");
+        }
+        // 起動した相手のままでなければ送らない。名前を確かめられない間も送らない。
+        if (agent.state === "found" && agent.name !== expectName) {
+          throw new HerdrError("agent_changed", `pane ${paneId} has another agent`);
+        }
+        if (agent.state === "found") {
+          const leftToSend = deadline - now();
+          if (leftToSend <= 0) {
+            throw refusal ?? new HerdrError("agent_not_ready", `agent ${paneId} is not ready`);
+          }
+          try {
+            // 送り先はペインではなく、起動した相手の名前で指定する。照会と送信の間に相手が
+            // 入れ替わっても、名前が無ければ Herdr が送らずに断る。
+            await call(
+              "agent.prompt",
+              { target: expectName, text },
+              { path, timeoutMs: Math.min(REQUEST_TIMEOUT_MS, leftToSend) },
+            );
+            return;
+          } catch (error) {
+            // 受け付けなかっただけなら、期限まで待って送り直す。期限切れは届いたか
+            // 分からないので、そのまま返す（呼んだ側が unknown として扱う）。
+            if (!isAgentNotReady(error)) throw error;
+            refusal = error;
+          }
+        }
+        const remaining = deadline - now();
+        if (remaining <= 0) {
+          throw refusal ?? new HerdrError("agent_not_ready", `agent ${paneId} is not ready`);
+        }
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.min(AGENT_READY_RETRY_MS, remaining)),
+        );
+      }
     },
     async rename({ paneId, label }) {
       // 作成直後の名付けと、メニューからの付け直しの両方で使う。
