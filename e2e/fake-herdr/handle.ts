@@ -164,8 +164,8 @@ export function createHandle(
           send(socket, { id, error: { code: "agent_not_ready", message: paneId } });
           return;
         }
-        if (ctx.handoffNotReady.delete(paneId)) {
-          send(socket, { id, error: { code: "agent_not_ready", message: paneId } });
+        if (ctx.handoffBlocked.delete(paneId)) {
+          send(socket, { id, error: { code: "agent_blocked", message: paneId } });
           return;
         }
         if (pane.agent_status === "blocked") {
@@ -555,10 +555,10 @@ export function createHandle(
           send(socket, { id, error: { code: "agent_spawn_failed", message: kind } });
           return;
         }
-        // 初回の確認画面で止まるエージェントを模す。最初の agent.prompt だけを拒否する
-        // （docs/e2e.md の引継ぎ）。
+        // 初回の確認画面で止まるエージェントを模す。最初の agent.prompt だけを
+        // agent_blocked で断る（docs/e2e.md の引継ぎ）。
         if (args.some((arg) => arg.endsWith(HANDOFF_FAILS_MODEL_ID))) {
-          ctx.handoffNotReady.add(paneId);
+          ctx.handoffBlocked.add(paneId);
         }
         outputs.set(paneId, `$ ${kind}${args.length === 0 ? "" : ` ${args.join(" ")}`}\n`);
         const modelIndex = args.indexOf("--model");

@@ -377,7 +377,53 @@ test("prompt reconciles the launch and sends the text through the guarded agent 
 
 test("prompt reports a refusal instead of falling back to plain input", async () => {
   const { calls, call } = recordingCaller({
-    "agent.prompt": new HerdrError("agent_not_ready", "first screen"),
+    "agent.prompt": new HerdrError("agent_blocked", "waiting for an answer"),
+  });
+  const client = createPaneClient({ call });
+
+  await expect(client.prompt({ paneId: "w1:p2", text: "続けて" })).rejects.toThrow("agent_blocked");
+  expect(calls.map((call) => call.method)).toEqual(["agent.get", "agent.prompt"]);
+});
+
+test("prompt waits for an agent that is still starting and sends the text once", async () => {
+  let attempts = 0;
+  const calls: Call[] = [];
+  const call = async <T>(method: string, params?: unknown, options?: unknown): Promise<T> => {
+    calls.push({ method, params, options });
+    if (method === "agent.prompt") {
+      attempts += 1;
+      if (attempts === 1) {
+        throw new HerdrError("agent_not_ready", "agent w1:p2 is not an active named agent");
+      }
+    }
+    return {} as T;
+  };
+  const client = createPaneClient({ call });
+
+  await client.prompt({ paneId: "w1:p2", text: "[引継ぎ]\n続けて" });
+
+  expect(calls.map((call) => call.method)).toEqual([
+    "agent.get",
+    "agent.prompt",
+    "agent.get",
+    "agent.prompt",
+  ]);
+});
+
+test("prompt does not wait while the agent is waiting for an answer", async () => {
+  const { calls, call } = recordingCaller({
+    "agent.get": { type: "agent_info", agent: { pane_id: "w1:p2", agent_status: "blocked" } },
+  });
+  const client = createPaneClient({ call });
+
+  await expect(client.prompt({ paneId: "w1:p2", text: "続けて" })).rejects.toThrow("agent_blocked");
+  expect(calls.map((call) => call.method)).toEqual(["agent.get"]);
+});
+
+test("prompt does not wait for a pane that has no agent", async () => {
+  const { calls, call } = recordingCaller({
+    "agent.get": new HerdrError("agent_not_found", "no agent"),
+    "agent.prompt": new HerdrError("agent_not_ready", "not an active named agent"),
   });
   const client = createPaneClient({ call });
 

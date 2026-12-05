@@ -148,11 +148,40 @@ type Caller = <T>(
 // 追加の照会で終了の期限を削らないよう、この 1 回だけ短く切る。
 const LAUNCH_RECONCILE_TIMEOUT_MS = 2_000;
 
-async function reconcileAgentLaunch(call: Caller, paneId: string, path?: string) {
+// 起動したエージェントが入力を受け付けるまで待つ期限。Herdr の agent.start の期限（30 秒）と
+// client の起動の期限（65 秒）の内側に収める。
+const AGENT_READY_WAIT_MS = 15_000;
+const AGENT_READY_RETRY_MS = 150;
+
+// 照会が返す、待つ理由があるかどうか。blocked は要対応の画面で止まっている（待っても
+// 画面を操作しないので、その場で断る）。missing はペインにエージェントがいない。
+type LaunchState = "found" | "blocked" | "missing";
+
+// agent.get の agent.agent_status。読めなければ null。
+function agentStatusOf(value: unknown): string | null {
+  if (typeof value !== "object" || value === null) return null;
+  const result = value as Record<string, unknown>;
+  if (result.type !== "agent_info") return null;
+  const agent = result.agent as Record<string, unknown> | undefined;
+  const status = agent?.agent_status;
+  return typeof status === "string" ? status : null;
+}
+
+async function reconcileAgentLaunch(
+  call: Caller,
+  paneId: string,
+  path?: string,
+): Promise<LaunchState> {
   try {
-    await call("agent.get", { target: paneId }, { path, timeoutMs: LAUNCH_RECONCILE_TIMEOUT_MS });
+    const result = await call<unknown>(
+      "agent.get",
+      { target: paneId },
+      { path, timeoutMs: LAUNCH_RECONCILE_TIMEOUT_MS },
+    );
+    return agentStatusOf(result) === "blocked" ? "blocked" : "found";
   } catch {
-    // 準備完了かどうかは agent.prompt が改めて判定する。
+    // 準備完了かどうかは agent.prompt が改めて判定する。見つからないなら待たない。
+    return "missing";
   }
 }
 
@@ -329,8 +358,26 @@ export function createPaneClient(options: { path?: string; call?: Caller } = {})
       }
     },
     async prompt({ paneId, text }) {
-      await reconcileAgentLaunch(call, paneId, path);
-      await call("agent.prompt", { target: paneId, text }, { path });
+      // 起動したばかりのエージェントは、名前が付いても入力を受け付けない。Herdr は
+      // agent_not_ready を返して送らずに断るので、受け付けるまで待ってから 1 回だけ送る。
+      // この待ちが無いと、起動直後の引継ぎ文は必ず断られる。
+      const deadline = Date.now() + AGENT_READY_WAIT_MS;
+      for (;;) {
+        const launch = await reconcileAgentLaunch(call, paneId, path);
+        if (launch === "blocked") {
+          throw new HerdrError("agent_blocked", "agent is waiting for an answer");
+        }
+        try {
+          await call("agent.prompt", { target: paneId, text }, { path });
+          return;
+        } catch (error) {
+          // 待っても受け付けない・期限が来た・エージェントがいない、はそのまま返す。
+          if (!isAgentNotReady(error) || launch === "missing" || Date.now() >= deadline) {
+            throw error;
+          }
+        }
+        await new Promise((resolve) => setTimeout(resolve, AGENT_READY_RETRY_MS));
+      }
     },
     async rename({ paneId, label }) {
       // 作成直後の名付けと、メニューからの付け直しの両方で使う。
