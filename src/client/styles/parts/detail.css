@@ -633,6 +633,11 @@ a.hwc-pane-head-repo:focus-visible {
     display: none;
   }
 
+  /* ツリーの更新は右端のメニューへ移す。ツリーの開閉で「ファイル」の位置が動かない。 */
+  .hwc-pane-head [data-tree-refresh] {
+    display: none;
+  }
+
   /* ID の margin-left: auto が無くなるので、メニューを右端に寄せる。 */
   .hwc-pane-head .hwc-pane-more {
     margin-left: auto;
