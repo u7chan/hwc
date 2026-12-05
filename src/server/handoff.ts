@@ -25,6 +25,8 @@ export type HandoffDeps = {
   store: Pick<StateStore, "refresh" | "chatSource" | "onChange">;
   // 経過時間。テストが仮想の時計で応答の予算を確かめる。
   now?: () => number;
+  // 状態の再取得に待つ上限。テストが短い期限で打ち切りを確かめる。
+  refreshWaitMs?: number;
   panes: Pick<PaneClient, "directory" | "prompt">;
   git: Pick<GitClient, "readToplevel" | "readWorkingTree"> | undefined;
   chats: Partial<Record<ChatSource["agent"], ChatReader>>;
@@ -88,6 +90,24 @@ export function createHandoff(deps: HandoffDeps) {
   // 応答の予算を使い切ったか。以降の照会を打ち切り、送らずに「送り直せる」結果を返す。
   const overBudget = (startedAt: number): boolean =>
     clock() - startedAt >= HANDOFF_RESPONSE_BUDGET_MS;
+
+  // 状態の再取得を予算の内側に収める。取得中も Herdr のイベントで追加取得を繰り返すので、
+  // 待ち続けずに諦める（送らずに `slow` を返す）。
+  const refreshWithin = async (budgetMs: number): Promise<AppState | null> => {
+    const wait = Math.min(budgetMs, deps.refreshWaitMs ?? budgetMs);
+    if (wait <= 0) return null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    try {
+      return await Promise.race([
+        store.refresh().catch(() => null),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), wait);
+        }),
+      ]);
+    } finally {
+      if (timer !== null) clearTimeout(timer);
+    }
+  };
 
   // 断られた引継ぎ文は、利用者が同じ内容を送り直せるよう、送り先のペインごとに預かる。
   // 拒否は Herdr が送る前に断ったと分かる場合だけなので、送り直しても二重には届かない。
@@ -233,9 +253,16 @@ export function createHandoff(deps: HandoffDeps) {
       return skipped("slow");
     }
 
+    // 状態の取り直しも予算の内側で打ち切る。取れなければ、送らずに預かりを残す。
+    const latest = await refreshWithin(remainingWait(startedAt));
+    if (latest === null) {
+      keep(targetPaneId, pendingRecord());
+      return skipped("slow");
+    }
+
     // 同じ値に戻る遷移と、この照合の後の TUI 操作は防げない（docs/adr/agent-input.md）。
     const [now, targetNow] = await Promise.all([
-      observe(observation.paneId),
+      observeOf(latest, observation.paneId),
       toplevelOf(targetPaneId),
     ]);
     if (
@@ -291,7 +318,8 @@ export function createHandoff(deps: HandoffDeps) {
       if (owned()) drop(targetPaneId);
     };
 
-    const state = await store.refresh().catch(() => null);
+    const state = await refreshWithin(remainingWait(startedAt));
+    if (state === null) return skipped("slow");
     const pane = findPane(state, targetPaneId);
     // 種別だけでは同じペインの入れ替わりを防げない。拒否したときに報告されていた会話と
     // 比べ、変わっていれば送らない。
@@ -324,7 +352,8 @@ export function createHandoff(deps: HandoffDeps) {
 
     // 会話を読む間にも状態は動く。送り先の状態と引継ぎ元を、同じ再取得から確かめる
     // （docs/adr/agent-input.md）。
-    const latest = await store.refresh().catch(() => null);
+    const latest = await refreshWithin(remainingWait(startedAt));
+    if (latest === null) return skipped("slow");
     const targetPane = findPane(latest, targetPaneId);
     if (
       targetPane === null ||

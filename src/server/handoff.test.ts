@@ -100,6 +100,63 @@ test("a handoff that runs out of the response budget keeps the text for another 
   expect(prompts).toHaveLength(1);
 });
 
+test("a state refresh that never settles stops the retry instead of blocking it", async () => {
+  let clock = 0;
+  const base = createFakeStore(handoffState());
+  base.setChatSource("w1:p1", { agent: "claude", sessionId: "session-a" });
+  base.setChatSource("w1:p2", { agent: "claude", sessionId: TARGET_SESSION });
+  let refreshes = 0;
+  const store = {
+    ...base,
+    refresh: () => {
+      refreshes += 1;
+      // 送り直しの最初の再取得（3 回目）から返らない。
+      if (refreshes >= 3) return new Promise<never>(() => {});
+      return base.refresh();
+    },
+  };
+  let refused = false;
+  const handoff = createHandoff({
+    store,
+    now: () => clock,
+    // 打ち切りが効いていることを、短い上限で確かめる。
+    refreshWaitMs: 20,
+    panes: {
+      directory: async ({ paneId }) => (paneId === "w1:p1" ? "/work/acme/src" : "/work/acme"),
+      prompt: async () => {
+        if (refused) return;
+        refused = true;
+        throw new HerdrError("agent_not_ready", "first screen");
+      },
+    },
+    git: {
+      readToplevel: async (path) => (path.startsWith("/work/acme") ? "/work/acme" : null),
+      readWorkingTree: async () => ({ status: "", diffStat: null }),
+    },
+    chats: {
+      claude: {
+        snapshot: async (sessionId) =>
+          sessionId === TARGET_SESSION
+            ? { ...emptyChat, messages: [] }
+            : {
+                ...emptyChat,
+                messages: [{ id: "u1", role: "user", text: "ログイン画面を直して", at: 1 }],
+              },
+      },
+    },
+    newSessions: { waiting: () => false },
+  });
+
+  const baseline = await handoff.baseline("w1:p1", "w1:p2");
+  expect(await handoff.send("w1:p2", baseline, "claude", "hwc-w1-p2-ab12")).toEqual({
+    result: "skipped",
+    reason: "rejected",
+  });
+
+  // 再取得が返らなくても、打ち切って「送っていない」を返す（預かりは残る）。
+  expect(await handoff.retry("w1:p2")).toEqual({ result: "skipped", reason: "slow" });
+});
+
 test("a handoff without room for the last check is not sent", async () => {
   let clock = 0;
   const { handoff, prompts } = setup({
