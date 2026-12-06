@@ -145,8 +145,8 @@ export function useDetailComposer(options: DetailComposerOptions): DetailCompose
     return uploadFailureNotice(result.status, attachmentKindOfFileName(file.name));
   };
 
-  // 入力欄まわりの state は useComposer が持つ。添付と定型文の取得、送信と編集の API 呼び出しは
-  // hooks/use-detail-actions に残す。
+  // 入力欄まわりの state は useComposer が持つ。送信と編集の API 呼び出しは
+  // hooks/use-detail-send に残す。
   const composer = useComposer({
     pane,
     shell,
