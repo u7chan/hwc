@@ -53,8 +53,8 @@ import {
   compactAlreadyDone,
   COMPACTED_NOTICE,
   isCompactCommand,
-  isCommandPane,
   startsNewSession,
+  supportsCommand,
   type PaneOutputHandle,
 } from "./commands";
 import { useCopy } from "./copy";
@@ -821,25 +821,28 @@ export function PaneDetail(props: PaneDetailProps) {
         }
       : null;
 
-  const composerCommands = isCommandPane(pane)
+  const newSessionCommand = supportsCommand("new", pane)
     ? {
-        newSession: {
-          label: commandLabel("new"),
-          available: menuCommandAvailable("new"),
-          hint: menuCommandHint("new"),
-          run: () => {
-            if (menuCommandAvailable("new")) composer.setConfirmNew(true);
-          },
+        label: commandLabel("new"),
+        available: menuCommandAvailable("new"),
+        hint: menuCommandHint("new"),
+        run: () => {
+          if (menuCommandAvailable("new")) composer.setConfirmNew(true);
         },
-        compact: {
-          label: commandLabel("compact"),
-          available: menuCommandAvailable("compact"),
-          hint: menuCommandHint("compact"),
-          run: () => void runMenuCommand("compact"),
-        },
-        modelSwitch,
       }
     : null;
+  const compactCommand = supportsCommand("compact", pane)
+    ? {
+        label: commandLabel("compact"),
+        available: menuCommandAvailable("compact"),
+        hint: menuCommandHint("compact"),
+        run: () => void runMenuCommand("compact"),
+      }
+    : null;
+  const composerCommands =
+    newSessionCommand === null && compactCommand === null && modelSwitch === null
+      ? null
+      : { newSession: newSessionCommand, compact: compactCommand, modelSwitch };
 
   const submit = () => {
     if (!canSubmit) return;

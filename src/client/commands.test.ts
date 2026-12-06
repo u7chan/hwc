@@ -13,10 +13,10 @@ import {
   compactAlreadyDone,
   compactHistoryBlocked,
   conversationEmpty,
-  isCommandPane,
   isCompactCommand,
   isNewSessionCommand,
   startsNewSession,
+  supportsCommand,
 } from "./commands";
 
 function pane(agent: string | null, agentStatus: AgentStatus = "idle"): PaneState {
@@ -100,7 +100,7 @@ test("only a bare new command starts a new conversation", () => {
   expect(isNewSessionCommand("/compact")).toBe(false);
 });
 
-test("a typed new command resets known conversations without offering Antigravity commands", () => {
+test("a typed new command resets known conversations on the CLIs that accept it", () => {
   for (const agent of ["pi", "claude", "codex", "opencode", "agy"]) {
     expect(startsNewSession(pane(agent), chat(50000), "/new", [])).toBe(true);
     expect(startsNewSession(pane(agent), null, "/new", [])).toBe(true);
@@ -110,8 +110,9 @@ test("a typed new command resets known conversations without offering Antigravit
   expect(startsNewSession({ ...pane("agy"), chat: false }, null, "/new", [])).toBe(false);
   expect(startsNewSession(pane(null), null, "/new", [])).toBe(false);
   expect(startsNewSession(pane("other"), chat(50000), "/new", [])).toBe(false);
-  expect(isCommandPane(pane("agy"))).toBe(false);
-  expect(commandCandidates(pane("agy"), "/new", chat(50000))).toEqual([]);
+  expect(supportsCommand("new", pane("agy"))).toBe(true);
+  expect(supportsCommand("compact", pane("agy"))).toBe(false);
+  expect(commandCandidates(pane("agy"), "/new", chat(50000))).toEqual(["new"]);
   expect(startsNewSession(pane("opencode"), chat(50000), " /new", [])).toBe(false);
 });
 
@@ -130,11 +131,12 @@ test("a typed compact command is recognized the same way pi parses it", () => {
 test("commands are available only on the CLIs that accept them", () => {
   for (const agent of ["pi", "claude", "codex", "opencode"]) {
     const state = pane(agent);
-    expect(isCommandPane(state)).toBe(true);
+    expect(supportsCommand("new", state)).toBe(true);
+    expect(supportsCommand("compact", state)).toBe(true);
     expect(commandAvailable("new", state, chat(50000))).toBe(true);
     expect(commandAvailable("compact", state, chat(50000))).toBe(true);
   }
-  expect(isCommandPane(pane(null))).toBe(false);
+  expect(supportsCommand("new", pane(null))).toBe(false);
   expect(commandAvailable("new", pane(null), chat(50000))).toBe(false);
 });
 
@@ -224,10 +226,13 @@ test("text, arguments and near misses are not candidates", () => {
   expect(commandCandidates(pane("pi"), " /new", chat(50000))).toEqual([]);
 });
 
-test("only the four CLIs that know the commands offer them", () => {
+test("the four CLIs offer both commands, Antigravity only the new conversation", () => {
   for (const agent of ["pi", "claude", "codex", "opencode", "Claude Code"]) {
     expect(commandCandidates(pane(agent), "/", null)).toHaveLength(2);
   }
+  // agy は /new を持つが、圧縮の区切りを会話から読めないので /compact は出さない。
+  expect(commandCandidates(pane("agy"), "/", null)).toEqual(["new"]);
+  expect(commandCandidates(pane("agy"), "/c", null)).toEqual([]);
   // シェルと未知のエージェントは TUI のコマンドを持たない。
   for (const agent of [null, "vim", "bash"]) {
     expect(commandCandidates(pane(agent), "/", null)).toEqual([]);

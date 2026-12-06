@@ -7,7 +7,7 @@ import type { AttachedFile } from "../attachment-store";
 import { dropActionFrom } from "../attachments";
 import type { AgentInfo, CacheView, ContextMeterView } from "../chat";
 import { type CommandId, commandText } from "../commands";
-import { ComposerAdd, type ComposerCommand } from "../ComposerAdd";
+import { ComposerAdd, type ComposerCommand, type ComposerCommands } from "../ComposerAdd";
 import { canUseComposerTools, enterInsertsNewline, enterSubmits } from "../input";
 import {
   AgentGlyphIcon,
@@ -45,11 +45,7 @@ export type ComposerView = {
   editTarget: ChatMessage | null;
   candidates: readonly CommandId[];
   // コマンドを持たない agent では null。
-  commands: {
-    newSession: ComposerCommand;
-    compact: ComposerCommand;
-    modelSwitch: ComposerCommand | null;
-  } | null;
+  commands: ComposerCommands | null;
   handoff: ComposerCommand | null;
   mentions: {
     // 語が変わるたびに一覧を作り直す鍵。
