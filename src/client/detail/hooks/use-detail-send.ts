@@ -10,7 +10,7 @@ import {
   type CommandId,
 } from "../../commands";
 import { editFailureNotice } from "../../edit";
-import { composerSend, type CommandSource, type ComposerSend } from "../../pane/composer-send";
+import { composerSend, type ComposerSend } from "../../pane/composer-send";
 import { editMessage } from "../../requests/chat";
 import type { DetailChat } from "./use-detail-chat";
 import type { DetailComposer } from "./use-detail-composer";
@@ -37,7 +37,7 @@ export type DetailSend = {
   cancelCompaction: () => void;
   submit: () => void;
   stopWorking: () => void;
-  sendCommand: (id: CommandId, from: CommandSource) => void;
+  sendMenuCommand: (id: CommandId) => void;
 };
 
 export function useDetailSend(options: DetailSendOptions): DetailSend {
@@ -184,29 +184,36 @@ export function useDetailSend(options: DetailSendOptions): DetailSend {
     setStopping(false);
   };
 
-  // /new は user 発話を残さないので、送信中バブルを積むと最大 60 秒残る。
-  // compact は draft を指示として後ろに付ける。送れたときだけ両方空にする。
-  // メニューからはコマンド文字列だけを送る。書きかけの draft・添付は次の
-  // メッセージのために残す（チップのように draft を指示には使わない）。
-  const sendCommand = async (id: CommandId, from: CommandSource) => {
-    if (composer.edit !== null) return;
-    if (from === "chip") {
-      if (inputDisabled || launchBlocked || sending || replying || compactionRun !== null) return;
-      if (id === "compact" && compactDone) {
-        composer.setNotice(COMPACTED_NOTICE);
-        return;
-      }
-    }
-    const send =
-      from === "chip"
-        ? composerSend({ kind: "chip", id, draft: composer.draft })
-        : composerSend({ kind: "menu", id });
+  // 送信の合流（deliver）は 1 本に保つ。コマンドは user 発話を残さない /new を含むので、
+  // 送信中バブルは積まない（最大 60 秒残る）。入口ごとに違うのはガードと後片付けだけ。
+  const sendCommand = async (id: CommandId, send: ComposerSend, onSent?: () => void) => {
     const baselineAt = snapshot?.compaction?.at ?? null;
     await deliver(send, () => {
       composer.setChip(null);
-      if (from === "chip") composer.setDraft("");
+      onSent?.();
       if (id === "compact") markCompaction(baselineAt, send.text);
     });
+  };
+
+  // チップは書きかけの draft を compact の指示として後ろに付けるので、送れたら draft も
+  // 空にする。それ以外のガードは入力欄からの送信と同じだけ掛ける。
+  const sendChipCommand = async (id: CommandId) => {
+    if (composer.edit !== null) return;
+    if (inputDisabled || launchBlocked || sending || replying || compactionRun !== null) return;
+    if (id === "compact" && compactDone) {
+      composer.setNotice(COMPACTED_NOTICE);
+      return;
+    }
+    await sendCommand(id, composerSend({ kind: "chip", id, draft: composer.draft }), () =>
+      composer.setDraft(""),
+    );
+  };
+
+  // メニューはコマンド文字列だけを送る。書きかけの draft・添付は次のメッセージのために
+  // 残す。押せるかの判断は、メニューを組み立てる側が持つ。
+  const sendMenuCommand = async (id: CommandId) => {
+    if (composer.edit !== null) return;
+    await sendCommand(id, composerSend({ kind: "menu", id }));
   };
 
   const submit = () => {
@@ -218,7 +225,7 @@ export function useDetailSend(options: DetailSendOptions): DetailSend {
     // 添付中は候補にもチップにも流さない。
     if (attachments.length === 0) {
       if (composer.activeChip !== null) {
-        void sendCommand(composer.activeChip, "chip");
+        void sendChipCommand(composer.activeChip);
         return;
       }
       const first = candidates[0];
@@ -234,6 +241,6 @@ export function useDetailSend(options: DetailSendOptions): DetailSend {
     cancelCompaction: () => void cancelCompaction(),
     submit,
     stopWorking: () => void stopWorking(),
-    sendCommand: (id, from) => void sendCommand(id, from),
+    sendMenuCommand: (id) => void sendMenuCommand(id),
   };
 }

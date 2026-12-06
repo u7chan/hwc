@@ -11,7 +11,6 @@ import {
   type CommandId,
 } from "../../commands";
 import { modelSwitchBlockReason } from "../../model-switch";
-import type { CommandSource } from "../../pane/composer-send";
 import type { DetailChat } from "./use-detail-chat";
 import type { DetailComposer } from "./use-detail-composer";
 
@@ -28,7 +27,7 @@ type DetailMenuOptions = {
   onStartAgent: () => void;
   onHandoff: () => void;
   // コマンドの送信は送信・編集・停止の hook が持つ。
-  sendCommand: (id: CommandId, from: CommandSource) => void;
+  sendMenuCommand: (id: CommandId) => void;
 };
 
 export type DetailMenu = {
@@ -67,7 +66,7 @@ export function useDetailMenu(options: DetailMenuOptions): DetailMenu {
 
   const runMenuCommand = (id: CommandId) => {
     if (!menuCommandAvailable(id)) return;
-    options.sendCommand(id, "menu");
+    options.sendMenuCommand(id);
   };
 
   // モデルと effort の切り替えは、メニューの項目から開くダイアログで行う。コマンド文字列を

@@ -7,10 +7,6 @@ export type SendSource =
   | { kind: "chip"; id: CommandId; draft: string }
   | { kind: "menu"; id: CommandId };
 
-// コマンドの送り口。チップは入力欄から、menu は見出しメニューの項目から来る。menu を押せるかの
-// 判断は、メニューを組み立てる側が持つ。
-export type CommandSource = Exclude<SendSource["kind"], "draft">;
-
 export type ComposerSend = {
   text: string;
   // 一緒に送る添付の名前。保存が終わるまでは名前が無いので、その間は送らない。
