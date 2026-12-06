@@ -865,6 +865,16 @@ export function ReloadIcon({ size = 20 }: IconProps) {
   );
 }
 
+export function PlugIcon({ size = 20 }: IconProps) {
+  return (
+    <Svg size={size}>
+      <path d="M9 3v4M15 3v4" />
+      <path d="M6 7h12v4a6 6 0 0 1-12 0z" />
+      <path d="M12 17v4" />
+    </Svg>
+  );
+}
+
 // 取り直す間隔。設定の「ライブ更新」に使う。
 export function ClockIcon({ size = 20 }: IconProps) {
   return (

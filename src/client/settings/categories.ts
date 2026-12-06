@@ -8,6 +8,7 @@ import {
   supportsModelSelection,
 } from "../../shared/agents";
 import type { LaunchDefaults } from "../../shared/launch-defaults";
+import { MCP_SERVERS, type McpSettings } from "../../shared/mcp";
 import { USAGE_AGENTS, type UsageProviders } from "../../shared/usage-providers";
 import { connectionLabel, type ConnectionStatus } from "../connection";
 import { isAgentInstalled, NOT_INSTALLED_LABEL } from "../launch-choice";
@@ -26,6 +27,7 @@ export type SettingsCategoryId =
   | "notifications"
   | "usage"
   | "restart"
+  | "mcp"
   | AgentCategoryId
   | "connection"
   | "build";
@@ -52,6 +54,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   { id: "notifications", label: "通知", group: "settings" },
   { id: "usage", label: "利用枠", group: "settings" },
   { id: "restart", label: "再起動", group: "settings" },
+  { id: "mcp", label: "MCP", group: "settings" },
   ...AGENT_KINDS.filter(supportsModelSelection).map((agent): SettingsCategory => ({
     id: `agent-${agent}`,
     label: AGENT_LABELS[agent],
@@ -82,6 +85,7 @@ export type SettingsCategoryValues = {
   templates: number | null;
   notifications: boolean | null;
   restart: boolean | null;
+  mcp: McpSettings | null;
   usage: UsageProviders | null;
   launchDefaults: LaunchDefaults | null;
   // 読めていないときは null で、全エージェントを入っているものとして扱う。
@@ -121,6 +125,10 @@ export function settingsCategoryValue(
         : `${USAGE_AGENTS.filter((agent) => values.usage?.[agent]).length} / ${USAGE_AGENTS.length}`;
     case "restart":
       return values.restart === null ? null : values.restart ? "設定済み" : "未設定";
+    case "mcp":
+      return values.mcp === null
+        ? null
+        : `${MCP_SERVERS.filter((server) => values.mcp?.[server]).length} / ${MCP_SERVERS.length}`;
     case "connection":
       return connectionLabel(values.connection);
     case "build":

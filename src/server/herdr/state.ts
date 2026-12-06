@@ -15,6 +15,7 @@ import {
   trackPaneTimes,
   trackPaneTurns,
 } from "./pane-times";
+import { DEFAULT_MCP_SETTINGS, type McpSettings } from "../../shared/mcp";
 import type { ProviderUsage } from "../../shared/usage";
 import { DEFAULT_USAGE_PROVIDERS, type UsageProviders } from "../../shared/usage-providers";
 import type { PaneState, SnapshotState, TabState, WorkspaceState, WorktreeState } from "./snapshot";
@@ -31,6 +32,8 @@ export type AppState = SnapshotState & {
   activeOrder: readonly string[];
   // 足元に Usage を出すプロバイダー。全端末で共有する hwc の状態。
   usageProviders: UsageProviders;
+  // 設定画面で有効にした MCP。全端末で共有する hwc の状態。
+  mcp: McpSettings;
   // 取得した利用枠。メモリだけに持ち、再起動で空に戻る（docs/adr/usage-sources.md）。
   usage: readonly ProviderUsage[];
   // 公開した版。購読者へ流すたびに 1 つ進み、中身が同じなら進まない。BFF の起動ごとに数え直す。
@@ -288,6 +291,8 @@ export function createStateStore(options: {
   activeOrder?: { get: () => readonly string[] };
   // 足元の Usage の表示。Herdr の状態とは別に hwc が持つ設定。
   usageProviders?: { get: () => UsageProviders };
+  // 設定画面の MCP の有効無効。Herdr の状態とは別に hwc が持つ設定。
+  mcpSettings?: { get: () => McpSettings };
   // 取得済みの利用枠。取得そのものは service が持ち、store は公開するときに読むだけ。
   usage?: { get: () => readonly ProviderUsage[] };
   // 画面から読んだ背景タスク数。Herdr の snapshot には無いので、公開する直前にペインへ
@@ -361,6 +366,8 @@ export function createStateStore(options: {
   const readUsageProviders = (): UsageProviders =>
     options.usageProviders?.get() ?? DEFAULT_USAGE_PROVIDERS;
 
+  const readMcp = (): McpSettings => options.mcpSettings?.get() ?? DEFAULT_MCP_SETTINGS;
+
   const readUsage = (): readonly ProviderUsage[] => options.usage?.get() ?? [];
 
   // 背景タスク数はペイン単位で、Herdr の snapshot には無い。公開する直前にだけ足し、
@@ -421,6 +428,7 @@ export function createStateStore(options: {
       times,
       activeOrder: readOrder(next),
       usageProviders: readUsageProviders(),
+      mcp: readMcp(),
       usage: readUsage(),
     });
     if (retryTimer) {
@@ -480,6 +488,7 @@ export function createStateStore(options: {
         times: content.times,
         activeOrder: readOrder(current),
         usageProviders: readUsageProviders(),
+        mcp: readMcp(),
         usage: readUsage(),
       });
       current = state;

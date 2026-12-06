@@ -1,4 +1,5 @@
 import { DEFAULT_USAGE_PROVIDERS } from "../shared/usage-providers";
+import { DEFAULT_MCP_SETTINGS } from "../shared/mcp";
 import { expect, test } from "bun:test";
 import {
   type AppState,
@@ -45,6 +46,7 @@ const state: AppState = {
   focusedPaneId: "w1:p1",
   activeOrder: [],
   usageProviders: DEFAULT_USAGE_PROVIDERS,
+  mcp: DEFAULT_MCP_SETTINGS,
   usage: [],
   version: 1,
   times: NO_TIMES,
@@ -844,6 +846,7 @@ test("the parent mark is only needed when the space has more than one agent", ()
     focusedPaneId: null,
     activeOrder: [],
     usageProviders: DEFAULT_USAGE_PROVIDERS,
+    mcp: DEFAULT_MCP_SETTINGS,
     usage: [],
     version: 1,
     times: NO_TIMES,

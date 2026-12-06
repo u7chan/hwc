@@ -70,6 +70,11 @@ test("every /api route except the auth ones refuses a request without a session"
     app.request("/api/health"),
     app.request("/api/events"),
     app.request("/api/restart"),
+    app.request("/api/mcp", {
+      method: "PUT",
+      headers: json,
+      body: JSON.stringify({ server: "hwc", enabled: true }),
+    }),
     app.request("/api/panes/w1:p1/tree"),
     app.request("/api/panes/w1:p1/files?path=a.png"),
     app.request("/api/panes/w1:p1/attachments/a.png"),

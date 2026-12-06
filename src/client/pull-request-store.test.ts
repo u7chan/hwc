@@ -1,4 +1,5 @@
 import { DEFAULT_USAGE_PROVIDERS } from "../shared/usage-providers";
+import { DEFAULT_MCP_SETTINGS } from "../shared/mcp";
 import { expect, test } from "bun:test";
 import { type AppState, NO_TIMES, type WorkspaceState } from "../server/herdr/state";
 import { pullRequestKey, pullRequestTargets } from "./pull-request-store";
@@ -50,6 +51,7 @@ test("targets come from the snapshot and skip spaces without a branch", () => {
     focusedPaneId: null,
     activeOrder: [],
     usageProviders: DEFAULT_USAGE_PROVIDERS,
+    mcp: DEFAULT_MCP_SETTINGS,
     usage: [],
     version: 1,
     times: NO_TIMES,

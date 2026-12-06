@@ -19,6 +19,7 @@ import {
   type NotificationView,
   parseNotificationView,
 } from "../../shared/notifications";
+import type { McpServer } from "../../shared/mcp";
 import { parseRestartSettings, type RestartSettings } from "../../shared/restart";
 import { parseTemplates, type Template } from "../../shared/templates";
 import type { UsageRefreshMode } from "../../shared/usage";
@@ -317,6 +318,16 @@ export async function runRestart(): Promise<RunRestartResult> {
     return "unreachable";
   } catch {
     return "unreachable";
+  }
+}
+
+// 応答は状態ではなく、新しい設定は SSE で届く。
+export async function saveMcpSetting(server: McpServer, enabled: boolean): Promise<boolean> {
+  try {
+    const response = await client.api.mcp.$put({ json: { server, enabled } });
+    return response.ok;
+  } catch {
+    return false;
   }
 }
 

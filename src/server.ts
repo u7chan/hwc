@@ -34,6 +34,7 @@ import { createRestartSettingsFile, createRestartSettingsStore } from "./server/
 import { createTemplatesFile, createTemplatesStore } from "./server/templates";
 import { createLaunchDefaultsFile, createLaunchDefaultsStore } from "./server/launch-defaults";
 import { createUsageProvidersFile, createUsageProvidersStore } from "./server/usage-providers";
+import { createMcpSettingsFile, createMcpSettingsStore } from "./server/mcp-settings";
 import { createAgentInstallReader } from "./server/agent-installs";
 import { createAgyUsageReader } from "./server/usage/agy";
 import { createClaudeUsageReader } from "./server/usage/claude";
@@ -55,6 +56,8 @@ const background = createBackgroundTasks({
 const activeOrder = createActiveOrderStore(createActiveOrderFile(stateRoot));
 // 足元の Usage の表示も、並びと同じく Herdr の状態ではない。SSE の状態と保存の両方から読む。
 const usageProviders = createUsageProvidersStore(createUsageProvidersFile(stateRoot));
+// MCP の有効無効も Herdr の状態ではない。Usage の表示と同じく、SSE の状態と保存の両方から読む。
+const mcpSettings = createMcpSettingsStore(createMcpSettingsFile(stateRoot));
 // 結果が出ても Herdr は取り直さず、状態だけを配り直す。store はこのあとで作るので遅延で参照する。
 const usage = createUsageService({
   readers: {
@@ -75,6 +78,7 @@ const store = createStateStore({
   times: createPaneTimesFile(stateRoot),
   activeOrder,
   usageProviders,
+  mcpSettings,
   usage,
   background,
 });
@@ -141,6 +145,7 @@ const app = createApp({
   templates,
   launchDefaults,
   usageProviders,
+  mcpSettings,
   usage,
   activeOrder,
   // E2E 専用。実ホームのスキルを画面に出さず、架空のホームを読む（docs/e2e.md）。

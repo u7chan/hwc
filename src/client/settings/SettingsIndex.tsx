@@ -1,5 +1,6 @@
 import type { ConnectionStatus } from "../connection";
 import type { ModelLabels } from "../../shared/agents";
+import type { McpSettings } from "../../shared/mcp";
 import type { UsageProviders } from "../../shared/usage-providers";
 import {
   AgentGlyphIcon,
@@ -8,6 +9,7 @@ import {
   ClockIcon,
   CommitIcon,
   LinkIcon,
+  PlugIcon,
   SplitIcon,
   ReloadIcon,
   TemplateIcon,
@@ -35,6 +37,7 @@ type SettingsIndexProps = {
   split: boolean;
   liveUpdate: LiveUpdateInterval;
   usage: UsageProviders | null;
+  mcp: McpSettings | null;
   connection: ConnectionStatus;
   revision: string | null;
   current: SettingsCategoryId | null;
@@ -60,6 +63,8 @@ function CategoryIcon(props: { id: SettingsCategoryId }) {
       return <UsageIcon size={20} />;
     case "restart":
       return <ReloadIcon size={20} />;
+    case "mcp":
+      return <PlugIcon size={20} />;
     case "connection":
       return <LinkIcon size={20} />;
     case "build":
@@ -121,6 +126,7 @@ export function SettingsIndex(props: SettingsIndexProps) {
     templates: summary.templates,
     notifications: summary.notifications,
     restart: summary.restart,
+    mcp: props.mcp,
     usage: props.usage,
     launchDefaults: summary.launchDefaults,
     installs,

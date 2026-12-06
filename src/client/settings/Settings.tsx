@@ -6,6 +6,7 @@ import type { FileTreeIcons, FileTreeSize } from "../file-tree-display";
 import type { FileTreeSide } from "../file-tree-side";
 import { type ModelLabels, supportsAgentSkills } from "../../shared/agents";
 import type { ProviderUsage } from "../../shared/usage";
+import type { McpSettings as McpSettingsView } from "../../shared/mcp";
 import type { UsageAgent, UsageProviders } from "../../shared/usage-providers";
 import { useModelLabels } from "../launch-candidates";
 import { ChevronLeftIcon, CloseIcon } from "../icons";
@@ -18,6 +19,7 @@ import { BuildSettings } from "./BuildSettings";
 import { ConnectionSettings } from "./ConnectionSettings";
 import { DisplaySettings } from "./DisplaySettings";
 import { LiveUpdateSettings } from "./LiveUpdateSettings";
+import { McpSettings } from "./McpSettings";
 import { NotificationSettings } from "./NotificationSettings";
 import { RestartSettings } from "./RestartSettings";
 import { SettingsIndex } from "./SettingsIndex";
@@ -44,6 +46,7 @@ type SettingsProps = {
   codeSize: CodeFontSize;
   onCodeSizeChange: (size: CodeFontSize) => void;
   usageProviders: UsageProviders | null;
+  mcp: McpSettingsView | null;
   usage: ProviderUsage[];
   usageDirection: UsageDirection;
   onUsageDirectionChange: (direction: UsageDirection) => void;
@@ -106,6 +109,8 @@ function section(
       );
     case "restart":
       return <RestartSettings onSaved={callbacks.onSaved} />;
+    case "mcp":
+      return <McpSettings settings={props.mcp} live={props.connection === "live"} />;
     case "connection":
       return <ConnectionSettings connection={props.connection} />;
     case "build":
@@ -225,6 +230,7 @@ export function Settings(props: SettingsProps) {
       split={props.splitPrefs.autoSplit}
       liveUpdate={props.liveUpdate}
       usage={props.usageProviders}
+      mcp={props.mcp}
       connection={props.connection}
       revision={props.revision}
       current={active}

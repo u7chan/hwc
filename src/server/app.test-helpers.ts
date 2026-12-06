@@ -1,4 +1,5 @@
 import { DEFAULT_USAGE_PROVIDERS } from "../shared/usage-providers";
+import { DEFAULT_MCP_SETTINGS } from "../shared/mcp";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -42,6 +43,7 @@ export const state: AppState = {
   focusedPaneId: "w1:p1",
   activeOrder: [],
   usageProviders: DEFAULT_USAGE_PROVIDERS,
+  mcp: DEFAULT_MCP_SETTINGS,
   usage: [],
   version: 1,
   times: NO_TIMES,
@@ -429,6 +431,7 @@ export type TestAppOptions = {
     | "restart"
     | "launchDefaults"
     | "usageProviders"
+    | "mcpSettings"
     | "usage"
     | "activeOrder"
     | "homeDirectory"

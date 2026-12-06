@@ -1,4 +1,5 @@
 import { DEFAULT_USAGE_PROVIDERS } from "../shared/usage-providers";
+import { DEFAULT_MCP_SETTINGS } from "../shared/mcp";
 import { expect, test } from "bun:test";
 import {
   type BackgroundTasks,
@@ -177,6 +178,7 @@ function appState(panes: PaneState[]): AppState {
     focusedPaneId: panes[0]?.id ?? null,
     activeOrder: [],
     usageProviders: DEFAULT_USAGE_PROVIDERS,
+    mcp: DEFAULT_MCP_SETTINGS,
     usage: [],
     version: 1,
     times: NO_TIMES,
