@@ -843,11 +843,21 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 `POST /mcp`（Streamable HTTP）は `/api/*` の外にあり、PIN の代わりに、設定の「MCP」のスイッチで開閉する（[MCP](adr/mcp-server.md)）。架空 Herdr は Claude を起動しないので、確かめるのは入口までで、curl で叩く。Claude への差し込みは、起動引数をユニットテストで確かめている。
 
 1. スイッチがオフの間、`initialize` を送ると 403 `{"error":"mcp_disabled"}` が返る。`GET /mcp` は 405 で、`Allow: POST` が付く。
-2. PIN で入って設定の「MCP」をオンにすると、Cookie なしの `initialize` が 200 で返り、`serverInfo.name` は `hwc`、`protocolVersion` は要求した版（`2025-06-18`）のまま。`tools/list` は `{"tools":[]}`。`id` の無い `notifications/initialized` は 202 で、本文は空。
+2. PIN で入って設定の「MCP」をオンにすると、Cookie なしの `initialize` が 200 で返り、`serverInfo.name` は `hwc`、`protocolVersion` は要求した版（`2025-06-18`）のまま。`tools/list` は `delegate` を 1 つ返す。`id` の無い `notifications/initialized` は 202 で、本文は空。
 3. `Origin` ヘッダを付けると、オンのままでも 403 `{"error":"forbidden_origin"}`。
 4. 未知のメソッド（`server/discover`）は、200 で `error.code` が `-32601`。
 5. 本文が JSON でなければ 400 で `-32700`。配列（バッチ）は 400 で `-32600`。
 6. スイッチをオフに戻すと、次の呼び出しから 403 になる。BFF の再起動は要らない。
+
+## MCP の委譲
+
+`tools/call` の `delegate` は、`X-Hwc-Pane` ヘッダのペインを呼び出し元として、`target` のペインへ送る（[MCP](adr/mcp-server.md)）。架空 Herdr の `w1` は本体チェックアウト、`w2` と `w4` は linked worktree、`w3` は worktree でない。スイッチをオンにして、Cookie なしで叩く。
+
+1. 呼び出し元 `w1:p1` から `w1:p5`（同じスペース）、`w2:p2`（本体 → linked）、`w4:p1` へ送ると、`isError` なしで `{"sent":true,...}` が返る。本文の前置きは、ユニットテストで確かめている。
+2. 呼び出し元 `w2:p2`（linked）から `w1:p5`（本体）へは送れる。`w4:p1`（linked 同士）へは `edge_denied`。`w1:p1` から `w3:p2`（worktree でないスペース）も `edge_denied`。
+3. `isError: true` で `code` を返し、何も送らない場合は次のとおり。自分自身は `self_target`、存在しないペインは `pane_not_found`、エージェントのいないペインは `no_agent`、承認待ちの相手（`w2:p1`）は `target_blocked`。
+4. `X-Hwc-Pane` が無いか、存在しないペインなら `caller_unknown`。`target` か `prompt` が空なら `invalid_arguments`。
+5. スイッチをオフにすると、`tools/call` も 403 になり、何も送られない。
 
 ## 一覧の開閉
 
