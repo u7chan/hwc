@@ -195,8 +195,7 @@ export function useDetailSend(options: DetailSendOptions): DetailSend {
     });
   };
 
-  // チップは書きかけの draft を compact の指示として後ろに付けるので、送れたら draft も
-  // 空にする。それ以外のガードは入力欄からの送信と同じだけ掛ける。
+  // チップは書きかけの draft を compact の指示として後ろに付ける。送れたら draft も空にする。
   const sendChipCommand = async (id: CommandId) => {
     if (composer.edit !== null) return;
     if (inputDisabled || launchBlocked || sending || replying || compactionRun !== null) return;
