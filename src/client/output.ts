@@ -1,7 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import type { PaneState } from "../server/herdr/state";
 import type { PaneBody } from "./chat";
-import { OUTPUT_POLL_MS, readOutput, type OutputRead } from "./requests/panes";
+import type { OutputRead } from "./requests/panes-decode";
+import { OUTPUT_POLL_MS, readOutput } from "./requests/panes-read";
 import { startPoll } from "./poll";
 
 // 隠れている間に読み続けても、見る人はいない。復帰したらその場で 1 回取り直す。

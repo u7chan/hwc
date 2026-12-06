@@ -1,7 +1,7 @@
 import { createContext, Fragment, type ComponentChildren } from "preact";
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ChatFile } from "../server/chat/contract";
-import type { MessageImageSource, MessageLinkSource } from "./chat";
+import type { MessageImageSource, MessageLinkSource } from "./chat-view";
 import { useCopy } from "./copy";
 import { CopyGlyph } from "./icons";
 import { imageOnlyNodes, inlineText, parseInline } from "./markdown/inline";

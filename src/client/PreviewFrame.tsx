@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { PreviewWarning } from "../shared/message-files";
-import { previewUrl, probePreviewWarning } from "./requests/panes";
+import { probePreviewWarning } from "./requests/panes-read";
+import { previewUrl } from "./requests/panes-url";
 
 const WARNING_TEXT =
   "この HTML はプレビューで配信できないスクリプトを読み込むため、中身が表示されないことがあります";

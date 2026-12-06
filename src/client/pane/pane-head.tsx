@@ -13,7 +13,8 @@ import {
 } from "../icons";
 import { MENU_ID } from "../Menu";
 import { ParentMark } from "../ParentMark";
-import { placeChip, pullRequestLabel, type PaneContext } from "../select";
+import { placeChip, pullRequestLabel } from "../labels";
+import type { PaneContext } from "../select";
 import { Spinner } from "../Spinner";
 
 // 見出しの「ファイル」ボタン。開閉は呼び出し側の hook が持ち、ここは見た目だけを出す。

@@ -1,7 +1,7 @@
 import type { PaneState } from "../server/herdr/state";
 import type { AgentKind, AgentModel } from "../shared/agents";
 import { reportsSessionOnStart } from "../shared/agents";
-import type { StartAgentFailure } from "./requests/panes";
+import type { StartAgentFailure } from "./requests/panes-decode";
 import { INVALID_REQUEST_NOTICE, PANE_NOT_FOUND_NOTICE } from "./failure-text";
 
 // hwc が起動を頼んだペイン。ダイアログで選んだ内容だけを持ち、起動したかどうかの正は

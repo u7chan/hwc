@@ -1,9 +1,9 @@
 import { useState } from "preact/hooks";
 import type { ChatFile } from "../server/chat/contract";
-import { messageFileDisplayName } from "./chat";
+import { messageFileDisplayName } from "./chat-view";
 import { CloseIcon, ExternalIcon, ReloadIcon } from "./icons";
 import { PreviewFrame } from "./PreviewFrame";
-import { previewUrl } from "./requests/panes";
+import { previewUrl } from "./requests/panes-url";
 
 // プレビューはタブの 1 つとしてセルを占有する。会話へ戻るのはタブの切り替え。
 // 再読み込みは同じ URL を作り直すだけ。配信は no-store なので常に最新が出る。

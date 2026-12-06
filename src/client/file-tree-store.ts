@@ -1,6 +1,6 @@
 import type { FileTreeListing } from "../shared/file-tree";
 import { visibleExpanded } from "./file-tree-refresh";
-import { readFileTree } from "./requests/panes";
+import { readFileTree } from "./requests/panes-read";
 
 // ツリーの状態は PaneDetail の外に置く。ペイン切り替えやプレビューでアンマウントされるため。
 // 正はこの store だけで、表示側は購読して描く（添付チップと同じ扱い）。

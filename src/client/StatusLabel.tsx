@@ -1,7 +1,7 @@
 import type { AgentStatus } from "../server/herdr/state";
 import { StatusMark } from "./icons";
 import { AttentionMark, WorkingMark } from "./Spinner";
-import { statusLabel, statusTone } from "./select";
+import { statusLabel, statusTone } from "./labels";
 
 // 動きを減らす設定では止める。要対応だけは静止した記号で示す。
 const reducedMotion = () =>

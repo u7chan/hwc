@@ -1,7 +1,7 @@
 import type { AppState } from "../server/herdr/state";
 import { activePanes } from "./scope";
 import { parentPaneOf } from "../shared/parent-pane";
-import { statusTone, type StatusTone } from "./select";
+import { statusTone, type StatusTone } from "./labels";
 
 export type FaviconStatus = "working" | "blocked" | "done";
 

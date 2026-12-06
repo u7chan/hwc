@@ -11,8 +11,8 @@ import {
   statusLabel,
   tabLabel,
   tabLabelText,
-  type PaneRow,
-} from "./select";
+} from "./labels";
+import type { PaneRow } from "./select";
 import { StatusIcon } from "./StatusLabel";
 
 // タブ列の中身。プレビューはペインではないので、行ではなく種別で持つ。

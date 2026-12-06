@@ -1,7 +1,7 @@
 import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { FILE_TREE_LIMIT, type FileTreeEntry, type FileTreeListing } from "../../shared/file-tree";
-import { previewUrl } from "../requests/panes";
+import { previewUrl } from "../requests/panes-url";
 import { useCopy } from "../copy";
 import { fileKind } from "../file-kind";
 import type { FileTreeIcons } from "../file-tree-display";
@@ -17,7 +17,7 @@ import {
   PlusIcon,
 } from "../icons";
 import { Menu } from "../Menu";
-import { shortenPath } from "../select";
+import { shortenPath } from "../labels";
 import { Spinner } from "../Spinner";
 
 // ツリーの行メニュー。一覧のメニューとは別の要素なので、id も分ける。
