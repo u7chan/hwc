@@ -8,7 +8,7 @@
 
 ## Decision
 
-`0.0.0.0:30000` で待ち受ける。認証は PIN（[認証](authentication.md)）。MCP の入口だけは、設定のスイッチを有効にしている間、PIN の外にある（[MCP](mcp-server.md)）。到達範囲はホストのファイアウォール規則で LAN に限定する。ポートは `PORT` で上書きできる。
+`0.0.0.0:30000` で待ち受ける。認証は PIN（[認証](authentication.md)）。MCP の入口は、設定のスイッチを有効にしている間、PIN の外にある（[MCP](mcp-server.md)）。到達範囲はホストのファイアウォール規則で LAN に限定する。ポートは `PORT` で上書きできる。
 
 ## Consequences
 
