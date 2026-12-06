@@ -75,6 +75,23 @@ test("spacing and radius come from the tokens", () => {
   expect([...spacing, ...radius]).toEqual([]);
 });
 
+// 画面幅の境目は layout.ts の 1 か所で決め、狭い側は広い側をそのまま反転する。
+// `max-width: 899px` では 899.2px のような端数がどちらの条件にも一致しない。
+test("the layout breakpoint inverts the wide layout query", async () => {
+  const layout = await Bun.file("src/client/layout.ts").text();
+  const wide = /WIDE_LAYOUT_QUERY = "([^"]+)"/.exec(layout)?.[1] ?? "";
+  const narrow = `not all and ${wide}`;
+  const width = /min-width:\s*(\d+)px/.exec(wide)?.[1] ?? "";
+  const queries = [...app.matchAll(/@media\s+([^{]+?)\s*\{/g)].map((match) => match[1].trim());
+  const atBreakpoint = queries.filter(
+    (query) => query.includes(`${width}px`) || query.includes(`${Number(width) - 1}px`),
+  );
+
+  expect(wide).not.toBe("");
+  expect(atBreakpoint).toContain(narrow);
+  expect(atBreakpoint.filter((query) => query !== wide && query !== narrow)).toEqual([]);
+});
+
 test("selectors keep the hwc- prefix", () => {
   const names = [...css.matchAll(/^\s*\.([a-zA-Z][\w-]*)/gm)].map((match) => match[1]);
   const unprefixed = [...new Set(names)].filter((name) => !name.startsWith("hwc-"));
