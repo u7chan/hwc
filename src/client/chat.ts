@@ -16,7 +16,7 @@ import { messageFileLabel } from "../shared/message-files";
 import { newSessionSnapshot } from "../shared/new-session";
 export { newSessionSnapshot };
 import { CHAT_POLL_ACTIVE_MS, CHAT_POLL_IDLE_MS, readChat } from "./requests/chat";
-import { chatFileUrl, previewTextUrl, previewUrl } from "./requests/panes";
+import { chatFileUrl, previewTextUrl, previewUrl } from "./requests/panes-url";
 import { MARKDOWN_MAX_LENGTH, markdownImageHrefs } from "./markdown/parse";
 import { startPoll } from "./poll";
 

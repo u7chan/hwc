@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import type { AgentModel } from "../shared/agents";
 import { modelSwitchPlan } from "../shared/model-switch";
-import { switchModel } from "./requests/panes";
+import { switchModel } from "./requests/chat";
 import type { AgentInfo } from "./chat";
 import { CreatePaneEffort } from "./CreatePaneEffort";
 import { CreatePaneModel } from "./CreatePaneModel";

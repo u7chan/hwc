@@ -13,7 +13,8 @@ import {
   showActivityFrame,
   usePaneActivity,
 } from "./activity";
-import { answerQuestion, editMessage, uploadAttachment } from "./requests/panes";
+import { answerQuestion, editMessage } from "./requests/chat";
+import { uploadAttachment } from "./requests/panes";
 import { askUserAnswerText } from "./answer";
 import { attachmentStore } from "./attachment-store";
 import { FILE_REFERENCE_TYPE, fileReference } from "./file-reference";

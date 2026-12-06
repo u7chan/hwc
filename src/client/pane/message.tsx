@@ -10,7 +10,7 @@ import type {
 import { attachmentExtFromName, formatFileSize } from "../../shared/attachments";
 import type { DelegateInfo } from "../../shared/delegate-message";
 import { messageFileLabel } from "../../shared/message-files";
-import { attachmentUrl, chatFileUrl } from "../requests/panes";
+import { attachmentUrl, chatFileUrl } from "../requests/panes-url";
 import {
   compactionLabel,
   delegateView,

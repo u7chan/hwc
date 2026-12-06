@@ -92,6 +92,25 @@ export function toCreatedSpace(value: unknown): { workspaceId: string; paneId: s
   return workspaceId === null || paneId === null ? null : { workspaceId, paneId };
 }
 
+type StatusResponse = { ok: boolean; status: number };
+
+// status は失敗の理由を伝えるためだけに返す。0 はネットワークの失敗と打ち切り。
+export type PostStatusResult = { ok: true } | { ok: false; status: number };
+
+// hc の応答を、期限と、失敗を status に畳む形が同じものに使う。何をどこへ送るかと
+// 期限だけを呼び出し側が持つ。
+export async function postStatus(
+  send: (signal: AbortSignal) => Promise<StatusResponse>,
+  timeoutMs: number,
+): Promise<PostStatusResult> {
+  try {
+    const response = await send(AbortSignal.timeout(timeoutMs));
+    return response.ok ? { ok: true } : { ok: false, status: response.status };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+}
+
 // 作成系の骨格（要求 → 応答 → 成功 / 失敗 / catch）。スペースとペインの id を返す作成は
 // 同じ形なので、エンドポイント・期限・失敗の読み方・要求の組み立てだけを呼び出し側が持つ。
 export async function createWithIds<F extends string>(

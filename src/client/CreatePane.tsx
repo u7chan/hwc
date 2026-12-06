@@ -1,13 +1,13 @@
 import { useEffect, useState } from "preact/hooks";
 import { AGENT_KINDS, AGENT_LABELS, type AgentKind } from "../shared/agents";
 import type { LaunchDefaults } from "../shared/launch-defaults";
+import type { CreatePaneFailure } from "./requests/panes-decode";
 import {
   createPane,
   createSpace,
-  type CreatePaneFailure,
   type CreatePaneRequest,
   type CreatePaneOutcome,
-} from "./requests/panes";
+} from "./requests/create";
 import { createWorktree } from "./requests/workspaces";
 import { readLaunchDefaults } from "./requests/settings";
 import { INVALID_REQUEST_NOTICE, PANE_NOT_FOUND_NOTICE } from "./failure-text";

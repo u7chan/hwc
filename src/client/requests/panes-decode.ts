@@ -1,0 +1,170 @@
+import type { PaneRead } from "../../server/herdr/contract";
+import type { HandoffResult, HandoffSkip } from "../../shared/handoff";
+import { type FolderTrustInteraction, type PaneInteraction } from "../../shared/confirmation";
+import { isAgentEffort, supportsFolderTrust, supportsPermission } from "../../shared/agents";
+import { asRecord, toCreationFailure, toId, toKnownError } from "../api";
+
+export type OutputRead = PaneRead & { interaction: PaneInteraction | null };
+
+export function toPaneRead(value: unknown, paneId: string): OutputRead | null {
+  if (typeof value !== "object" || value === null) return null;
+  const read = value as Partial<OutputRead>;
+  if (read.paneId !== paneId) return null;
+  if (typeof read.text !== "string") return null;
+  if (typeof read.truncated !== "boolean") return null;
+  if (typeof read.revision !== "number") return null;
+  return {
+    paneId,
+    text: read.text,
+    truncated: read.truncated,
+    revision: read.revision,
+    interaction: toPaneInteraction(read.interaction),
+  };
+}
+
+export function toPaneInteraction(value: unknown): PaneInteraction | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "object") return { kind: "terminal" };
+  const kind = (value as { kind?: unknown }).kind;
+  if (kind === "permission") {
+    const permission = value as {
+      id?: unknown;
+      agent?: unknown;
+      command?: unknown;
+      reason?: unknown;
+      submitted?: unknown;
+    };
+    // 知らないエージェントと、読めなかった理由は端末へ倒す。
+    if (
+      supportsPermission(permission.agent) &&
+      typeof permission.id === "string" &&
+      permission.id !== "" &&
+      typeof permission.command === "string" &&
+      permission.command !== "" &&
+      (permission.reason === null || typeof permission.reason === "string") &&
+      typeof permission.submitted === "boolean"
+    ) {
+      return {
+        kind: "permission",
+        id: permission.id,
+        agent: permission.agent,
+        command: permission.command,
+        reason: permission.reason,
+        submitted: permission.submitted,
+      };
+    }
+    return { kind: "terminal" };
+  }
+  const interaction = value as Partial<FolderTrustInteraction>;
+  if (
+    interaction.kind === "folder-trust" &&
+    supportsFolderTrust(interaction.agent) &&
+    typeof interaction.id === "string" &&
+    interaction.id !== "" &&
+    typeof interaction.directory === "string" &&
+    interaction.directory !== "" &&
+    typeof interaction.submitted === "boolean"
+  ) {
+    return {
+      kind: interaction.kind,
+      id: interaction.id,
+      agent: interaction.agent,
+      directory: interaction.directory,
+      submitted: interaction.submitted,
+    };
+  }
+  return { kind: "terminal" };
+}
+
+// 会話にモデルが載るまでの表示に使う。値が無い場合と失敗は同じ null に畳む
+// （表示だけの補い。docs/adr/agent-launch.md）。
+export type ModelInfo = { model: string; effort: string | null };
+
+export function toModelInfo(value: unknown): ModelInfo | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { model, effort } = value as { model?: unknown; effort?: unknown };
+  if (typeof model !== "string" || model.trim() === "" || /\p{Cc}/u.test(model)) return null;
+  if (effort === null || effort === undefined) return { model, effort: null };
+  if (!isAgentEffort(effort)) return null;
+  return { model, effort };
+}
+
+export type StartAgentFailure =
+  | "agent_start_failed"
+  | "pane_busy"
+  | "pane_not_shell"
+  | "pane_not_found"
+  | "invalid_request"
+  | "timeout"
+  | "failed";
+
+const START_FAILURES: readonly StartAgentFailure[] = [
+  "agent_start_failed",
+  "pane_busy",
+  "pane_not_shell",
+  "pane_not_found",
+  "invalid_request",
+];
+
+export function toStartError(value: unknown): StartAgentFailure {
+  return toKnownError(value, START_FAILURES);
+}
+
+// 起動は成功した。引継ぎの結果が読めないときは、送ったか分からないものとして扱う。
+export function toHandoffResult(value: unknown): HandoffResult {
+  const handoff = asRecord(asRecord(value)?.handoff);
+  if (handoff?.result === "sent") return { result: "sent" };
+  if (handoff?.result === "skipped" && typeof handoff.reason === "string") {
+    return { result: "skipped", reason: handoff.reason as HandoffSkip };
+  }
+  return { result: "unknown" };
+}
+
+export type CreatePaneFailure =
+  | "agent_start_failed"
+  | "pane_rename_failed"
+  | "pane_not_found"
+  | "invalid_request"
+  | "timeout"
+  | "failed";
+
+// 作成の目的は新しいペイン。応答に ID が無いと開けないので、形が違えば失敗にする。
+export function toCreatedPane(value: unknown): string | null {
+  return toId(asRecord(value)?.paneId);
+}
+
+const CREATE_FAILURES: readonly CreatePaneFailure[] = [
+  "agent_start_failed",
+  "pane_rename_failed",
+  "pane_not_found",
+  "invalid_request",
+];
+
+// タブ作成の後に失敗した場合は paneId が付く。ペインが既にあるかをこの値で分ける。
+export function toCreateError(value: unknown): { error: CreatePaneFailure; paneId: string | null } {
+  const { error, paneId } = toCreationFailure(value, CREATE_FAILURES);
+  return { error, paneId };
+}
+
+export type CreateSpaceFailure =
+  | "pane_rename_failed"
+  | "pane_not_found"
+  | "no_checkout"
+  | "not_found"
+  | "invalid_request"
+  | "herdr_unavailable"
+  | "timeout"
+  | "failed";
+
+const SPACE_FAILURES: readonly CreateSpaceFailure[] = [
+  "pane_rename_failed",
+  "pane_not_found",
+  "no_checkout",
+  "not_found",
+  "invalid_request",
+  "herdr_unavailable",
+];
+
+export function toSpaceError(value: unknown) {
+  return toCreationFailure(value, SPACE_FAILURES);
+}
