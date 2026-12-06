@@ -430,7 +430,7 @@ export function taskStatusView(status: string | undefined): {
 }
 
 // 別のペインのエージェントからの依頼と返却の見出し。返却の状態は、色だけに頼らず文言も添える。
-// blocked は、委譲元の判断や入力がないと続けられない状態（docs/adr/mcp-server.md）。
+// blocked は、委譲元の判断や入力がないと続けられない状態（src/server/mcp-protocol.ts の delegate_reply）。
 export function delegateView(delegate: DelegateInfo): {
   noun: "依頼" | "返却";
   status: { label: string; tone: "success" | "attention" } | null;
