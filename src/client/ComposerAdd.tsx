@@ -105,7 +105,7 @@ export function ComposerAdd(props: ComposerAddProps) {
         onClick={() => setOpen((current) => !current)}
       >
         <PlusIcon size={20} />
-      </button>{" "}
+      </button>
       <input
         ref={file}
         class="hwc-visually-hidden"
