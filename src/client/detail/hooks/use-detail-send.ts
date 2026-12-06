@@ -1,96 +1,65 @@
-import { useState } from "preact/hooks";
 import type { ChatAttachment } from "../../../server/chat/contract";
 import type { PaneState } from "../../../server/herdr/state";
 import { attachmentStore } from "../../attachment-store";
-import { SEND_FAILED_NOTICE, SHELL_BUSY_NOTICE, STOP_FAILED_NOTICE } from "../../attachments";
-import { latestUserAt, newSessionReset, type AgentInfo, type NewSessionReset } from "../../chat";
+import { SEND_FAILED_NOTICE, STOP_FAILED_NOTICE } from "../../attachments";
+import { latestUserAt, newSessionReset, type NewSessionReset } from "../../chat";
 import {
-  commandAvailable,
-  commandBlockReasonFor,
-  commandLabel,
-  COMMAND_BLOCK_NOTES,
   COMPACTED_NOTICE,
   isCompactCommand,
   startsNewSession,
-  supportsCommand,
   type CommandId,
 } from "../../commands";
 import { editFailureNotice } from "../../edit";
-import { modelSwitchBlockReason } from "../../model-switch";
-import type { ComposerActions, ComposerView } from "../../pane/pane-composer";
 import { composerSend, type ComposerSend } from "../../pane/composer-send";
 import { editMessage } from "../../requests/chat";
 import type { DetailChat } from "./use-detail-chat";
 import type { DetailComposer } from "./use-detail-composer";
 
-// 送信・停止・メニューの通信。会話・入力欄・出力の 3 つのセクションにまたがるので、
-// セクションへ配る直前にここで 1 本にまとめる。
-type DetailActionsOptions = {
+// コマンドの送り口。チップは入力欄から、menu は見出しメニューの項目から来る。menu を押せるかの
+// 判断は、メニューを組み立てる側が持つ。
+export type CommandSource = "chip" | "menu";
+
+// 送信・編集・停止・圧縮。会話と入力欄に閉じた操作なので、メニューや引継ぎとは分ける。
+type DetailSendOptions = {
   pane: PaneState;
   chat: DetailChat;
   composer: DetailComposer;
   shell: boolean;
-  sending: boolean;
   inputDisabled: boolean;
   launchBlocked: boolean;
-  launching: boolean;
-  compact: boolean;
-  running: boolean;
+  sending: boolean;
   // 送信が通ったとき、出力を最新へ戻す。
   pinLatest: () => void;
-  info: AgentInfo | null;
-  infoLoading: boolean;
   onSubmit: (text: string, attachments: string[]) => Promise<boolean>;
   onStop: () => Promise<boolean>;
-  onStartAgent: () => void;
-  onHandoff: () => void;
-  onRetryLaunch: () => void;
-  onUseShell: () => void;
-  onOpenImage: (url: string, name: string) => void;
   // /new の待ちの開始と取り下げ。
   setSessionReset: (reset: NewSessionReset | null) => void;
 };
 
-export type DetailActions = {
+export type DetailSend = {
   // 圧縮の進捗行から送る。ローカルの開始記録もここで畳む。
   cancelCompaction: () => void;
-  switchOpen: boolean;
-  closeSwitch: () => void;
-  newSessionAvailable: boolean;
-  confirmNewSession: () => void;
-  cancelNewSession: () => void;
-  composerView: ComposerView;
-  composerActions: ComposerActions;
+  submit: () => void;
+  stopWorking: () => void;
+  sendCommand: (id: CommandId, from: CommandSource) => void;
 };
 
-export function useDetailActions(options: DetailActionsOptions): DetailActions {
-  const { pane, chat, composer: section, shell, inputDisabled, compact, running } = options;
+export function useDetailSend(options: DetailSendOptions): DetailSend {
+  const { pane, chat, composer: section, shell, inputDisabled, launchBlocked, sending } = options;
+  const { pinLatest, setSessionReset } = options;
   const {
     composer,
-    height,
     attachments,
-    templates,
-    editTarget,
     compactDone,
     candidates,
-    suggestions,
-    suggested,
     canSubmit,
     stop,
-    busy,
-    sendingAny,
     stopping,
     setStopping,
-    placeholder,
-    templateBlock,
-    launchNote,
-    compactionRun,
     markCompaction,
     clearCompaction,
     resetCompaction,
-    removeAttachment,
-    meter,
-    cache,
+    compactionRun,
   } = section;
   const {
     serverSnapshot,
@@ -100,8 +69,6 @@ export function useDetailActions(options: DetailActionsOptions): DetailActions {
     addEcho: echoPending,
     resetEcho: resetPending,
   } = chat;
-  const { sending, launchBlocked, launching, pinLatest, setSessionReset } = options;
-  const [switchOpen, setSwitchOpen] = useState(false);
 
   const submitInput = async (text: string, names: string[]): Promise<boolean> => {
     const newSession = startsNewSession(pane, serverSnapshot, text, names);
@@ -223,114 +190,28 @@ export function useDetailActions(options: DetailActionsOptions): DetailActions {
 
   // /new は user 発話を残さないので、送信中バブルを積むと最大 60 秒残る。
   // compact は draft を指示として後ろに付ける。送れたときだけ両方空にする。
-  const sendCommand = async (id: CommandId) => {
-    if (composer.edit !== null) return;
-    if (inputDisabled || launchBlocked || sending || replying || compactionRun !== null) return;
-    if (id === "compact" && compactDone) {
-      composer.setNotice(COMPACTED_NOTICE);
-      return;
-    }
-    const send = composerSend({ kind: "chip", id, draft: composer.draft });
-    const baselineAt = snapshot?.compaction?.at ?? null;
-    await deliver(send, () => {
-      composer.setChip(null);
-      composer.setDraft("");
-      if (id === "compact") markCompaction(baselineAt, send.text);
-    });
-  };
-
   // メニューからはコマンド文字列だけを送る。書きかけの draft・添付は次の
   // メッセージのために残す（チップのように draft を指示には使わない）。
-  const menuCommandAvailable = (id: CommandId): boolean =>
-    composer.edit === null &&
-    !inputDisabled &&
-    !launchBlocked &&
-    !sending &&
-    compactionRun === null &&
-    commandAvailable(id, pane, snapshot);
-
-  const runMenuCommand = async (id: CommandId) => {
-    if (composer.edit !== null || !menuCommandAvailable(id)) return;
-    const send = composerSend({ kind: "menu", id });
+  const sendCommand = async (id: CommandId, from: CommandSource) => {
+    if (composer.edit !== null) return;
+    if (from === "chip") {
+      if (inputDisabled || launchBlocked || sending || replying || compactionRun !== null) return;
+      if (id === "compact" && compactDone) {
+        composer.setNotice(COMPACTED_NOTICE);
+        return;
+      }
+    }
+    const send =
+      from === "chip"
+        ? composerSend({ kind: "chip", id, draft: composer.draft })
+        : composerSend({ kind: "menu", id });
     const baselineAt = snapshot?.compaction?.at ?? null;
     await deliver(send, () => {
       composer.setChip(null);
+      if (from === "chip") composer.setDraft("");
       if (id === "compact") markCompaction(baselineAt, send.text);
     });
   };
-
-  const menuCommandHint = (id: CommandId): string => {
-    if (sending) return "送信中は使えません";
-    if (compactionRun !== null) return "圧縮中は使えません";
-    if (pane.agentStatus === "working") return "実行中は使えません";
-    const reason = commandBlockReasonFor(id, snapshot);
-    if (reason !== null) return COMMAND_BLOCK_NOTES[reason];
-    return id === "new" ? "このペインで会話を始め直す" : "履歴を要約して縮める";
-  };
-
-  // モデルと effort の切り替えは、メニューの項目から開くダイアログで行う。コマンド文字列を
-  // 入力欄から送る /new・/compact とは違い、選んだ内容を BFF へ渡す。
-  const modelSwitchReason =
-    pane.agent === "claude" &&
-    (composer.edit !== null ||
-      inputDisabled ||
-      launchBlocked ||
-      sending ||
-      replying ||
-      compactionRun !== null)
-      ? "操作中は使えません"
-      : modelSwitchBlockReason(pane);
-  const modelSwitch =
-    pane.agent === "claude"
-      ? {
-          label: "モデルとエフォートを変更",
-          available: modelSwitchReason === null,
-          hint: modelSwitchReason ?? "会話を保ったまま、次の応答から切り替える",
-          run: () => {
-            if (modelSwitchReason === null) setSwitchOpen(true);
-          },
-        }
-      : null;
-
-  // 会話ビューの要件は引継ぎ元だけに課す。Codex と Antigravity の新しいペインは、最初の送信まで
-  // 会話 ID が無い。無効化は案内で、送る直前の照合は BFF が行う。
-  const handoffWorking = pane.agentStatus === "working";
-  const handoff =
-    pane.agent !== null && pane.chat
-      ? {
-          label: "別のエージェントで続ける",
-          available: !handoffWorking,
-          hint: handoffWorking
-            ? "実行中は使えません"
-            : "新しいペインに、会話の抜粋と作業ツリーの状態を渡す",
-          run: () => {
-            if (!handoffWorking) options.onHandoff();
-          },
-        }
-      : null;
-
-  const newSessionCommand = supportsCommand("new", pane)
-    ? {
-        label: commandLabel("new"),
-        available: menuCommandAvailable("new"),
-        hint: menuCommandHint("new"),
-        run: () => {
-          if (menuCommandAvailable("new")) composer.setConfirmNew(true);
-        },
-      }
-    : null;
-  const compactCommand = supportsCommand("compact", pane)
-    ? {
-        label: commandLabel("compact"),
-        available: menuCommandAvailable("compact"),
-        hint: menuCommandHint("compact"),
-        run: () => void runMenuCommand("compact"),
-      }
-    : null;
-  const composerCommands =
-    newSessionCommand === null && compactCommand === null && modelSwitch === null
-      ? null
-      : { newSession: newSessionCommand, compact: compactCommand, modelSwitch };
 
   const submit = () => {
     if (!canSubmit) return;
@@ -341,7 +222,7 @@ export function useDetailActions(options: DetailActionsOptions): DetailActions {
     // 添付中は候補にもチップにも流さない。
     if (attachments.length === 0) {
       if (composer.activeChip !== null) {
-        void sendCommand(composer.activeChip);
+        void sendCommand(composer.activeChip, "chip");
         return;
       }
       const first = candidates[0];
@@ -353,66 +234,10 @@ export function useDetailActions(options: DetailActionsOptions): DetailActions {
     void sendText();
   };
 
-  // 前景でコマンドが動いていると Herdr は起動を受け付けない。先に止めてもらう。
-  const startAgent = () => {
-    if (running) {
-      composer.setNotice(SHELL_BUSY_NOTICE);
-      return;
-    }
-    options.onStartAgent();
-  };
-
-  const composerView: ComposerView = {
-    compact,
-    expanded: height.expanded,
-    shell,
-    inputDisabled,
-    launchBlocked,
-    launchNote,
-    launching,
-    editTarget,
-    candidates,
-    commands: composerCommands,
-    handoff,
-    mentions: { query: composer.mention?.query ?? null, suggestions, suggested },
-    attachments,
-    templateCount: templates === null ? null : templates.length,
-    templateBlock,
-    info: options.info,
-    infoLoading: options.infoLoading,
-    meter,
-    cache,
-    context: snapshot?.context ?? null,
-    usage: snapshot?.usage,
-    canSubmit,
-    stop,
-    busy,
-    sendingAny,
-    stopping,
-    placeholder,
-  };
-  const composerActions: ComposerActions = {
-    submit,
-    stopWorking,
-    startAgent,
-    toggleExpanded: height.toggle,
-    retryLaunch: options.onRetryLaunch,
-    useShell: options.onUseShell,
-    openImage: options.onOpenImage,
-    removeAttachment,
-  };
-
   return {
     cancelCompaction: () => void cancelCompaction(),
-    switchOpen,
-    closeSwitch: () => setSwitchOpen(false),
-    newSessionAvailable: menuCommandAvailable("new"),
-    confirmNewSession: () => {
-      composer.setConfirmNew(false);
-      void runMenuCommand("new");
-    },
-    cancelNewSession: () => composer.setConfirmNew(false),
-    composerView,
-    composerActions,
+    submit,
+    stopWorking: () => void stopWorking(),
+    sendCommand: (id, from) => void sendCommand(id, from),
   };
 }

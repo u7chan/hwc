@@ -15,13 +15,15 @@ import { ChatSection } from "./detail/chat-section";
 import { ComposerSection } from "./detail/composer-section";
 import { DialogsSection } from "./detail/dialogs-section";
 import { PreviewSection, TreeHead, TreeSection } from "./detail/files-section";
-import { useDetailActions } from "./detail/hooks/use-detail-actions";
 import { useDetailChat } from "./detail/hooks/use-detail-chat";
 import { useDetailComposer } from "./detail/hooks/use-detail-composer";
 import { useDetailFiles } from "./detail/hooks/use-detail-files";
+import { useDetailMenu } from "./detail/hooks/use-detail-menu";
 import { useDetailOutput } from "./detail/hooks/use-detail-output";
+import { useDetailSend } from "./detail/hooks/use-detail-send";
 import { LiveSection, ScrollOverlay, TerminalSection } from "./detail/output-section";
 import { FileTreeResizer } from "./pane/file-tree-resizer";
+import type { ComposerActions, ComposerView } from "./pane/pane-composer";
 import { PaneHead, type HeadMenu } from "./pane/pane-head";
 import { OutputSkeleton } from "./pane/empty";
 import { PaneConfirmation } from "./PaneConfirmation";
@@ -186,29 +188,75 @@ export function PaneDetail(props: PaneDetailProps) {
     props.sync?.upstreamBranch ?? null,
   );
   const info = chat.snapshotInfo ?? launchInfo ?? chat.defaultInfo ?? chat.launchModelInfo;
-  const actions = useDetailActions({
+  const send = useDetailSend({
     pane,
     chat,
     composer,
     shell,
+    inputDisabled: chat.inputDisabled,
+    launchBlocked,
+    sending: props.sending,
+    pinLatest: () => output.setPinned(true),
+    onSubmit: props.onSubmit,
+    onStop: props.onStop,
+    setSessionReset,
+  });
+  const menu = useDetailMenu({
+    pane,
+    chat,
+    composer,
     sending: props.sending,
     inputDisabled: chat.inputDisabled,
     launchBlocked,
-    launching,
-    compact,
     running: props.running,
-    pinLatest: () => output.setPinned(true),
-    info,
-    infoLoading: info === null && chat.defaultInfoLoading,
-    onSubmit: props.onSubmit,
-    onStop: props.onStop,
     onStartAgent: props.onStartAgent,
     onHandoff: props.onHandoff,
-    onRetryLaunch: props.onRetryLaunch,
-    onUseShell: props.onUseShell,
-    onOpenImage: props.onOpenImage,
-    setSessionReset,
+    sendCommand: send.sendCommand,
   });
+  // 入力欄のセクションへ配る値は、props を増やさないようここで 1 つにまとめる。
+  const composerView: ComposerView = {
+    compact,
+    expanded: composer.height.expanded,
+    shell,
+    inputDisabled: chat.inputDisabled,
+    launchBlocked,
+    launchNote: composer.launchNote,
+    launching,
+    editTarget: composer.editTarget,
+    candidates: composer.candidates,
+    commands: menu.composerCommands,
+    handoff: menu.handoff,
+    mentions: {
+      query: composer.composer.mention?.query ?? null,
+      suggestions: composer.suggestions,
+      suggested: composer.suggested,
+    },
+    attachments: composer.attachments,
+    templateCount: composer.templates === null ? null : composer.templates.length,
+    templateBlock: composer.templateBlock,
+    info,
+    infoLoading: info === null && chat.defaultInfoLoading,
+    meter: composer.meter,
+    cache: composer.cache,
+    context: chat.snapshot?.context ?? null,
+    usage: chat.snapshot?.usage,
+    canSubmit: composer.canSubmit,
+    stop: composer.stop,
+    busy: composer.busy,
+    sendingAny: composer.sendingAny,
+    stopping: composer.stopping,
+    placeholder: composer.placeholder,
+  };
+  const composerActions: ComposerActions = {
+    submit: send.submit,
+    stopWorking: send.stopWorking,
+    startAgent: menu.startAgent,
+    toggleExpanded: composer.height.toggle,
+    retryLaunch: props.onRetryLaunch,
+    useShell: props.onUseShell,
+    openImage: props.onOpenImage,
+    removeAttachment: composer.removeAttachment,
+  };
   const { copiedId, copy } = useCopy();
   const copied = copiedId === "pane";
   const copyId = () => copy("pane", pane.id);
@@ -452,13 +500,13 @@ export function PaneDetail(props: PaneDetailProps) {
             stopping={composer.stopping}
             showThought={showActivityFrame(pane.agent, compact, chat.activity, composer.compacting)}
             tokPerSecond={output.liveTokPerSecond}
-            onCancelCompaction={actions.cancelCompaction}
+            onCancelCompaction={send.cancelCompaction}
           />
 
           <ComposerSection
             composer={composer.composer}
-            view={actions.composerView}
-            actions={actions.composerActions}
+            view={composerView}
+            actions={composerActions}
             pane={pane}
             context={context}
             readOnly={chat.readOnly}
@@ -480,11 +528,11 @@ export function PaneDetail(props: PaneDetailProps) {
         composer={composer.composer}
         info={info}
         onSwitched={chat.refreshChat}
-        switchOpen={actions.switchOpen}
-        closeSwitch={actions.closeSwitch}
-        newSessionAvailable={actions.newSessionAvailable}
-        confirmNewSession={actions.confirmNewSession}
-        cancelNewSession={actions.cancelNewSession}
+        switchOpen={menu.switchOpen}
+        closeSwitch={menu.closeSwitch}
+        newSessionAvailable={menu.newSessionAvailable}
+        confirmNewSession={menu.confirmNewSession}
+        cancelNewSession={menu.cancelNewSession}
       />
     </>
   );
