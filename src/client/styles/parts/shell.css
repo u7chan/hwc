@@ -489,8 +489,10 @@ html[data-input-modality="pointer"] :focus-visible:not(input):not(textarea):not(
   display: flex;
 }
 
-/* 狭い画面は一覧と詳細を画面遷移で分ける。広い画面は両方を並べる。 */
-@media (max-width: 899px) {
+/* 狭い画面は一覧と詳細を画面遷移で分ける。広い画面は両方を並べる。
+   `max-width: 899px` では 899.2px のような端数が `min-width: 900px` とどちらにも
+   一致しないため、広い側の条件をそのまま反転する。 */
+@media not all and (min-width: 900px) {
   .hwc-detail {
     display: none;
   }
