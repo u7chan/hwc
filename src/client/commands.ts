@@ -23,8 +23,17 @@ export const AGENT_COMMANDS: Readonly<Record<CommandId, AgentCommand>> = {
 
 const COMMAND_IDS: readonly CommandId[] = ["new", "compact"];
 
-// 4 つの CLI は /new と /compact を持つ。generic とシェル（agent が null）は持たない。
-const COMMAND_AGENTS: ReadonlySet<string> = new Set(["pi", "claude", "codex", "opencode"]);
+// /new は 5 つの CLI が持つ（agy では /clear も同じ会話を始め直す）。/compact は、圧縮の
+// 区切りを会話から読めない agy だけ出さない。読めないと、圧縮済みの判定も完了の表示も
+// 作れない。generic とシェル（agent が null）はどちらも持たない。
+const NEW_SESSION_AGENTS: ReadonlySet<string> = new Set([
+  "pi",
+  "claude",
+  "codex",
+  "opencode",
+  "agy",
+]);
+const COMPACT_AGENTS: ReadonlySet<string> = new Set(["pi", "claude", "codex", "opencode"]);
 
 // pi の keepRecentTokens の既定値の写し。pi 側が変われば追随が要る。
 // 履歴が小さいと /compact は失敗し、hwc には結果が来ない。
@@ -35,8 +44,9 @@ export type PaneOutputHandle = {
   refreshOutput: () => void;
 };
 
-export function isCommandPane(pane: PaneState): boolean {
-  return COMMAND_AGENTS.has(agentGlyph(pane.agent));
+export function supportsCommand(id: CommandId, pane: PaneState): boolean {
+  const agents = id === "new" ? NEW_SESSION_AGENTS : COMPACT_AGENTS;
+  return agents.has(agentGlyph(pane.agent));
 }
 
 export function startsNewSession(
@@ -49,7 +59,7 @@ export function startsNewSession(
   return (
     (pane.chat || snapshot !== null) &&
     attachments.length === 0 &&
-    (isCommandPane(pane) || agent === "agy") &&
+    supportsCommand("new", pane) &&
     isNewSessionCommand(text) &&
     (agent !== "opencode" || isOpencodeCommand(text, attachments.length))
   );
@@ -112,7 +122,7 @@ export function commandAvailable(
   snapshot: ChatSnapshot | null,
 ): boolean {
   if (pane.agentStatus === "working") return false;
-  if (!isCommandPane(pane)) return false;
+  if (!supportsCommand(id, pane)) return false;
   if (conversationEmpty(snapshot)) return false;
   if (id !== "compact") return true;
   if (snapshot !== null && compactAlreadyDone(snapshot)) return false;

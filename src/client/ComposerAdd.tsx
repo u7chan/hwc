@@ -27,17 +27,20 @@ export type ComposerCommand = {
   run: () => void;
 };
 
+export type ComposerCommands = {
+  // 持たないコマンドは null。agy のように /new だけを持つ agent では、その項目だけを消す。
+  newSession: ComposerCommand | null;
+  compact: ComposerCommand | null;
+  // 実行中の Claude のモデルと effort を切り替える。Claude だけが持つ。
+  modelSwitch: ComposerCommand | null;
+};
+
 type ComposerAddProps = {
   full: boolean;
   // コマンドを持たない agent では null。定型文・画像・プロジェクトだけの + メニューになる。
-  commands: {
-    newSession: ComposerCommand;
-    compact: ComposerCommand;
-    // 実行中の Claude のモデルと effort を切り替える。Claude だけが持つ。
-    modelSwitch: ComposerCommand | null;
-  } | null;
+  commands: ComposerCommands | null;
   // 新しいペインの別のエージェントへ会話を引き継ぐ。会話ビューの無いペインでは null。
-  // コマンドを持たない agent（Antigravity）にも出すので commands とは分ける。
+  // コマンドの有無とは別に決まる項目なので commands とは分ける。
   handoff: ComposerCommand | null;
   // 読めていないときは null。押せる側に倒し、ダイアログが読み直して失敗を出す。
   templateCount: number | null;
@@ -64,6 +67,11 @@ export function ComposerAdd(props: ComposerAddProps) {
   const templateHint = templatesFull
     ? "設定で登録できます"
     : (props.templateBlock ?? "設定で登録した文から選ぶ");
+
+  const commands = props.commands;
+  const hasCommands =
+    commands !== null &&
+    (commands.newSession !== null || commands.compact !== null || commands.modelSwitch !== null);
 
   const command = (item: ComposerCommand, icon: ComponentChild) => (
     <button
@@ -122,19 +130,21 @@ export function ComposerAdd(props: ComposerAddProps) {
           open={open}
           onClose={close}
         >
-          {props.commands === null ? null : (
+          {commands === null ? null : (
             <>
-              {command(props.commands.newSession, <NewSessionIcon size={18} />)}
-              {command(props.commands.compact, <CollapseIcon size={18} />)}
-              {props.commands.modelSwitch === null
+              {commands.newSession === null
                 ? null
-                : command(props.commands.modelSwitch, <SettingsIcon size={18} />)}
+                : command(commands.newSession, <NewSessionIcon size={18} />)}
+              {commands.compact === null
+                ? null
+                : command(commands.compact, <CollapseIcon size={18} />)}
+              {commands.modelSwitch === null
+                ? null
+                : command(commands.modelSwitch, <SettingsIcon size={18} />)}
             </>
           )}
           {props.handoff === null ? null : command(props.handoff, <SplitIcon size={18} />)}
-          {props.commands === null && props.handoff === null ? null : (
-            <hr class="hwc-menu-separator" />
-          )}
+          {hasCommands || props.handoff !== null ? <hr class="hwc-menu-separator" /> : null}
           <button
             type="button"
             role="menuitem"
