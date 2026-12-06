@@ -459,6 +459,9 @@ export function createPaneClient(
       }
     },
     async promptNow({ paneId, text }) {
+      // 起動直後に idle のまま動かないペインは、agent.get を 1 回当てないと launch が
+      // pending に残り agent_not_ready が返り続ける。
+      await reconcileAgentLaunch(call, paneId, path);
       await call("agent.prompt", { target: paneId, text }, { path });
     },
     async rename({ paneId, label }) {

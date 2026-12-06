@@ -37,6 +37,8 @@ export function canEditMessage(args: EditEligibility): boolean {
   if (row.echo !== "none") return false;
   // ask_user の Q&A は会話の実体ではない。navigateTree の対象にしない。
   if (row.message.synthetic === true) return false;
+  // 別ペインからの委譲・返却は利用者自身の発言ではないため編集対象にしない。
+  if (row.message.delegate !== undefined) return false;
   if (row.message.role !== "user") return false;
   if (row.message.text.trim() === "") return false;
   if ((row.message.attachments?.length ?? 0) > 0) return false;

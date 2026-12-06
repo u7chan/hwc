@@ -2,7 +2,7 @@
 
 hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 ページで把握するための表。仕様の正は実装と ADR で、この表は俯瞰用。実装や ADR を変えたら、同じ変更でこの表も更新する。
 
-最終確認: 2026-11-23（Herdr 0.9.5、`bun run e2e:serve` の架空 Herdr）。Codex は 2026-12-02 に実 Herdr + Codex CLI 0.172.0 / 0.173.0（gpt-6-luna、承認への回答を含む）、生成中の端末出力も 2026-12-02 に 0.173.0（gpt-6-luna）で確認。OpenCode は 2026-11-27 に実 Herdr + OpenCode 2.4.2 で、Antigravity は 2026-11-29 に実 Herdr + agy 1.5.19（起動・停止・会話の読み取り・添付・信頼確認）、質問への回答は agy 1.5.20 で確認。Claude の起動時の信頼確認の画面（ホーム・ワークツリー・↓ でのカーソル移動）は 2026-12-04 に実 Herdr + Claude Code 2.1.335 で確認。Codex の契約の利用枠は 2026-12-03 に実機の Codex CLI 0.172.0 で読み取りを確認（週の枠だけが返り、5 時間枠は無いアカウント）。Claude の契約の利用枠は 2026-12-04 に実機の Claude Code 2.1.335（Pro）で確認（Max など別のプランの表記は未確認）。Antigravity の契約の利用枠は 2026-12-04 に実機の agy 1.5.23 で確認（`gemini-5h` と `gemini-weekly` の 2 枠。未接続の状態は実機で作れず、`agy models` の終了コードとサインイン文言は Issue の調査に基づく）。OpenCode Go の契約の利用枠は 2026-12-04 に実機の OpenCode 2.4.4 で確認（キーは `opencode.db` の `credential` から読み、`rolling`・`weekly`・`monthly` が返る。`status` が `ok` 以外のときの `percent` は未確認）
+最終確認: 2026-11-23（Herdr 0.9.5、`bun run e2e:serve` の架空 Herdr）。Codex は 2026-12-02 に実 Herdr + Codex CLI 0.172.0 / 0.173.0（gpt-6-luna、承認への回答を含む）、生成中の端末出力も 2026-12-02 に 0.173.0（gpt-6-luna）で確認。OpenCode は 2026-11-27 に実 Herdr + OpenCode 2.4.2 で、Antigravity は 2026-11-29 に実 Herdr + agy 1.5.19（起動・停止・会話の読み取り・添付・信頼確認）、質問への回答は agy 1.5.20 で確認。Claude の起動時の信頼確認の画面（ホーム・ワークツリー・↓ でのカーソル移動）は 2026-12-04 に実 Herdr + Claude Code 2.1.335 で確認。Codex の契約の利用枠は 2026-12-03 に実機の Codex CLI 0.172.0 で読み取りを確認（週の枠だけが返り、5 時間枠は無いアカウント）。Claude の契約の利用枠は 2026-12-04 に実機の Claude Code 2.1.335（Pro）で確認（Max など別のプランの表記は未確認）。Antigravity の契約の利用枠は 2026-12-04 に実機の agy 1.5.23 で確認（`gemini-5h` と `gemini-weekly` の 2 枠。未接続の状態は実機で作れず、`agy models` の終了コードとサインイン文言は Issue の調査に基づく）。OpenCode Go の契約の利用枠は 2026-12-04 に実機の OpenCode 2.4.4 で確認（キーは `opencode.db` の `credential` から読み、`rolling`・`weekly`・`monthly` が返る。`status` が `ok` 以外のときの `percent` は未確認）。Pi の MCP 差し込み・`launch_agent` → `delegate` → `delegate_reply` 往復・会話の委譲表示・スイッチ OFF 挙動・未信頼フォルダでの信頼確認後の接続順は 2026-12-06 に実 Herdr + Pi 1.8.0（`opencode-go/deepseek-v4.1-flash`）で確認
 
 凡例:
 
@@ -114,7 +114,8 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 - 背景実行の機能が無い（`cmd &` で逃がしても CLI の管理外で、画面にも出ない）。背景実行が入るときは、画面の文字列ではなく Herdr のメタデータ経由で受ける（[#555](https://github.com/u7chan/hwc/issues/555)）
 - Herdr は Pi の信頼確認を `blocked` としないため、一覧の行は `idle` のまま。確認ビューは、開いているペインの画面から出す
 - ライブ activity は pi 拡張の sidecar がある場合だけ（[pi 連携](adr/pi-integration.md)）。Claude は transcript の段階に、hwc 起動時だけ mod の速度を重ねる（[Claude 連携](adr/claude-integration.md)）
-- 過去の自分の発言は、mypi の `/hwc-rewind` と `hwc-capabilities` があるセッションだけ鉛筆で編集できる。押した時点では戻さず、送信時に会話を対象の親へ戻して本文を送り直す（[pi 連携](adr/pi-integration.md)）
+- 過去の自分の発言は、mypi の `/hwc-rewind` と `hwc-capabilities` があるセッションだけ鉛筆で編集できる。押した時点では戻さず、送信時に会話を対象の親へ戻して本文を送り直す（[pi 連携](adr/pi-integration.md)）。別のペインのエージェントから hwc の MCP で届いた依頼と返却（先頭が `[hwc:delegate from=…]` と `[hwc:delegate_reply from=… status=…]`。[MCP](adr/mcp-server.md)）は、`user` の行のまま専用の表示で出し、編集の対象外にする
+- MCP のスイッチが有効な間に hwc から起動した Pi には、状態ディレクトリに生成した拡張ファイル（`<state root>/pi/mcp-extension.ts`）を `-e` で差し込む。ユーザーの `~/.pi` は書き換えない（[MCP](adr/mcp-server.md)）
 
 ## 実装の入口
 

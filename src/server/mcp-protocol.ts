@@ -59,7 +59,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   {
     name: "launch_agent",
     description: [
-      "自分と同じワークスペースに新しいタブを作り、エージェント（Claude）を起動する（launch a new agent in a new tab）。",
+      "自分と同じワークスペースに新しいタブを作り、呼び出し元と同じエージェント（Claude または Pi）を起動する（launch a new agent of the same kind in a new tab）。",
       "戻り値の target が、起動したエージェントのペイン ID。依頼は、その ID を target に指定して delegate で送る。",
       "モデルと effort は、設定画面の起動既定が使われる。指定できない。",
       "起動が終わるまで待つので、数十秒かかることがある。",
@@ -78,7 +78,7 @@ export function mcpToolCatalog(): McpTools {
   return { hwc: MCP_TOOLS.map(({ name, description }) => ({ name, description })) };
 }
 
-// 呼び出し元は、hwc が Claude の起動に差し込むヘッダ（ペイン ID）の値。
+// 呼び出し元は、対応 CLI（Claude・Pi）が起動時の差し込み設定で環境変数から展開するヘッダの値。
 export type McpContext = {
   caller: string | null;
   delegate: (caller: string | null, args: unknown) => Promise<DelegateOutcome>;

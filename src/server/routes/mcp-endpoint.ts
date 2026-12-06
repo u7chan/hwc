@@ -14,7 +14,9 @@ export function createMcpEndpointHandlers(ctx: AppContext) {
     launchDefaults: ctx.launchDefaults,
     launchModels: ctx.launchModels,
     models: ctx.models,
+    piDefaults: ctx.piDefaults,
     claudeSettings: ctx.claudeSettings,
+    piMcp: ctx.piMcp,
   });
 
   return {

@@ -1,7 +1,12 @@
 import type { AgentModel } from "../shared/agents";
 import type { LaunchDefaults } from "../shared/launch-defaults";
 import type { AgentModelsClient } from "./agent-models";
-import { type ClaudeSettingsProvider, createPane } from "./create-pane";
+import {
+  type ClaudeSettingsProvider,
+  createPane,
+  type DefaultLaunchTracker,
+  type PiMcpProvider,
+} from "./create-pane";
 import type { PaneClient } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
 import type { StateStore } from "./herdr/state";
@@ -16,14 +21,24 @@ export type LaunchDeps = {
   launchDefaults: Pick<LaunchDefaultsStore, "get">;
   launchModels: Pick<ReturnType<typeof createLaunchModels>, "select">;
   models?: AgentModelsClient;
+  piDefaults?: DefaultLaunchTracker;
   claudeSettings?: ClaudeSettingsProvider;
+  piMcp?: PiMcpProvider;
 };
+
+// MCP の差し込みに対応しており、起動した子が delegate_reply を返せるエージェントだけ。
+export type LaunchAgentKind = "claude" | "pi";
+
+function isLaunchableAgent(agent: string | null): agent is LaunchAgentKind {
+  return agent === "claude" || agent === "pi";
+}
 
 // rejected は Herdr が断った（作っていない）。unknown_outcome は、作れたか分からない。
 // agent_start_failed と pane_rename_failed は、タブが残っている（target にペイン ID を添える）。
 export type LaunchCode =
   | "invalid_arguments"
   | "caller_unknown"
+  | "unsupported_agent"
   | "state_unavailable"
   | "rejected"
   | "unknown_outcome"
@@ -31,7 +46,7 @@ export type LaunchCode =
   | "pane_rename_failed";
 
 export type LaunchOutcome =
-  | { launched: true; target: string; agent: "claude" }
+  | { launched: true; target: string; agent: LaunchAgentKind }
   | { launched: false; code: LaunchCode; message: string; target?: string };
 
 const fail = (code: LaunchCode, message: string, target?: string): LaunchOutcome => ({
@@ -43,13 +58,16 @@ const fail = (code: LaunchCode, message: string, target?: string): LaunchOutcome
 
 // 呼び出し側には選ばせない。高価なモデルを LLM に選ばせず、人が設定画面で決めた値だけを使う。
 // 未設定なら CLI の既定で起動する（docs/adr/agent-launch.md）。
-export function resolveLaunch(defaults: LaunchDefaults): {
-  agent: "claude";
+export function resolveLaunch(
+  agent: LaunchAgentKind,
+  defaults: LaunchDefaults,
+): {
+  agent: LaunchAgentKind;
   model: AgentModel | null;
   effort: string | null;
 } {
-  const saved = defaults.claude;
-  return { agent: "claude", model: saved?.model ?? null, effort: saved?.effort ?? null };
+  const saved = defaults[agent];
+  return { agent, model: saved?.model ?? null, effort: saved?.effort ?? null };
 }
 
 function parseLaunch(args: unknown): { name: string | null } | null {
@@ -81,16 +99,23 @@ export function createLaunchAgent(deps: LaunchDeps) {
     if (from === null) {
       return fail("caller_unknown", "呼び出し元のペインを特定できなかったので、起動していません。");
     }
+    if (!isLaunchableAgent(from.pane.agent)) {
+      return fail(
+        "unsupported_agent",
+        "このエージェントからは起動できません（対応: Claude / Pi）。",
+      );
+    }
 
-    const { agent, model, effort } = resolveLaunch(deps.launchDefaults.get());
+    const { agent, model, effort } = resolveLaunch(from.pane.agent, deps.launchDefaults.get());
     try {
       const result = await createPane(
         deps.panes,
         from.workspace.id,
         { name: input.name, agent, model, effort },
         deps.models,
-        undefined,
+        deps.piDefaults,
         deps.claudeSettings,
+        deps.piMcp,
       );
       // 名前の付け直しに失敗しても、エージェントは起動している。
       if (result.ok || result.error === "pane_rename_failed") {

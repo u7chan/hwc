@@ -10,6 +10,7 @@ import { sidecarRoot } from "./server/chat/claude-sidecar";
 import { claudeLiveRoot } from "./server/chat/claude-live";
 import { switchRoot } from "./server/chat/claude-switch";
 import { ensureClaudeSettings, mcpEntranceUrl } from "./server/claude-settings";
+import { ensurePiMcpExtension } from "./server/pi-mcp";
 import { createPaneClient } from "./server/herdr/panes";
 import { createBackgroundTasks } from "./server/background-tasks";
 import { createWorkspaceClient } from "./server/herdr/workspaces";
@@ -138,6 +139,11 @@ const app = createApp({
   modelLabels: createClaudeModelLabels(),
   claudeSettings: () =>
     ensureClaudeSettings(
+      stateRoot,
+      mcpSettings.get().hwc && mcpUrl !== null ? { url: mcpUrl } : null,
+    ),
+  piMcp: () =>
+    ensurePiMcpExtension(
       stateRoot,
       mcpSettings.get().hwc && mcpUrl !== null ? { url: mcpUrl } : null,
     ),

@@ -327,9 +327,10 @@ pi のセッションに `hwc-capabilities` があるときだけ、ユーザー
 
 1. `frontend` は最初 `working` なので、入力欄から短い本文（例: `あとで確認します`）を送り、6 秒ほどで待機に戻す。`編集の動作を確認します。` の吹き出しにホバーすると、コピーと並んで鉛筆が出る（触れる端末では常に表示）。入力欄に下書き（例: `下書き`）を入れてから鉛筆を押すと、入力欄がその本文に変わり、「編集中」のチップが出る。下書きは消えない。
 2. チップの × を押すと入力欄が `下書き` に戻る。もう一度 `編集の動作を確認します。` の鉛筆を押し、本文を `編集後の本文` に書き換えて送信する。架空 Herdr が `/hwc-rewind` の marker を追記し、BFF が編集後の本文を送る。会話は対象の親まで戻り、編集後の本文が新しい枝として出る。`下書き` は入力欄に残る。
-3. `review`（Codex）や `new`（空の会話）には鉛筆が出ない。添付付きの発言と、セッションの葉である発言にも出ない。実行中は出ない。
-4. `frontend` で本文を送り、応答が返る前に停止ボタン（Esc）を押す。架空 Herdr が本文の無い `aborted` の assistant を追記して葉にするので、会話は止めた発言で終わって見えるが、その発言には鉛筆が出る（葉ではないため）。押して本文を変えて送ると、空の assistant は枝ごと外れる。
-5. 失敗は `/api/panes/w1:p1/edit-message` の応答を差し替えて確かめる。`{"error":"send_failed","rewound":true}` の 502 では「会話は戻りましたが、送信できませんでした。もう一度送信してください」が出て、編集チップと本文が残る。同じ `requestId` で再送すると成功する。`{"error":"edit_failed"}` の 502 では「編集を開始できませんでした。もう一度お試しください」が出る。
+3. `review`（Codex）や `new`（空の会話）には鉛筆が出ない。添付付きの発言、別のペインのエージェントから届いた委譲・返却の行、セッションの葉である発言にも出ない。実行中は出ない。
+4. `frontend` の会話にある委譲（`review からの依頼`）と返却（`quickstart からの返却` 完了、`writer からの返却` 判断待ち）は、Claude の `quickstart` と同じく専用の表示（閉じた 1 行見出しと開閉できる本文、固定注記なし）になる。幅 390px と 1280px、ライトとダークで崩れず、いずれの行にも鉛筆が出ない。
+5. `frontend` で本文を送り、応答が返る前に停止ボタン（Esc）を押す。架空 Herdr が本文の無い `aborted` の assistant を追記して葉にするので、会話は止めた発言で終わって見えるが、その発言には鉛筆が出る（葉ではないため）。押して本文を変えて送ると、空の assistant は枝ごと外れる。
+6. 失敗は `/api/panes/w1:p1/edit-message` の応答を差し替えて確かめる。`{"error":"send_failed","rewound":true}` の 502 では「会話は戻りましたが、送信できませんでした。もう一度送信してください」が出て、編集チップと本文が残る。同じ `requestId` で再送すると成功する。`{"error":"edit_failed"}` の 502 では「編集を開始できませんでした。もう一度お試しください」が出る。
 
 ## 定型文
 
@@ -851,7 +852,7 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 
 ## MCP の入口
 
-`POST /mcp`（Streamable HTTP）は `/api/*` の外にあり、PIN の代わりに、設定の「MCP」のスイッチで開閉する（[MCP](adr/mcp-server.md)）。架空 Herdr は Claude を起動しないので、確かめるのは入口と、タブができるところまでで、curl で叩く。Claude への差し込みは、起動引数をユニットテストで確かめている。
+`POST /mcp`（Streamable HTTP）は `/api/*` の外にあり、PIN の代わりに、設定の「MCP」のスイッチで開閉する（[MCP](adr/mcp-server.md)）。架空 Herdr はエージェントを起動しないので、確かめるのは入口と、タブができるところまでで、curl で叩く。Claude / Pi への差し込みは、起動引数をユニットテストで確かめている。
 
 1. スイッチがオフの間、`initialize` を送ると 403 `{"error":"mcp_disabled"}` が返る。`GET /mcp` は 405 で、`Allow: POST` が付く。
 2. PIN で入って設定の「MCP」をオンにすると、Cookie なしの `initialize` が 200 で返り、`serverInfo.name` は `hwc`、`protocolVersion` は要求した版（`2025-06-18`）のまま。`tools/list` は `delegate`、`delegate_reply`、`launch_agent` の 3 つを返す。`id` の無い `notifications/initialized` は 202 で、本文は空。
@@ -876,12 +877,12 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 
 ## MCP の起動
 
-`tools/call` の `launch_agent` は、`X-Hwc-Pane` ヘッダのペインと同じスペースに新しいタブを作り、Claude を起動する（[MCP](adr/mcp-server.md)）。架空 Herdr は起動に応答するだけで、Claude は動かない。スイッチをオンにして、Cookie なしで叩き、タブの増減は PIN で入った `GET /api/state` で確かめる。
+`tools/call` の `launch_agent` は、`X-Hwc-Pane` ヘッダのペインと同じスペースに新しいタブを作り、呼び出し元と同じエージェント（Claude または Pi）を起動する（[MCP](adr/mcp-server.md)）。架空 Herdr は起動に応答するだけで、エージェントは動かない。スイッチをオンにして、Cookie なしで叩き、タブの増減は PIN で入った `GET /api/state` で確かめる。
 
-1. 呼び出し元 `w1:p1` で、`arguments` を `{"name":"レビュー"}` にして呼ぶと、`isError` なしで `{"launched":true,"target":"w1:p6","agent":"claude"}` が返る（ペイン ID は、そのときの状態で変わる）。`w1` に新しいタブが 1 つ増え、`レビュー` という名前の Claude のペインが 1 つ入る。`arguments` を省略しても、`{}` でも起動する。
-2. 呼び出し元 `w2:p1` なら増えるのは `w2` のタブで、`w1` は変わらない。
+1. 呼び出し元 `w1:p1`（Pi）で、`arguments` を `{"name":"レビュー"}` にして呼ぶと、`isError` なしで `{"launched":true,"target":"w1:p6","agent":"pi"}` が返る（ペイン ID は、そのときの状態で変わる）。`w1` に新しいタブが 1 つ増え、`レビュー` という名前の Pi のペインが 1 つ入る。`arguments` を省略しても、`{}` でも起動する。
+2. 呼び出し元 `w2:p1`（Claude）なら増えるのは `w2` のタブで、`agent` は `"claude"` が返り、`w1` は変わらない。
 3. 返ったペイン ID を `target` にして、`delegate` を呼び出し元 `w1:p1` から送ると、`{"sent":true,...}` が返る。
-4. `isError: true` で `code` を返し、何も作らない場合は次のとおり。`X-Hwc-Pane` が無いか、存在しないペインなら `caller_unknown`。`name` が文字列でない、または 80 文字を超えるなら `invalid_arguments`。
+4. `isError: true` で `code` を返し、何も作らない場合は次のとおり。`X-Hwc-Pane` が無いか、存在しないペインなら `caller_unknown`。呼び出し元が差し込み未対応のエージェントやシェル（例: `w1:p2` のシェル、`w1:p3` の Codex）なら `unsupported_agent`。`name` が文字列でない、または 80 文字を超えるなら `invalid_arguments`。
 5. スイッチをオフにすると、`launch_agent` も 403 になり、タブは増えない。
 6. モデルと effort は、引数にもなく、設定画面の起動既定を使う。起動引数への反映と、Herdr に断られたときや起動に失敗したときの返し方は、ユニットテストで確かめている。
 

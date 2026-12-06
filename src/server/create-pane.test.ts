@@ -515,3 +515,102 @@ test.each(["pi", "codex", "opencode"] as const)(
     expect(claudeSettings).not.toHaveBeenCalled();
   },
 );
+
+test("a Pi launch passes the MCP extension before model args when enabled", async () => {
+  const { panes } = createFakePanes();
+  const models = {
+    list: mock(async () => []),
+    efforts: mock(async () => []),
+    startArgs: mock(async () => ["--model", "example/beam", "--thinking", "high"]),
+  };
+  const piMcp = mock(async () => "/state/pi/mcp-extension.ts");
+
+  await createPane(
+    panes,
+    "w1:p1",
+    { name: null, agent: "pi", model: { provider: "example", id: "beam" }, effort: "high" },
+    models,
+    undefined,
+    undefined,
+    piMcp,
+  );
+
+  expect(panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p3",
+    kind: "pi",
+    name: "hwc-w1-p3",
+    args: ["-e", "/state/pi/mcp-extension.ts", "--model", "example/beam", "--thinking", "high"],
+  });
+});
+
+test("a Pi launch in an existing shell passes the MCP extension and omits it when disabled", async () => {
+  const enabled = createFakePanes();
+  await startAgentInPane(
+    enabled.panes,
+    "w1:p2",
+    { agent: "pi", model: null, effort: null, waitForShell: false },
+    undefined,
+    undefined,
+    undefined,
+    async () => "/state/pi/mcp-extension.ts",
+  );
+  expect(enabled.panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p2",
+    kind: "pi",
+    name: expect.any(String),
+    waitForShell: false,
+    args: ["-e", "/state/pi/mcp-extension.ts"],
+  });
+
+  const disabled = createFakePanes();
+  await startAgentInPane(
+    disabled.panes,
+    "w1:p2",
+    { agent: "pi", model: null, effort: null, waitForShell: false },
+    undefined,
+    undefined,
+    undefined,
+    async () => null,
+  );
+  expect(disabled.panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p2",
+    kind: "pi",
+    name: expect.any(String),
+    waitForShell: false,
+  });
+});
+
+test("a Pi launch continues without MCP when the extension file cannot be written", async () => {
+  const { panes } = createFakePanes();
+
+  const result = await createPane(
+    panes,
+    "w1:p1",
+    { name: null, agent: "pi" },
+    undefined,
+    undefined,
+    undefined,
+    async () => {
+      throw new Error("read-only state directory");
+    },
+  );
+
+  expect(result).toEqual({ ok: true, paneId: "w1:p3" });
+  expect(panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p3",
+    kind: "pi",
+    name: "hwc-w1-p3",
+  });
+});
+
+test.each(["claude", "codex", "opencode"] as const)(
+  "%s never takes Pi's MCP extension",
+  async (agent) => {
+    const { panes } = createFakePanes();
+    const piMcp = mock(async () => "/state/pi/mcp-extension.ts");
+
+    await createPane(panes, "w1:p1", { name: null, agent }, undefined, undefined, undefined, piMcp);
+
+    expect(piMcp).not.toHaveBeenCalled();
+  },
+);
