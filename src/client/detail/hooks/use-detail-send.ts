@@ -10,14 +10,10 @@ import {
   type CommandId,
 } from "../../commands";
 import { editFailureNotice } from "../../edit";
-import { composerSend, type ComposerSend } from "../../pane/composer-send";
+import { composerSend, type CommandSource, type ComposerSend } from "../../pane/composer-send";
 import { editMessage } from "../../requests/chat";
 import type { DetailChat } from "./use-detail-chat";
 import type { DetailComposer } from "./use-detail-composer";
-
-// コマンドの送り口。チップは入力欄から、menu は見出しメニューの項目から来る。menu を押せるかの
-// 判断は、メニューを組み立てる側が持つ。
-export type CommandSource = "chip" | "menu";
 
 // 送信・編集・停止・圧縮。会話と入力欄に閉じた操作なので、メニューや引継ぎとは分ける。
 type DetailSendOptions = {
