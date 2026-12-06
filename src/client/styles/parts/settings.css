@@ -754,4 +754,7 @@ button.hwc-mcp-head {
 .hwc-mcp-tools .hwc-skill-description {
   display: block;
   white-space: pre-line;
+  /* 標準の line-clamp は display: block にも効く。畳む規則を、両方の書き方で解除する。 */
+  -webkit-line-clamp: none;
+  line-clamp: none;
 }
