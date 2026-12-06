@@ -236,7 +236,11 @@
   border: 0;
   background: transparent;
   color: inherit;
+  /* hidden はスクロール容器になり、入りの translateY(100%) がスクロール可能領域を下へ広げる。
+     showModal と focus がそこまでスクロールし、シートが画面外へずれたまま戻らなくなる。
+     clip はスクロール容器を作らず、はみ出しだけを切る。 */
   overflow: hidden;
+  overflow: clip;
 }
 
 .hwc-sheet-layer::backdrop {
