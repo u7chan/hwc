@@ -263,7 +263,8 @@ export function PaneDetail(props: PaneDetailProps) {
   // セルに出しても GET は 1 回で、可視復帰で更新された値がそのままチップにも出る。
   const pullRequest = usePullRequest(context.workspaceId, branch, sync?.upstreamBranch ?? null);
   const resetting = sessionReset !== null && newSessionPending(sessionReset, serverSnapshot);
-  // 会話 ID が付く前の Codex は、読み取りの口が無い。空の会話を出す（awaitsFirstTurn）。
+  // 会話 ID の報告が遅いエージェント（agy・codex）は、会話 ID が付く前でも空の会話を出す
+  // （awaitsFirstTurn）。
   const chatToStart = awaitsFirstTurn(pane);
   const snapshot = resetting
     ? newSessionSnapshot(serverSnapshot)
