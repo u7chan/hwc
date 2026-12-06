@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "hwc": {
+      "type": "http",
+      "url": "http://127.0.0.1:31999/mcp",
+      "headers": {
+        "X-Hwc-Pane": "${HERDR_PANE_ID}",
+        "Authorization": "Bearer spike"
+      }
+    }
+  }
+}
