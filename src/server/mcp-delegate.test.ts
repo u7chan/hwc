@@ -102,6 +102,7 @@ test("asks the other agent to send the result back by default, in the note above
   await delegate("w1:p1", call);
   await delegate("w1:p1", { ...call, reply: true });
 
+  expect(sent).toHaveLength(2);
   for (const { text } of sent) {
     const note = text.slice(0, text.indexOf("\n\n"));
     // サーバー名・ツール名・返却先のペイン ID が、モデルの目に入る位置にある。
