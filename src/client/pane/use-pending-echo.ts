@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import type { ChatMessage, ChatSnapshot } from "../../server/chat/contract";
-import type { PendingMessage } from "../chat";
+import type { PendingMessage } from "../chat-echo";
 import {
   nextPendingDeadline,
   reducePending,

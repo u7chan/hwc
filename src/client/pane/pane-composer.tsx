@@ -23,7 +23,7 @@ import {
 } from "../icons";
 import { stepProject } from "../projects";
 import { agentGlyph } from "../labels";
-import type { PaneContext } from "../select";
+import type { PaneContext } from "../select-tabs";
 import { Spinner } from "../Spinner";
 import { type PaneLaunchView } from "../starting";
 import { formatClock } from "../time";

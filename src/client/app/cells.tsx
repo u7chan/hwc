@@ -12,7 +12,8 @@ import type { PaneOutputHandle } from "../commands";
 import type { PermissionDecision } from "../../shared/confirmation";
 import type { ConfirmationAttempt } from "../confirmation";
 import type { FileTreeAppearance } from "../file-tree-display";
-import { findPane, findPaneContext, paneNameById, type PaneContext } from "../select";
+import { findPane, paneNameById } from "../select";
+import { findPaneContext, type PaneContext } from "../select-tabs";
 import {
   PREVIEW_TAB,
   isPreviewTab,

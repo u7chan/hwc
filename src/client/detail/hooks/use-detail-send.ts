@@ -2,7 +2,8 @@ import type { ChatAttachment } from "../../../server/chat/contract";
 import type { PaneState } from "../../../server/herdr/state";
 import { attachmentStore } from "../../attachment-store";
 import { SEND_FAILED_NOTICE, STOP_FAILED_NOTICE } from "../../attachments";
-import { latestUserAt, newSessionReset, type NewSessionReset } from "../../chat";
+import { newSessionReset, type NewSessionReset } from "../../chat";
+import { latestUserAt } from "../../chat-echo";
 import {
   COMPACTED_NOTICE,
   isCompactCommand,

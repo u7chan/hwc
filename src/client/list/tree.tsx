@@ -30,9 +30,9 @@ import {
   groupMembers,
   groupWorkspaces,
   mostUrgentStatus,
-  tabListEntries,
   type WorkspaceGroup,
 } from "../select";
+import { tabListEntries } from "../select-tabs";
 import { StatusLabel } from "../StatusLabel";
 import { formatElapsed } from "../time";
 import { spaceId } from "./active";

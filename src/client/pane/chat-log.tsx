@@ -1,15 +1,15 @@
 import { Fragment } from "preact";
 import type { ChatFile, ChatMessage, ChatPending, ChatSnapshot } from "../../server/chat/contract";
 import type { QuestionAnswer } from "../../shared/answer";
-import type { AnswerResult } from "../requests/chat";
+import { shellCopyText } from "../chat";
 import {
   chatRows,
   compactionInsertIndex,
   echoInsertIndex,
-  shellCopyText,
   type ChatRow,
   type PendingMessage,
-} from "../chat";
+} from "../chat-echo";
+import type { AnswerResult } from "../requests/chat";
 import { CopyGlyph, PencilIcon } from "../icons";
 import { type MessageReveal } from "../reveal";
 import { ChatEmpty } from "./empty";

@@ -5,7 +5,7 @@ import {
   isPendingConfirmed,
   PENDING_TURN_GRACE_MS,
   type PendingMessage,
-} from "../chat";
+} from "../chat-echo";
 
 // ターンが始まらないまま残った控えを捨てるまでの上限。コマンドの控えは、同じ文言が
 // セッションに現れるまで残すので対象外にする。
