@@ -7,6 +7,7 @@ import {
   attachmentUploadUrl,
   attachmentUrl,
   chatFileUrl,
+  folderTrustAnswer,
   inputRequest,
   outputRequest,
   previewUrl,
@@ -75,6 +76,12 @@ test("the JSON pane routes expose their media type rejection through RPC", () =>
   type Rejection = ClientResponse<{ error: string }, 415, "json">;
 
   expectTypeOf<Rejections>().toEqualTypeOf<Record<JsonAction, Rejection>>();
+});
+
+test("a folder trust confirmation that changed before the answer is not a failed send", () => {
+  expect(folderTrustAnswer(409)).toBe("changed");
+  expect(folderTrustAnswer(200)).toBe("answered");
+  expect(() => folderTrustAnswer(502)).toThrow();
 });
 
 test("the output request asks for the recent lines of the pane", () => {

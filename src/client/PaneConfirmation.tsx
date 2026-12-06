@@ -35,7 +35,11 @@ export function PaneConfirmation(props: {
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, []);
+  const sending = attempt === "sending";
   const waiting = attempt === "waiting" || props.confirmation.submitted;
+  // "changed" は画面が変わってキーを送っていない。押し直せるよう、無効にしない。
+  const blocked = sending || waiting || attempt === "failed";
+  const retryable = attempt === "idle" || attempt === "changed";
   const agent = props.confirmation.agent;
 
   return (
@@ -56,10 +60,10 @@ export function PaneConfirmation(props: {
         <button
           type="button"
           class="hwc-dialog-button hwc-dialog-primary"
-          disabled={attempt !== "idle" || props.confirmation.submitted}
+          disabled={blocked}
           onClick={props.onConfirm}
         >
-          {attempt === "sending" ? <Spinner /> : null}
+          {sending ? <Spinner /> : null}
           信頼して続行
         </button>
       </div>
@@ -67,13 +71,21 @@ export function PaneConfirmation(props: {
         <p class="hwc-confirmation-text" role="status">
           回答結果を確認できません。再送せず、ターミナルで確認してください。
         </p>
-      ) : attempt === "sending" || waiting ? (
+      ) : attempt === "changed" ? (
         <p class="hwc-confirmation-text" role="status">
-          {attempt === "sending" ? "回答を送信しています…" : "確認画面が閉じるのを待っています…"}
+          確認画面が変わったため、回答は送っていません。もう一度お試しください。
+        </p>
+      ) : sending ? (
+        <p class="hwc-confirmation-text" role="status">
+          回答を送信しています…
+        </p>
+      ) : waiting ? (
+        <p class="hwc-confirmation-text" role="status">
+          確認画面が閉じるのを待っています…
         </p>
       ) : null}
       <p class="hwc-confirmation-note">
-        {attempt === "idle" && !props.confirmation.submitted
+        {retryable && !props.confirmation.submitted
           ? "「ターミナルで操作」は回答を保留します。拒否・キャンセルのキーは送りません。"
           : "ターミナルへ切り替えても、送信を始めた回答は取り消しません。"}
       </p>

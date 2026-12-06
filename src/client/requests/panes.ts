@@ -437,12 +437,22 @@ export function switchModel(
   );
 }
 
-export async function confirmFolderTrust(paneId: string, id: string): Promise<void> {
+// 409 confirmation_changed は、回答の直前に画面が変わっていてキーを送っていない。
+// 送信結果が不明な失敗と分け、表示を読み直して押し直せるようにする。
+export type FolderTrustAnswer = "answered" | "changed";
+
+export function folderTrustAnswer(status: number): FolderTrustAnswer {
+  if (status === 409) return "changed";
+  if (status >= 400) throw new Error(`confirm-folder-trust: ${status}`);
+  return "answered";
+}
+
+export async function confirmFolderTrust(paneId: string, id: string): Promise<FolderTrustAnswer> {
   const input = { ...paneParam(paneId), json: { id } };
   const response = await client.api.panes[":id"]["confirm-folder-trust"].$post(input, {
     init: { signal: AbortSignal.timeout(8_000) },
   });
-  if (!response.ok) throw new Error(`confirm-folder-trust: ${response.status}`);
+  return folderTrustAnswer(response.status);
 }
 
 // 承認はサーバーが画面を読み直し、キーを 1 回だけ送って、ダイアログが消えるまで待つ。

@@ -984,14 +984,22 @@ export function App() {
   };
 
   const confirmPaneFolderTrust = async (paneId: string, id: string) => {
-    if (confirmationAttempts.current.has(id)) return;
+    // 画面が変わっただけならキーは送っていない。表示を読み直せば押し直せる。
+    const shown = confirmationAttempts.current.get(id);
+    if (shown !== undefined && shown !== "changed") return;
     const update = (attempt: ConfirmationAttempt) => {
       confirmationAttempts.current.set(id, attempt);
       confirmationChanged(undefined);
     };
     update("sending");
     try {
-      await confirmFolderTrust(paneId, id);
+      const answer = await confirmFolderTrust(paneId, id);
+      if (answer === "changed") {
+        update("changed");
+        // カードが指す確認と画面がずれている。id と submitted を取り直してから押してもらう。
+        outputHandles.current.get(paneId)?.refreshOutput();
+        return;
+      }
       update("waiting");
     } catch {
       update("failed");
