@@ -14,6 +14,7 @@ function handleMcpMessage(message: unknown, context: Partial<McpContext> = {}) {
   return handle(message, {
     caller: "w1:p1",
     delegate: async () => sentOutcome,
+    delegateReply: async () => sentOutcome,
     ...context,
   });
 }
@@ -54,7 +55,7 @@ test("the reply carries the id of the request, whether it is a number or a strin
   expect(await handleMcpMessage(request("ping", undefined, "abc"))).toMatchObject({ id: "abc" });
 });
 
-test("tools/list offers delegate, which takes a target pane and a prompt", async () => {
+test("tools/list offers delegate and delegate_reply, each with the arguments it needs", async () => {
   const response = await handleMcpMessage(request("tools/list"));
 
   expect(response).toMatchObject({
@@ -63,7 +64,17 @@ test("tools/list offers delegate, which takes a target pane and a prompt", async
       tools: [
         {
           name: "delegate",
-          inputSchema: { required: ["target", "prompt"] },
+          inputSchema: {
+            required: ["target", "prompt"],
+            properties: { reply: { type: "boolean" } },
+          },
+        },
+        {
+          name: "delegate_reply",
+          inputSchema: {
+            required: ["target", "status", "body"],
+            properties: { status: { enum: ["completed", "blocked"] } },
+          },
         },
       ],
     },
@@ -89,6 +100,27 @@ test("tools/call delegate hands the caller and the arguments to the delegation",
     id: 1,
     result: { content: [{ type: "text", text: JSON.stringify(sentOutcome) }] },
   });
+});
+
+test("tools/call delegate_reply hands the caller and the arguments to the return, not to the delegation", async () => {
+  const calls: Array<{ caller: string | null; args: unknown }> = [];
+  const args = { target: "w1:p1", status: "completed", body: "done" };
+  const response = await handleMcpMessage(
+    request("tools/call", { name: "delegate_reply", arguments: args }),
+    {
+      caller: "w1:p2",
+      delegate: async () => {
+        throw new Error("must not be called");
+      },
+      delegateReply: async (caller, received) => {
+        calls.push({ caller, args: received });
+        return sentOutcome;
+      },
+    },
+  );
+
+  expect(calls).toEqual([{ caller: "w1:p2", args }]);
+  expect(response).toMatchObject({ id: 1, result: { content: [{ type: "text" }] } });
 });
 
 test("a delegation that did not send is a tool error the model can read, not a JSON-RPC error", async () => {
