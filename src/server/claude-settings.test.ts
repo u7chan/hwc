@@ -2,7 +2,12 @@ import { expect, test } from "bun:test";
 import { chmod, mkdtemp, readFile, rm, stat, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claudeSettingsJson, ensureClaudeSettings } from "./claude-settings";
+import {
+  claudeMcpConfigJson,
+  claudeSettingsJson,
+  ensureClaudeSettings,
+  mcpEntranceUrl,
+} from "./claude-settings";
 
 test("every hook calls the same command with the sidecar and model-switch roots as arguments", () => {
   const settings = JSON.parse(
@@ -91,6 +96,70 @@ test("the settings file is private to the owner, including one created with loos
     await chmod(path, 0o644);
     await ensureClaudeSettings(stateRoot);
     expect((await stat(path)).mode & 0o777).toBe(0o600);
+  } finally {
+    await rm(stateRoot, { recursive: true, force: true });
+  }
+});
+
+const BASE = {
+  runtime: "/opt/bun/bin/bun",
+  script: "/srv/hwc/src/server/claude-hook.ts",
+  root: "/var/state/pending",
+  switches: "/var/state/switch",
+  live: "/var/state/live",
+};
+
+test("the settings pre-allow the hwc MCP only when it is switched on", () => {
+  expect(JSON.parse(claudeSettingsJson({ ...BASE, mcp: true })).permissions).toEqual({
+    allow: ["mcp__hwc"],
+  });
+  // 無効のときは、許可のキーごと付けない。
+  expect(JSON.parse(claudeSettingsJson(BASE))).not.toHaveProperty("permissions");
+  expect(JSON.parse(claudeSettingsJson({ ...BASE, mcp: false }))).not.toHaveProperty("permissions");
+});
+
+test("the MCP config points Claude at the entrance and names the pane in a header it expands itself", () => {
+  const config = JSON.parse(claudeMcpConfigJson("http://127.0.0.1:30000/mcp"));
+
+  expect(config).toEqual({
+    mcpServers: {
+      hwc: {
+        type: "http",
+        url: "http://127.0.0.1:30000/mcp",
+        headers: { "X-Hwc-Pane": "${HERDR_PANE_ID}" },
+      },
+    },
+  });
+});
+
+test.each([
+  ["0.0.0.0", 30000, "http://127.0.0.1:30000/mcp"],
+  ["::", 30000, "http://[::1]:30000/mcp"],
+  ["127.0.0.1", 31000, "http://127.0.0.1:31000/mcp"],
+  ["192.0.2.10", 30001, "http://192.0.2.10:30001/mcp"],
+  ["2001:db8::1", 30000, "http://[2001:db8::1]:30000/mcp"],
+])("the entrance URL for %s:%d is %s", (hostname, port, url) => {
+  expect(mcpEntranceUrl(hostname, port)).toBe(url);
+});
+
+test("the launch carries the MCP config only while the MCP is on, and the file follows the switch", async () => {
+  const stateRoot = await mkdtemp(join(tmpdir(), "hwc-claude-settings-"));
+  try {
+    const off = await ensureClaudeSettings(stateRoot);
+    expect(off.mcpConfig).toBeNull();
+    expect(JSON.parse(await readFile(off.settings, "utf8"))).not.toHaveProperty("permissions");
+
+    const on = await ensureClaudeSettings(stateRoot, { url: "http://127.0.0.1:30000/mcp" });
+    expect(JSON.parse(on.mcpConfig ?? "null").mcpServers.hwc.url).toBe(
+      "http://127.0.0.1:30000/mcp",
+    );
+    expect(JSON.parse(await readFile(on.settings, "utf8")).permissions).toEqual({
+      allow: ["mcp__hwc"],
+    });
+
+    // スイッチを切ると、同じファイルから許可も消える。
+    await ensureClaudeSettings(stateRoot);
+    expect(JSON.parse(await readFile(off.settings, "utf8"))).not.toHaveProperty("permissions");
   } finally {
     await rm(stateRoot, { recursive: true, force: true });
   }

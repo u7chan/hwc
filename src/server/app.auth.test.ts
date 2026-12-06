@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createAuth } from "./auth";
+import { createMcpSettingsStore } from "./mcp-settings";
 import {
   chatState,
   createFakeStore,
@@ -87,6 +88,33 @@ test("every /api route except the auth ones refuses a request without a session"
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: "unauthorized" });
   }
+});
+
+test("the MCP entrance is outside the PIN gate and is opened by its own switch", async () => {
+  const mcpSettings = createMcpSettingsStore({ read: () => null, write: () => {} });
+  const { app } = lockedApp({ mcpSettings });
+  const call = () =>
+    app.request("/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
+    });
+
+  // 無効の間は、PIN の有無ではなくスイッチで断る。401 ではなく 403。
+  expect((await call()).status).toBe(403);
+
+  mcpSettings.set("hwc", true);
+  const response = await call();
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ jsonrpc: "2.0", id: 1, result: {} });
+
+  // 同じ名前の設定の変更は、PIN の内側のまま。
+  const save = await app.request("/api/mcp", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ server: "hwc", enabled: false }),
+  });
+  expect(save.status).toBe(401);
 });
 
 test("the cookie from logging in with the PIN opens the API", async () => {
