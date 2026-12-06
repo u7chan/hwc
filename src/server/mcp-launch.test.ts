@@ -38,6 +38,7 @@ const TWO_SPACES: AppState = {
 };
 
 const OPUS: AgentModel = { provider: "claude", id: "opus" };
+const PI_BEAM: AgentModel = { provider: "example", id: "beam" };
 
 function setup(
   options: {
@@ -46,9 +47,11 @@ function setup(
     createTab?: (options: CreateTabOptions) => Promise<{ paneId: string }>;
     startAgent?: (options: AgentStartOptions) => Promise<void>;
     rename?: (options: RenameOptions) => Promise<void>;
+    piMcp?: () => Promise<string | null>;
   } = {},
 ) {
   const calls: string[] = [];
+  const remembered: string[] = [];
   const panes = {
     directory: mock(async (_options: { paneId: string }) => "/project"),
     createTab: mock(
@@ -75,14 +78,21 @@ function setup(
     list: mock(async () => []),
     efforts: mock(async () => []),
     startArgs: mock(
-      async (_agent: string, model: AgentModel, _dir: string, effort?: string | null) => [
-        "--model",
-        model.id,
-        ...(effort == null ? [] : ["--effort", effort]),
-      ],
+      async (agent: string, model: AgentModel, _dir: string, effort?: string | null) =>
+        agent === "pi"
+          ? [
+              "--model",
+              `${model.provider}/${model.id}`,
+              ...(effort == null ? [] : ["--thinking", effort]),
+            ]
+          : ["--model", model.id, ...(effort == null ? [] : ["--effort", effort])],
     ),
   };
   const launchModels = createLaunchModels();
+  const piDefaults = {
+    remember: (paneId: string) => void remembered.push(`remember ${paneId}`),
+    forget: (paneId: string) => void remembered.push(`forget ${paneId}`),
+  };
   const state = options.state ?? TWO_SPACES;
   const launchAgent = createLaunchAgent({
     store: {
@@ -95,8 +105,10 @@ function setup(
     launchDefaults: { get: () => options.defaults ?? {} },
     launchModels,
     models,
+    piDefaults,
+    piMcp: options.piMcp,
   });
-  return { launchAgent, panes, models, launchModels, calls };
+  return { launchAgent, panes, models, launchModels, calls, remembered };
 }
 
 test("makes a tab in the caller's own workspace, starts Claude in it and returns its pane id", async () => {
@@ -272,3 +284,70 @@ test("a failed rename is reported with the pane id, because the agent is already
   });
   expect(launchModels.read("w1:p3", "claude")).toEqual({ model: "opus", effort: null });
 });
+
+test("starts Pi with its saved default and MCP extension when called from a Pi pane", async () => {
+  const piState: AppState = {
+    ...baseState,
+    workspaces: [workspace("w1", [pane("w1:p1", { agent: "pi" })])],
+  };
+  const { launchAgent, panes, models, launchModels, remembered } = setup({
+    state: piState,
+    defaults: {
+      claude: { model: OPUS, effort: "high" },
+      pi: { model: PI_BEAM, effort: "low" },
+    },
+    piMcp: async () => "/state/pi/mcp-extension.ts",
+  });
+
+  const outcome = await launchAgent("w1:p1", { name: "調査" });
+
+  expect(outcome).toEqual({ launched: true, target: "w1:p3", agent: "pi" });
+  expect(models.startArgs).toHaveBeenCalledWith("pi", PI_BEAM, "/project", "low");
+  expect(panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p3",
+    kind: "pi",
+    name: "hwc-w1-p3",
+    args: ["-e", "/state/pi/mcp-extension.ts", "--model", "example/beam", "--thinking", "low"],
+  });
+  expect(panes.rename).toHaveBeenCalledWith({ paneId: "w1:p3", label: "調査" });
+  expect(launchModels.read("w1:p3", "pi")).toEqual({ model: "beam", effort: "low" });
+  expect(remembered).toEqual([]);
+});
+
+test("remembers a default-model Pi launch so the chat view can resolve its default model", async () => {
+  const piState: AppState = {
+    ...baseState,
+    workspaces: [workspace("w1", [pane("w1:p1", { agent: "pi" })])],
+  };
+  const { launchAgent, panes, remembered } = setup({
+    state: piState,
+    piMcp: async () => "/state/pi/mcp-extension.ts",
+  });
+
+  const outcome = await launchAgent("w1:p1", {});
+
+  expect(outcome).toEqual({ launched: true, target: "w1:p3", agent: "pi" });
+  expect(panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p3",
+    kind: "pi",
+    name: "hwc-w1-p3",
+    args: ["-e", "/state/pi/mcp-extension.ts"],
+  });
+  expect(remembered).toEqual(["remember w1:p3"]);
+});
+
+test.each([null, "codex", "opencode", "agy"] as const)(
+  "refuses to launch when the caller pane runs an unsupported agent: %j",
+  async (agent) => {
+    const callerState: AppState = {
+      ...baseState,
+      workspaces: [workspace("w1", [pane("w1:p1", { agent })])],
+    };
+    const { launchAgent, panes } = setup({ state: callerState });
+
+    const outcome = await launchAgent("w1:p1", {});
+
+    expect(outcome).toMatchObject({ launched: false, code: "unsupported_agent" });
+    expect(panes.createTab).not.toHaveBeenCalled();
+  },
+);

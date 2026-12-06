@@ -20,12 +20,13 @@ pi は会話を v3 の JSONL で保存する。`user` / `assistant` のメッセ
 - 返すのは最新の compaction の `firstKeptEntryId` 以降に限る。モデルの実際の文脈（要約 + 残した分）と表示を一致させる。窓が成立しないときは branch 全体を返し、古い compaction へは遡らない
 - 応答は直近 500 メッセージ / 1MB の小さい方を上限にし、切ったら `truncated` を立てる。この上限は他のエージェントの会話にも使う
 - ツールコール・thinking・ツール結果は会話として出さない。セッションが無い・読めないときは端末出力にフォールバックする
+- 別のペインのエージェントから hwc の MCP で届いた依頼と返却（先頭が `[hwc:delegate from=…]` と `[hwc:delegate_reply from=… status=…]`。[MCP](mcp-server.md)）は、`user` の行のまま送り元と返却の状態を持たせ、固定の注記を外した本文で出す。利用者自身の発言ではないため、過去の発言の編集（`/hwc-rewind`）の対象外にする
 - コンテキストの上限は pi のモデルカタログ（`models-store.json` に `models.json` の `modelOverrides` を重ねたもの）から引き、無いモデルは同じ agent dir の `pi --offline --mode rpc --no-session --no-extensions` の `get_available_models` で引く。agent dir はセッション path から導く。カタログや RPC の失敗は会話の取得を止めず、引けない値だけ `null` にする
 
 ### 起動
 
 - モデル候補は、そのペインの cwd で `pi --offline --list-models` を実行して読む。effort 候補は `pi --offline --mode rpc --no-session --model provider/id` の `get_available_thinking_levels` を読み、対応段階の規則を hwc にコピーしない。どちらも `HERDR_*` を外し、時間と出力量に上限を置いて必ず回収する
-- 起動引数は `--model provider/id` と、effort を選んだときだけ `--thinking value`（[起動](agent-launch.md)）
+- 起動引数は `--model provider/id` と、effort を選んだときだけ `--thinking value`（[起動](agent-launch.md)）。MCP スイッチが有効なときは、状態ディレクトリに生成した拡張ファイル（`<state root>/pi/mcp-extension.ts`）を `-e` で足し、ユーザーの `~/.pi` は書き換えない（[MCP](mcp-server.md)）
 
 ### 実行中の様子（sidecar）
 

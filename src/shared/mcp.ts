@@ -3,6 +3,8 @@ export const MCP_SERVERS = ["hwc"] as const;
 
 export type McpServer = (typeof MCP_SERVERS)[number];
 
+export const HWC_MCP_SERVER: McpServer = MCP_SERVERS[0];
+
 // 全端末で共有するので BFF が正で、設定画面だけが変える（docs/adr/state-storage.md）。
 export type McpSettings = Record<McpServer, boolean>;
 

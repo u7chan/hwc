@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { CLAUDE_TRUST_SCREEN } from "../../e2e/fixtures/folder-trust";
 import { createTestApp, pane, state } from "./app.test-helpers";
+import type { AppState, PaneState } from "./herdr/state";
 import { createMcpSettingsStore } from "./mcp-settings";
 
 function enabledSettings() {
@@ -222,18 +223,68 @@ test.each([
   },
 );
 
-test("tools/call launch_agent makes a tab in the caller's workspace and starts Claude there, with no PIN", async () => {
+function launchState(agent: PaneState["agent"], workspaceId = "w7"): AppState {
+  const workspace = state.workspaces[0]!;
+  const tab = workspace.tabs[0]!;
+  return {
+    ...state,
+    workspaces: [
+      {
+        ...workspace,
+        id: workspaceId,
+        tabs: [{ ...tab, panes: [{ ...pane, id: "w1:p1", agent }] }],
+      },
+    ],
+  };
+}
+
+test.each(["claude", "pi"] as const)(
+  "tools/call launch_agent makes a tab in the caller's workspace and starts %s there, with no PIN",
+  async (agent) => {
+    const created: string[] = [];
+    const started: Array<{ paneId: string; kind: string }> = [];
+    const { app } = createTestApp({
+      mcpSettings: enabledSettings(),
+      state: launchState(agent),
+      panes: {
+        createTab: async ({ workspaceId }) => {
+          created.push(workspaceId);
+          return { paneId: "w7:p9" };
+        },
+        startAgent: async ({ paneId, kind }) => void started.push({ paneId, kind }),
+      },
+    });
+    const call = {
+      jsonrpc: "2.0",
+      id: 5,
+      method: "tools/call",
+      params: { name: "launch_agent", arguments: {} },
+    };
+
+    const response = await app.request("/mcp", post(call, { "x-hwc-pane": "w1:p1" }));
+    const body = (await response.json()) as { result: { content: [{ text: string }] } };
+
+    expect(response.status).toBe(200);
+    expect(JSON.parse(body.result.content[0].text)).toEqual({
+      launched: true,
+      target: "w7:p9",
+      agent,
+    });
+    expect(created).toEqual(["w7"]);
+    expect(started).toEqual([{ paneId: "w7:p9", kind: agent }]);
+  },
+);
+
+test("tools/call launch_agent refuses callers without a supported agent and creates nothing", async () => {
   const created: string[] = [];
-  const started: Array<{ paneId: string; kind: string }> = [];
   const { app } = createTestApp({
     mcpSettings: enabledSettings(),
-    state: { ...state, workspaces: [{ ...state.workspaces[0]!, id: "w7" }] },
+    state: launchState("codex"),
     panes: {
       createTab: async ({ workspaceId }) => {
         created.push(workspaceId);
         return { paneId: "w7:p9" };
       },
-      startAgent: async ({ paneId, kind }) => void started.push({ paneId, kind }),
     },
   });
   const call = {
@@ -244,16 +295,13 @@ test("tools/call launch_agent makes a tab in the caller's workspace and starts C
   };
 
   const response = await app.request("/mcp", post(call, { "x-hwc-pane": "w1:p1" }));
-  const body = (await response.json()) as { result: { content: [{ text: string }] } };
+  const body = (await response.json()) as {
+    result: { isError: boolean; content: [{ text: string }] };
+  };
 
-  expect(response.status).toBe(200);
-  expect(JSON.parse(body.result.content[0].text)).toEqual({
-    launched: true,
-    target: "w7:p9",
-    agent: "claude",
-  });
-  expect(created).toEqual(["w7"]);
-  expect(started).toEqual([{ paneId: "w7:p9", kind: "claude" }]);
+  expect(body.result.isError).toBe(true);
+  expect(JSON.parse(body.result.content[0].text)).toMatchObject({ code: "unsupported_agent" });
+  expect(created).toEqual([]);
 });
 
 test("tools/call launch_agent without the header creates nothing and says the caller is unknown", async () => {

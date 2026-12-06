@@ -38,6 +38,9 @@ export type SetupClient = Pick<PaneClient, "startAgent" | "rename" | "directory"
 // hwc が所有する Claude の設定ファイルと mod を用意する。ユーザーの設定は触らない。
 export type ClaudeSettingsProvider = () => Promise<ClaudeLaunch>;
 
+// hwc が所有する Pi の MCP 拡張ファイルを用意する。MCP が無効のときは null を返す。
+export type PiMcpProvider = () => Promise<string | null>;
+
 export type PaneSetupFailure = "agent_start_failed" | "pane_rename_failed";
 
 // エージェント名と、シェルの準備待ちを見るか。作成直後か、既存のシェルかで変わる。
@@ -54,6 +57,7 @@ export async function createPane(
   models?: AgentModelsClient,
   piDefaults?: DefaultLaunchTracker,
   claudeSettings?: ClaudeSettingsProvider,
+  piMcp?: PiMcpProvider,
 ): Promise<CreatePaneResult> {
   const created = await panes.createTab({ workspaceId });
   const error = await setupPane(
@@ -64,6 +68,7 @@ export async function createPane(
     piDefaults,
     undefined,
     claudeSettings,
+    piMcp,
   );
 
   return error === null
@@ -80,6 +85,7 @@ export async function startAgentInPane(
   models?: AgentModelsClient,
   piDefaults?: DefaultLaunchTracker,
   claudeSettings?: ClaudeSettingsProvider,
+  piMcp?: PiMcpProvider,
 ): Promise<{ failure: PaneSetupFailure | null; agentName: string }> {
   const agentName = restartAgentName(paneId);
   const failure = await setupPane(
@@ -90,6 +96,7 @@ export async function startAgentInPane(
     piDefaults,
     { agentName, waitForShell: request.waitForShell },
     claudeSettings,
+    piMcp,
   );
   return { failure, agentName };
 }
@@ -103,6 +110,7 @@ export async function setupPane(
   piDefaults?: DefaultLaunchTracker,
   options: SetupOptions = { agentName: agentNameForPane(paneId), waitForShell: true },
   claudeSettings?: ClaudeSettingsProvider,
+  piMcp?: PiMcpProvider,
 ): Promise<PaneSetupFailure | null> {
   let error: PaneSetupFailure | null = null;
 
@@ -142,6 +150,13 @@ export async function setupPane(
             ...(launch.pluginDir === null ? [] : ["--plugin-dir", launch.pluginDir]),
             ...(args ?? []),
           ];
+        }
+      }
+      if (request.agent === "pi" && piMcp !== undefined) {
+        // 拡張を用意できなくても、MCP なしで Pi の起動は続ける。
+        const extension = await piMcp().catch(() => null);
+        if (extension !== null) {
+          args = ["-e", extension, ...(args ?? [])];
         }
       }
       await panes.startAgent({

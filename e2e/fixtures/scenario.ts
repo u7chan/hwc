@@ -1960,11 +1960,50 @@ const sessionEntries = [
       },
     },
   },
+  // 別のペインのエージェントから hwc の MCP で届いた依頼と返却。編集対象（u3）より前に置き、
+  // 専用表示と「鉛筆が出ない」ことをあわせて確かめる。
+  {
+    type: "message",
+    id: "d1",
+    parentId: "a7-preview",
+    timestamp: "2026-01-01T09:00:12.200Z",
+    message: {
+      role: "user",
+      content: delegateText("w1:p3", "空状態のテストケースに境界値を 1 件足してください。", true),
+      timestamp: Date.parse("2026-01-01T09:00:12.200Z"),
+    },
+  },
+  {
+    type: "message",
+    id: "d2",
+    parentId: "d1",
+    timestamp: "2026-01-01T09:00:12.400Z",
+    message: {
+      role: "user",
+      content: delegateReplyText(
+        "w2:p2",
+        "completed",
+        "docs/quickstart.md の手順 3 を更新しました。",
+      ),
+      timestamp: Date.parse("2026-01-01T09:00:12.400Z"),
+    },
+  },
+  {
+    type: "message",
+    id: "d3",
+    parentId: "d2",
+    timestamp: "2026-01-01T09:00:12.600Z",
+    message: {
+      role: "user",
+      content: delegateReplyText("w2:p1", "blocked", "出力先のディレクトリを決めてから続けます。"),
+      timestamp: Date.parse("2026-01-01T09:00:12.600Z"),
+    },
+  },
   // 編集の E2E 用に、添付の無い古い user 発言を 1 つ置く。
   {
     type: "message",
     id: "u3",
-    parentId: "a7-preview",
+    parentId: "d3",
     timestamp: "2026-01-01T09:00:13.000Z",
     message: {
       role: "user",

@@ -393,3 +393,26 @@ test("a marker for another target is not accepted", async () => {
   expect(response.status).toBe(502);
   expect(await response.json()).toEqual({ error: "edit_failed" });
 });
+
+test("rejects editing a delegated request or reply without sending rewind", async () => {
+  const { app, sent } = createEditApp({
+    messages: [
+      { id: "d1", role: "user", text: "依頼", at: 1, delegate: { kind: "request", from: "w1:p2" } },
+      {
+        id: "d2",
+        role: "user",
+        text: "返却",
+        at: 2,
+        delegate: { kind: "reply", from: "w1:p2", status: "completed" },
+      },
+      { id: "a2", role: "agent", text: "done", at: 3 },
+    ],
+  });
+
+  for (const messageId of ["d1", "d2"]) {
+    const response = await post(app, { messageId, requestId: `req-${messageId}`, text: "edited" });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "not_editable" });
+  }
+  expect(sent).toEqual([]);
+});

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { delegateReplyText, delegateText } from "../../shared/delegate-message";
 import { ChatUnavailableError } from "./errors";
 import { createChatClient as createRealChatClient } from "./pi";
 import type { ChatReader } from "./pi-reader";
@@ -2032,4 +2033,42 @@ test("a free-text answer keeps the options unselected and marks the answer kind"
   ]);
   expect(answer?.answerKind).toBe("text");
   expect(answer?.text).toBe("改行\nテスト");
+});
+
+test("a delegated request and a returned result keep their sender and strip the note", async () => {
+  const path = await writeSession(
+    header(),
+    user("d1", null, delegateText("w8W:p1", "テストを直して\n\n- 手順 3", true)),
+    user("d2", "d1", delegateReplyText("wN3:p2", "blocked", "権限がありません")),
+  );
+
+  const snapshot = await createChatClient().snapshot(path);
+
+  expect(snapshot.messages).toMatchObject([
+    {
+      id: "d1",
+      role: "user",
+      text: "テストを直して\n\n- 手順 3",
+      delegate: { kind: "request", from: "w8W:p1" },
+    },
+    {
+      id: "d2",
+      role: "user",
+      text: "権限がありません",
+      delegate: { kind: "reply", from: "wN3:p2", status: "blocked" },
+    },
+  ]);
+});
+
+test.each([
+  ["a note with no blank line before the body", "[hwc:delegate from=w1:p1] 注記\n本文"],
+  ["a reply with an unknown status", "[hwc:delegate_reply from=w1:p1 status=done] 注記\n\n本文"],
+  ["a marker after other words", "見て: [hwc:delegate from=w1:p1] 注記\n\n本文"],
+])("a user message with %s stays a normal message", async (_label, body) => {
+  const path = await writeSession(header(), user("u1", null, body));
+
+  const snapshot = await createChatClient().snapshot(path);
+
+  expect(snapshot.messages[0]).toMatchObject({ id: "u1", role: "user", text: body });
+  expect(snapshot.messages[0]).not.toHaveProperty("delegate");
 });

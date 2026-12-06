@@ -173,6 +173,7 @@ export function createEditMessageHandlers(ctx: AppContext) {
         if (
           message === undefined ||
           message.role !== "user" ||
+          message.delegate !== undefined ||
           message.text.trim() === "" ||
           (message.attachments?.length ?? 0) > 0 ||
           snapshot.leafId === messageId

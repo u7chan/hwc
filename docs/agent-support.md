@@ -114,7 +114,8 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 - 背景実行の機能が無い（`cmd &` で逃がしても CLI の管理外で、画面にも出ない）。背景実行が入るときは、画面の文字列ではなく Herdr のメタデータ経由で受ける（[#555](https://github.com/u7chan/hwc/issues/555)）
 - Herdr は Pi の信頼確認を `blocked` としないため、一覧の行は `idle` のまま。確認ビューは、開いているペインの画面から出す
 - ライブ activity は pi 拡張の sidecar がある場合だけ（[pi 連携](adr/pi-integration.md)）。Claude は transcript の段階に、hwc 起動時だけ mod の速度を重ねる（[Claude 連携](adr/claude-integration.md)）
-- 過去の自分の発言は、mypi の `/hwc-rewind` と `hwc-capabilities` があるセッションだけ鉛筆で編集できる。押した時点では戻さず、送信時に会話を対象の親へ戻して本文を送り直す（[pi 連携](adr/pi-integration.md)）
+- 過去の自分の発言は、mypi の `/hwc-rewind` と `hwc-capabilities` があるセッションだけ鉛筆で編集できる。押した時点では戻さず、送信時に会話を対象の親へ戻して本文を送り直す（[pi 連携](adr/pi-integration.md)）。別のペインのエージェントから hwc の MCP で届いた依頼と返却（先頭が `[hwc:delegate from=…]` と `[hwc:delegate_reply from=… status=…]`。[MCP](adr/mcp-server.md)）は、`user` の行のまま専用の表示で出し、編集の対象外にする
+- MCP のスイッチが有効な間に hwc から起動した Pi には、状態ディレクトリに生成した拡張ファイル（`<state root>/pi/mcp-extension.ts`）を `-e` で差し込む。ユーザーの `~/.pi` は書き換えない（[MCP](adr/mcp-server.md)）
 
 ## 実装の入口
 

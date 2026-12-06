@@ -1,4 +1,5 @@
 import { stripAttachedFiles } from "../../shared/attachments";
+import { parseDelegateMessage } from "../../shared/delegate-message";
 import { asRecord, nonEmptyText } from "../../shared/json";
 import type { ChatMessage, ChatUsage } from "./contract";
 
@@ -79,7 +80,9 @@ export function project(
   const at = messageAt(message.timestamp, entryTimestamp);
 
   if (message.role === "user") {
-    const { text, attachments } = stripAttachedFiles(userText(message.content));
+    const raw = userText(message.content);
+    const delegated = parseDelegateMessage(raw);
+    const { text, attachments } = stripAttachedFiles(delegated === null ? raw : delegated.body);
     // 注記を落とした後に本文が空でも、添付があればメッセージとして残す。
     const shown = text === "" && attachments.length === 0;
     return {
@@ -91,6 +94,7 @@ export function project(
               role: "user",
               text,
               at,
+              ...(delegated === null ? {} : { delegate: delegated.delegate }),
               ...(attachments.length === 0
                 ? {}
                 : { attachments: attachments.map((name) => ({ name, size: null })) }),
