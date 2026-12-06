@@ -1,14 +1,15 @@
 diff --git a/src/server/create-pane.ts b/src/server/create-pane.ts
-index 3e2b745..92dc847 100644
+index 3e2b745..616844a 100644
 --- a/src/server/create-pane.ts
 +++ b/src/server/create-pane.ts
-@@ -142,6 +142,9 @@ export async function setupPane(
+@@ -142,6 +142,10 @@ export async function setupPane(
            ];
          }
        }
-+      if (request.agent === "claude" && process.env.HWC_SPIKE_CLAUDE_ARGS) {
-+        args = [...(JSON.parse(process.env.HWC_SPIKE_CLAUDE_ARGS) as string[]), ...(args ?? [])];
-+      }
++      const spikeArgs = process.env.HWC_SPIKE_ARGS
++        ? (JSON.parse(process.env.HWC_SPIKE_ARGS) as Record<string, string[]>)[request.agent]
++        : undefined;
++      if (spikeArgs) args = [...spikeArgs, ...(args ?? [])];
        await panes.startAgent({
          paneId,
          kind: request.agent,

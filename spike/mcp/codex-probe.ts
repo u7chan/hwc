@@ -48,4 +48,16 @@ const status = await request("mcpServerStatus/list", {});
 for (const server of status.result?.data ?? []) {
   console.log(server.name, server.authStatus, Object.keys(server.tools ?? {}));
 }
+if (process.argv[2] === "--call") {
+  // モデルを呼ばずにツールを直接呼ぶ。履歴を残さないよう ephemeral のスレッドで行う。
+  const thread = await request("thread/start", { cwd: process.cwd(), ephemeral: true });
+  const threadId = thread.result?.thread?.id;
+  const called = await request("mcpServer/tool/call", {
+    server: "hwc",
+    threadId,
+    tool: "echo",
+    arguments: { text: "hello-from-app-server" },
+  });
+  console.log(JSON.stringify(called.result ?? called.error));
+}
 child.kill();
