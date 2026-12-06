@@ -148,6 +148,12 @@ html[data-input-modality="pointer"] :focus-visible:not(input):not(textarea):not(
   color: var(--color-accent);
 }
 
+/* 現在地は hover でも崩さない。.hwc-icon-button:hover は詳細度が同じで後に読まれるため、
+   ここで上書きしないと開いている間だけ面が hover の色に変わる。 */
+.hwc-foot-button[data-current="true"]:hover {
+  background: var(--color-selected);
+}
+
 .hwc-conn {
   display: inline-flex;
   align-items: center;
