@@ -27,8 +27,10 @@ export function useThemePreference(): UseThemePreference {
 
   // 端末の外観に追従するかは利用者の選択で決まる。解決した結果だけを attribute に出す。
   useEffect(() => {
-    document.documentElement.dataset.theme = resolvedTheme;
-    document.documentElement.dataset.scheme = scheme;
+    const root = document.documentElement;
+    root.dataset.theme = resolvedTheme;
+    root.dataset.scheme = scheme;
+    syncThemeColor(root);
   }, [resolvedTheme, scheme]);
 
   const changeTheme = (next: ThemePreference) => {
@@ -37,4 +39,18 @@ export function useThemePreference(): UseThemePreference {
   };
 
   return { theme, scheme, changeTheme };
+}
+
+// theme-color が無いと iOS はページ背景をサンプリングしてステータスバーを塗る。
+// showModal でそのサンプリングが外れ、シートを開くたびにバーの色が変わる。
+function syncThemeColor(root: HTMLElement) {
+  const bg = getComputedStyle(root).getPropertyValue("--color-bg").trim();
+  if (bg === "") return;
+  let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (meta === null) {
+    meta = document.createElement("meta");
+    meta.name = "theme-color";
+    document.head.append(meta);
+  }
+  meta.content = bg;
 }
