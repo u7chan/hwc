@@ -38,7 +38,6 @@ export type DetailMenu = {
   confirmNewSession: () => void;
   cancelNewSession: () => void;
   composerCommands: ComposerCommands | null;
-  // 引継ぎの項目。ComposerView へ渡す。
   handoff: ComposerCommand | null;
   startAgent: () => void;
 };
