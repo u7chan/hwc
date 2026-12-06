@@ -2,7 +2,9 @@ import type { PaneState } from "../server/herdr/state";
 import { supportsFolderTrust, supportsPermission } from "../shared/agents";
 import type { PaneInteraction } from "../shared/confirmation";
 
-export type ConfirmationAttempt = "sending" | "waiting" | "failed";
+// "changed" は、回答の直前に画面が変わっていて BFF がキーを送っていない状態。
+// 結果不明の "failed" と分け、表示を読み直したうえで押し直せるようにする。
+export type ConfirmationAttempt = "sending" | "waiting" | "failed" | "changed";
 
 // 画面を占める確認の種類。`confirm` はフォルダ信頼、`permission` はツール実行の承認。
 export type ConfirmationView = "confirm" | "permission" | "terminal" | "normal";

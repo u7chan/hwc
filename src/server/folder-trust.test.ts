@@ -133,6 +133,11 @@ test("an Antigravity prompt with a different status line is still approvable", (
   expect(parseFolderTrust("agy", screen)).toEqual({ directory: "/workspace/acme-dashboard" });
 });
 
+test("an Antigravity prompt from a startup without the mode line is still approvable", () => {
+  const screen = AGY_TRUST_SCREEN.replace("auto · Gemini 4 Neon · high", "Gemini 4 Neon · high");
+  expect(parseFolderTrust("agy", screen)).toEqual({ directory: "/workspace/acme-dashboard" });
+});
+
 test("an Antigravity prompt without the status line is still approvable", () => {
   const screen = AGY_TRUST_SCREEN.replace(/\n\s+auto · [^\n]+\n?$/, "\n");
   expect(parseFolderTrust("agy", screen)).toEqual({ directory: "/workspace/acme-dashboard" });

@@ -26,7 +26,8 @@ const AGY_SELECTED = "> Yes, I trust this folder";
 const AGY_CANCEL = "No, exit";
 const AGY_FOOTER = "↑/↓ Navigate · enter Confirm";
 // フッターの下に右寄せで出る status line。モデルや mode が変わるので本文は固定しない。
-const AGY_STATUS = /^[^·]+(?: · [^·]+){2,}$/;
+// 起動直後は mode がまだ出ず、`Gemini 4 Neon · high` のように区切りが 1 つだけになる。
+const AGY_STATUS = /^[^·]+ · [^·]+(?: · [^·]+)*$/;
 
 const CLAUDE_TITLE = "Accessing workspace:";
 const CLAUDE_DISCLOSURE =
