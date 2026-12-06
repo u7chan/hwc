@@ -6,8 +6,9 @@ import type { AppContext, PlainContext } from "./context";
 export function createMcpEndpointHandlers(ctx: AppContext) {
   const { mcpSettings } = ctx;
   const deps = { store: ctx.store, panes: ctx.panes };
-  const delegate = createDelegate(deps);
-  const delegateReply = createDelegateReply(deps);
+  const sendDeps = { ...deps, dialogs: ctx.paneDialogs };
+  const delegate = createDelegate(sendDeps);
+  const delegateReply = createDelegateReply(sendDeps);
   const launchAgent = createLaunchAgent({
     ...deps,
     launchDefaults: ctx.launchDefaults,

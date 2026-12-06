@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { CLAUDE_TRUST_SCREEN } from "../../e2e/fixtures/folder-trust";
 import { createTestApp, pane, state } from "./app.test-helpers";
 import { createMcpSettingsStore } from "./mcp-settings";
 
@@ -172,6 +173,54 @@ test("tools/call delegate_reply sends the result to the pane that delegated, wit
   expect(sent[0]).toMatchObject({ paneId: "w1:p1" });
   expect(sent[0]!.text.startsWith("[hwc:delegate_reply from=w1:p2 status=completed] ")).toBe(true);
 });
+
+// launch_agent の直後の Claude は、フォルダの信頼確認で止まっていても、Herdr には idle と見える。
+function claudeOnTrustDialog() {
+  const sent: Array<{ paneId: string; text: string }> = [];
+  const workspace = state.workspaces[0]!;
+  const tab = workspace.tabs[0]!;
+  const panes = [
+    { ...pane, id: "w1:p1", agent: "claude" },
+    { ...pane, id: "w1:p2", agent: "claude", chat: false },
+  ];
+  const app = createTestApp({
+    mcpSettings: enabledSettings(),
+    state: { ...state, workspaces: [{ ...workspace, tabs: [{ ...tab, panes }] }] },
+    panes: {
+      promptNow: async (input) => void sent.push(input),
+      read: async ({ paneId, source }) => ({
+        paneId,
+        text: source === "detection" ? CLAUDE_TRUST_SCREEN : "terminal output",
+        truncated: false,
+        revision: 0,
+      }),
+    },
+  }).app;
+  return { app, sent };
+}
+
+test.each([
+  ["delegate", "w1:p1", { target: "w1:p2", prompt: "自己紹介して" }],
+  ["delegate_reply", "w1:p1", { target: "w1:p2", status: "completed", body: "済みました" }],
+])(
+  "tools/call %s does not send to a Claude that shows the folder trust dialog, though Herdr says it is idle",
+  async (name, caller, args) => {
+    const { app, sent } = claudeOnTrustDialog();
+    const call = { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name, arguments: args } };
+
+    const response = await app.request("/mcp", post(call, { "x-hwc-pane": caller }));
+    const body = (await response.json()) as {
+      result: { isError: boolean; content: [{ text: string }] };
+    };
+
+    expect(body.result.isError).toBe(true);
+    expect(JSON.parse(body.result.content[0].text)).toMatchObject({
+      sent: false,
+      code: "target_blocked",
+    });
+    expect(sent).toEqual([]);
+  },
+);
 
 test("tools/call launch_agent makes a tab in the caller's workspace and starts Claude there, with no PIN", async () => {
   const created: string[] = [];
