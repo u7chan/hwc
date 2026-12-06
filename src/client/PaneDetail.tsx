@@ -138,15 +138,12 @@ export function PaneDetail(props: PaneDetailProps) {
   });
   const launching = launch?.phase === "launching" && !chat.readOnly;
   const launchBlocked = launchPending && !chat.readOnly;
-  // 起動の行は、待ちと失敗の間だけ出す。準備ができたら入力欄だけを残す。
-  const launchNote = launchPending ? launch : null;
   const composer = useDetailComposer({
     pane,
     compact,
     sending: props.sending,
     inputDisabled: chat.inputDisabled,
     launchBlocked,
-    launchNote,
     launch,
     shell,
     snapshot: chat.snapshot,

@@ -62,7 +62,6 @@ export type DetailChat = {
   replying: boolean;
   pendingMessages: PendingMessage[];
   addEcho: (echo: PendingEchoInput) => void;
-  failAnswerEcho: (toolUseId: string, at: number) => void;
   resetEcho: () => void;
   pendingView: ChatPending | null;
   // 端末出力を選んでいるか。本文・見出しの押下・案内をこの 1 つの値で決める。
@@ -73,7 +72,9 @@ export type DetailChat = {
   ) => Promise<AnswerResult>;
   view: ConfirmationView;
   readOnly: boolean;
-  // 入力欄を閉じるか。readOnly と Claude の blocked を同じ扱いにする。
+  // 入力欄を閉じるか。folder trust の readOnly と、Claude の blocked（質問・権限確認の
+  // 待ち）を同じ扱いにする。readOnly と違い、Claude の blocked は本文を端末出力のまま
+  // にして、ダイアログへの入力漏れだけを塞ぐ。
   inputDisabled: boolean;
   // 実際に描く本文。確認を出している間は端末出力へ倒す。
   body: PaneBody;
@@ -150,7 +151,7 @@ export function useDetailChat(options: DetailChatOptions): DetailChat {
   // 覚える。pending が変われば会話へ戻り、消えたあとに古い切り替えも残らない。
   const pendingView = pendingCard(snapshot, blocked);
   const showTerminal = pendingView !== null && terminalFor === pendingView.toolUseId;
-  // どちらの入口から選んでも、本文・見出しの押下・案内を同じ値で決める。
+  // 意味は DetailChat の terminalShown が持つ。
   const terminalShown = showTerminal || terminalChosen;
   // 回答の結果に関わらず、5 秒の取得を待たずに会話を読み直す。成功なら質問が消え、失敗でも
   // 質問が既に無かったなら（409）カードがすぐ消える。
@@ -209,9 +210,7 @@ export function useDetailChat(options: DetailChatOptions): DetailChat {
     pending: snapshot?.pending !== undefined,
   });
   const readOnly = view !== "normal";
-  // 入力欄を閉じるか。folder trust の readOnly と、Claude の blocked（質問・権限確認の
-  // 待ち）を同じ扱いにする。readOnly と違い、Claude の blocked は本文を端末出力のまま
-  // にして、ダイアログへの入力漏れだけを塞ぐ。
+  // 意味は DetailChat の inputDisabled が持つ。
   const inputDisabled = composerDisabled(
     pane,
     readOnly,
@@ -266,7 +265,6 @@ export function useDetailChat(options: DetailChatOptions): DetailChat {
     replying,
     pendingMessages,
     addEcho,
-    failAnswerEcho,
     resetEcho,
     pendingView,
     terminalShown,

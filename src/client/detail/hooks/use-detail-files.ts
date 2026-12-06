@@ -9,11 +9,11 @@ import { useFileTreePanel } from "../../pane/use-file-tree-panel";
 // 会話の重なり方・プレビューの 3 か所が同じ値を読むので、ここに 1 つだけ置く。
 type DetailFilesOptions = {
   paneId: string;
-  // 文書全体のキーを受けるセルか。listener を持つのは対象のセル 1 つだけにする。
+  // 意味は PaneDetailProps の current が持つ。
   current: boolean;
-  // セルの実際の幅。広ければ会話と並べ、狭ければ重ねる。
+  // 意味は use-file-tree-panel の frameWidth が持つ。
   frameWidth: number | null;
-  // 並べるときのツリーの幅（px）。
+  // 意味は use-file-tree-panel の treeWidth が持つ。
   treeWidth: number;
   // ツリーの根。ライブ更新で変わると、取得済みの相対パスの意味が変わる。
   workspacePath: string | null;

@@ -54,7 +54,7 @@ export type DetailOutput = {
   previewLiveOutput: boolean;
   outputTurn: LiveOutputTurn | null;
   liveOutputAgent: LiveOutputAgent | null;
-  // 手動で畳んだターン。同じターンなら、プレビューを外しても選択を保つ。
+  // 手動で畳んだターン。ツリーや質問でプレビューを外しても、同じターンなら選択を保つ。
   collapsedOutputTurn: string | null;
   setCollapsedOutputTurn: (turn: string | null) => void;
   livePhase: string | null;
@@ -89,7 +89,7 @@ export function useDetailOutput(options: DetailOutputOptions): DetailOutput {
     outputRef,
     requestOutputRefresh,
   } = options;
-  // ツリーや質問でプレビューを外しても、同じターンなら手動で畳んだ選択を保つ。
+  // 意味は DetailOutput の collapsedOutputTurn が持つ。
   const [collapsedOutputTurn, setCollapsedOutputTurn] = useState<string | null>(null);
   const outputEmpty = output !== null && output.trim() === "";
   const liveOutputAgent = isLiveOutputAgent(pane.agent) ? pane.agent : null;

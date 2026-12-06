@@ -39,8 +39,6 @@ type DetailComposerOptions = {
   inputDisabled: boolean;
   // 起動の待ちで、送信・添付・コマンドを受け付けないか。
   launchBlocked: boolean;
-  // 起動の待ち・失敗の行。準備ができていれば null。
-  launchNote: PaneLaunchView | null;
   // 起動を頼んだペイン。入力欄へ焦点を移す契機に使う。
   launch: PaneLaunchView | null;
   shell: boolean;
@@ -48,7 +46,7 @@ type DetailComposerOptions = {
   replying: boolean;
   resetting: boolean;
   running: boolean;
-  // サーバーの時計で刻んだ「今」。キャッシュの残り時間をここから引く。
+  // 意味は PaneDetailProps の now が持つ。
   now: number;
   scroller: RefObject<HTMLDivElement | null>;
   frame: RefObject<HTMLDivElement | null>;
@@ -59,7 +57,6 @@ export type DetailComposer = {
   height: ComposerHeight;
   selectionToolbar: SelectionToolbarState | null;
   quoting: RefObject<boolean>;
-  dismissSelection: () => void;
   closeToolbar: () => void;
   attachments: readonly AttachedFile[];
   templates: Template[] | null;
@@ -100,7 +97,6 @@ export function useDetailComposer(options: DetailComposerOptions): DetailCompose
     sending,
     inputDisabled,
     launchBlocked,
-    launchNote,
     launch,
     shell,
     snapshot,
@@ -115,6 +111,8 @@ export function useDetailComposer(options: DetailComposerOptions): DetailCompose
   const attachments = useAttachments(pane.id);
   // + メニューの「定型文を引用」を押せるかだけに使う。読めなければ押せる側に倒す。
   const templates = useTemplates(!isShellPane(pane));
+  // 起動の行は、待ちと失敗の間だけ出す。準備ができたら入力欄だけを残す。
+  const launchNote = launch !== null && launch.phase !== "ready" ? launch : null;
   // 入力欄の高さ・キャレット・開閉は hook が持つ。中身に合わせて測り直す条件も
   // そこに閉じてある（描画の前に合わせないと、iOS で入力欄が跳ねる）。
   const height = useComposerHeight({ compact, inputDisabled });
@@ -266,7 +264,6 @@ export function useDetailComposer(options: DetailComposerOptions): DetailCompose
     height,
     selectionToolbar,
     quoting,
-    dismissSelection,
     closeToolbar,
     attachments,
     templates,

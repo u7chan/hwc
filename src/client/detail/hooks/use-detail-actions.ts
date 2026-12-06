@@ -52,10 +52,8 @@ type DetailActionsOptions = {
 };
 
 export type DetailActions = {
-  submit: () => void;
   // 圧縮の進捗行から送る。ローカルの開始記録もここで畳む。
   cancelCompaction: () => void;
-  startAgent: () => void;
   switchOpen: boolean;
   closeSwitch: () => void;
   newSessionAvailable: boolean;
@@ -405,9 +403,7 @@ export function useDetailActions(options: DetailActionsOptions): DetailActions {
   };
 
   return {
-    submit,
     cancelCompaction: () => void cancelCompaction(),
-    startAgent,
     switchOpen,
     closeSwitch: () => setSwitchOpen(false),
     newSessionAvailable: menuCommandAvailable("new"),
