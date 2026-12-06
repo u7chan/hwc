@@ -211,7 +211,7 @@ export function PaneDetail(props: PaneDetailProps) {
     running: props.running,
     onStartAgent: props.onStartAgent,
     onHandoff: props.onHandoff,
-    sendCommand: send.sendCommand,
+    sendMenuCommand: send.sendMenuCommand,
   });
   // 入力欄のセクションへ配る値は、props を増やさないようここで 1 つにまとめる。
   const composerView: ComposerView = {
