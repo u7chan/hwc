@@ -1,14 +1,11 @@
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { HWC_MCP_SERVER } from "../shared/mcp";
-
-// 差し込む入口の URL。スイッチが有効で、待ち受けた後にだけ渡す。
-export type PiMcp = { url: string };
+import { HWC_MCP_SERVER, type McpEntrance } from "../shared/mcp";
 
 // ユーザーの ~/.pi を書き換えず、-e で渡すセッション単位の拡張を状態ディレクトリへ置く。
 export async function ensurePiMcpExtension(
   stateRoot: string,
-  mcp: PiMcp | null = null,
+  mcp: McpEntrance | null = null,
 ): Promise<string | null> {
   if (mcp === null) return null;
   const dir = join(stateRoot, "pi");

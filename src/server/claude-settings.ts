@@ -1,6 +1,6 @@
 import { chmod, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { HWC_MCP_SERVER } from "../shared/mcp";
+import { HWC_MCP_SERVER, type McpEntrance } from "../shared/mcp";
 import { sidecarRoot } from "./chat/claude-sidecar";
 import { claudeLiveRoot } from "./chat/claude-live";
 import { switchRoot } from "./chat/claude-switch";
@@ -25,12 +25,9 @@ const HOOK_EVENTS = [
 // mcpConfig は --mcp-config に渡す JSON。null なら MCP を差し込まない。
 export type ClaudeLaunch = { settings: string; pluginDir: string | null; mcpConfig: string | null };
 
-// 差し込む入口の URL。スイッチが有効で、待ち受けた後にだけ渡す。
-export type ClaudeMcp = { url: string };
-
 export async function ensureClaudeSettings(
   stateRoot: string,
-  mcp: ClaudeMcp | null = null,
+  mcp: McpEntrance | null = null,
 ): Promise<ClaudeLaunch> {
   const path = join(stateRoot, "claude", "settings.json");
   const live = claudeLiveRoot(stateRoot);

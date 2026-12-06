@@ -78,7 +78,7 @@ export function mcpToolCatalog(): McpTools {
   return { hwc: MCP_TOOLS.map(({ name, description }) => ({ name, description })) };
 }
 
-// 呼び出し元は、hwc が Claude の起動に差し込むヘッダ（ペイン ID）の値。
+// 呼び出し元は、対応 CLI（Claude・Pi）が起動時の差し込み設定で環境変数から展開するヘッダの値。
 export type McpContext = {
   caller: string | null;
   delegate: (caller: string | null, args: unknown) => Promise<DelegateOutcome>;
