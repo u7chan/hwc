@@ -138,9 +138,9 @@
   border-bottom: 1px solid var(--color-line);
 }
 
-/* 面を持つ操作。押せる面は raised で塗り、ホバーでは選択面に寄せる（入力の + と
-   エージェント起動と同じ）。line は raised と同じ値のテーマがあり、濃さでは
-   ホバーを表せない。 */
+/* 静止時は面を持たない。押せる範囲は --tap のまま、面は押下中と、ポインタの画面では
+   hover で出す（入力の + と同じ）。タッチ端末は hover が押したあとも残るので、
+   hover はポインタの画面に限る。 */
 .hwc-icon-button {
   flex: none;
   display: grid;
@@ -149,19 +149,22 @@
   height: var(--tap);
   border: 0;
   border-radius: var(--radius-control);
-  background: var(--color-raised);
+  background: transparent;
   cursor: pointer;
   transition:
     background-color var(--duration-hover) ease,
     color var(--duration-hover) ease;
 }
 
-.hwc-icon-button:hover {
-  background: var(--color-selected);
+.hwc-icon-button:active {
+  background: var(--color-raised);
+  opacity: 0.72;
 }
 
-.hwc-icon-button:active {
-  opacity: 0.72;
+@media (hover: hover) {
+  .hwc-icon-button:hover {
+    background: var(--color-raised);
+  }
 }
 
 .hwc-detail-title {
