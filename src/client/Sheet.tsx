@@ -13,8 +13,9 @@ type SheetProps = {
   children: ComponentChildren;
 };
 
-// 下から出るシート。showModal で背後（開いたままのメニューを含む）を inert にする。
-// aria-modal だけでは、Shift+Tab で背後のメニュー項目へ抜けて押せてしまう。
+// 下から出るシート。showModal ではなく show で開く。showModal の dialog は top layer に居座り、
+// viewport の端で透明な要素になるため、iOS のステータスバーがテーマの背景色を拾えなくなる。
+// 背後を不活性にするのは showModal の仕事なので、代わりに #app を inert にする。
 export function Sheet(props: SheetProps) {
   const { open, onClose, onExited, returnFocus } = props;
   const layer = useRef<HTMLDialogElement>(null);
@@ -26,7 +27,8 @@ export function Sheet(props: SheetProps) {
     if (!open) return;
     const node = layer.current;
     if (node === null) return;
-    if (!node.open) node.showModal();
+    if (!node.open) node.show();
+    setAppInert(true);
     card.current?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -39,7 +41,7 @@ export function Sheet(props: SheetProps) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [open, onClose]);
 
-  // 閉じるアニメーションの間も modal のままにする。途中で解くと背後が押せてしまう。
+  // 閉じるアニメーションの間も背後を不活性のままにする。解くのはアニメーションの後。
   useLayoutEffect(() => {
     if (open) return;
     let active = true;
@@ -47,7 +49,8 @@ export function Sheet(props: SheetProps) {
       if (!active) return;
       const node = layer.current;
       const inside = node?.contains(document.activeElement) ?? false;
-      // modal のままだと背後が inert で、戻したいフォーカスが入らない。
+      // inert のままだと、戻したいフォーカスが入らない。
+      setAppInert(false);
       node?.close();
       if (inside || document.activeElement === document.body) returnFocus();
       onExited?.();
@@ -61,10 +64,11 @@ export function Sheet(props: SheetProps) {
     };
   }, [open, onExited, returnFocus]);
 
-  // 親がアニメーションを待たずに外したときも、modal を解いてフォーカスを戻す。
+  // 親がアニメーションを待たずに外したときも、不活性と開いた状態を解いてフォーカスを戻す。
   useLayoutEffect(() => {
     const node = layer.current;
     return () => {
+      setAppInert(false);
       if (node?.open !== true) return;
       const inside = node.contains(document.activeElement);
       node.close();
@@ -78,10 +82,7 @@ export function Sheet(props: SheetProps) {
       class="hwc-sheet-layer"
       data-open={open ? "true" : "false"}
       aria-label={props.label}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
+      aria-modal="true"
     >
       {/* pointerdown で閉じると、指を離した位置の下のメニュー項目に click が届く。 */}
       <div class="hwc-sheet-scrim" onClick={onClose} />
@@ -91,4 +92,9 @@ export function Sheet(props: SheetProps) {
     </dialog>,
     document.body,
   );
+}
+
+function setAppInert(inert: boolean) {
+  const app = document.getElementById("app");
+  if (app !== null) app.inert = inert;
 }
