@@ -75,6 +75,7 @@ export function useDelegation(options: DelegationOptions): UseDelegation {
     });
     seenAgents.current = agents;
     if (candidates.length === 0) return;
+    // 木は毎回作り直されるので依存に入れず、イベント時点の最新を ref から読む。
     const result = applyDelegation(state, splitRef.current, candidates);
     if (result === null) return;
     if (autoSplit && result.split !== splitRef.current) {
