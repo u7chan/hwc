@@ -222,11 +222,13 @@
   font-size: var(--text-secondary);
 }
 
-/* 下から出るシート。showModal の dialog で、UA の枠・余白・寸法の上限を外して全面に広げる。
-   幕は ::backdrop ではなく中の要素で描く（::backdrop が CSS 変数を継がないブラウザがある）。 */
+/* 下から出るシート。show の dialog で、UA の枠・余白・寸法の上限を外して全面に広げる。
+   showModal を使わないので top layer に入らず、背後の不活性は #app の inert が持つ（Sheet.tsx）。
+   幕は ::backdrop ではなく中の要素で描く。 */
 .hwc-sheet-layer {
   position: fixed;
   inset: 0;
+  z-index: 50;
   width: 100%;
   height: 100%;
   max-width: none;
@@ -237,14 +239,10 @@
   background: transparent;
   color: inherit;
   /* hidden はスクロール容器になり、入りの translateY(100%) がスクロール可能領域を下へ広げる。
-     showModal と focus がそこまでスクロールし、シートが画面外へずれたまま戻らなくなる。
+     開いたときの focus がそこまでスクロールし、シートが画面外へずれたまま戻らなくなる。
      clip はスクロール容器を作らず、はみ出しだけを切る。 */
   overflow: hidden;
   overflow: clip;
-}
-
-.hwc-sheet-layer::backdrop {
-  background: transparent;
 }
 
 .hwc-sheet-scrim {
