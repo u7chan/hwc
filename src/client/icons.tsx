@@ -1,7 +1,7 @@
 import { useId } from "preact/hooks";
 import type { PaneState } from "../server/herdr/state";
 import type { FileKind } from "./file-kind";
-import { agentGlyph } from "./select";
+import { agentGlyph } from "./labels";
 
 type IconProps = { size?: number };
 

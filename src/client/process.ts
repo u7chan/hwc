@@ -2,7 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { PaneState } from "../server/herdr/state";
 import type { PaneProcess } from "../shared/panes";
 import { readPaneProcess } from "./requests/panes";
-import { paneDisplayName } from "./select";
+import { paneDisplayName } from "./labels";
 
 // Herdr は前景プロセスの変化をイベントで流さない。見えているタブのシェルだけを短い間隔で
 // 読み、隠れている間は止める。開始・終了が数秒遅れて見えることは許容し、ソケットを埋めない。

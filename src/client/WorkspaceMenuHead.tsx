@@ -1,6 +1,6 @@
 import { useCopy } from "./copy";
 import { CopyGlyph } from "./icons";
-import { shortenPath } from "./select";
+import { shortenPath } from "./labels";
 
 type WorkspaceMenuHeadProps = {
   label: string;

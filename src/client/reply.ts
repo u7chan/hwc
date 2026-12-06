@@ -1,5 +1,5 @@
 import type { CommandId } from "./commands";
-import { agentGlyph } from "./select";
+import { agentGlyph } from "./labels";
 
 // 選択範囲は trim 済みの生テキストで受け取り、引用の記号を付けて入力欄の下書きへ足す。
 // 前後の空行を落とし、末尾の空白だけを整える。行頭の空白は Markdown の入れ子リストの

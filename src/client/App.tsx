@@ -51,15 +51,8 @@ import { ConnectionChip } from "./ConnectionChip";
 import { ChevronRightIcon, HwcMark, SettingsIcon } from "./icons";
 import { paneTabName, usePaneProcesses } from "./process";
 import { useWorkspacePullRequests } from "./pull-request";
-import {
-  findPane,
-  findPaneRow,
-  markedParentPaneIds,
-  shortenPaneName,
-  shortenSpaceName,
-  tabLabel,
-  tabLabelText,
-} from "./select";
+import { shortenPaneName, shortenSpaceName, tabLabel, tabLabelText } from "./labels";
+import { findPane, findPaneRow, markedParentPaneIds } from "./select";
 import { defaultPaneOf, expandForWorkspace, workspaceGroupIds } from "./selection";
 import {
   PREVIEW_TAB,

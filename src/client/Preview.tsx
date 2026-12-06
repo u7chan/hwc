@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import type { ChatFile } from "../server/chat/contract";
-import { messageFileDisplayName } from "./chat";
+import { messageFileDisplayName } from "./chat-view";
 import { CloseIcon, ExternalIcon, ReloadIcon } from "./icons";
 import { PreviewFrame } from "./PreviewFrame";
 import { previewUrl } from "./requests/panes-url";

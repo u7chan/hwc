@@ -18,7 +18,7 @@ import {
   messageLinks,
   splitInlineImages,
   taskStatusView,
-} from "../chat";
+} from "../chat-view";
 import {
   ArrowDownLeftIcon,
   CheckIcon,

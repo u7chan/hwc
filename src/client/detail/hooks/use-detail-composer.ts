@@ -7,7 +7,7 @@ import type { Template } from "../../../shared/templates";
 import { attachmentKindOfFileName } from "../../../shared/attachments";
 import { attachmentStore, type AttachedFile } from "../../attachment-store";
 import { uploadFailureNotice } from "../../attachments";
-import { cacheView, contextMeter, type CacheView, type ContextMeterView } from "../../chat";
+import { cacheView, contextMeter, type CacheView, type ContextMeterView } from "../../chat-view";
 import { type CommandId, commandCandidates, compactAlreadyDone } from "../../commands";
 import { filterProjects, highlightedProject } from "../../projects";
 import { canSend, canStop } from "../../reply";
