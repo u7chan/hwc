@@ -37,7 +37,7 @@ test("POST /mcp answers initialize and tools/list while the switch is on", async
   const list = await app.request("/mcp", post({ jsonrpc: "2.0", id: 2, method: "tools/list" }));
   expect(await list.json()).toMatchObject({
     id: 2,
-    result: { tools: [{ name: "delegate" }, { name: "delegate_reply" }] },
+    result: { tools: [{ name: "delegate" }, { name: "delegate_reply" }, { name: "launch_agent" }] },
   });
 });
 
@@ -171,6 +171,87 @@ test("tools/call delegate_reply sends the result to the pane that delegated, wit
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ paneId: "w1:p1" });
   expect(sent[0]!.text.startsWith("[hwc:delegate_reply from=w1:p2 status=completed] ")).toBe(true);
+});
+
+test("tools/call launch_agent makes a tab in the caller's workspace and starts Claude there, with no PIN", async () => {
+  const created: string[] = [];
+  const started: Array<{ paneId: string; kind: string }> = [];
+  const { app } = createTestApp({
+    mcpSettings: enabledSettings(),
+    state: { ...state, workspaces: [{ ...state.workspaces[0]!, id: "w7" }] },
+    panes: {
+      createTab: async ({ workspaceId }) => {
+        created.push(workspaceId);
+        return { paneId: "w7:p9" };
+      },
+      startAgent: async ({ paneId, kind }) => void started.push({ paneId, kind }),
+    },
+  });
+  const call = {
+    jsonrpc: "2.0",
+    id: 5,
+    method: "tools/call",
+    params: { name: "launch_agent", arguments: {} },
+  };
+
+  const response = await app.request("/mcp", post(call, { "x-hwc-pane": "w1:p1" }));
+  const body = (await response.json()) as { result: { content: [{ text: string }] } };
+
+  expect(response.status).toBe(200);
+  expect(JSON.parse(body.result.content[0].text)).toEqual({
+    launched: true,
+    target: "w7:p9",
+    agent: "claude",
+  });
+  expect(created).toEqual(["w7"]);
+  expect(started).toEqual([{ paneId: "w7:p9", kind: "claude" }]);
+});
+
+test("tools/call launch_agent without the header creates nothing and says the caller is unknown", async () => {
+  const created: string[] = [];
+  const { app } = createTestApp({
+    mcpSettings: enabledSettings(),
+    panes: {
+      createTab: async ({ workspaceId }) => {
+        created.push(workspaceId);
+        return { paneId: "w1:p9" };
+      },
+    },
+  });
+  const call = {
+    jsonrpc: "2.0",
+    id: 5,
+    method: "tools/call",
+    params: { name: "launch_agent" },
+  };
+
+  const response = await app.request("/mcp", post(call));
+  const body = (await response.json()) as {
+    result: { isError: boolean; content: [{ text: string }] };
+  };
+
+  expect(body.result.isError).toBe(true);
+  expect(JSON.parse(body.result.content[0].text)).toMatchObject({ code: "caller_unknown" });
+  expect(created).toEqual([]);
+});
+
+test("tools/call launch_agent is refused while the switch is off, even from a known pane", async () => {
+  const created: string[] = [];
+  const { app } = createTestApp({
+    mcpSettings: createMcpSettingsStore({ read: () => null, write: () => {} }),
+    panes: {
+      createTab: async ({ workspaceId }) => {
+        created.push(workspaceId);
+        return { paneId: "w1:p9" };
+      },
+    },
+  });
+  const call = { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "launch_agent" } };
+
+  const response = await app.request("/mcp", post(call, { "x-hwc-pane": "w1:p1" }));
+
+  expect(response.status).toBe(403);
+  expect(created).toEqual([]);
 });
 
 test("tools/call delegate without the header does not send and says the caller is unknown", async () => {
