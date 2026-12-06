@@ -31,6 +31,7 @@ import { createLaunchDefaultsStore, type LaunchDefaultsStore } from "../launch-d
 import { createUsageService, type UsageService } from "../usage/service";
 import { DEFAULT_USAGE_PROVIDERS } from "../../shared/usage-providers";
 import { createUsageProvidersStore, type UsageProvidersStore } from "../usage-providers";
+import { createMcpSettingsStore, type McpSettingsStore } from "../mcp-settings";
 import { defaultPreviewRoots } from "../message-files";
 import { type AgentInstallReader, createAgentInstallReader } from "../agent-installs";
 import type { AgentModelsClient } from "../agent-models";
@@ -110,6 +111,7 @@ export type CreateAppOptions = {
   templates?: TemplatesStore;
   launchDefaults?: LaunchDefaultsStore;
   usageProviders?: UsageProvidersStore;
+  mcpSettings?: McpSettingsStore;
   // 利用枠の取得。省略すると、取得元を持たない（何も取らない）。
   usage?: UsageService;
   // アクティブ一覧の並び。全端末で共有するので BFF が状態ディレクトリに持つ。
@@ -155,6 +157,7 @@ export function createAppContext(options: CreateAppOptions) {
     templates = createTemplatesStore({ read: () => null, write: () => {} }),
     launchDefaults = createLaunchDefaultsStore({ read: () => null, write: () => {} }),
     usageProviders = createUsageProvidersStore({ read: () => null, write: () => {} }),
+    mcpSettings = createMcpSettingsStore({ read: () => null, write: () => {} }),
     usage = createUsageService({
       readers: {},
       enabled: () => DEFAULT_USAGE_PROVIDERS,
@@ -271,6 +274,7 @@ export function createAppContext(options: CreateAppOptions) {
     templates,
     launchDefaults,
     usageProviders,
+    mcpSettings,
     usage,
     activeOrder,
     homeDirectory,

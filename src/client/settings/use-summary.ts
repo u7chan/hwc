@@ -1,6 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import type { LaunchDefaults } from "../../shared/launch-defaults";
+import type { McpSettings } from "../../shared/mcp";
 import {
+  fetchMcpSettings,
   fetchNotifications,
   fetchRestartSettings,
   fetchTemplates,
@@ -11,6 +13,7 @@ export type SettingsSummary = {
   templates: number | null;
   notifications: boolean | null;
   restart: boolean | null;
+  mcp: McpSettings | null;
   launchDefaults: LaunchDefaults | null;
 };
 
@@ -18,6 +21,7 @@ const LOADING: SettingsSummary = {
   templates: null,
   notifications: null,
   restart: null,
+  mcp: null,
   launchDefaults: null,
 };
 
@@ -45,6 +49,10 @@ export function useSettingsSummary(refreshKey: number): SettingsSummary {
     fetchRestartSettings(signal).then(
       (view) => apply({ restart: view.command !== null }),
       () => apply({ restart: null }),
+    );
+    fetchMcpSettings(signal).then(
+      (mcp) => apply({ mcp }),
+      () => apply({ mcp: null }),
     );
     void readLaunchDefaults(signal).then((launchDefaults) => apply({ launchDefaults }));
 

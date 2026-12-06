@@ -18,6 +18,7 @@ import { BuildSettings } from "./BuildSettings";
 import { ConnectionSettings } from "./ConnectionSettings";
 import { DisplaySettings } from "./DisplaySettings";
 import { LiveUpdateSettings } from "./LiveUpdateSettings";
+import { McpSettings } from "./McpSettings";
 import { NotificationSettings } from "./NotificationSettings";
 import { RestartSettings } from "./RestartSettings";
 import { SettingsIndex } from "./SettingsIndex";
@@ -106,6 +107,8 @@ function section(
       );
     case "restart":
       return <RestartSettings onSaved={callbacks.onSaved} />;
+    case "mcp":
+      return <McpSettings onSaved={callbacks.onSaved} />;
     case "connection":
       return <ConnectionSettings connection={props.connection} />;
     case "build":

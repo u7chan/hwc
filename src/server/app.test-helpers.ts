@@ -429,6 +429,7 @@ export type TestAppOptions = {
     | "restart"
     | "launchDefaults"
     | "usageProviders"
+    | "mcpSettings"
     | "usage"
     | "activeOrder"
     | "homeDirectory"

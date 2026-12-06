@@ -19,6 +19,7 @@ import {
   type NotificationView,
   parseNotificationView,
 } from "../../shared/notifications";
+import { type McpServer, type McpSettings, parseMcpSettings } from "../../shared/mcp";
 import { parseRestartSettings, type RestartSettings } from "../../shared/restart";
 import { parseTemplates, type Template } from "../../shared/templates";
 import type { UsageRefreshMode } from "../../shared/usage";
@@ -317,6 +318,24 @@ export async function runRestart(): Promise<RunRestartResult> {
     return "unreachable";
   } catch {
     return "unreachable";
+  }
+}
+
+export async function fetchMcpSettings(signal?: AbortSignal): Promise<McpSettings> {
+  const response = await client.api.mcp.$get({}, { init: { signal } });
+  if (!response.ok) throw new Error(`mcp: ${response.status}`);
+  return parseMcpSettings(await response.json().catch(() => null));
+}
+
+export type McpSaveResult = { ok: true; view: McpSettings } | { ok: false };
+
+export async function saveMcpSetting(server: McpServer, enabled: boolean): Promise<McpSaveResult> {
+  try {
+    const response = await client.api.mcp.$put({ json: { server, enabled } });
+    if (!response.ok) return { ok: false };
+    return { ok: true, view: parseMcpSettings(await response.json().catch(() => null)) };
+  } catch {
+    return { ok: false };
   }
 }
 

@@ -8,6 +8,7 @@ import {
   ClockIcon,
   CommitIcon,
   LinkIcon,
+  PlugIcon,
   SplitIcon,
   ReloadIcon,
   TemplateIcon,
@@ -60,6 +61,8 @@ function CategoryIcon(props: { id: SettingsCategoryId }) {
       return <UsageIcon size={20} />;
     case "restart":
       return <ReloadIcon size={20} />;
+    case "mcp":
+      return <PlugIcon size={20} />;
     case "connection":
       return <LinkIcon size={20} />;
     case "build":
@@ -121,6 +124,7 @@ export function SettingsIndex(props: SettingsIndexProps) {
     templates: summary.templates,
     notifications: summary.notifications,
     restart: summary.restart,
+    mcp: summary.mcp,
     usage: props.usage,
     launchDefaults: summary.launchDefaults,
     installs,
