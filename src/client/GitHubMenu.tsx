@@ -12,6 +12,7 @@ import {
   PullRequestIcon,
 } from "./icons";
 import { flyoutPlacement, MENU_MARGIN, type FlyoutPlacement } from "./Menu";
+import { usePresence } from "./presence";
 import { Sheet } from "./Sheet";
 
 const PAGES: Record<GitHubPage, { label: string; icon: (size: number) => ComponentChildren }> = {
@@ -45,6 +46,7 @@ type GitHubMenuProps = {
 
 export function GitHubMenu(props: GitHubMenuProps) {
   const [open, setOpen] = useState(false);
+  const sheet = usePresence(!props.wide && open);
   const item = useRef<HTMLButtonElement>(null);
   const openedByHover = useRef(false);
   const focusFirst = useRef(false);
@@ -124,7 +126,7 @@ export function GitHubMenu(props: GitHubMenuProps) {
         </span>
       </button>
 
-      {!open || item.current === null ? null : props.wide ? (
+      {props.wide && open && item.current !== null ? (
         <Flyout id={flyoutId} item={item.current} onClose={close} onDismiss={dismiss}>
           <div class="hwc-menu-section">
             <GitHubIcon size={14} />
@@ -148,8 +150,16 @@ export function GitHubMenu(props: GitHubMenuProps) {
             </a>
           ))}
         </Flyout>
-      ) : (
-        <Sheet label="GitHub" onClose={dismiss} returnFocus={focusItem}>
+      ) : null}
+
+      {!props.wide && sheet.present && item.current !== null ? (
+        <Sheet
+          label="GitHub"
+          open={open}
+          onExited={sheet.exited}
+          onClose={dismiss}
+          returnFocus={focusItem}
+        >
           <div class="hwc-sheet-head">
             <GitHubIcon size={16} />
             <span>GitHub</span>
@@ -175,7 +185,7 @@ export function GitHubMenu(props: GitHubMenuProps) {
             </a>
           ))}
         </Sheet>
-      )}
+      ) : null}
     </>
   );
 }
