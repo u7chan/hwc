@@ -8,6 +8,7 @@ import type {
   ChatMessage,
 } from "../../server/chat/contract";
 import { attachmentExtFromName, formatFileSize } from "../../shared/attachments";
+import type { DelegateInfo } from "../../shared/delegate-message";
 import { messageFileLabel } from "../../shared/message-files";
 import { attachmentUrl, chatFileUrl } from "../requests/panes";
 import {
@@ -18,7 +19,14 @@ import {
   splitInlineImages,
   taskStatusView,
 } from "../chat";
-import { CheckIcon, ChevronRightIcon, EyeIcon, StatusMark } from "../icons";
+import {
+  ArrowDownLeftIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  EyeIcon,
+  ReplyIcon,
+  StatusMark,
+} from "../icons";
 import { Markdown } from "../Markdown";
 import { formatClock, formatElapsed } from "../time";
 
@@ -208,8 +216,6 @@ export function UserMessage(props: {
   copyButton: ComponentChildren;
   editButton?: ComponentChildren;
   onOpenImage: (url: string, name: string) => void;
-  // 別のペインのエージェントからの依頼と返却の見出しに出す送り元。ペインが閉じていれば ID。
-  sender?: string;
   pending?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -234,25 +240,10 @@ export function UserMessage(props: {
   const clampHeight =
     lineHeight > 0 ? lineHeight * USER_MESSAGE_CLAMP_LINES : USER_MESSAGE_CLAMP_FALLBACK;
   const overflowing = contentHeight > clampHeight + 1;
-  const { delegate } = props.message;
-  const delegateStatus = delegate === undefined ? null : delegateView(delegate).status;
 
   return (
     <>
       <div class="hwc-msg-bubble">
-        {delegate === undefined ? null : (
-          <div class="hwc-delegate-head">
-            <span class="hwc-delegate-from" title={delegate.from}>
-              {props.sender ?? delegate.from} からの{delegateView(delegate).noun}
-            </span>
-            {delegateStatus === null ? null : (
-              <span class="hwc-delegate-status" data-tone={delegateStatus.tone}>
-                <StatusMark tone={delegateStatus.tone} size={14} />
-                {delegateStatus.label}
-              </span>
-            )}
-          </div>
-        )}
         {props.message.text === "" ? null : (
           <div
             class="hwc-msg-body"
@@ -301,6 +292,72 @@ export function UserMessage(props: {
         <span class="hwc-msg-time">{props.pending ? "送信中" : formatClock(props.message.at)}</span>
       </div>
     </>
+  );
+}
+
+// 別のペインのエージェントからの依頼と返却。CLI が user の行として書くが、利用者の発話ではない。
+// 吹き出しにせず、左の線と見出し 1 行に畳む。本文は開いたときだけ出す。線の色が状態なので、
+// 閉じたまま並んでも拾える（色だけに頼らず、記号と文言も添える）。開閉は文字でなく SVG のボタン。
+// 5 行での折り畳みは持たない。閉じていれば足りる。
+export function DelegateMessage(props: {
+  message: ChatMessage;
+  delegate: DelegateInfo;
+  // 見出しに出す送り元。ペインが閉じていれば ID。
+  sender: string;
+  copyButton: ComponentChildren;
+}) {
+  const [open, setOpen] = useState(false);
+  const { message, delegate } = props;
+  const { noun, status } = delegateView(delegate);
+  const bodyId = `hwc-delegate-body-${message.id}`;
+  return (
+    <div
+      class="hwc-delegate"
+      data-kind={delegate.kind}
+      data-tone={status?.tone}
+      data-open={open ? "true" : undefined}
+    >
+      <div class="hwc-delegate-head">
+        <span class="hwc-delegate-main">
+          <span class="hwc-delegate-kind">
+            {delegate.kind === "request" ? (
+              <ArrowDownLeftIcon size={16} />
+            ) : (
+              <ReplyIcon size={16} />
+            )}
+          </span>
+          <span class="hwc-delegate-label" title={delegate.from}>
+            <span class="hwc-delegate-from">{props.sender}</span> からの{noun}
+            {status === null ? null : (
+              <span class="hwc-delegate-status">
+                <StatusMark tone={status.tone} size={14} />
+                {status.label}
+              </span>
+            )}
+          </span>
+        </span>
+        <span class="hwc-msg-time">{formatClock(message.at)}</span>
+        <button
+          type="button"
+          class="hwc-delegate-toggle"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          aria-label={`${noun}の本文`}
+          onClick={() => setOpen((value) => !value)}
+        >
+          <ChevronRightIcon size={20} />
+        </button>
+      </div>
+      {/* 閉じている間は中身を読み上げ・Tab 移動・選択から外す。高さだけ 0 にしても残るため。 */}
+      <div class="hwc-delegate-fold" id={bodyId} inert={!open}>
+        <div class="hwc-delegate-clip">
+          <div class="hwc-delegate-body">
+            <p class="hwc-delegate-text">{message.text}</p>
+            <div class="hwc-msg-meta">{props.copyButton}</div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
