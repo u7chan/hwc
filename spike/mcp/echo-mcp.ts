@@ -38,7 +38,7 @@ function handle(request: Request, context: Context): object | null {
       return { jsonrpc: "2.0", id: request.id, result: { tools } };
     case "tools/call": {
       const text = String(request.params?.arguments?.text ?? "");
-      log({ call: request.params?.name, text, pane: context.pane });
+      log({ call: request.params?.name, text, pane: context.pane, meta: request.params?._meta });
       return {
         jsonrpc: "2.0",
         id: request.id,
@@ -89,6 +89,8 @@ if (mode === "--stdio") {
       if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
       // HTTP の呼び出し元はヘッダにしか載らない。サーバー自身の環境変数は呼び出し元ではない。
       const pane = req.headers.get("x-hwc-pane");
+      // 識別に使えそうな値が、ヘッダや _meta に載っていないかを見るための記録。
+      if (process.env.ECHO_DEBUG) log({ headers: Object.fromEntries(req.headers) });
       const body = (await req.json()) as Request | Request[];
       const batch = Array.isArray(body) ? body : [body];
       const responses = batch
