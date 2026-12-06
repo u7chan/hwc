@@ -20,6 +20,7 @@ import {
   ErrorMessage,
   ShellInput,
   ShellOutput,
+  DelegateMessage,
   TaskNotice,
   UserMessage,
 } from "./message";
@@ -174,6 +175,15 @@ export function ChatLog(props: {
                       }
                     />
                   )
+                ) : row.message.delegate !== undefined ? (
+                  <DelegateMessage
+                    message={row.message}
+                    delegate={row.message.delegate}
+                    sender={
+                      props.paneNameOf(row.message.delegate.from) ?? row.message.delegate.from
+                    }
+                    copyButton={userCopyButton(row.message)}
+                  />
                 ) : (
                   <UserMessage
                     paneId={props.paneId}
@@ -181,11 +191,6 @@ export function ChatLog(props: {
                     copyButton={userCopyButton(row.message)}
                     editButton={props.canEdit(row) ? editButton(row.message) : null}
                     onOpenImage={props.onOpenImage}
-                    sender={
-                      row.message.delegate === undefined
-                        ? undefined
-                        : (props.paneNameOf(row.message.delegate.from) ?? row.message.delegate.from)
-                    }
                     pending={row.echo === "pending"}
                   />
                 )}

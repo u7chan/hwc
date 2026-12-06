@@ -6,7 +6,7 @@
 type Mode = "copy" | "quote";
 
 const CONTENT_ROOT_SELECTOR =
-  ".hwc-md, .hwc-msg-body, .hwc-output, .hwc-error-text, .hwc-command-echo, .hwc-compaction-body";
+  ".hwc-md, .hwc-msg-body, .hwc-delegate-text, .hwc-output, .hwc-error-text, .hwc-command-echo, .hwc-compaction-body";
 
 const SKIP_SELECTOR = [
   ".hwc-md-copy",
