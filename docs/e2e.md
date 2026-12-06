@@ -855,7 +855,7 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 
 1. 呼び出し元 `w1:p1` から `w1:p5`（同じスペース）、`w2:p2`（本体 → linked）、`w4:p1` へ送ると、`isError` なしで `{"sent":true,...}` が返る。本文の前置きは、ユニットテストで確かめている。
 2. 呼び出し元 `w2:p2`（linked）から `w1:p5`（本体）へは送れる。`w4:p1`（linked 同士）へは `edge_denied`。`w1:p1` から `w3:p2`（worktree でないスペース）も `edge_denied`。
-3. `isError: true` で `code` を返し、何も送らない場合は次のとおり。自分自身は `self_target`、存在しないペインは `pane_not_found`、エージェントのいないペインは `no_agent`、承認待ちの相手（`w2:p1`）は `target_blocked`。
+3. `isError: true` で `code` を返し、何も送らない場合は次のとおり。自分自身は `self_target`、存在しないペインは `pane_not_found`、エージェントのいないペインは `no_agent`、応答待ちの相手（`w2:p1`）は `target_blocked`。
 4. `X-Hwc-Pane` が無いか、存在しないペインなら `caller_unknown`。`target` か `prompt` が空なら `invalid_arguments`。
 5. スイッチをオフにすると、`tools/call` も 403 になり、何も送られない。
 
