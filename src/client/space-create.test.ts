@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { CreateSpaceFailure } from "./requests/panes";
+import type { CreateSpaceFailure } from "./requests/panes-decode";
 import { spaceFailureNotice } from "./space-create";
 import { UNKNOWN_NOTICE } from "./worktree-create";
 

@@ -1,6 +1,6 @@
 import { ChevronLeftIcon } from "../icons";
 import { OutputText } from "../OutputText";
-import { OUTPUT_LINES } from "../requests/panes";
+import { OUTPUT_LINES } from "../requests/panes-read";
 import { OutputEmpty, OutputSkeleton } from "./empty";
 
 // 会話を持たないペイン（シェル・起動前・閲覧のみ）の表示。ANSI は OutputText が

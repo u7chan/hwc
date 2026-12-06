@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { readDefaultModel } from "../requests/panes";
+import { readDefaultModel } from "../requests/chat";
 import type { AgentInfo } from "../chat";
 import { useModelInfo } from "./use-model-info";
 

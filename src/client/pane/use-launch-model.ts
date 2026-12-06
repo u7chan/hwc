@@ -1,4 +1,4 @@
-import { readLaunchModel } from "../requests/panes";
+import { readLaunchModel } from "../requests/chat";
 import type { AgentInfo } from "../chat";
 import { useModelInfo } from "./use-model-info";
 

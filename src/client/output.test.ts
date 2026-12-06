@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { PaneBody } from "./chat";
-import { OUTPUT_POLL_MS } from "./requests/panes";
+import { OUTPUT_POLL_MS } from "./requests/panes-read";
 import { isLiveOutputAgent, liveOutputTurn, pollDelay } from "./output";
 
 test("the visible pane is read again after the polling interval", () => {

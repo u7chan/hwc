@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import type { ProjectEntry } from "../shared/projects";
-import { readProjects } from "./requests/panes";
+import { readProjects } from "./requests/panes-read";
 
 export type ProjectLoad =
   | { kind: "loading" }

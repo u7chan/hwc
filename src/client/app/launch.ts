@@ -1,6 +1,6 @@
 import type { AppState } from "../../server/herdr/state";
 import type { HandoffResult } from "../../shared/handoff";
-import type { StartAgentOutcome } from "../requests/panes";
+import type { StartAgentOutcome } from "../requests/create";
 import { findPane } from "../select";
 import { launchPhase, type LaunchIntent, type PaneLaunch } from "../starting";
 

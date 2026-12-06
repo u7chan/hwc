@@ -1,7 +1,7 @@
 import type { RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { AppState } from "../../../server/herdr/state";
-import { retryHandoff as requestRetryHandoff, startAgent } from "../../requests/panes";
+import { retryHandoff as requestRetryHandoff, startAgent } from "../../requests/create";
 import { findPane } from "../../select";
 import { type LaunchIntent, type PaneLaunch } from "../../starting";
 import { serverClockNow } from "../../time";
