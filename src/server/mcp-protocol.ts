@@ -1,5 +1,6 @@
 import type { McpTools } from "../shared/mcp";
 import type { DelegateOutcome } from "./mcp-delegate";
+import type { LaunchOutcome } from "./mcp-launch";
 
 // 受け付ける版。実装する initialize・ping・tools/list はどの版でも同じなので、要求された版をそのまま返す。
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"] as const;
@@ -55,6 +56,21 @@ export const MCP_TOOLS: readonly McpTool[] = [
       required: ["target", "status", "body"],
     },
   },
+  {
+    name: "launch_agent",
+    description: [
+      "自分と同じワークスペースに新しいタブを作り、エージェント（Claude）を起動する（launch a new agent in a new tab）。",
+      "戻り値の target が、起動したエージェントのペイン ID。依頼は、その ID を target に指定して delegate で送る。",
+      "モデルと effort は、設定画面の起動既定が使われる。指定できない。",
+      "起動が終わるまで待つので、数十秒かかることがある。",
+    ].join("\n"),
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "タブの表示名。省略すると名前を付けない" },
+      },
+    },
+  },
 ];
 
 // 設定画面の一覧は、`tools/list` に返す定義から作る。画面用に写さない。
@@ -67,13 +83,19 @@ export type McpContext = {
   caller: string | null;
   delegate: (caller: string | null, args: unknown) => Promise<DelegateOutcome>;
   delegateReply: (caller: string | null, args: unknown) => Promise<DelegateOutcome>;
+  launchAgent: (caller: string | null, args: unknown) => Promise<LaunchOutcome>;
 };
 
+type ToolOutcome = DelegateOutcome | LaunchOutcome;
+
+const failed = (outcome: ToolOutcome): boolean =>
+  "sent" in outcome ? !outcome.sent : !outcome.launched;
+
 // 失敗も、モデルが読んで直せるよう、JSON-RPC のエラーでなくツールの結果として返す。
-function toolResult(outcome: DelegateOutcome) {
+function toolResult(outcome: ToolOutcome) {
   return {
     content: [{ type: "text" as const, text: JSON.stringify(outcome) }],
-    ...(outcome.sent ? {} : { isError: true }),
+    ...(failed(outcome) ? { isError: true } : {}),
   };
 }
 
@@ -136,13 +158,15 @@ export async function handleMcpMessage(
     case "tools/call": {
       const call =
         typeof params === "object" && params !== null ? (params as Record<string, unknown>) : {};
-      const run =
-        call.name === "delegate"
-          ? context.delegate
-          : call.name === "delegate_reply"
-            ? context.delegateReply
-            : null;
-      if (run === null) {
+      const tools = new Map<string, (caller: string | null, args: unknown) => Promise<ToolOutcome>>(
+        [
+          ["delegate", context.delegate],
+          ["delegate_reply", context.delegateReply],
+          ["launch_agent", context.launchAgent],
+        ],
+      );
+      const run = typeof call.name === "string" ? tools.get(call.name) : undefined;
+      if (run === undefined) {
         return error(
           id,
           INVALID_PARAMS,

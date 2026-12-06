@@ -56,7 +56,7 @@ function allowedEdge(from: WorkspaceState, to: WorkspaceState): boolean {
   return a.repoRoot === b.repoRoot && a.isLinkedWorktree !== b.isLinkedWorktree;
 }
 
-function locate(
+export function locate(
   workspaces: readonly WorkspaceState[],
   paneId: string,
 ): { pane: PaneState; workspace: WorkspaceState } | null {

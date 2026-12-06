@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { DelegateOutcome } from "./mcp-delegate";
+import type { LaunchOutcome } from "./mcp-launch";
 import { handleMcpMessage as handle, type McpContext } from "./mcp-protocol";
 
 const sentOutcome: DelegateOutcome = {
@@ -9,12 +10,15 @@ const sentOutcome: DelegateOutcome = {
   status: "idle",
 };
 
-// 委譲の中身は mcp-delegate.test.ts が見る。ここでは、呼び出し元と引数が渡ることだけを見る。
+const launchedOutcome: LaunchOutcome = { launched: true, target: "w1:p3", agent: "claude" };
+
+// ツールの中身は mcp-delegate.test.ts と mcp-launch.test.ts が見る。ここでは、呼び出し元と引数が渡ることだけを見る。
 function handleMcpMessage(message: unknown, context: Partial<McpContext> = {}) {
   return handle(message, {
     caller: "w1:p1",
     delegate: async () => sentOutcome,
     delegateReply: async () => sentOutcome,
+    launchAgent: async () => launchedOutcome,
     ...context,
   });
 }
@@ -55,7 +59,7 @@ test("the reply carries the id of the request, whether it is a number or a strin
   expect(await handleMcpMessage(request("ping", undefined, "abc"))).toMatchObject({ id: "abc" });
 });
 
-test("tools/list offers delegate and delegate_reply, each with the arguments it needs", async () => {
+test("tools/list offers delegate, delegate_reply and launch_agent, each with the arguments it needs", async () => {
   const response = await handleMcpMessage(request("tools/list"));
 
   expect(response).toMatchObject({
@@ -76,9 +80,22 @@ test("tools/list offers delegate and delegate_reply, each with the arguments it 
             properties: { status: { enum: ["completed", "blocked"] } },
           },
         },
+        { name: "launch_agent", inputSchema: { properties: { name: { type: "string" } } } },
       ],
     },
   });
+});
+
+test("launch_agent asks for nothing, and takes no model or effort", async () => {
+  const response = await handleMcpMessage(request("tools/list"));
+  const launch = (
+    response as {
+      result: { tools: Array<{ name: string; inputSchema: Record<string, unknown> }> };
+    }
+  ).result.tools.find((tool) => tool.name === "launch_agent")!;
+
+  expect(launch.inputSchema.required).toBeUndefined();
+  expect(Object.keys(launch.inputSchema.properties as object)).toEqual(["name"]);
 });
 
 test("tools/call delegate hands the caller and the arguments to the delegation", async () => {
@@ -121,6 +138,43 @@ test("tools/call delegate_reply hands the caller and the arguments to the return
 
   expect(calls).toEqual([{ caller: "w1:p2", args }]);
   expect(response).toMatchObject({ id: 1, result: { content: [{ type: "text" }] } });
+});
+
+test("tools/call launch_agent hands the caller and the arguments to the launch, not to the delegation", async () => {
+  const calls: Array<{ caller: string | null; args: unknown }> = [];
+  const response = await handleMcpMessage(
+    request("tools/call", { name: "launch_agent", arguments: { name: "review" } }),
+    {
+      caller: "w1:p1",
+      delegate: async () => {
+        throw new Error("must not be called");
+      },
+      launchAgent: async (caller, args) => {
+        calls.push({ caller, args });
+        return launchedOutcome;
+      },
+    },
+  );
+
+  expect(calls).toEqual([{ caller: "w1:p1", args: { name: "review" } }]);
+  expect(response).toEqual({
+    jsonrpc: "2.0",
+    id: 1,
+    result: { content: [{ type: "text", text: JSON.stringify(launchedOutcome) }] },
+  });
+});
+
+test("a launch that did not happen is a tool error the model can read, not a JSON-RPC error", async () => {
+  const refused: LaunchOutcome = { launched: false, code: "rejected", message: "no" };
+  const response = await handleMcpMessage(request("tools/call", { name: "launch_agent" }), {
+    launchAgent: async () => refused,
+  });
+
+  expect(response).toEqual({
+    jsonrpc: "2.0",
+    id: 1,
+    result: { content: [{ type: "text", text: JSON.stringify(refused) }], isError: true },
+  });
 });
 
 test("a delegation that did not send is a tool error the model can read, not a JSON-RPC error", async () => {
