@@ -13,7 +13,7 @@ import {
 import { modelSwitchBlockReason } from "../../model-switch";
 import type { DetailChat } from "./use-detail-chat";
 import type { DetailComposer } from "./use-detail-composer";
-import type { CommandSource } from "./use-detail-send";
+import type { CommandSource } from "../../pane/composer-send";
 
 // 見出しのメニュー・モデル切替・引継ぎ・ダイアログの開閉。ペインそのものの操作なので、
 // 会話と入力欄の送信とは分ける。
