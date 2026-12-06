@@ -46,7 +46,6 @@ export type ComposerView = {
   // 編集中の発言。時刻だけをチップに添える。
   editTarget: ChatMessage | null;
   candidates: readonly CommandId[];
-  // コマンドを持たない agent では null。
   commands: ComposerCommands | null;
   handoff: ComposerCommand | null;
   mentions: {
