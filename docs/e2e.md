@@ -243,7 +243,7 @@ Antigravity の会話は、`scratch` の `agy-chat`（`w3:p6`、待機）で確�
 2. 入力欄の右に、Antigravity のアイコンとモデル `beam-small`、effort `high` が出る（transcript の応答は `beam-small-high`）。使用量・コンテキストは出ない。+ を押すと、「新しい会話」「別のエージェントで続ける」「定型文を引用」「ファイルを追加」「プロジェクトを選ぶ」が出て、「会話を圧縮」は出ない。入力欄に `/` を打つと候補は「新しい会話」だけになる。「新しい会話」は押すと確認ダイアログが開き、「始める」で会話が空になる。
 3. 「もう一度、短く要約して」を送る。「送信中」の行が出て、エラーは出ない（架空 Herdr は transcript に追記しないので、行は残る）。
 4. 起動ログの `hwc e2e fixture: <root>` が示す `<root>/agy/brain/<会話 ID>/.system_generated/logs/transcript.jsonl` を消すと、次の取得が 502 になり、本文が端末出力に切り替わる。ファイルを戻すと会話に戻る。
-5. シェルペインの「新しいペイン」で Antigravity を選ぶ。モデルは `beam-small`、`beam-long-name-for-mobile-layout`、`@demo/beam-small`、`@demo/start-fails`（起動に失敗するモデル）で、effort は `beam-small` が `low` / `high`、長い名前のモデルが `high` / `xhigh`、`@demo/beam-small` と `@demo/start-fails` は「このモデルはエフォート指定に対応していません。」になる。`beam-small` と `high` を選んで作ると、会話 ID は無いので本文は端末出力（`$ agy --model beam-small-high`）のまま、3 秒ほどで起動待ちが解け、10 秒を過ぎても「起動できたか確認できませんでした」は出ない。入力欄は打てて、会話 ID が付く前でも + メニューや貼り付け・ドロップから画像を添付して送信できる。
+5. シェルペインの「新しいペイン」で Antigravity を選ぶ。モデルは `beam-small`、`beam-long-name-for-mobile-layout`、`@demo/beam-small`、`@demo/start-fails`（起動に失敗するモデル）で、effort は `beam-small` が `low` / `high`、長い名前のモデルが `high` / `xhigh`、`@demo/beam-small` と `@demo/start-fails` は「このモデルはエフォート指定に対応していません。」になる。`beam-small` と `high` を選んで作ると、会話 ID はまだ無いが、hwc が起動した名前を持つので本文は「まだ会話はありません」の空の会話になる。見出しの端末表示ボタンを押したときだけ、端末出力（`$ agy --model beam-small-high`）が見える。3 秒ほどで起動待ちが解け、10 秒を過ぎても「起動できたか確認できませんでした」は出ない。入力欄は打てて、会話 ID が付く前でも + メニューや貼り付け・ドロップから画像を添付して送信できる。
 6. `agy-chat` に `/new` を直接送る。発言と送信中の控えが消え、「まだ会話はありません」が出る。架空 Herdr は最初の発言まで旧会話 ID を返す。別のペインを開いて戻る、ブラウザーを再読み込みする、60 秒以上待つ、のいずれでも旧会話は戻らない。次に「新しい会話です」を送り、旧会話と `/new` のバブルが出ず、送った発言と「新しい会話で受け取りました。」が並ぶ。新しい transcript もステップ番号を 0 から振る。
 
 ### 生成中の端末出力

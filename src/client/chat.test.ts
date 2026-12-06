@@ -149,18 +149,20 @@ test("the terminal output is shown until the conversation is readable", () => {
   ).toEqual({ kind: "output" });
 });
 
-test("only a Codex that hwc started and that has no session yet opens on an empty conversation", () => {
-  const codex = { agent: "codex", chat: false, launchedByHwc: true as const };
-  expect(awaitsFirstTurn(codex)).toBe(true);
-  // 会話 ID が付けば、読める会話が正になる。
-  expect(awaitsFirstTurn({ ...codex, chat: true })).toBe(false);
-  // 外で起動した Codex は会話 ID が付かないまま。空の会話にすると、本物の会話を隠す。
-  expect(awaitsFirstTurn({ agent: "codex", chat: false })).toBe(false);
-  // agy も会話 ID を遅れて報告するが、今回の対象は Codex だけ。
-  expect(awaitsFirstTurn({ ...codex, agent: "agy" })).toBe(false);
-  // Claude は起動時から会話 ID を報告する。
-  expect(awaitsFirstTurn({ ...codex, agent: "claude" })).toBe(false);
-  expect(awaitsFirstTurn({ ...codex, agent: null })).toBe(false);
+test("only a late-reporting agent that hwc started and that has no session yet opens empty", () => {
+  for (const agent of ["agy", "codex"] as const) {
+    const started = { agent, chat: false, launchedByHwc: true as const };
+    expect(awaitsFirstTurn(started)).toBe(true);
+    // 会話 ID が付けば、読める会話が正になる。
+    expect(awaitsFirstTurn({ ...started, chat: true })).toBe(false);
+    // 外で起動したペインは、会話 ID が付くまで実物の会話を隠さない。
+    expect(awaitsFirstTurn({ agent, chat: false })).toBe(false);
+  }
+  // Claude と pi は起動時から会話の在り処を報告する。
+  for (const agent of ["claude", "opencode", "pi"] as const) {
+    expect(awaitsFirstTurn({ agent, chat: false, launchedByHwc: true })).toBe(false);
+  }
+  expect(awaitsFirstTurn({ agent: null, chat: false, launchedByHwc: true })).toBe(false);
 });
 
 test("a chosen terminal view replaces a readable conversation, and only that", () => {
