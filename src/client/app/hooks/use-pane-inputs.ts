@@ -11,7 +11,6 @@ import {
 } from "../../requests/panes";
 
 export type UsePaneInputs = {
-  // 送れたかどうかを返す。失敗したら入力欄が下書きを残せるようにする。
   send: (paneId: string, text: string, attachments: string[]) => Promise<boolean>;
   stop: (paneId: string) => Promise<boolean>;
   confirmPermission: (paneId: string, id: string, decision: PermissionDecision) => Promise<void>;
@@ -35,6 +34,8 @@ export function usePaneInputs(): UsePaneInputs {
   const confirmationAttempts = useRef(new Map<string, ConfirmationAttempt>());
   const [, confirmationChanged] = useReducer((revision: number) => revision + 1, 0);
 
+  // 送れたかどうかを返す。失敗したら入力欄が下書きを残せるようにする。
+  // 失敗は送信した入口で伝える。本文は消さず、再試行できるようにする。
   const send = async (paneId: string, text: string, attachments: string[]): Promise<boolean> => {
     if (inputsInFlight.current.has(paneId)) return false;
     inputsInFlight.current.add(paneId);
@@ -102,9 +103,10 @@ export function usePaneInputs(): UsePaneInputs {
     }
   };
 
+  // 開始時に表示していなくても、応答時点で表示されている詳細には読み直しを伝える。
+  // 一覧でクリアを押し、通信待ち中に対象のペインを開く経路があるため。
   const clearOutput = async (paneId: string): Promise<boolean> => {
     const cleared = await clearPaneOutput(paneId);
-    // 開始時に表示していなくても、応答時点で表示されている詳細には読み直しを伝える。
     if (cleared) outputHandles.current.get(paneId)?.refreshOutput();
     return cleared;
   };

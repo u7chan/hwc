@@ -33,7 +33,6 @@ export type UseLeaveAnimation = {
   beginTabLeave: (paneId: string, successor?: string | null) => void;
   finishTabLeave: (paneId: string) => void;
   beginRemovalLeave: () => void;
-  armRemovalFallback: () => void;
   finishRemoval: () => void;
 };
 
@@ -46,7 +45,8 @@ type LeaveAnimationOptions = {
 };
 
 // タブ離脱と削除のアニメーションを待つ間は、スナップショットの適用を保留する。
-// いつ保留し、いつ解くかは App が持ち、ここは待ちと後始末だけを持つ。
+// 保留するかは snapshot-apply の decideSnapshotApply が決め、保留と解放は use-app-stream が
+// 持つ。ここは待ちと後始末だけを持つ。
 export function useLeaveAnimation(options: LeaveAnimationOptions): UseLeaveAnimation {
   const { state, splitRef, removeTab } = options;
   const [leavingTab, setLeavingTab] = useState<LeavingTab | null>(null);
@@ -192,7 +192,6 @@ export function useLeaveAnimation(options: LeaveAnimationOptions): UseLeaveAnima
     beginTabLeave,
     finishTabLeave,
     beginRemovalLeave,
-    armRemovalFallback,
     finishRemoval,
   };
 }

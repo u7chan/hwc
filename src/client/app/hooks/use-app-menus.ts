@@ -11,7 +11,6 @@ import type { UseLeaveAnimation } from "./use-leave-animation";
 
 export type UseAppMenus = {
   menu: OperationMenu | null;
-  gitAction: GitAction | null;
   // 開いているメニューの中身。閉じていれば空。
   menuItems: MenuView;
   openPaneMenu: (paneId: string, trigger: HTMLElement, listScope?: ListScope | null) => void;
@@ -168,7 +167,6 @@ export function useAppMenus(options: AppMenusOptions): UseAppMenus {
 
   return {
     menu,
-    gitAction,
     menuItems,
     openPaneMenu,
     openWorkspaceMenu,

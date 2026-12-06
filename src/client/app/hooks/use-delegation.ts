@@ -26,10 +26,10 @@ type DelegationOptions = {
   autoSplit: boolean;
   toastEnabled: boolean;
   pendingSelect: string | null;
-  // 木は毎回作り直されるので依存に入れず、イベント時点の最新を ref から読む。
+  // 意味は use-split-layout の splitRef が持つ。
   splitRef: RefObject<SplitView>;
   showSplit: (split: SplitView) => void;
-  // 再接続の最初のスナップショットは差分の基準にしない。切断中の増加を一斉に開かない。
+  // 意味は use-app-stream の resynced が持つ。
   resynced: RefObject<boolean>;
 };
 
