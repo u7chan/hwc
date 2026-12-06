@@ -833,7 +833,7 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 
 設定の「MCP」で、hwc が提供する MCP ごとにオンとオフを切り替える。いまは `hwc` の 1 つで、既定はオフ。全端末で共通で、状態ディレクトリの `mcp.json` にあり、E2E では起動のたびにオフから始まる。画面は SSE の状態（`mcp`）を読むだけで、保存の応答は使わない。スイッチが開閉する入口は [MCP の入口](#mcp-の入口)。
 
-1. 設定の一覧の「再起動」の下に「MCP」があり、現在値は `0 / 1`（オンの数 / 全体）。開くと `hwc` の見出しとスイッチ（オフ）があり、その下に「このサーバーが提供する MCP です。」で始まる注記が出る。見出しの名前の下は `ツール 1 件`。
+1. 設定の一覧の「再起動」の下に「MCP」があり、現在値は `0 / 1`（オンの数 / 全体）。開くと `hwc` の見出しとスイッチ（オフ）があり、その下に「このサーバーが提供する MCP です。」で始まる注記が出る。見出しの名前の下は `ツール 2 件`。
 2. `hwc` をオンにすると、一覧の現在値は `1 / 1`。再読み込みしても、オンのまま。別のブラウザ（別の端末の代わり。別の Playwright セッションで PIN を入れて開く）で設定の「MCP」を開いておくと、再読み込みしなくても、そちらのスイッチと一覧の値が同じように変わる。オフに戻すと `0 / 1`。
 3. 保存に失敗したときは、スイッチを元のままにして `設定を保存できませんでした。` を出す。ブラウザの `fetch` を差し替えて `PUT /api/mcp` を 500 にすると確かめられる。次に保存できたとき、メッセージは消える。
 4. SSE が使えない間は、スイッチが押せない。`/api/events` だけを 503 にして再読み込みすると、`接続が切れている間は変更できません。` が出て、押しても `PUT` は送られない。503 の応答ではブラウザが再接続しないので、差し替えを外して再読み込みするとロックが外れる。
@@ -842,10 +842,10 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 
 設定の「MCP」は、提供するツールを読み取り専用で入れ子に並べる。定義は入口の `tools/list` と同じもので、BFF が `GET /api/mcp/tools` で返す（[MCP](adr/mcp-server.md)）。有効無効にかかわらず見える。
 
-1. `hwc` は、名前の下に `ツール 1 件`、左に矢印がある。見出しを押すと、名前の頭にそろえて字下げされた `delegate`（等幅）が出て、もう一度押すと畳まれる。入れ子に線は無い。
+1. `hwc` は、名前の下に `ツール 2 件`、左に矢印がある。見出しを押すと、名前の頭にそろえて字下げされた `delegate` と `delegate_reply`（等幅）が順に出て、もう一度押すと畳まれる。入れ子に線は無い。
 2. `delegate` を押すと、説明が全文、改行を残して出る（スキルの一覧と違い 3 行で切らない）。もう一度押すと閉じる。スイッチを押しても、開閉の状態は変わらない。
-3. スイッチがオフのとき `delegate` の文字は薄く、オンにすると通常の濃さに戻る。「無効」の札は出ない。
-4. `GET /api/mcp/tools` を `{"hwc":[]}` に差し替えて開き直す（Playwright の `page.route`）と、件数の代わりに `ツールなし` が出て、矢印は無く、押せない。名前の頭は `ツール 1 件` のときと同じ位置。500 に差し替えると `ツールを読み込めません`。
+3. スイッチがオフのとき `delegate` と `delegate_reply` の文字は薄く、オンにすると通常の濃さに戻る。「無効」の札は出ない。
+4. `GET /api/mcp/tools` を `{"hwc":[]}` に差し替えて開き直す（Playwright の `page.route`）と、件数の代わりに `ツールなし` が出て、矢印は無く、押せない。名前の頭は `ツール 2 件` のときと同じ位置。500 に差し替えると `ツールを読み込めません`。
 5. 幅 390px と 1280px、ライトとダークで、字下げと文字の色が崩れない。Pi の詳細の「グローバルスキル」は、これまでどおり説明を 3 行で畳んで開閉する。
 
 ## MCP の入口
@@ -853,21 +853,24 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 `POST /mcp`（Streamable HTTP）は `/api/*` の外にあり、PIN の代わりに、設定の「MCP」のスイッチで開閉する（[MCP](adr/mcp-server.md)）。架空 Herdr は Claude を起動しないので、確かめるのは入口までで、curl で叩く。Claude への差し込みは、起動引数をユニットテストで確かめている。
 
 1. スイッチがオフの間、`initialize` を送ると 403 `{"error":"mcp_disabled"}` が返る。`GET /mcp` は 405 で、`Allow: POST` が付く。
-2. PIN で入って設定の「MCP」をオンにすると、Cookie なしの `initialize` が 200 で返り、`serverInfo.name` は `hwc`、`protocolVersion` は要求した版（`2025-06-18`）のまま。`tools/list` は `delegate` を 1 つ返す。`id` の無い `notifications/initialized` は 202 で、本文は空。
+2. PIN で入って設定の「MCP」をオンにすると、Cookie なしの `initialize` が 200 で返り、`serverInfo.name` は `hwc`、`protocolVersion` は要求した版（`2025-06-18`）のまま。`tools/list` は `delegate` と `delegate_reply` の 2 つを返す。`id` の無い `notifications/initialized` は 202 で、本文は空。
 3. `Origin` ヘッダを付けると、オンのままでも 403 `{"error":"forbidden_origin"}`。
 4. 未知のメソッド（`server/discover`）は、200 で `error.code` が `-32601`。
 5. 本文が JSON でなければ 400 で `-32700`。配列（バッチ）は 400 で `-32600`。
 6. スイッチをオフに戻すと、次の呼び出しから 403 になる。BFF の再起動は要らない。
 
-## MCP の委譲
+## MCP の委譲と返却
 
-`tools/call` の `delegate` は、`X-Hwc-Pane` ヘッダのペインを呼び出し元として、`target` のペインへ送る（[MCP](adr/mcp-server.md)）。架空 Herdr の `w1` は本体チェックアウト、`w2` と `w4` は linked worktree、`w3` は worktree でない。スイッチをオンにして、Cookie なしで叩く。
+`tools/call` の `delegate` と `delegate_reply` は、`X-Hwc-Pane` ヘッダのペインを呼び出し元として、`target` のペインへ送る（[MCP](adr/mcp-server.md)）。架空 Herdr の `w1` は本体チェックアウト、`w2` と `w4` は linked worktree、`w3` は worktree でない。スイッチをオンにして、Cookie なしで叩く。
 
 1. 呼び出し元 `w1:p1` から `w1:p5`（同じスペース）、`w2:p2`（本体 → linked）、`w4:p1` へ送ると、`isError` なしで `{"sent":true,...}` が返る。本文の前置きは、ユニットテストで確かめている。
 2. 呼び出し元 `w2:p2`（linked）から `w1:p5`（本体）へは送れる。`w4:p1`（linked 同士）へは `edge_denied`。`w1:p1` から `w3:p2`（worktree でないスペース）も `edge_denied`。
 3. `isError: true` で `code` を返し、何も送らない場合は次のとおり。自分自身は `self_target`、存在しないペインは `pane_not_found`、エージェントのいないペインは `no_agent`、応答待ちの相手（`w2:p1`）は `target_blocked`。
 4. `X-Hwc-Pane` が無いか、存在しないペインなら `caller_unknown`。`target` か `prompt` が空なら `invalid_arguments`。
-5. スイッチをオフにすると、`tools/call` も 403 になり、何も送られない。
+5. `delegate` の `reply` は、省略・`true`・`false` のどれでも `{"sent":true,...}` が返る。`"false"`（文字列）、`null`、`0` は `invalid_arguments`。案内の有無は、ユニットテストで確かめている。
+6. `delegate_reply`（`target`・`status`・`body`）を呼び出し元 `w2:p2` から `w1:p1` へ、`status` を `completed` でも `blocked` でも送ると、`{"sent":true,...}` が返る。親が作業中（`working`）でも送れる。
+7. `delegate_reply` の辺と拒否は、`delegate` と同じ規則。`w4:p1` から `w2:p2`（linked 同士）と、`w1:p1` から `w3:p2` は `edge_denied`、自分自身は `self_target`、存在しないペインは `pane_not_found`、応答待ちの `w2:p1` は `target_blocked`、ヘッダが無ければ `caller_unknown`。`status` が `completed` と `blocked` 以外、`body` が空か空白だけ、`target` が無ければ `invalid_arguments`。
+8. スイッチをオフにすると、`tools/call` も 403 になり、何も送られない。
 
 ## 一覧の開閉
 

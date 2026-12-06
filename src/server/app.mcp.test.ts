@@ -93,7 +93,7 @@ test("GET /api/mcp/tools lists the tools that tools/list offers, for each MCP", 
   expect(Object.keys(body)).toEqual(["hwc"]);
   // 画面用に写さず、入口が返す定義から作る。
   expect(body.hwc).toEqual(MCP_TOOLS.map(({ name, description }) => ({ name, description })));
-  expect(body.hwc!.map((tool) => tool.name)).toContain("delegate");
+  expect(body.hwc!.map((tool) => tool.name)).toEqual(["delegate", "delegate_reply"]);
 });
 
 test("GET /api/mcp/tools answers whether the MCP is on or off", async () => {

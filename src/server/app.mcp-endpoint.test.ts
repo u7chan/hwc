@@ -35,7 +35,10 @@ test("POST /mcp answers initialize and tools/list while the switch is on", async
   });
 
   const list = await app.request("/mcp", post({ jsonrpc: "2.0", id: 2, method: "tools/list" }));
-  expect(await list.json()).toMatchObject({ id: 2, result: { tools: [{ name: "delegate" }] } });
+  expect(await list.json()).toMatchObject({
+    id: 2,
+    result: { tools: [{ name: "delegate" }, { name: "delegate_reply" }] },
+  });
 });
 
 test("POST /mcp accepts a notification with no body in the answer", async () => {
@@ -148,6 +151,26 @@ test("tools/call delegate sends to the pane the X-Hwc-Pane header names, with no
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ paneId: "w1:p2" });
   expect(sent[0]!.text.startsWith("[hwc:delegate from=w1:p1] ")).toBe(true);
+});
+
+test("tools/call delegate_reply sends the result to the pane that delegated, with no PIN", async () => {
+  const { app, sent } = twoPanes();
+  const call = {
+    jsonrpc: "2.0",
+    id: 4,
+    method: "tools/call",
+    params: {
+      name: "delegate_reply",
+      arguments: { target: "w1:p1", status: "completed", body: "直しました" },
+    },
+  };
+
+  const response = await app.request("/mcp", post(call, { "x-hwc-pane": "w1:p2" }));
+
+  expect(response.status).toBe(200);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ paneId: "w1:p1" });
+  expect(sent[0]!.text.startsWith("[hwc:delegate_reply from=w1:p2 status=completed] ")).toBe(true);
 });
 
 test("tools/call delegate without the header does not send and says the caller is unknown", async () => {

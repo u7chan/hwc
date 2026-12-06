@@ -16,7 +16,8 @@ export const MCP_TOOLS: readonly McpTool[] = [
     description: [
       "別のペインで動いているエージェントへ、作業を委譲する（delegate work to another pane's agent）。",
       "相手は会話の文脈を持たないので、prompt には目的・対象・完了条件を自己完結に書く。",
-      "送ったら待たずに返り、結果は自動では戻らない。相手のペイン ID は `herdr pane list` で調べる。",
+      "送ったら待たずに返り、戻り値に結果は載らない。既定では、相手に、終わったら delegate_reply で結果を返すよう伝える。結果が要らない片道の委譲は reply を false にする。",
+      "相手のペイン ID は `herdr pane list` で調べる。",
       "送れるのは、自分と同じワークスペースのペインと、同じリポジトリの本体チェックアウトと worktree の間のペインだけ。",
     ].join("\n"),
     inputSchema: {
@@ -24,8 +25,34 @@ export const MCP_TOOLS: readonly McpTool[] = [
       properties: {
         target: { type: "string", description: "委譲先のペイン ID（例: w1:p2）" },
         prompt: { type: "string", description: "相手に送る依頼の本文" },
+        reply: {
+          type: "boolean",
+          description: "終わったら結果を返すよう相手に伝えるか。省略すると true",
+        },
       },
       required: ["target", "prompt"],
+    },
+  },
+  {
+    name: "delegate_reply",
+    description: [
+      "委譲された側のエージェントが、委譲元のペインへ結果を返す（return a result to the pane that delegated to you）。",
+      "target には、受け取った依頼の先頭行 `[hwc:delegate from=…]` の from の値（委譲元のペイン ID）をそのまま指定する。探したり推測したりしない。",
+      "終わったら status を completed、委譲元の判断や入力がないと続けられないなら blocked にする。body には結果を自己完結に書く。",
+      "送ったら待たずに返る。送れるのは、delegate と同じ範囲のペインだけ。",
+    ].join("\n"),
+    inputSchema: {
+      type: "object",
+      properties: {
+        target: { type: "string", description: "委譲元のペイン ID（依頼の from= の値）" },
+        status: {
+          type: "string",
+          enum: ["completed", "blocked"],
+          description: "終わったら completed、判断や入力を待つなら blocked",
+        },
+        body: { type: "string", description: "委譲元へ返す結果の本文" },
+      },
+      required: ["target", "status", "body"],
     },
   },
 ];
@@ -39,6 +66,7 @@ export function mcpToolCatalog(): McpTools {
 export type McpContext = {
   caller: string | null;
   delegate: (caller: string | null, args: unknown) => Promise<DelegateOutcome>;
+  delegateReply: (caller: string | null, args: unknown) => Promise<DelegateOutcome>;
 };
 
 // 失敗も、モデルが読んで直せるよう、JSON-RPC のエラーでなくツールの結果として返す。
@@ -108,14 +136,20 @@ export async function handleMcpMessage(
     case "tools/call": {
       const call =
         typeof params === "object" && params !== null ? (params as Record<string, unknown>) : {};
-      if (call.name !== "delegate") {
+      const run =
+        call.name === "delegate"
+          ? context.delegate
+          : call.name === "delegate_reply"
+            ? context.delegateReply
+            : null;
+      if (run === null) {
         return error(
           id,
           INVALID_PARAMS,
           `unknown tool: ${typeof call.name === "string" ? call.name : ""}`,
         );
       }
-      const outcome = await context.delegate(context.caller, call.arguments);
+      const outcome = await run(context.caller, call.arguments);
       return { jsonrpc: "2.0", id, result: toolResult(outcome) };
     }
     default:
