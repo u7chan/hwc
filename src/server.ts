@@ -56,6 +56,8 @@ const background = createBackgroundTasks({
 const activeOrder = createActiveOrderStore(createActiveOrderFile(stateRoot));
 // 足元の Usage の表示も、並びと同じく Herdr の状態ではない。SSE の状態と保存の両方から読む。
 const usageProviders = createUsageProvidersStore(createUsageProvidersFile(stateRoot));
+// MCP の有効無効も Herdr の状態ではない。Usage の表示と同じく、SSE の状態と保存の両方から読む。
+const mcpSettings = createMcpSettingsStore(createMcpSettingsFile(stateRoot));
 // 結果が出ても Herdr は取り直さず、状態だけを配り直す。store はこのあとで作るので遅延で参照する。
 const usage = createUsageService({
   readers: {
@@ -76,6 +78,7 @@ const store = createStateStore({
   times: createPaneTimesFile(stateRoot),
   activeOrder,
   usageProviders,
+  mcpSettings,
   usage,
   background,
 });
@@ -91,7 +94,6 @@ const discordSender = createDiscordSender({
 const restartSettings = createRestartSettingsStore(createRestartSettingsFile(stateRoot));
 const templates = createTemplatesStore(createTemplatesFile(stateRoot));
 const launchDefaults = createLaunchDefaultsStore(createLaunchDefaultsFile(stateRoot));
-const mcpSettings = createMcpSettingsStore(createMcpSettingsFile(stateRoot));
 
 // 通知は状態の publish を購読する。startStateSync より先に張り、購読後の最初の publish を
 // 「送らない基準」として受け取る。

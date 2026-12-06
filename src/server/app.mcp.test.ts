@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { DEFAULT_MCP_SETTINGS } from "../shared/mcp";
 import { createTestApp } from "./app.test-helpers";
 import { createMcpSettingsStore } from "./mcp-settings";
 
@@ -19,30 +20,29 @@ function putJson(body: unknown): RequestInit {
   };
 }
 
-test("GET /api/mcp returns every server as off before anything is saved", async () => {
-  const { app } = createTestApp({ mcpSettings: createFakeSettings() });
-
-  const response = await app.request("/api/mcp");
-
-  expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ hwc: false });
-});
-
-test("PUT /api/mcp turns a server on and returns the whole setting", async () => {
+test("PUT /api/mcp saves the setting and shares it with every client", async () => {
   const mcpSettings = createFakeSettings();
   const { app, store } = createTestApp({ mcpSettings });
 
   const response = await app.request("/api/mcp", putJson({ server: "hwc", enabled: true }));
 
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ hwc: true });
+  // 応答は状態ではない。新しい設定は SSE の状態で届く。
+  expect(await response.json()).toEqual({ ok: true });
   expect(mcpSettings.get()).toEqual({ hwc: true });
-  // Herdr の状態ではなく、状態の配信にも載せない。
-  expect(store.republishCount()).toBe(0);
+  // Herdr の状態ではないので読み直さず、手元の状態を配り直す。
+  expect(store.republishCount()).toBe(1);
   expect(store.refreshCount()).toBe(0);
+});
 
-  const off = await app.request("/api/mcp", putJson({ server: "hwc", enabled: false }));
-  expect(await off.json()).toEqual({ hwc: false });
+test("PUT /api/mcp turns a server back off", async () => {
+  const mcpSettings = createFakeSettings();
+  mcpSettings.set("hwc", true);
+  const { app } = createTestApp({ mcpSettings });
+
+  await app.request("/api/mcp", putJson({ server: "hwc", enabled: false }));
+
+  expect(mcpSettings.get()).toEqual({ hwc: false });
 });
 
 test.each([
@@ -53,20 +53,22 @@ test.each([
   null,
 ])("PUT /api/mcp refuses %j and changes nothing", async (body) => {
   const mcpSettings = createFakeSettings();
-  const { app } = createTestApp({ mcpSettings });
+  const { app, store } = createTestApp({ mcpSettings });
 
   const response = await app.request("/api/mcp", putJson(body));
 
   expect(response.status).toBe(400);
   expect(await response.json()).toEqual({ error: "invalid_request" });
-  expect(mcpSettings.get()).toEqual({ hwc: false });
+  expect(mcpSettings.get()).toEqual(DEFAULT_MCP_SETTINGS);
+  expect(store.republishCount()).toBe(0);
 });
 
-test("PUT /api/mcp reports a failed write and keeps the saved setting", async () => {
+test("PUT /api/mcp reports a failed write, keeps the saved setting and shares nothing", async () => {
   let fail = false;
   const mcpSettings = createFakeSettings(() => fail);
-  const { app } = createTestApp({ mcpSettings });
+  const { app, store } = createTestApp({ mcpSettings });
   await app.request("/api/mcp", putJson({ server: "hwc", enabled: true }));
+  expect(store.republishCount()).toBe(1);
 
   fail = true;
   const response = await app.request("/api/mcp", putJson({ server: "hwc", enabled: false }));
@@ -74,4 +76,5 @@ test("PUT /api/mcp reports a failed write and keeps the saved setting", async ()
   expect(response.status).toBe(500);
   expect(await response.json()).toEqual({ error: "settings_unavailable" });
   expect(mcpSettings.get()).toEqual({ hwc: true });
+  expect(store.republishCount()).toBe(1);
 });

@@ -1,4 +1,5 @@
 import { DEFAULT_USAGE_PROVIDERS } from "../shared/usage-providers";
+import { DEFAULT_MCP_SETTINGS } from "../shared/mcp";
 import { expect, test } from "bun:test";
 import { type AppState, NO_TIMES, type PaneState } from "../server/herdr/state";
 import { decideSnapshotApply, type SnapshotApplyInput } from "./snapshot-apply";
@@ -20,6 +21,7 @@ const state = (paneIds: string[]): AppState => ({
   focusedPaneId: paneIds[0] ?? null,
   activeOrder: [],
   usageProviders: DEFAULT_USAGE_PROVIDERS,
+  mcp: DEFAULT_MCP_SETTINGS,
   usage: [],
   version: 1,
   times: NO_TIMES,

@@ -1,5 +1,6 @@
 import type { ConnectionStatus } from "../connection";
 import type { ModelLabels } from "../../shared/agents";
+import type { McpSettings } from "../../shared/mcp";
 import type { UsageProviders } from "../../shared/usage-providers";
 import {
   AgentGlyphIcon,
@@ -36,6 +37,7 @@ type SettingsIndexProps = {
   split: boolean;
   liveUpdate: LiveUpdateInterval;
   usage: UsageProviders | null;
+  mcp: McpSettings | null;
   connection: ConnectionStatus;
   revision: string | null;
   current: SettingsCategoryId | null;
@@ -124,7 +126,7 @@ export function SettingsIndex(props: SettingsIndexProps) {
     templates: summary.templates,
     notifications: summary.notifications,
     restart: summary.restart,
-    mcp: summary.mcp,
+    mcp: props.mcp,
     usage: props.usage,
     launchDefaults: summary.launchDefaults,
     installs,

@@ -1043,6 +1043,7 @@ export function App() {
   const connChip = <ConnectionChip status={connection} />;
   // 状態を受け取るまでは設定が分からない。分からない間は何も出さない。
   const usageProviders = state?.usageProviders ?? null;
+  const mcp = state?.mcp ?? null;
   const usage = visibleUsage(state?.usage ?? [], usageProviders);
 
   // 足元は入口だけ。出口は設定の左上にあり、開いている間はその面の色で示す。
@@ -1400,6 +1401,7 @@ export function App() {
               codeSize={codeSize}
               onCodeSizeChange={changeCodeSize}
               usageProviders={usageProviders}
+              mcp={mcp}
               usage={usage}
               usageDirection={usageDirection}
               onUsageDirectionChange={changeUsageDirection}

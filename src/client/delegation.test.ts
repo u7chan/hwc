@@ -1,4 +1,5 @@
 import { DEFAULT_USAGE_PROVIDERS } from "../shared/usage-providers";
+import { DEFAULT_MCP_SETTINGS } from "../shared/mcp";
 import { expect, test } from "bun:test";
 import type { AppState, PaneState } from "../server/herdr/state";
 import { allAgentPaneIds, applyDelegation, newAgentPanes, tabOfPane } from "./delegation";
@@ -76,6 +77,7 @@ function workspacesState(
     focusedPaneId: first?.tabs[0]?.[0]?.id ?? null,
     activeOrder: [],
     usageProviders: DEFAULT_USAGE_PROVIDERS,
+    mcp: DEFAULT_MCP_SETTINGS,
     usage: [],
     version: 1,
     workspaces: layers,

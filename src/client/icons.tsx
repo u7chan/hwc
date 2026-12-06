@@ -865,7 +865,6 @@ export function ReloadIcon({ size = 20 }: IconProps) {
   );
 }
 
-// 取り直す間隔。設定の「ライブ更新」に使う。
 export function PlugIcon({ size = 20 }: IconProps) {
   return (
     <Svg size={size}>
@@ -876,6 +875,7 @@ export function PlugIcon({ size = 20 }: IconProps) {
   );
 }
 
+// 取り直す間隔。設定の「ライブ更新」に使う。
 export function ClockIcon({ size = 20 }: IconProps) {
   return (
     <Svg size={size}>

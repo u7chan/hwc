@@ -19,7 +19,7 @@ import {
   type NotificationView,
   parseNotificationView,
 } from "../../shared/notifications";
-import { type McpServer, type McpSettings, parseMcpSettings } from "../../shared/mcp";
+import type { McpServer } from "../../shared/mcp";
 import { parseRestartSettings, type RestartSettings } from "../../shared/restart";
 import { parseTemplates, type Template } from "../../shared/templates";
 import type { UsageRefreshMode } from "../../shared/usage";
@@ -321,21 +321,13 @@ export async function runRestart(): Promise<RunRestartResult> {
   }
 }
 
-export async function fetchMcpSettings(signal?: AbortSignal): Promise<McpSettings> {
-  const response = await client.api.mcp.$get({}, { init: { signal } });
-  if (!response.ok) throw new Error(`mcp: ${response.status}`);
-  return parseMcpSettings(await response.json().catch(() => null));
-}
-
-export type McpSaveResult = { ok: true; view: McpSettings } | { ok: false };
-
-export async function saveMcpSetting(server: McpServer, enabled: boolean): Promise<McpSaveResult> {
+// 応答は状態ではなく、新しい設定は SSE で届く。
+export async function saveMcpSetting(server: McpServer, enabled: boolean): Promise<boolean> {
   try {
     const response = await client.api.mcp.$put({ json: { server, enabled } });
-    if (!response.ok) return { ok: false };
-    return { ok: true, view: parseMcpSettings(await response.json().catch(() => null)) };
+    return response.ok;
   } catch {
-    return { ok: false };
+    return false;
   }
 }
 

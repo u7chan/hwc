@@ -2,10 +2,11 @@ import { isMcpServer } from "../../shared/mcp";
 import type { AppContext, PlainContext } from "./context";
 
 export function createMcpHandlers(ctx: AppContext) {
-  const { mcpSettings } = ctx;
+  const { store, mcpSettings } = ctx;
 
   return {
-    get: (c: PlainContext) => c.json(mcpSettings.get()),
+    // MCP の有効無効は Herdr の状態ではなく hwc の設定。保存したら手元の状態を配り直し、全端末に
+    // 同じ設定を届ける。応答は状態ではなく、新しい設定は SSE で届く（docs/adr/bff-client-transport.md）。
     put: async (c: PlainContext) => {
       const body = await c.req.json().catch(() => null);
       if (typeof body !== "object" || body === null) {
@@ -21,8 +22,8 @@ export function createMcpHandlers(ctx: AppContext) {
         // メモリ上の設定は変えない。画面には古い設定が残る。
         return c.json({ error: "settings_unavailable" }, 500);
       }
-      // 設定画面だけが読む。SSE の状態には載せず、応答の全体で画面を置き換える。
-      return c.json(mcpSettings.get());
+      store.republish();
+      return c.json({ ok: true });
     },
   };
 }

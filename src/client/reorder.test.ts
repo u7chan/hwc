@@ -1,4 +1,5 @@
 import { DEFAULT_USAGE_PROVIDERS } from "../shared/usage-providers";
+import { DEFAULT_MCP_SETTINGS } from "../shared/mcp";
 import { expect, test } from "bun:test";
 import type { AppState, WorkspaceState } from "../server/herdr/state";
 import {
@@ -44,6 +45,7 @@ function stateOf(workspaces: readonly WorkspaceState[], version = 1): AppState {
     times: { workingSince: {}, finishedAt: {} },
     activeOrder: [],
     usageProviders: DEFAULT_USAGE_PROVIDERS,
+    mcp: DEFAULT_MCP_SETTINGS,
     usage: [],
     version,
   };

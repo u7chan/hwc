@@ -70,7 +70,6 @@ test("every /api route except the auth ones refuses a request without a session"
     app.request("/api/health"),
     app.request("/api/events"),
     app.request("/api/restart"),
-    app.request("/api/mcp"),
     app.request("/api/mcp", {
       method: "PUT",
       headers: json,

@@ -1,4 +1,5 @@
 import { DEFAULT_USAGE_PROVIDERS } from "../shared/usage-providers";
+import { DEFAULT_MCP_SETTINGS } from "../shared/mcp";
 import { expect, test } from "bun:test";
 import { createAgentExit, EXIT_WAIT_MS } from "./exit-agent";
 import { HerdrError } from "./herdr/socket";
@@ -11,6 +12,7 @@ function stateWith(pane: PaneState | null): AppState {
     focusedPaneId: "w1:p1",
     activeOrder: [],
     usageProviders: DEFAULT_USAGE_PROVIDERS,
+    mcp: DEFAULT_MCP_SETTINGS,
     usage: [],
     version: 1,
     times: NO_TIMES,

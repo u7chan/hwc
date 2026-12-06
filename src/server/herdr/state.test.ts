@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ProviderUsage } from "../../shared/usage";
+import { DEFAULT_MCP_SETTINGS } from "../../shared/mcp";
 import { DEFAULT_USAGE_PROVIDERS } from "../../shared/usage-providers";
 import type { AgentStatus, HerdrSnapshot } from "./contract";
 import { createBranchReader, type GitClient } from "../git";
@@ -1045,6 +1046,45 @@ test("the Usage setting rides on the state, and every provider is on until one i
   });
   await store.refresh();
   expect(store.get()?.usageProviders).toEqual(saved);
+});
+
+test("the MCP setting rides on the state, and every MCP is off until one is turned on", async () => {
+  const defaults = createStateStore({ load: async () => snapshot });
+  await defaults.refresh();
+  expect(defaults.get()?.mcp).toEqual(DEFAULT_MCP_SETTINGS);
+
+  const store = createStateStore({
+    load: async () => snapshot,
+    mcpSettings: { get: () => ({ hwc: true }) },
+  });
+  await store.refresh();
+  expect(store.get()?.mcp).toEqual({ hwc: true });
+});
+
+test("republish shares a changed MCP setting as a new version, without reading Herdr again", async () => {
+  let mcp = DEFAULT_MCP_SETTINGS;
+  let loads = 0;
+  const store = createStateStore({
+    load: async () => {
+      loads += 1;
+      return snapshot;
+    },
+    mcpSettings: { get: () => mcp },
+  });
+  const seen: Array<{ hwc: boolean; version: number }> = [];
+  store.onChange((state) => seen.push({ hwc: state.mcp.hwc, version: state.version }));
+  await store.refresh();
+
+  mcp = { hwc: true };
+  store.republish();
+  // 変わっていない設定を配り直しても、同じ状態を流し直さない。
+  store.republish();
+
+  expect(loads).toBe(1);
+  expect(seen).toEqual([
+    { hwc: false, version: 1 },
+    { hwc: true, version: 2 },
+  ]);
 });
 
 test("republish shares a changed Usage setting as a new version, without reading Herdr again", async () => {
