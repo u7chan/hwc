@@ -8,12 +8,13 @@
 
 ## Decision
 
-`0.0.0.0:30000` で待ち受ける。認証は PIN（[認証](authentication.md)）。到達範囲はホストのファイアウォール規則で LAN に限定する。ポートは `PORT` で上書きできる。
+`0.0.0.0:30000` で待ち受ける。認証は PIN（[認証](authentication.md)）。MCP の入口は、設定のスイッチを有効にしている間、PIN の外にある（[MCP](mcp-server.md)）。到達範囲はホストのファイアウォール規則で LAN に限定する。ポートは `PORT` で上書きできる。
 
 ## Consequences
 
 - PIN を通った LAN 内の端末は Herdr のペインを操作でき、配信するファイル（[ファイルの配信](file-serving.md)）と保存した設定（[Discord 通知](discord-notification.md)の Webhook URL など）にも届く。PIN は総当たりを遅らせるだけで、防ぎ切らない
 - ファイアウォール規則が任意の送信元を許可している間は、信頼できないネットワークからも到達し得る
+- スイッチを有効にした間は、LAN 内の端末が PIN なしで MCP の入口に届く。入口が公開するツールは、PIN を通らずに呼べる（[MCP](mcp-server.md)）
 - loopback に戻すとスマホから接続できなくなる
 - LAN の外からアクセスする場合は、必ず VPN を経由する
 - 平文 HTTP なので secure context ではない。`crypto.randomUUID()` などの secure context 限定の API は使えない

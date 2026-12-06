@@ -13,6 +13,7 @@ import { createRestartHandlers } from "./routes/restart";
 import { createTemplatesHandlers } from "./routes/templates";
 import { createLaunchDefaultsHandlers } from "./routes/launch-defaults";
 import { createMcpHandlers } from "./routes/mcp";
+import { createMcpEndpointHandlers } from "./routes/mcp-endpoint";
 import { createUsageProvidersHandlers } from "./routes/usage-providers";
 import { createUsageHandlers } from "./routes/usage";
 import { createStateHandlers } from "./routes/state";
@@ -45,6 +46,7 @@ export function createApp(options: CreateAppOptions) {
   const launchDefaultsHandlers = createLaunchDefaultsHandlers(ctx);
   const usageProvidersHandlers = createUsageProvidersHandlers(ctx);
   const mcpHandlers = createMcpHandlers(ctx);
+  const mcpEndpointHandlers = createMcpEndpointHandlers(ctx);
   const usageHandlers = createUsageHandlers(ctx);
   const stateHandlers = createStateHandlers(ctx);
   const workspacesHandlers = createWorkspacesHandlers(ctx);
@@ -58,6 +60,9 @@ export function createApp(options: CreateAppOptions) {
       // プレビューの HTML は不透明なオリジンで動き、その相対参照の要求には Cookie が付かない。
       // 認証を求めると mock.css などが 401 で落ちる（docs/adr/authentication.md）。
       .get("/api/panes/:id/preview/:root/:path{.+}", filesHandlers.preview)
+      // MCP の入口。/api の外にあり、PIN の代わりに設定画面のスイッチで開閉する（docs/adr/mcp-server.md）。
+      .post("/mcp", mcpEndpointHandlers.post)
+      .all("/mcp", mcpEndpointHandlers.other)
       .use("/api/*", authHandlers.requireSession)
       .get("/api/health", stateHandlers.health)
       .get("/api/restart", restartHandlers.get)

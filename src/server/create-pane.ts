@@ -135,6 +135,8 @@ export async function setupPane(
         const launch = await claudeSettings().catch(() => null);
         if (launch !== null) {
           args = [
+            // 値は可変長の引数なので、次のフラグで閉じられるよう --settings の前に置く。
+            ...(launch.mcpConfig === null ? [] : ["--mcp-config", launch.mcpConfig]),
             "--settings",
             launch.settings,
             ...(launch.pluginDir === null ? [] : ["--plugin-dir", launch.pluginDir]),

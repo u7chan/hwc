@@ -9,7 +9,7 @@ import { createClaudeChatClient } from "./server/chat/claude";
 import { sidecarRoot } from "./server/chat/claude-sidecar";
 import { claudeLiveRoot } from "./server/chat/claude-live";
 import { switchRoot } from "./server/chat/claude-switch";
-import { ensureClaudeSettings } from "./server/claude-settings";
+import { ensureClaudeSettings, mcpEntranceUrl } from "./server/claude-settings";
 import { createPaneClient } from "./server/herdr/panes";
 import { createBackgroundTasks } from "./server/background-tasks";
 import { createWorkspaceClient } from "./server/herdr/workspaces";
@@ -117,6 +117,8 @@ background.start(store);
 // 開発中はどの版かを画面で確かめられるように、起動時のコミットを出す。
 const revision = readRevision();
 
+let mcpUrl: string | null = null;
+
 const app = createApp({
   auth,
   stateRoot,
@@ -134,7 +136,11 @@ const app = createApp({
   }),
   models: createAgentModelsClient({ servicePath: process.env.HWC_OPENCODE_SERVICE }),
   modelLabels: createClaudeModelLabels(),
-  claudeSettings: () => ensureClaudeSettings(stateRoot),
+  claudeSettings: () =>
+    ensureClaudeSettings(
+      stateRoot,
+      mcpSettings.get().hwc && mcpUrl !== null ? { url: mcpUrl } : null,
+    ),
   claudeSwitchRoot: switchRoot(stateRoot),
   pullRequests,
   git,
@@ -165,10 +171,13 @@ const server = Bun.serve({
   routes: {
     "/": index,
     "/api/*": app.fetch,
+    "/mcp": app.fetch,
   },
 });
 
 const port = server.port ?? Number(process.env.PORT ?? 30000);
+// PORT=0 では待ち受けるまでポートが決まらない。決まるまでは差し込まない。
+mcpUrl = mcpEntranceUrl(server.hostname ?? "127.0.0.1", port);
 const localHost =
   server.hostname === "0.0.0.0" || server.hostname === "::" ? "localhost" : server.hostname;
 const localUrl = `http://${localHost}:${port}`;

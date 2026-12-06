@@ -408,6 +408,7 @@ test("a Claude launch passes the hwc-owned settings next to the selected model",
   const claudeSettings = mock(async () => ({
     settings: "/state/claude/settings.json",
     pluginDir: "/state/hwc/claude-mod",
+    mcpConfig: null,
   }));
 
   await createPane(
@@ -443,7 +444,7 @@ test("a Claude launch in an existing shell passes the settings too", async () =>
     { agent: "claude", model: null, effort: null, waitForShell: false },
     undefined,
     undefined,
-    async () => ({ settings: "/state/claude/settings.json", pluginDir: null }),
+    async () => ({ settings: "/state/claude/settings.json", pluginDir: null, mcpConfig: null }),
   );
 
   expect(panes.startAgent).toHaveBeenCalledWith({
@@ -452,6 +453,28 @@ test("a Claude launch in an existing shell passes the settings too", async () =>
     name: expect.any(String),
     waitForShell: false,
     args: ["--settings", "/state/claude/settings.json"],
+  });
+});
+
+test("a Claude launch carries the MCP config before the settings flag, so the variadic value ends there", async () => {
+  const { panes } = createFakePanes();
+  const mcpConfig = '{"mcpServers":{"hwc":{"type":"http","url":"http://127.0.0.1:30000/mcp"}}}';
+
+  await startAgentInPane(
+    panes,
+    "w1:p2",
+    { agent: "claude", model: null, effort: null, waitForShell: false },
+    undefined,
+    undefined,
+    async () => ({ settings: "/state/claude/settings.json", pluginDir: null, mcpConfig }),
+  );
+
+  expect(panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p2",
+    kind: "claude",
+    name: expect.any(String),
+    waitForShell: false,
+    args: ["--mcp-config", mcpConfig, "--settings", "/state/claude/settings.json"],
   });
 });
 
@@ -484,6 +507,7 @@ test.each(["pi", "codex", "opencode"] as const)(
     const claudeSettings = mock(async () => ({
       settings: "/state/claude/settings.json",
       pluginDir: null,
+      mcpConfig: null,
     }));
 
     await createPane(panes, "w1:p1", { name: null, agent }, undefined, undefined, claudeSettings);
