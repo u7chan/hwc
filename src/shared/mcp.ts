@@ -6,6 +6,12 @@ export type McpServer = (typeof MCP_SERVERS)[number];
 // 全端末で共有するので BFF が正で、設定画面だけが変える（docs/adr/state-storage.md）。
 export type McpSettings = Record<McpServer, boolean>;
 
+// 設定画面に見せる、MCP が提供するツール。定義は BFF が `tools/list` に返すものが正で、
+// ここには表示に要る形だけを置く（docs/adr/mcp-server.md）。説明が空のツールは押しても開かない。
+export type McpToolInfo = { name: string; description: string };
+
+export type McpTools = Record<McpServer, McpToolInfo[]>;
+
 // 既定は無効。保存が無いときも壊れた値も、黙って入口が開かないようにする。利用枠の表示の
 // 既定（切っていなければ出す）とは逆向き。
 export const DEFAULT_MCP_SETTINGS: McpSettings = { hwc: false };

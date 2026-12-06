@@ -19,7 +19,7 @@ import {
   type NotificationView,
   parseNotificationView,
 } from "../../shared/notifications";
-import type { McpServer } from "../../shared/mcp";
+import type { McpServer, McpTools } from "../../shared/mcp";
 import { parseRestartSettings, type RestartSettings } from "../../shared/restart";
 import { parseTemplates, type Template } from "../../shared/templates";
 import type { UsageRefreshMode } from "../../shared/usage";
@@ -328,6 +328,20 @@ export async function saveMcpSetting(server: McpServer, enabled: boolean): Promi
     return response.ok;
   } catch {
     return false;
+  }
+}
+
+// MCP ごとのツール。読めなかったときは null（設定ではなく定義なので、毎回読む）。
+export async function readMcpTools(signal: AbortSignal): Promise<McpTools | null> {
+  try {
+    const response = await client.api.mcp.tools.$get(
+      {},
+      { init: { signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) } },
+    );
+    if (!response.ok) return null;
+    return await response.json();
+  } catch {
+    return null;
   }
 }
 

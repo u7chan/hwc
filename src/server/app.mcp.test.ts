@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { DEFAULT_MCP_SETTINGS } from "../shared/mcp";
 import { createTestApp } from "./app.test-helpers";
+import { MCP_TOOLS } from "./mcp-protocol";
 import { createMcpSettingsStore } from "./mcp-settings";
 
 function createFakeSettings(fail: () => boolean = () => false) {
@@ -77,4 +78,31 @@ test("PUT /api/mcp reports a failed write, keeps the saved setting and shares no
   expect(await response.json()).toEqual({ error: "settings_unavailable" });
   expect(mcpSettings.get()).toEqual({ hwc: true });
   expect(store.republishCount()).toBe(1);
+});
+
+test("GET /api/mcp/tools lists the tools that tools/list offers, for each MCP", async () => {
+  const { app } = createTestApp();
+
+  const response = await app.request("/api/mcp/tools");
+
+  expect(response.status).toBe(200);
+  const body = (await response.json()) as Record<
+    string,
+    Array<{ name: string; description: string }>
+  >;
+  expect(Object.keys(body)).toEqual(["hwc"]);
+  // 画面用に写さず、入口が返す定義から作る。
+  expect(body.hwc).toEqual(MCP_TOOLS.map(({ name, description }) => ({ name, description })));
+  expect(body.hwc!.map((tool) => tool.name)).toContain("delegate");
+});
+
+test("GET /api/mcp/tools answers whether the MCP is on or off", async () => {
+  const mcpSettings = createFakeSettings();
+  const { app } = createTestApp({ mcpSettings });
+
+  const off = await app.request("/api/mcp/tools");
+  mcpSettings.set("hwc", true);
+  const on = await app.request("/api/mcp/tools");
+
+  expect(await off.json()).toEqual(await on.json());
 });
