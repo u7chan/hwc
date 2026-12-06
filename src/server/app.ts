@@ -80,6 +80,7 @@ export function createApp(options: CreateAppOptions) {
       .put("/api/launch-defaults", requireJson, launchDefaultsHandlers.put)
       .put("/api/usage-providers", requireJson, usageProvidersHandlers.put)
       .put("/api/mcp", requireJson, mcpHandlers.put)
+      .get("/api/mcp/tools", mcpHandlers.tools)
       // 利用枠の取得を頼む契機だけを受ける。取得の間隔は BFF が守り、結果は SSE の状態で配る。
       .post("/api/usage/refresh", requireJson, usageHandlers.refresh)
       // 作成ダイアログと設定画面が、CLI の無いエージェントを選べなくするために引く。

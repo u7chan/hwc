@@ -689,3 +689,72 @@ html:not([data-input-modality="pointer"])
 .hwc-skill-empty {
   padding: var(--space-4);
 }
+
+/* 設定画面の MCP。見出しの行に開閉とスイッチが並び、開くと提供するツールが字下げで入る。
+   スキルの一覧の行をそのまま使う。入れ子は線ではなく字下げで示す。 */
+.hwc-mcp-row {
+  gap: var(--space-3);
+}
+
+.hwc-mcp-head {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.hwc-mcp-head {
+  cursor: pointer;
+}
+
+.hwc-mcp-head .hwc-skill-chevron {
+  flex: none;
+  color: var(--color-secondary);
+}
+
+.hwc-mcp-text {
+  display: grid;
+  min-width: 0;
+}
+
+.hwc-mcp-count {
+  color: var(--color-secondary);
+  font-size: var(--text-secondary);
+}
+
+/* 開くものが無い行も、名前の頭をほかの行にそろえる。 */
+.hwc-mcp-gap {
+  flex: none;
+  visibility: hidden;
+}
+
+/* ツールの頭は、見出しの名前の頭にそろえる。見出しの行の左の余白、矢印、矢印と名前の間。 */
+.hwc-mcp-tools .hwc-skill-line {
+  padding-left: calc(var(--space-4) + var(--icon-chevron) + var(--space-3));
+}
+
+.hwc-mcp-tools .hwc-skill-item + .hwc-skill-item::before {
+  left: calc(var(--space-4) + var(--icon-chevron) + var(--space-3));
+}
+
+.hwc-mcp-tools .hwc-skill-name {
+  font-family: var(--font-mono);
+  font-size: var(--text-secondary);
+}
+
+/* 説明は全文を読む。スキルの一覧と違い、これが見たいものなので、畳まず、改行も残す。 */
+.hwc-mcp-tools .hwc-skill-description {
+  display: block;
+  white-space: pre-line;
+  /* 標準の line-clamp は display: block にも効く。畳む規則を、両方の書き方で解除する。 */
+  -webkit-line-clamp: none;
+  line-clamp: none;
+}

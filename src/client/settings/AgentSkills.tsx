@@ -3,54 +3,12 @@ import type { SkillAgentKind } from "../../shared/agents";
 import type { AgentSkill, AgentSkills as AgentSkillsView } from "../../shared/agent-skills";
 import { readAgentSkills } from "../requests/settings";
 import { ChevronRightIcon } from "../icons";
+import { DescribedRow } from "./DescribedRow";
 import { groupSkillsBySource } from "./skill-groups";
 
 type LoadState = "loading" | "ready" | "failed";
 
 const skillKey = (skill: AgentSkill) => `${skill.source}:${skill.name}`;
-
-// description を持つ行だけが押せる。無い行は、押しても見せるものが無いので押せない。
-function SkillRow(props: { skill: AgentSkill; expanded: boolean; onToggle: () => void }) {
-  const { skill, expanded } = props;
-  const name = (
-    <span class="hwc-skill-name" data-state={skill.state}>
-      {skill.name}
-    </span>
-  );
-  const off = skill.state === "off" ? <span class="hwc-skill-off">無効</span> : null;
-
-  if (skill.description === null) {
-    return (
-      <li class="hwc-skill-item">
-        <div class="hwc-skill-line">
-          <span class="hwc-skill-line-head">
-            {name}
-            {off}
-          </span>
-        </div>
-      </li>
-    );
-  }
-  return (
-    <li class="hwc-skill-item">
-      <button
-        type="button"
-        class="hwc-skill-line hwc-skill-toggle"
-        aria-expanded={expanded}
-        onClick={props.onToggle}
-      >
-        <span class="hwc-skill-line-head">
-          {name}
-          {off}
-          <span class="hwc-skill-chevron" data-open={expanded}>
-            <ChevronRightIcon size={16} />
-          </span>
-        </span>
-        {expanded ? <span class="hwc-skill-description">{skill.description}</span> : null}
-      </button>
-    </li>
-  );
-}
 
 // その CLI がグローバルに認識するスキルの一覧。読み取り専用で、保存はしない
 // （docs/adr/agent-skills.md）。数が多いので既定では畳み、件数だけを見せる。
@@ -131,9 +89,14 @@ export function AgentSkills(props: { agent: SkillAgentKind }) {
                   </div>
                   <ul class="hwc-skill-rows">
                     {group.skills.map((skill) => (
-                      <SkillRow
+                      <DescribedRow
                         key={skillKey(skill)}
-                        skill={skill}
+                        name={skill.name}
+                        description={skill.description}
+                        muted={skill.state === "off"}
+                        badge={
+                          skill.state === "off" ? <span class="hwc-skill-off">無効</span> : null
+                        }
                         expanded={expanded === skillKey(skill)}
                         onToggle={() =>
                           setExpanded((current) =>

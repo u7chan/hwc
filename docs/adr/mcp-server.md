@@ -15,6 +15,7 @@
 - Claude には、起動のたびに次を足す。ユーザーの CLI 設定は書き換えない。スイッチが無効のときは、どちらも付けない
   - `--mcp-config`: 入口の URL と、ペインの ID を載せるヘッダ `X-Hwc-Pane: ${HERDR_PANE_ID}`。URL は待ち受けたアドレスの loopback と、実際のポート
   - `--settings` の許可ルール `mcp__hwc`: 承認の問いに Web から答えられないため、hwc のツールを先に許可する
+- 設定画面に見せるツールの一覧は、`tools/list` に返す定義から BFF が作る。画面用に写さない。変わらない定義で状態ではないので、画面が開いたときに GET で読み、SSE の状態には載せない（[BFF と client の通信](bff-client-transport.md)）。各ペインの CLI が実際に読み込んでいるツールは、CLI ごとに見え方と読み込みが違い、hwc から観測できないので対象外
 - 呼び出し元は、ヘッダの値（ペインの ID）で知る。Claude が自分の環境変数から展開する。偽装への備えは持たない
 - 差し込みは Claude だけ。ほかの CLI は、起動ごとに差し込む手段が CLI ごとに違うので、必要になったときに足す
 - ツール `delegate` は、呼び出し元のペインから、指定したペイン ID のエージェントへ、依頼を 1 回送る。対象の探索は hwc に持たず、呼び出し元が ID を指定する
@@ -49,3 +50,4 @@ LAN の外へ公開するとき、信頼できない端末が LAN に入ると�
 - [Issue #600](https://github.com/u7chan/hwc/issues/600)（Epic）
 - [Issue #605](https://github.com/u7chan/hwc/issues/605)（入口と Claude への差し込み）
 - [Issue #602](https://github.com/u7chan/hwc/issues/602)（`delegate` と辺の検証）
+- [Issue #603](https://github.com/u7chan/hwc/issues/603)（設定画面のツール一覧）

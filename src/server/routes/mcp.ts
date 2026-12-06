@@ -1,10 +1,14 @@
 import { isMcpServer } from "../../shared/mcp";
+import { mcpToolCatalog } from "../mcp-protocol";
 import type { AppContext, PlainContext } from "./context";
 
 export function createMcpHandlers(ctx: AppContext) {
   const { store, mcpSettings } = ctx;
 
   return {
+    // 設定画面が MCP ごとに見せるツール。設定でも Herdr の状態でもなく、変わらない定義なので、
+    // スイッチの状態とは別に、開いたときに読む。
+    tools: (c: PlainContext) => c.json(mcpToolCatalog()),
     // MCP の有効無効は Herdr の状態ではなく hwc の設定。保存したら手元の状態を配り直し、全端末に
     // 同じ設定を届ける。応答は状態ではなく、新しい設定は SSE で届く（docs/adr/bff-client-transport.md）。
     put: async (c: PlainContext) => {

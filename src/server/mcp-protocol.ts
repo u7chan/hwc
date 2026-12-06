@@ -1,3 +1,4 @@
+import type { McpTools } from "../shared/mcp";
 import type { DelegateOutcome } from "./mcp-delegate";
 
 // 受け付ける版。実装する initialize・ping・tools/list はどの版でも同じなので、要求された版をそのまま返す。
@@ -28,6 +29,11 @@ export const MCP_TOOLS: readonly McpTool[] = [
     },
   },
 ];
+
+// 設定画面の一覧は、`tools/list` に返す定義から作る。画面用に写さない。
+export function mcpToolCatalog(): McpTools {
+  return { hwc: MCP_TOOLS.map(({ name, description }) => ({ name, description })) };
+}
 
 // 呼び出し元は、hwc が Claude の起動に差し込むヘッダ（ペイン ID）の値。
 export type McpContext = {
