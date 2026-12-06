@@ -52,12 +52,16 @@ function stateOf(...workspaces: WorkspaceState[]): AppState {
 const HOST = { repoRoot: "/repo", linked: false };
 const LINKED = { repoRoot: "/repo", linked: true };
 
-// 送ったものと、送った回数を記録する。
+// 送ったものと、送った回数を記録する。dialog は、確認ダイアログが出ているかの判定。
 function setup(
   state: AppState,
-  options: { send?: (paneId: string, text: string) => Promise<void> } = {},
+  options: {
+    send?: (paneId: string, text: string) => Promise<void>;
+    dialog?: (pane: PaneState) => Promise<boolean>;
+  } = {},
 ) {
   const sent: Array<{ paneId: string; text: string }> = [];
+  const looked: string[] = [];
   let refreshes = 0;
   const deps = {
     store: {
@@ -72,11 +76,18 @@ function setup(
         await options.send?.(paneId, text);
       },
     },
+    dialogs: {
+      shown: async (pane: PaneState) => {
+        looked.push(pane.id);
+        return (await options.dialog?.(pane)) ?? false;
+      },
+    },
   };
   return {
     delegate: createDelegate(deps),
     delegateReply: createDelegateReply(deps),
     sent,
+    looked,
     refreshes: () => refreshes,
   };
 }
@@ -256,6 +267,7 @@ test("does not send when the state cannot be read", async () => {
       },
     },
     panes: { promptNow: async ({ text }) => void sent.push(text) },
+    dialogs: { shown: async () => false },
   });
 
   expect(await delegate("w1:p1", call)).toMatchObject({ sent: false, code: "state_unavailable" });
@@ -435,4 +447,76 @@ test("a refusal from Herdr is not sent, and a failure that is not Herdr's answer
   const outcome = await lost.delegateReply("w1:p2", back);
   expect(outcome).toMatchObject({ sent: false, code: "unknown_outcome" });
   expect(JSON.stringify(outcome)).toContain("再送しないでください");
+});
+
+// Herdr は信頼確認を blocked にしない。idle のまま止まる相手に本文を送ると、Enter が確認を確定させる。
+// 3 つ目は、送り先のペイン。返却は子（w1:p2）から親（w1:p1）へ送る。
+const SEND_BOTH = [
+  ["delegate", (client: ReturnType<typeof setup>) => client.delegate("w1:p1", call), "w1:p2"],
+  [
+    "delegate_reply",
+    (client: ReturnType<typeof setup>) => client.delegateReply("w1:p2", back),
+    "w1:p1",
+  ],
+] as const;
+
+test.each(SEND_BOTH)(
+  "%s does not send to an agent that shows a confirmation dialog, though Herdr says it is idle",
+  async (_name, send) => {
+    const client = setup(stateOf(workspace("w1", [pane("w1:p1"), pane("w1:p2")])), {
+      dialog: async () => true,
+    });
+
+    const outcome = await send(client);
+
+    expect(outcome).toMatchObject({ sent: false, code: "target_blocked" });
+    expect(JSON.stringify(outcome)).toContain("確認ダイアログ");
+    expect(client.sent).toEqual([]);
+  },
+);
+
+test.each(SEND_BOTH)(
+  "%s looks at the target's screen once, just before it sends, and sends when no dialog shows",
+  async (_name, send, target) => {
+    const client = setup(stateOf(workspace("w1", [pane("w1:p1"), pane("w1:p2")])));
+
+    expect(await send(client)).toMatchObject({ sent: true, target });
+
+    expect(client.looked).toEqual([target]);
+    expect(client.sent).toHaveLength(1);
+  },
+);
+
+test.each(SEND_BOTH)(
+  "%s does not send when it cannot tell whether a dialog shows",
+  async (_name, send) => {
+    const client = setup(stateOf(workspace("w1", [pane("w1:p1"), pane("w1:p2")])), {
+      dialog: async () => {
+        throw new Error("pane.read: timed out");
+      },
+    });
+
+    const outcome = await send(client);
+
+    expect(outcome).toMatchObject({ sent: false, code: "state_unavailable" });
+    expect(JSON.stringify(outcome)).toContain("確認ダイアログの有無を確かめられなかった");
+    expect(client.sent).toEqual([]);
+  },
+);
+
+test("does not read the screen of a pane it has already refused", async () => {
+  const client = setup(
+    stateOf(
+      workspace("w1", [pane("w1:p1"), pane("w1:p3", { agent: null })]),
+      workspace("w2", [pane("w2:p1")]),
+    ),
+    { dialog: async () => true },
+  );
+
+  await client.delegate("w1:p1", { target: "w1:p3", prompt: "go" });
+  await client.delegate("w1:p1", { target: "w2:p1", prompt: "go" });
+  await client.delegate("w1:p1", { target: "w1:p1", prompt: "go" });
+  await client.delegate("w1:p1", { target: "w1:p2", prompt: "a".repeat(MAX_TEXT_BYTES) });
+
+  expect(client.looked).toEqual([]);
 });

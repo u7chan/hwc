@@ -1,10 +1,12 @@
 import { exceedsTextLimit, type PaneClient } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
 import type { PaneState, StateStore, WorkspaceState } from "./herdr/state";
+import type { PaneDialogs } from "./pane-dialog";
 
 export type DelegateDeps = {
   store: Pick<StateStore, "refresh">;
   panes: Pick<PaneClient, "promptNow">;
+  dialogs: Pick<PaneDialogs, "shown">;
 };
 
 // rejected は Herdr が断った（送っていない）。unknown_outcome は、届いたか分からない。
@@ -106,7 +108,7 @@ function parseDelegateReply(
 type Kind = { verb: string; body: string };
 
 async function deliver(
-  { store, panes }: DelegateDeps,
+  { store, panes, dialogs }: DelegateDeps,
   kind: Kind,
   caller: string | null,
   target: string,
@@ -150,6 +152,22 @@ async function deliver(
     return fail(
       "too_long",
       `${kind.body} が長すぎます。短くして、詳細は相手が読めるファイルに置いてください。`,
+    );
+  }
+
+  // Herdr は信頼確認を blocked にしない（idle のまま止まる）。送った本文の Enter が確認を確定させる
+  // ので、Web の入力と同じ判定で、画面に確認ダイアログが出ている相手にも送らない。
+  try {
+    if (await dialogs.shown(to.pane)) {
+      return fail(
+        "target_blocked",
+        "相手は確認ダイアログ（信頼確認・承認・質問）を表示しているので、送っていません。",
+      );
+    }
+  } catch {
+    return fail(
+      "state_unavailable",
+      "相手の画面を読めず、確認ダイアログの有無を確かめられなかったので、送っていません。",
     );
   }
 

@@ -871,6 +871,7 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 6. `delegate_reply`（`target`・`status`・`body`）を呼び出し元 `w2:p2` から `w1:p1` へ、`status` を `completed` でも `blocked` でも送ると、`{"sent":true,...}` が返る。親が作業中（`working`）でも送れる。
 7. `delegate_reply` の辺と拒否は、`delegate` と同じ規則。`w4:p1` から `w2:p2`（linked 同士）と、`w1:p1` から `w3:p2` は `edge_denied`、自分自身は `self_target`、存在しないペインは `pane_not_found`、応答待ちの `w2:p1` は `target_blocked`、ヘッダが無ければ `caller_unknown`。`status` が `completed` と `blocked` 以外、`body` が空か空白だけ、`target` が無ければ `invalid_arguments`。
 8. スイッチをオフにすると、`tools/call` も 403 になり、何も送られない。
+9. 確認ダイアログの出ている相手には送らない。`scratch`（`w3`）の呼び出し元 `w3:p1`（シェル）から、同じスペースの `pi-trust`（`w3:p5`）と `folder-trust-saved`（`w3:p3`）へ `delegate` を呼ぶと、状態は `idle` のままだが、`isError: true` で `target_blocked` が返り、何も送られない。メッセージは「相手は確認ダイアログ（信頼確認・承認・質問）を表示している」で始まる。`delegate_reply` も同じ。`w3:p5` の「信頼して続行」で確認を消すと、同じ `delegate` が `{"sent":true,...}` で返る。確かめになるのはこの 2 つだけ。`claude-trust`（`w3:p14`）は、fixture が `blocked` のため、確認の判定の前に、状態で断られる（メッセージは「承認や質問への回答を待っている」）。別のスペースの `w1:p1` からは、辺が無く `edge_denied`。
 
 ## MCP の起動
 
