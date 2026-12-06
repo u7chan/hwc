@@ -627,9 +627,16 @@ a.hwc-pane-head-repo:focus-visible {
   color: var(--color-secondary);
 }
 
-/* 狭い画面では ID とコピーをメニューに任せ、見出しの幅をブランチに回す。 */
-@media (max-width: 899px) {
+/* 狭い画面では ID とコピーをメニューに任せ、見出しの幅をブランチに回す。
+   `max-width: 899px` では 899.2px のような端数が `min-width: 900px` とどちらにも
+   一致しないため、広い側の条件をそのまま反転する。 */
+@media not all and (min-width: 900px) {
   .hwc-pane-head .hwc-pane-id {
+    display: none;
+  }
+
+  /* ツリーの更新は右端のメニューへ移す。ツリーの開閉で「ファイル」の位置が動かない。 */
+  .hwc-pane-head [data-tree-refresh] {
     display: none;
   }
 

@@ -115,6 +115,7 @@ export function AppOverlays(props: AppOverlaysProps) {
               pane={menuPane}
               workspacePath={menu.row?.workspace.path ?? null}
               closeAction={menu.closeAction}
+              treeRefreshInMenu={!wide}
               onCreate={() => menu.openCreate(menuPane.id)}
               onRename={() => menu.openRename(menuPane)}
               onClearOutput={() => menu.clearOutput(menuPane.id)}

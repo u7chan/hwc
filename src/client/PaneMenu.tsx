@@ -2,8 +2,11 @@ import { useState } from "preact/hooks";
 import type { PaneState } from "../server/herdr/state";
 import type { paneCloseAction } from "../shared/pane-close";
 import { useCopy } from "./copy";
-import { CloseIcon, CopyGlyph, EraserIcon, PencilIcon, PlusIcon } from "./icons";
+import { fileTreeStore } from "./file-tree-store";
+import { CloseIcon, CopyGlyph, EraserIcon, PencilIcon, PlusIcon, ReloadIcon } from "./icons";
+import { useFileTree } from "./pane/use-file-tree";
 import { isShellPane } from "./select";
+import { Spinner } from "./Spinner";
 
 const CLEAR_FAILED_NOTICE = "出力をクリアできませんでした。もう一度お試しください。";
 
@@ -11,12 +14,36 @@ type PaneMenuProps = {
   pane: PaneState;
   workspacePath: string | null;
   closeAction: ReturnType<typeof paneCloseAction>;
+  // 見出しが狭く、更新ボタンを置けない画面。ツリーの更新をこのメニューに出す。
+  treeRefreshInMenu: boolean;
   onCreate: () => void;
   onRename: () => void;
   onClearOutput: () => Promise<boolean>;
   onClosePane: () => void;
   onDismiss: () => void;
 };
+
+// 見出しに更新ボタンを置けない画面で、ツリーの更新をメニューに出す。ツリーが閉じて
+// いれば項目ごと出さない。
+function TreeRefreshItem(props: { paneId: string; onDismiss: () => void }) {
+  const tree = useFileTree(props.paneId);
+  if (!tree.open) return null;
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      class="hwc-menu-item"
+      disabled={tree.refreshing}
+      onClick={() => {
+        fileTreeStore.refresh(props.paneId);
+        props.onDismiss();
+      }}
+    >
+      {tree.refreshing ? <Spinner size={14} /> : <ReloadIcon size={14} />}
+      {tree.refreshing ? "ファイルツリーを更新中…" : "ファイルツリーを更新"}
+    </button>
+  );
+}
 
 // 会話コマンドは入力欄の + から実行する。
 // ここはペインとタブの操作だけに残す。
@@ -68,6 +95,9 @@ export function PaneMenu(props: PaneMenuProps) {
         <PencilIcon size={14} />
         ペイン名を変更
       </button>
+      {props.treeRefreshInMenu ? (
+        <TreeRefreshItem paneId={pane.id} onDismiss={props.onDismiss} />
+      ) : null}
       {isShellPane(pane) ? (
         <>
           <button
