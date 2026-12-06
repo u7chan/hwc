@@ -38,6 +38,7 @@ import {
   PENDING_TURN_GRACE_MS,
   pollOnStatusChange,
   splitInlineImages,
+  delegateView,
   taskStatusView,
 } from "./chat";
 
@@ -512,6 +513,19 @@ test("the latest reply is the last agent-side message, not a user turn or a task
   // 背景タスクの完了通知は応答ではない。プレビュー中に届いても新着にしない。
   expect(latestReplyAt([message("a1", "agent", 1_000), message("t1", "task", 4_000)])).toBe(1_000);
   expect(latestReplyAt([message("t1", "task", 4_000)])).toBeNull();
+});
+
+test("a delegated request has no status, and a returned result reads its status as a label and a tone", () => {
+  expect(delegateView({ kind: "request", from: "w8W:p1" })).toEqual({ noun: "依頼", status: null });
+  expect(delegateView({ kind: "reply", from: "w8W:p1", status: "completed" })).toEqual({
+    noun: "返却",
+    status: { label: "完了", tone: "success" },
+  });
+  // blocked は、委譲元の判断や入力がないと続けられない状態。
+  expect(delegateView({ kind: "reply", from: "w8W:p1", status: "blocked" })).toEqual({
+    noun: "返却",
+    status: { label: "判断待ち", tone: "attention" },
+  });
 });
 
 test("a task notification reads its status as a label and a tone", () => {

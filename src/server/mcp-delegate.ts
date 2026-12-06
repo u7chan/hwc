@@ -1,3 +1,4 @@
+import { delegateReplyText, delegateText, type ReplyStatus } from "../shared/delegate-message";
 import { exceedsTextLimit, type PaneClient } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
 import type { PaneState, StateStore, WorkspaceState } from "./herdr/state";
@@ -32,22 +33,6 @@ const fail = (code: DelegateCode, message: string): DelegateOutcome => ({
   code,
   message,
 });
-
-// 先頭の 1 行を固定にする。本文が `/` や `!` で始まっても、相手の CLI にコマンドとして
-// 解釈させない（docs/adr/agent-input.md）。空行のあとが本文。マーカー `[hwc:delegate` は
-// `[hwc:delegate_reply` の先頭と同じなので、探すときは名前のあとの空白まで含める。
-export function delegateText(from: string, prompt: string, reply: boolean): string {
-  const ask = reply
-    ? `終わったら、hwc MCP の delegate_reply ツールで、target に ${from} を指定して結果を返してください。`
-    : "";
-  return `[hwc:delegate from=${from}] 別のペインのエージェントからの依頼です。${ask}この行より下が本文です。\n\n${prompt}`;
-}
-
-export type ReplyStatus = "completed" | "blocked";
-
-export function delegateReplyText(from: string, status: ReplyStatus, body: string): string {
-  return `[hwc:delegate_reply from=${from} status=${status}] 別のペインのエージェントからの返却です。この行より下が本文です。\n\n${body}`;
-}
 
 // 辺は、送り元のスペースと送り先のスペースの関係だけで決める（docs/adr/mcp-server.md）。
 function allowedEdge(from: WorkspaceState, to: WorkspaceState): boolean {

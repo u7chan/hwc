@@ -510,6 +510,54 @@ p.hwc-compaction,
   color: var(--color-text);
 }
 
+/* 別のペインのエージェントからの依頼と返却。利用者の発話の青い吹き出しにはせず、左に置いた
+   面にして、誰からかを見出しで示す。返却の状態は色だけに頼らず、記号と文言も添える。 */
+.hwc-msg[data-delegate] {
+  align-items: flex-start;
+}
+
+.hwc-msg[data-delegate] .hwc-msg-bubble {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+  background: var(--color-raised);
+  color: var(--color-text);
+}
+
+.hwc-msg[data-delegate] .hwc-msg-meta {
+  justify-content: flex-start;
+}
+
+/* 折り畳みの … は、面の色で隠す。 */
+.hwc-msg[data-delegate] .hwc-msg-more {
+  background: linear-gradient(90deg, transparent, var(--color-raised) 60%);
+}
+
+.hwc-delegate-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-2);
+  color: var(--color-secondary);
+  font-size: var(--text-secondary);
+  line-height: var(--line-body);
+}
+
+.hwc-delegate-from {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hwc-delegate-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-success);
+}
+
+.hwc-delegate-status[data-tone="attention"] {
+  color: var(--color-attention);
+}
+
 .hwc-msg-body {
   position: relative;
   min-width: 0;

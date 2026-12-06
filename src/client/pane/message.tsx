@@ -12,6 +12,7 @@ import { messageFileLabel } from "../../shared/message-files";
 import { attachmentUrl, chatFileUrl } from "../requests/panes";
 import {
   compactionLabel,
+  delegateView,
   messageFileKindLabel,
   messageLinks,
   splitInlineImages,
@@ -207,6 +208,8 @@ export function UserMessage(props: {
   copyButton: ComponentChildren;
   editButton?: ComponentChildren;
   onOpenImage: (url: string, name: string) => void;
+  // 別のペインのエージェントからの依頼と返却の見出しに出す送り元。ペインが閉じていれば ID。
+  sender?: string;
   pending?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -231,10 +234,25 @@ export function UserMessage(props: {
   const clampHeight =
     lineHeight > 0 ? lineHeight * USER_MESSAGE_CLAMP_LINES : USER_MESSAGE_CLAMP_FALLBACK;
   const overflowing = contentHeight > clampHeight + 1;
+  const { delegate } = props.message;
+  const delegateStatus = delegate === undefined ? null : delegateView(delegate).status;
 
   return (
     <>
       <div class="hwc-msg-bubble">
+        {delegate === undefined ? null : (
+          <div class="hwc-delegate-head">
+            <span class="hwc-delegate-from" title={delegate.from}>
+              {props.sender ?? delegate.from} からの{delegateView(delegate).noun}
+            </span>
+            {delegateStatus === null ? null : (
+              <span class="hwc-delegate-status" data-tone={delegateStatus.tone}>
+                <StatusMark tone={delegateStatus.tone} size={14} />
+                {delegateStatus.label}
+              </span>
+            )}
+          </div>
+        )}
         {props.message.text === "" ? null : (
           <div
             class="hwc-msg-body"

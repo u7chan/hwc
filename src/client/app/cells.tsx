@@ -12,7 +12,7 @@ import type { PaneOutputHandle } from "../commands";
 import type { PermissionDecision } from "../../shared/confirmation";
 import type { ConfirmationAttempt } from "../confirmation";
 import type { FileTreeAppearance } from "../file-tree-display";
-import { findPane, findPaneContext, type PaneContext } from "../select";
+import { findPane, findPaneContext, paneNameById, type PaneContext } from "../select";
 import {
   PREVIEW_TAB,
   isPreviewTab,
@@ -139,6 +139,7 @@ function PaneBody(props: {
       current={current}
       // 親ペインの印はセル見出しに出す。
       parentPaneIds={context.parentPaneIds}
+      paneNameOf={(paneId) => (context.state === null ? null : paneNameById(context.state, paneId))}
       // セル見出しはブランチと作成元スペースだけを出す。名前はタブ列が言う。
       branch={where.branch}
       sync={where.sync}

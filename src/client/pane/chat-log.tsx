@@ -41,6 +41,7 @@ export function ChatLog(props: {
   onEdit: (message: ChatMessage) => void;
   onOpenImage: (url: string, name: string) => void;
   onOpenPreview: (file: ChatFile) => void;
+  paneNameOf: (paneId: string) => string | null;
   pending: readonly PendingMessage[];
   // 人間の応答待ち。Herdr が blocked の間だけ入る（chat.ts の pendingCard）。
   pendingCard: ChatPending | null;
@@ -142,6 +143,7 @@ export function ChatLog(props: {
                 class="hwc-msg"
                 data-role={row.message.role}
                 data-shell={row.message.shellKind}
+                data-delegate={row.message.delegate?.kind}
                 data-pending={row.echo === "pending" ? "true" : undefined}
               >
                 {row.message.role === "agent" ? (
@@ -179,6 +181,11 @@ export function ChatLog(props: {
                     copyButton={userCopyButton(row.message)}
                     editButton={props.canEdit(row) ? editButton(row.message) : null}
                     onOpenImage={props.onOpenImage}
+                    sender={
+                      row.message.delegate === undefined
+                        ? undefined
+                        : (props.paneNameOf(row.message.delegate.from) ?? row.message.delegate.from)
+                    }
                     pending={row.echo === "pending"}
                   />
                 )}

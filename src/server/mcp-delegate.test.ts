@@ -3,12 +3,8 @@ import { MAX_TEXT_BYTES } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
 import type { AppState, PaneState, WorkspaceState } from "./herdr/state";
 import { state as baseState } from "./app.test-helpers";
-import {
-  createDelegate,
-  createDelegateReply,
-  delegateReplyText,
-  delegateText,
-} from "./mcp-delegate";
+import { delegateReplyText, delegateText } from "../shared/delegate-message";
+import { createDelegate, createDelegateReply } from "./mcp-delegate";
 
 function pane(id: string, patch: Partial<PaneState> = {}): PaneState {
   return {

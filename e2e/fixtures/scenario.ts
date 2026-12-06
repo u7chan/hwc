@@ -2,6 +2,7 @@ import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HerdrSnapshot } from "../../src/server/herdr/contract";
+import { delegateReplyText, delegateText } from "../../src/shared/delegate-message";
 import { AGY_ASK_QUESTIONS, AGY_ASK_START, renderAgyAsk } from "./agy-question";
 import { AGY_PERMISSION_SCREEN, AGY_PERMISSION_SESSION } from "./agy-permission";
 import { CODEX_PERMISSION_SCREEN, CODEX_PERMISSION_THREAD } from "./codex-permission";
@@ -454,6 +455,39 @@ function claudeChatTranscript(): ClaudeEntry[] {
     );
     user("<bash-input> true</bash-input>");
     user("<bash-stdout></bash-stdout><bash-stderr></bash-stderr>");
+    // 別のペインのエージェントから hwc の MCP で届いた依頼と返却。実物と同じ前置きを、hwc が
+    // 組み立てる関数で作る（docs/adr/mcp-server.md）。送り元は、同じスペースの writer（w2:p1）、
+    // 別のスペースの review（w1:p3）と frontend（w1:p1）、閉じたあとで状態に無いペイン（w9:p9）。
+    user(
+      delegateText(
+        "w2:p1",
+        [
+          "docs/quickstart.md の手順 3 を、実際に実行した結果に合わせて直してください。",
+          "",
+          "- コマンドは bun に揃える",
+          "- スクリーンショットには alt を付ける",
+          "- 手順の冒頭に、目的を 1 行で書く",
+          "",
+          "終わったら、変えた箇所を 3 行以内でまとめて返してください。",
+        ].join("\n"),
+        true,
+      ),
+    );
+    user(
+      delegateReplyText(
+        "w1:p3",
+        "completed",
+        "手順 3 を直しました。変えたのはコマンドと alt の 2 か所です。",
+      ),
+    );
+    user(
+      delegateReplyText(
+        "w1:p1",
+        "blocked",
+        "手順 3 のコマンドを実行できませんでした。\nこのペインにはリポジトリへの書き込み権限がありません。",
+      ),
+    );
+    user(delegateReplyText("w9:p9", "completed", "確認しました。問題ありません。"));
     // ここで 1 回圧縮している。区切りの後ろは、キャッシュを確かめる最後の 1 往復だけになる。
     // 要約の前置きは実物と同じ形にして、hwc が落とすことを目で確かめられるようにする。
     compact(

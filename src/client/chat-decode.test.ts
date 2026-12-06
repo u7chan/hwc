@@ -229,6 +229,49 @@ test("a task notification keeps its status and detail", () => {
   ).toEqual([user]);
 });
 
+test("a delegated request and a returned result keep their sender and status", () => {
+  const request = {
+    id: "d1",
+    role: "user" as const,
+    text: "テストを直して",
+    at: 1_000,
+    delegate: { kind: "request" as const, from: "w8W:p1" },
+  };
+  const result = {
+    id: "d2",
+    role: "user" as const,
+    text: "直しました",
+    at: 2_000,
+    delegate: { kind: "reply" as const, from: "wN3:p2", status: "blocked" as const },
+  };
+  expect(toChatSnapshot({ ...chatBody, messages: [request, result] })?.messages).toEqual([
+    request,
+    result,
+  ]);
+});
+
+test.each([
+  ["no sender", { kind: "request", from: "" }],
+  ["a sender that is not a string", { kind: "request", from: 3 }],
+  ["a kind that is not known", { kind: "forward", from: "w1:p1" }],
+  ["a reply with no status", { kind: "reply", from: "w1:p1" }],
+  ["a reply with a status that is not known", { kind: "reply", from: "w1:p1", status: "done" }],
+  ["a value that is not an object", "w1:p1"],
+])("a delegate with %s is dropped, and the message stays a normal one", (_name, delegate) => {
+  const user = { id: "u1", role: "user" as const, text: "本文", at: 1_000 };
+  expect(toChatSnapshot({ ...chatBody, messages: [{ ...user, delegate }] })?.messages).toEqual([
+    user,
+  ]);
+});
+
+test("only a user message carries a delegate", () => {
+  const agent = { id: "a1", role: "agent" as const, text: "返事", at: 1_000 };
+  const delegate = { kind: "request", from: "w1:p1" };
+  expect(toChatSnapshot({ ...chatBody, messages: [{ ...agent, delegate }] })?.messages).toEqual([
+    agent,
+  ]);
+});
+
 test("a shell row keeps its kind and stderr, and is refused when the kind is unknown", () => {
   const input = {
     id: "s1",

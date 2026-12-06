@@ -2,6 +2,7 @@ import { beforeEach, expect, test } from "bun:test";
 import { appendFile, chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { delegateReplyText, delegateText } from "../../shared/delegate-message";
 import { createClaudeChatClient } from "./claude";
 import { LIVE_TTL_MS } from "./claude-live";
 import { SIDECAR_TTL_MS } from "./claude-sidecar";
@@ -677,6 +678,71 @@ test("a shell record whose shape cannot be read stays as what it says", async ()
     const snapshot = await createClaudeChatClient().snapshot(SESSION);
 
     expect(snapshot.messages).toMatchObject([{ role: "user", text: raw }]);
+  });
+});
+
+// 別のペインのエージェントから hwc の MCP で届いた依頼と返却。前置きは hwc が組み立てる関数で作る。
+test("a delegated request and a returned result stay user messages that carry the sender and the body", async () => {
+  await withRoot(async (root) => {
+    const request = user("d1", null, delegateText("w8W:p1", "テストを直して\n\n- 手順 3", true));
+    const result = user("d2", "d1", delegateReplyText("wN3:p2", "blocked", "権限がありません"));
+    await writeTranscript(root, [request, result]);
+
+    const snapshot = await createClaudeChatClient().snapshot(SESSION);
+
+    expect(snapshot.messages).toEqual([
+      {
+        id: "d1",
+        role: "user",
+        text: "テストを直して\n\n- 手順 3",
+        at: Date.parse(request.timestamp),
+        delegate: { kind: "request", from: "w8W:p1" },
+      },
+      {
+        id: "d2",
+        role: "user",
+        text: "権限がありません",
+        at: Date.parse(result.timestamp),
+        delegate: { kind: "reply", from: "wN3:p2", status: "blocked" },
+      },
+    ]);
+  });
+});
+
+test("a delegated message that arrives in the pasted content wrapper is read the same way", async () => {
+  await withRoot(async (root) => {
+    const wrapped = user(
+      "d1",
+      null,
+      `\n\n<pasted_content id="7e3f">\n${delegateText("w8W:p1", "調べて", true)}\n</pasted_content id="7e3f">\n`,
+    );
+    await writeTranscript(root, [wrapped]);
+
+    const snapshot = await createClaudeChatClient().snapshot(SESSION);
+
+    expect(snapshot.messages).toMatchObject([
+      { role: "user", text: "調べて", delegate: { kind: "request", from: "w8W:p1" } },
+    ]);
+    expect(JSON.stringify(snapshot)).not.toContain("pasted_content");
+  });
+});
+
+test.each([
+  ["a note with no blank line before the body", "[hwc:delegate from=w1:p1] 注記\n本文"],
+  [
+    "a reply with a status that is not known",
+    "[hwc:delegate_reply from=w1:p1 status=done] 注記\n\n本文",
+  ],
+  ["a marker the user typed after other words", "見て: [hwc:delegate from=w1:p1] 注記\n\n本文"],
+])("%s stays a plain message with the whole text", async (_name, raw) => {
+  await withRoot(async (root) => {
+    await writeTranscript(root, [user("d1", null, raw)]);
+
+    const snapshot = await createClaudeChatClient().snapshot(SESSION);
+
+    expect(snapshot.messages).toHaveLength(1);
+    expect(snapshot.messages[0]).toMatchObject({ role: "user", text: raw });
+    expect(snapshot.messages[0]).not.toHaveProperty("delegate");
   });
 });
 
