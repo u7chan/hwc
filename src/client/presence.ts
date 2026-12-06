@@ -5,7 +5,8 @@ import { useCallback, useState } from "preact/hooks";
 export function usePresence(open: boolean): { present: boolean; exited: () => void } {
   const [present, setPresent] = useState(open);
   const exited = useCallback(() => setPresent(false), []);
-  // 描画中の更新は、開いた回の描画でシートを外さないために要る。
+  // 開いた回に立てておかないと、閉じた回の描画で present が false のままになり、退出アニメを待たず
+  // 要素が外れる。effect に移すと 1 描画遅れて、閉じた回の描画が先に走る。
   if (open && !present) setPresent(true);
   return { present: present || open, exited };
 }
