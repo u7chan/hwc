@@ -6,6 +6,7 @@ import { ChevronUpIcon } from "../icons";
 import type { ProviderUsage } from "../../shared/usage";
 import type { UsageDirection } from "../usage-direction";
 import { usageLabel } from "../usage";
+import { usePresence } from "../presence";
 import { UsageFooter, UsageItems, UsageRows, UsageSheet } from "../UsageView";
 import { FooterBrand } from "./Placeholders";
 
@@ -26,6 +27,7 @@ export function SidebarFoot(props: Props) {
   const { wide } = props;
   const [expanded, setExpanded] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const sheet = usePresence(sheetOpen);
   const strip = useRef<HTMLButtonElement>(null);
   const panelId = useId();
   // 接続が正常でない間は、古いかもしれない値の代わりに接続の状態を見せる。
@@ -92,8 +94,10 @@ export function SidebarFoot(props: Props) {
         </span>
         <span class="hwc-foot-actions">{props.actions}</span>
       </div>
-      {sheetOpen && showUsage ? (
+      {sheet.present ? (
         <UsageSheet
+          open={sheetOpen}
+          onExited={sheet.exited}
           providers={props.usage}
           now={props.now}
           direction={props.usageDirection}

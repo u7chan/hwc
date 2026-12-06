@@ -281,6 +281,8 @@ function UsageColumn(props: {
 }
 
 export function UsageSheet(props: {
+  open: boolean;
+  onExited?: () => void;
   providers: ProviderUsage[];
   now: number;
   direction: UsageDirection;
@@ -290,7 +292,13 @@ export function UsageSheet(props: {
   returnFocus: () => void;
 }) {
   return (
-    <Sheet label="利用枠" onClose={props.onClose} returnFocus={props.returnFocus}>
+    <Sheet
+      label="利用枠"
+      open={props.open}
+      onExited={props.onExited}
+      onClose={props.onClose}
+      returnFocus={props.returnFocus}
+    >
       <div class="hwc-sheet-head">利用枠</div>
       <div class="hwc-usage-cards">
         {props.providers.map((usage) => {
