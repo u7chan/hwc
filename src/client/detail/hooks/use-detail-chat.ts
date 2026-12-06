@@ -15,7 +15,6 @@ import {
   newSessionSnapshot,
   paneBody,
   pendingCard,
-  usePaneChat,
   type AgentInfo,
   type NewSessionReset,
   type PaneBody,
@@ -27,6 +26,7 @@ import { usePaneOutput } from "../../output";
 import { useDefaultModel } from "../../pane/use-default-model";
 import { useLaunchModel } from "../../pane/use-launch-model";
 import { useOutputVersion } from "../../pane/use-output-version";
+import { usePaneChat } from "../../pane/use-pane-chat";
 import { usePendingEcho } from "../../pane/use-pending-echo";
 import type { PendingEchoInput } from "../../pane/pending-echo";
 import { useMessageReveal, type MessageReveal } from "../../reveal";

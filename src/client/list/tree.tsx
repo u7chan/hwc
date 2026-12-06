@@ -22,16 +22,14 @@ import {
 } from "../order";
 import { useOrderDrag, useOrderDropGuide } from "../order-drag";
 import { ParentMark } from "../ParentMark";
+import { agentGlyph, paneDisplayName, pullRequestTone } from "../labels";
 import {
-  agentGlyph,
   countTabAgents,
   countWorkspaceAgents,
   countWorkspacePanes,
   groupMembers,
   groupWorkspaces,
   mostUrgentStatus,
-  paneDisplayName,
-  pullRequestTone,
   tabListEntries,
   type WorkspaceGroup,
 } from "../select";

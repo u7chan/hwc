@@ -25,7 +25,7 @@ import {
   shortenPaneName,
   statusLabel,
   statusTone,
-} from "../select";
+} from "../labels";
 import { StatusIcon } from "../StatusLabel";
 import { finishedClock, formatElapsed, workingMs } from "../time";
 import { WorkspaceGlyph } from "./groups";

@@ -1,7 +1,8 @@
 import { useId, useState } from "preact/hooks";
 import type { ChatContext, ChatUsage } from "../../server/chat/contract";
 import { claudeModelName, isClaudeAlias } from "../../shared/agents";
-import { type AgentInfo, type CacheView, type ContextMeterView, contextDetails } from "../chat";
+import type { AgentInfo } from "../chat";
+import { type CacheView, type ContextMeterView, contextDetails } from "../chat-view";
 import { type CommandId, commandLabel, commandText } from "../commands";
 import { useCopy } from "../copy";
 import { useHint } from "../hint";

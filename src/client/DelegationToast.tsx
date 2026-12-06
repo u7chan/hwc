@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "preact/hooks";
 import type { DelegationOutside } from "./delegation";
 import { AgentGlyphIcon, CloseIcon } from "./icons";
-import { agentGlyph, paneDisplayName, shortenPaneName, shortenSpaceName } from "./select";
+import { agentGlyph, paneDisplayName, shortenPaneName, shortenSpaceName } from "./labels";
 
 // 目で追える長さに留める。読み終わる前に消えるより、少し長く残す。
 const TOAST_MS = 6000;

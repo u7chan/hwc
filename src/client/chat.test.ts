@@ -1,35 +1,21 @@
 import { expect, test } from "bun:test";
-import type { ChatContext, ChatFile, ChatMessage, ChatSnapshot } from "../server/chat/contract";
+import type { ChatMessage, ChatSnapshot } from "../server/chat/contract";
 import type { PendingMessage } from "./chat";
 import { CHAT_POLL_ACTIVE_MS, CHAT_POLL_IDLE_MS } from "./requests/chat";
-import { MARKDOWN_MAX_LENGTH } from "./markdown/parse";
 import {
   agentInfo,
   ANSWER_ECHO_GRACE_MS,
   awaitsFirstTurn,
   answerEchoReleaseAt,
   answerEchoReleased,
-  cacheView,
   chatPollDelay,
-  compactionLabel,
-  contextDetails,
-  contextFill,
-  contextMeter,
-  contextPercent,
-  contextText,
-  contextTone,
   chatRows,
   compactionInsertIndex,
   echoInsertIndex,
-  formatTokens,
   idleEchoExpired,
   isPendingConfirmed,
-  shellCopyText,
   latestReplyAt,
   latestUserAt,
-  messageFileDisplayName,
-  messageLinks,
-  messageFileKindLabel,
   newSessionPending,
   newSessionReset,
   newSessionSnapshot,
@@ -37,9 +23,7 @@ import {
   pendingCard,
   PENDING_TURN_GRACE_MS,
   pollOnStatusChange,
-  splitInlineImages,
-  delegateView,
-  taskStatusView,
+  shellCopyText,
 } from "./chat";
 
 const snapshot: ChatSnapshot = {
@@ -85,55 +69,6 @@ test("the first load is not asked for twice", () => {
 
 test("a status change does not read while the page is hidden", () => {
   expect(pollOnStatusChange({ last: "idle", next: "working", visible: false })).toBe("ignore");
-});
-
-test("only images actually drawn in the body leave the trailing list", () => {
-  const files: ChatFile[] = [
-    { name: "docs/a.png", version: "1-2", kind: "image", root: 0, imageRefs: ["docs/a.png"] },
-    { name: "docs/b.png", version: "1-2", kind: "image", root: 0 },
-    { name: "docs/c.png", version: "1-2", kind: "image", root: 0, imageRefs: ["docs/c.png"] },
-    { name: "docs/preview/index.html", version: "1-2", kind: "html", root: 0 },
-  ];
-  const text = "![A](docs/a.png)\n\n```\n![C](docs/c.png)\n```";
-
-  const { images, rest } = splitInlineImages("w1:p1", text, files);
-
-  // 本文の表記から配信 URL を引ける。押したときのダイアログが使う。
-  expect(images.get("docs/a.png")).toEqual({
-    url: `/api/panes/w1%3Ap1/files?root=0&path=${encodeURIComponent("docs/a.png")}&v=1-2`,
-    label: "a.png",
-  });
-  // 裸のパスだけの画像、フェンスの中で描かれない画像、HTML は末尾に残す。
-  expect(rest.map((file) => file.name)).toEqual([
-    "docs/b.png",
-    "docs/c.png",
-    "docs/preview/index.html",
-  ]);
-  expect(splitInlineImages("w1:p1", "", undefined)).toEqual({ images: new Map(), rest: [] });
-});
-
-test("a body over the analysis limit keeps every image in the trailing list", () => {
-  const files: ChatFile[] = [
-    { name: "docs/a.png", version: "1-2", kind: "image", root: 0, imageRefs: ["docs/a.png"] },
-  ];
-  const text = `![A](docs/a.png)\n${"x".repeat(MARKDOWN_MAX_LENGTH)}`;
-
-  const { images, rest } = splitInlineImages("w1:p1", text, files);
-
-  // 解析しない本文では記法が原文のまま残るので、末尾の一覧からも外さない。
-  expect(images.size).toBe(0);
-  expect(rest.map((file) => file.name)).toEqual(["docs/a.png"]);
-});
-
-test("a page chip and the preview header show the root label", () => {
-  // チェックアウトのファイルは既定なので、名前と種別だけで足りる。
-  expect(messageFileDisplayName("docs/preview/mock.html", undefined)).toBe("mock.html");
-  expect(messageFileKindLabel(undefined)).toBe("HTML");
-
-  // 同じベース名でも、根のラベルがあれば押す前に見分けられる。
-  expect(messageFileDisplayName("docs/preview/mock.html", "/tmp")).toBe("mock.html · /tmp");
-  expect(messageFileKindLabel("/tmp")).toBe("HTML · /tmp");
-  expect(messageFileKindLabel("mock")).toBe("HTML · mock");
 });
 
 test("the terminal output is shown until the conversation is readable", () => {
@@ -377,129 +312,6 @@ test("model and effort are shown only when the session has them", () => {
   });
 });
 
-test("token counts are shortened the way pi's footer does", () => {
-  expect(formatTokens(0)).toBe("0");
-  expect(formatTokens(999)).toBe("999");
-  expect(formatTokens(1_000)).toBe("1.0k");
-  expect(formatTokens(9_999)).toBe("10.0k");
-  expect(formatTokens(122_600)).toBe("123k");
-  expect(formatTokens(999_999)).toBe("1000k");
-  expect(formatTokens(1_000_000)).toBe("1.0M");
-  expect(formatTokens(1_050_000)).toBe("1.1M");
-  expect(formatTokens(12_345_678)).toBe("12M");
-});
-
-test("the percent is derived from tokens and window, one decimal below 10%", () => {
-  expect(contextPercent({ tokens: 122_600, window: 1_000_000 })).toBeCloseTo(12.26);
-  expect(contextPercent({ tokens: null, window: 1_000_000 })).toBeNull();
-  expect(contextPercent({ tokens: 122_600, window: null })).toBeNull();
-  // window 0 は Infinity になる。BFF はこの形を送らないが、描画側でも作らない。
-  expect(contextPercent({ tokens: 122_600, window: 0 })).toBeNull();
-});
-
-test("the meter turns to attention only above 70%", () => {
-  expect(contextTone(0)).toBe("secondary");
-  expect(contextTone(70)).toBe("secondary");
-  expect(contextTone(70.1)).toBe("attention");
-  expect(contextTone(140)).toBe("attention");
-});
-
-test("the fill stays inside the track while the number may pass 100%", () => {
-  expect(contextFill(12.3)).toBe(12.3);
-  expect(contextFill(-5)).toBe(0);
-  expect(contextFill(140)).toBe(100);
-});
-
-// Issue #45 の表と同じ並び。材料が増える順に、広い表現と狭い表現を固定する。
-const contextRows: Array<{ context: ChatContext; wide: string | null; narrow: string | null }> = [
-  {
-    context: { tokens: 122_600, window: 1_000_000 },
-    wide: "123k/1.0M (12.3%)",
-    narrow: "12.3%",
-  },
-  { context: { tokens: null, window: 1_000_000 }, wide: "?/1.0M", narrow: "?" },
-  { context: { tokens: 122_600, window: null }, wide: "123k/?", narrow: "123k" },
-  { context: { tokens: null, window: null }, wide: null, narrow: null },
-];
-
-test("the context text falls back to the material it has in each width", () => {
-  for (const row of contextRows) {
-    expect(contextText(row.context, false)).toBe(row.wide);
-    expect(contextText(row.context, true)).toBe(row.narrow);
-  }
-});
-
-test("the meter is drawn only when there is something to show", () => {
-  expect(contextMeter(null)).toBeNull();
-  expect(contextMeter({ tokens: null, window: null })).toBeNull();
-  expect(contextMeter({ tokens: 900_000, window: 1_000_000 })).toEqual({
-    wide: "900k/1.0M (90.0%)",
-    narrow: "90.0%",
-    percent: 90,
-    fill: 90,
-    tone: "attention",
-  });
-  // window が分からないときは percent もバーも無い。
-  expect(contextMeter({ tokens: 122_600, window: null })).toEqual({
-    wide: "123k/?",
-    narrow: "123k",
-    percent: null,
-    fill: 0,
-    tone: "secondary",
-  });
-});
-
-test("context details show exact values and unknown usage parts", () => {
-  expect(
-    contextDetails(
-      { tokens: 81_900, window: 200_000 },
-      {
-        input: 11_000,
-        output: 900,
-        cacheRead: 70_000,
-        cacheWrite: null,
-        reasoning: null,
-      },
-    ),
-  ).toEqual([
-    ["使用量", "81,900"],
-    ["設定枠", "200,000"],
-    ["入力", "11,000"],
-    ["出力", "900"],
-    ["キャッシュ読取", "70,000"],
-    ["キャッシュ書込", "不明"],
-  ]);
-  expect(contextDetails({ tokens: null, window: 100_000 }, undefined)).toEqual([
-    ["使用量", "不明"],
-    ["設定枠", "100,000"],
-  ]);
-  expect(
-    contextDetails(
-      { tokens: 8, window: null },
-      {
-        input: 1,
-        output: 2,
-        cacheRead: 1,
-        cacheWrite: 0,
-        reasoning: 4,
-      },
-    ).at(-1),
-  ).toEqual(["推論", "4"]);
-});
-
-test("the compaction line says how much was compressed", () => {
-  expect(compactionLabel({ at: 1_000, tokensBefore: 212_959, summary: "so far", index: 0 })).toBe(
-    "212,959 tokens から圧縮",
-  );
-  expect(compactionLabel({ at: 1_000, tokensBefore: 950, summary: "so far", index: 0 })).toBe(
-    "950 tokens から圧縮",
-  );
-  // 数を出せないときは、圧縮だけを伝える。
-  expect(compactionLabel({ at: 1_000, tokensBefore: null, summary: "so far", index: 0 })).toBe(
-    "圧縮",
-  );
-});
-
 test("the latest reply is the last agent-side message, not a user turn or a task notification", () => {
   const message = (id: string, role: ChatMessage["role"], at: number): ChatMessage => ({
     id,
@@ -515,28 +327,6 @@ test("the latest reply is the last agent-side message, not a user turn or a task
   // 背景タスクの完了通知は応答ではない。プレビュー中に届いても新着にしない。
   expect(latestReplyAt([message("a1", "agent", 1_000), message("t1", "task", 4_000)])).toBe(1_000);
   expect(latestReplyAt([message("t1", "task", 4_000)])).toBeNull();
-});
-
-test("a delegated request has no status, and a returned result reads its status as a label and a tone", () => {
-  expect(delegateView({ kind: "request", from: "w8W:p1" })).toEqual({ noun: "依頼", status: null });
-  expect(delegateView({ kind: "reply", from: "w8W:p1", status: "completed" })).toEqual({
-    noun: "返却",
-    status: { label: "完了", tone: "success" },
-  });
-  // blocked は、委譲元の判断や入力がないと続けられない状態。
-  expect(delegateView({ kind: "reply", from: "w8W:p1", status: "blocked" })).toEqual({
-    noun: "返却",
-    status: { label: "判断待ち", tone: "attention" },
-  });
-});
-
-test("a task notification reads its status as a label and a tone", () => {
-  expect(taskStatusView("completed")).toEqual({ label: "完了", tone: "success" });
-  expect(taskStatusView("failed")).toEqual({ label: "失敗", tone: "attention" });
-  expect(taskStatusView("stopped")).toEqual({ label: "停止", tone: "neutral" });
-  // 知らない状態は、読み替えずに CLI の文字列を見せる。状態が無い通知は通知とだけ言う。
-  expect(taskStatusView("killed")).toEqual({ label: "killed", tone: "neutral" });
-  expect(taskStatusView(undefined)).toEqual({ label: "通知", tone: "neutral" });
 });
 
 const pending: PendingMessage = {
@@ -874,52 +664,6 @@ test("a running compaction echo stays after the messages and before later echoes
     at: 50,
   };
   expect(echoInsertIndex(chatRows(messages, [anchored]), 10)).toBe(3);
-});
-
-test("maps a resolved link to the same destination as the chip", () => {
-  const links = messageLinks("w1:p1", [
-    { href: "docs/mock.html", name: "docs/mock.html", version: "1-2", kind: "html", root: 0 },
-    { href: "./shot.png", name: "docs/shot.png", version: "3-4", kind: "image", root: 1 },
-    { href: "src/app.ts", name: "src/app.ts", version: "5-6", kind: "text", root: 0 },
-  ]);
-
-  // HTML はチップと同じプレビュー。画像はチップと同じ拡大ダイアログの配信 URL。
-  expect(links?.get("docs/mock.html")).toEqual({
-    kind: "html",
-    url: "/api/panes/w1%3Ap1/preview/0/docs/mock.html",
-    file: { name: "docs/mock.html", version: "1-2", kind: "html", root: 0 },
-  });
-  expect(links?.get("./shot.png")?.url).toBe(
-    `/api/panes/w1%3Ap1/files?root=1&path=${encodeURIComponent("docs/shot.png")}&v=3-4`,
-  );
-  // テキストは本文のリンクから新しいタブで開く。
-  expect(links?.get("src/app.ts")).toEqual({
-    kind: "text",
-    url: "/api/panes/w1%3Ap1/preview/0/src/app.ts?raw=1",
-  });
-  expect(messageLinks("w1:p1", undefined)).toBeUndefined();
-  expect(messageLinks("w1:p1", [])).toBeUndefined();
-});
-
-test("the cache expiry counts down in minutes and seconds", () => {
-  const now = 1_000_000;
-  expect(cacheView(now + 42 * 60_000 + 18_000, now)).toEqual({
-    expired: false,
-    wide: "42:18",
-    narrow: "42m",
-  });
-  // 1 分未満は秒で出す。切り上げて、満了前に 0 を出さない。
-  expect(cacheView(now + 42_000, now)).toEqual({ expired: false, wide: "0:42", narrow: "42s" });
-  expect(cacheView(now + 500, now)).toEqual({ expired: false, wide: "0:01", narrow: "1s" });
-});
-
-test("an expired or unknown cache expiry is shown as expired only when known", () => {
-  const now = 1_000_000;
-  expect(cacheView(now, now)).toEqual({ expired: true, wide: "切れ", narrow: "切れ" });
-  expect(cacheView(now - 1, now)).toEqual({ expired: true, wide: "切れ", narrow: "切れ" });
-  expect(cacheView(null, now)).toBeNull();
-  expect(cacheView(undefined, now)).toBeNull();
-  expect(cacheView(Number.NaN, now)).toBeNull();
 });
 
 test("a new conversation hides the old cache expiry", () => {

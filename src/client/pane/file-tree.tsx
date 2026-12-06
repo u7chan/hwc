@@ -17,7 +17,7 @@ import {
   PlusIcon,
 } from "../icons";
 import { Menu } from "../Menu";
-import { shortenPath } from "../select";
+import { shortenPath } from "../labels";
 import { Spinner } from "../Spinner";
 
 // ツリーの行メニュー。一覧のメニューとは別の要素なので、id も分ける。

@@ -9,7 +9,7 @@ import {
   previewContentType,
 } from "../../shared/message-files";
 import { previewTextUrl, previewUrl } from "../requests/panes-url";
-import type { MessageImageSource, MessageLinkSource } from "../chat";
+import type { MessageImageSource, MessageLinkSource } from "../chat-view";
 import { useCopy } from "../copy";
 import { fileReference } from "../file-reference";
 import { ChevronLeftIcon, CodeIcon, CopyGlyph, EyeIcon } from "../icons";

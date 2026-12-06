@@ -5,7 +5,8 @@ import type { ProjectEntry } from "../../shared/projects";
 import { attachmentUrl } from "../requests/panes-url";
 import type { AttachedFile } from "../attachment-store";
 import { dropActionFrom } from "../attachments";
-import type { AgentInfo, CacheView, ContextMeterView } from "../chat";
+import type { AgentInfo } from "../chat";
+import type { CacheView, ContextMeterView } from "../chat-view";
 import { type CommandId, commandText } from "../commands";
 import { ComposerAdd, type ComposerCommand, type ComposerCommands } from "../ComposerAdd";
 import { canUseComposerTools, enterInsertsNewline, enterSubmits } from "../input";
@@ -21,7 +22,8 @@ import {
   TimerIcon,
 } from "../icons";
 import { stepProject } from "../projects";
-import { agentGlyph, type PaneContext } from "../select";
+import { agentGlyph } from "../labels";
+import type { PaneContext } from "../select";
 import { Spinner } from "../Spinner";
 import { type PaneLaunchView } from "../starting";
 import { formatClock } from "../time";

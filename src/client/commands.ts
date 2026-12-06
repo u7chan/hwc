@@ -7,7 +7,7 @@ import {
 } from "../shared/agent-commands";
 import type { ChatContext, ChatSnapshot } from "../server/chat/contract";
 import type { PaneState } from "../server/herdr/state";
-import { agentGlyph } from "./select";
+import { agentGlyph } from "./labels";
 
 export type CommandId = AgentCommandId;
 
