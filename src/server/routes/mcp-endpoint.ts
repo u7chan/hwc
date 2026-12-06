@@ -1,8 +1,10 @@
+import { createDelegate } from "../mcp-delegate";
 import { handleMcpMessage } from "../mcp-protocol";
 import type { AppContext, PlainContext } from "./context";
 
 export function createMcpEndpointHandlers(ctx: AppContext) {
   const { mcpSettings } = ctx;
+  const delegate = createDelegate({ store: ctx.store, panes: ctx.panes });
 
   return {
     // PIN の外にある入口（docs/adr/mcp-server.md）。スイッチの判定は要求のたびに行い、無効にした
@@ -27,7 +29,9 @@ export function createMcpEndpointHandlers(ctx: AppContext) {
           400,
         );
       }
-      const response = handleMcpMessage(body);
+      // 呼び出し元は自己申告のヘッダ。偽装できるが、受容している（docs/adr/mcp-server.md）。
+      const caller = c.req.header("x-hwc-pane") ?? null;
+      const response = await handleMcpMessage(body, { caller, delegate });
       return response === null ? c.body(null, 202) : c.json(response);
     },
     // サーバーからの通知は持たないので、GET の SSE も DELETE のセッション終了も使わない。

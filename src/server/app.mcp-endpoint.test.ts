@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createTestApp } from "./app.test-helpers";
+import { createTestApp, pane, state } from "./app.test-helpers";
 import { createMcpSettingsStore } from "./mcp-settings";
 
 function enabledSettings() {
@@ -35,7 +35,7 @@ test("POST /mcp answers initialize and tools/list while the switch is on", async
   });
 
   const list = await app.request("/mcp", post({ jsonrpc: "2.0", id: 2, method: "tools/list" }));
-  expect(await list.json()).toEqual({ jsonrpc: "2.0", id: 2, result: { tools: [] } });
+  expect(await list.json()).toMatchObject({ id: 2, result: { tools: [{ name: "delegate" }] } });
 });
 
 test("POST /mcp accepts a notification with no body in the answer", async () => {
@@ -112,3 +112,62 @@ test.each(["GET", "DELETE", "PUT"])(
     expect(response.headers.get("allow")).toBe("POST");
   },
 );
+
+const CALL_DELEGATE = {
+  jsonrpc: "2.0",
+  id: 3,
+  method: "tools/call",
+  params: { name: "delegate", arguments: { target: "w1:p2", prompt: "テストを直して" } },
+};
+
+function twoPanes(settings = enabledSettings()) {
+  const sent: Array<{ paneId: string; text: string }> = [];
+  const workspace = state.workspaces[0]!;
+  const tab = workspace.tabs[0]!;
+  const panes = [
+    { ...pane, id: "w1:p1", agent: "claude" },
+    { ...pane, id: "w1:p2", agent: "pi", chat: true },
+  ];
+  const app = createTestApp({
+    mcpSettings: settings,
+    state: { ...state, workspaces: [{ ...workspace, tabs: [{ ...tab, panes }] }] },
+    panes: { promptNow: async (input) => void sent.push(input) },
+  }).app;
+  return { app, sent };
+}
+
+test("tools/call delegate sends to the pane the X-Hwc-Pane header names, with no PIN", async () => {
+  const { app, sent } = twoPanes();
+
+  const response = await app.request("/mcp", post(CALL_DELEGATE, { "x-hwc-pane": "w1:p1" }));
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    result: { content: [{ type: "text" }] },
+  });
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ paneId: "w1:p2" });
+  expect(sent[0]!.text.startsWith("[hwc:delegate from=w1:p1] ")).toBe(true);
+});
+
+test("tools/call delegate without the header does not send and says the caller is unknown", async () => {
+  const { app, sent } = twoPanes();
+
+  const response = await app.request("/mcp", post(CALL_DELEGATE));
+  const body = (await response.json()) as {
+    result: { isError: boolean; content: [{ text: string }] };
+  };
+
+  expect(body.result.isError).toBe(true);
+  expect(JSON.parse(body.result.content[0].text)).toMatchObject({ code: "caller_unknown" });
+  expect(sent).toEqual([]);
+});
+
+test("tools/call delegate is refused while the switch is off, even from a known pane", async () => {
+  const { app, sent } = twoPanes(createMcpSettingsStore({ read: () => null, write: () => {} }));
+
+  const response = await app.request("/mcp", post(CALL_DELEGATE, { "x-hwc-pane": "w1:p1" }));
+
+  expect(response.status).toBe(403);
+  expect(sent).toEqual([]);
+});

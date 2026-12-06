@@ -375,6 +375,25 @@ test("prompt reconciles the launch and sends the text through the guarded agent 
   ]);
 });
 
+test("promptNow sends to the pane once without looking the agent up or waiting for it", async () => {
+  const { calls, call } = recordingCaller({
+    "agent.prompt": new HerdrError("agent_not_ready", "starting"),
+  });
+  const client = createPaneClient({ path: "/tmp/test.sock", call });
+
+  await expect(client.promptNow({ paneId: "w1:p2", text: "依頼" })).rejects.toThrow(
+    "agent_not_ready",
+  );
+
+  expect(calls).toEqual([
+    {
+      method: "agent.prompt",
+      params: { target: "w1:p2", text: "依頼" },
+      options: { path: "/tmp/test.sock" },
+    },
+  ]);
+});
+
 test("prompt reports a refusal instead of falling back to plain input", async () => {
   const { calls, call } = recordingCaller({
     "agent.get": { type: "agent_info", agent: { name: "hwc-w1-p2", agent_status: "idle" } },

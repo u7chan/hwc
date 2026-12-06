@@ -113,6 +113,9 @@ export type PaneClient = {
     expectName: string;
     budgetMs?: number;
   }) => Promise<void>;
+  // 待たずに 1 回だけ送る。相手を名前でなくペイン ID で指定するので、prompt と違い、照会と送信の
+  // 間の入れ替わりは防げない。作業中の相手にも送る。
+  promptNow: (options: { paneId: string; text: string }) => Promise<void>;
 };
 
 // 上限は注記を組み立てた後の本文で測る。文字数ではなくバイト数。
@@ -454,6 +457,9 @@ export function createPaneClient(
           setTimeout(resolve, Math.min(AGENT_READY_RETRY_MS, remaining)),
         );
       }
+    },
+    async promptNow({ paneId, text }) {
+      await call("agent.prompt", { target: paneId, text }, { path });
     },
     async rename({ paneId, label }) {
       // 作成直後の名付けと、メニューからの付け直しの両方で使う。
