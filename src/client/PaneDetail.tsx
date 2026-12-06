@@ -118,6 +118,8 @@ type PaneDetailProps = {
   current: boolean;
   // 親ペインの印をセル見出しに出す。
   parentPaneIds: ReadonlySet<string>;
+  // 会話に出す別のペインの名前。閉じたペインは null。
+  paneNameOf: (paneId: string) => string | null;
   // スペースのブランチ。PR のチップもこの値で引く。
   branch: string | null;
   // 上流との差。ブランチの横に添える。
@@ -174,6 +176,7 @@ export function PaneDetail(props: PaneDetailProps) {
     treeAppearance,
     current,
     parentPaneIds,
+    paneNameOf,
     branch,
     sync,
     spaceMenu,
@@ -1063,6 +1066,7 @@ export function PaneDetail(props: PaneDetailProps) {
                       onEdit={composer.beginEdit}
                       onOpenImage={onOpenImage}
                       onOpenPreview={onOpenPreview}
+                      paneNameOf={paneNameOf}
                       pending={pendingMessages}
                       pendingCard={pendingView}
                       onShowTerminal={() => {

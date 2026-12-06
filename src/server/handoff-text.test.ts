@@ -26,6 +26,23 @@ test("the handoff starts with the fixed note and carries the git state", () => {
   expect(text).toContain("### 利用者\n/new を実装して");
 });
 
+test("a delegated request and result keep their sender and kind, and are not handed over as the user's words", () => {
+  const request = {
+    ...message("user", "テストを直して"),
+    delegate: { kind: "request" as const, from: "w8W:p2" },
+  };
+  const result = {
+    ...message("user", "権限がありません"),
+    delegate: { kind: "reply" as const, from: "wN3:p1", status: "blocked" as const },
+  };
+
+  const text = buildHandoffText(git, [request, message("agent", "着手します"), result]);
+
+  expect(text).toContain("### 別のペイン（w8W:p2）からの依頼\nテストを直して");
+  expect(text).toContain("### 別のペイン（wN3:p1）からの返却（blocked）\n権限がありません");
+  expect(text).not.toContain("### 利用者");
+});
+
 test("a checkout without HEAD keeps the status and omits only the diff stat", () => {
   const text = buildHandoffText({ status: "?? a.ts\n", diffStat: null }, []);
   expect(text).toContain("?? a.ts");

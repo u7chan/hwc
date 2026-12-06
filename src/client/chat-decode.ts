@@ -12,6 +12,7 @@ import type {
   ChatUsage,
 } from "../server/chat/contract";
 import { isStoredAttachmentName } from "../shared/attachments";
+import type { DelegateInfo } from "../shared/delegate-message";
 
 function isOptionalText(value: unknown): value is string | null {
   return value === null || typeof value === "string";
@@ -190,6 +191,7 @@ function toChatMessage(value: unknown): ChatMessage | null {
   // 入力か出力か分からないシェルの行は、描き分けられない。
   if (message.role === "shell" && shellKind === undefined) return null;
   const shellStderr = shellKind === "output" ? toNonEmptyString(message.shellStderr) : undefined;
+  const delegate = message.role === "user" ? toDelegate(message.delegate) : undefined;
   const synthetic = message.synthetic === true ? true : undefined;
   const askId =
     typeof message.askId === "string" && message.askId !== "" ? message.askId : undefined;
@@ -208,6 +210,7 @@ function toChatMessage(value: unknown): ChatMessage | null {
     ...(taskDetail === undefined ? {} : { taskDetail }),
     ...(shellKind === undefined ? {} : { shellKind }),
     ...(shellStderr === undefined ? {} : { shellStderr }),
+    ...(delegate === undefined ? {} : { delegate }),
     ...(attachments === undefined ? {} : { attachments }),
     ...(files === undefined ? {} : { files }),
     ...(links === undefined ? {} : { links }),
@@ -245,6 +248,18 @@ function toOutsideFile(value: unknown): string | undefined {
   if (typeof value !== "string" || value === "") return undefined;
   if (value.includes("/") || value.includes("\\")) return undefined;
   return value;
+}
+
+// 飾りの値が壊れても、発話の行は捨てない。通常の発言として見せる。
+function toDelegate(value: unknown): DelegateInfo | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { kind, from, status } = value as Record<string, unknown>;
+  if (typeof from !== "string" || from === "") return undefined;
+  if (kind === "request") return { kind, from };
+  if (kind === "reply" && (status === "completed" || status === "blocked")) {
+    return { kind, from, status };
+  }
+  return undefined;
 }
 
 function toNonEmptyString(value: unknown): string | undefined {

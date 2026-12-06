@@ -65,8 +65,17 @@ const LABELS = { user: "### 利用者", agent: "### エージェント" } as con
 const TRUNCATED = "\n[… この発言の残りを省略]";
 const SEPARATOR = "\n\n";
 
+// 別のペインのエージェントからの依頼と返却は、利用者の発言ではない。本文から注記を外してあるので、
+// 送り元を見出しに残す。新しいエージェントが、頼んできたペインへ結果を返せる。
+function label(message: ChatMessage & { role: "user" | "agent" }): string {
+  const { delegate } = message;
+  if (delegate === undefined) return LABELS[message.role];
+  const kind = delegate.kind === "request" ? "依頼" : `返却（${delegate.status}）`;
+  return `### 別のペイン（${delegate.from}）からの${kind}`;
+}
+
 function block(message: ChatMessage & { role: "user" | "agent" }): string {
-  return `${LABELS[message.role]}\n${message.text}`;
+  return `${label(message)}\n${message.text}`;
 }
 
 // 予算に収まらない 1 件は、収まる分だけ残して省略を示す。小さすぎれば null。

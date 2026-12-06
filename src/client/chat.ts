@@ -10,6 +10,7 @@ import type {
   ChatUsage,
 } from "../server/chat/contract";
 import type { AgentStatus, PaneState } from "../server/herdr/state";
+import type { DelegateInfo } from "../shared/delegate-message";
 import { messageFileLabel } from "../shared/message-files";
 import { newSessionSnapshot } from "../shared/new-session";
 export { newSessionSnapshot };
@@ -426,6 +427,22 @@ export function taskStatusView(status: string | undefined): {
 } {
   if (status === undefined) return { label: "通知", tone: "neutral" };
   return TASK_STATUS[status] ?? { label: status, tone: "neutral" };
+}
+
+// 別のペインのエージェントからの依頼と返却の見出し。返却の状態は、色だけに頼らず文言も添える。
+// blocked は、委譲元の判断や入力がないと続けられない状態（src/server/mcp-protocol.ts の delegate_reply）。
+export function delegateView(delegate: DelegateInfo): {
+  noun: "依頼" | "返却";
+  status: { label: string; tone: "success" | "attention" } | null;
+} {
+  if (delegate.kind === "request") return { noun: "依頼", status: null };
+  return {
+    noun: "返却",
+    status:
+      delegate.status === "completed"
+        ? { label: "完了", tone: "success" }
+        : { label: "判断待ち", tone: "attention" },
+  };
 }
 
 export function contextPercent(context: ChatContext): number | null {

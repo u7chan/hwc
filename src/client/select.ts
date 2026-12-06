@@ -285,6 +285,12 @@ export function paneDisplayName(pane: PaneState): string {
   return pane.label ?? pane.agent ?? titleText(pane.title) ?? "シェル";
 }
 
+// ペイン ID から、一覧やタブと同じ名前を引く。閉じたペインは状態に無いので null。
+export function paneNameById(state: AppState, paneId: string): string | null {
+  const pane = findPane(state, paneId);
+  return pane === null ? null : paneDisplayName(pane);
+}
+
 // Herdr が linked worktree に付ける `worktree-` は、ワークツリーであることを示すだけで、
 // その役目は一覧の記号とリポジトリの束が持つ。狭いタブやセル、一覧の行では前置きに幅を
 // 食われて呼び名が隠れるので、表示だけ落とす。TUI と照合するフルは title と aria に残す。

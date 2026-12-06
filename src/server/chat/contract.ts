@@ -1,3 +1,4 @@
+import type { DelegateInfo } from "../../shared/delegate-message";
 import type { ChatLinkKind, MessageFileKind } from "../../shared/message-files";
 import type { PaneActivity } from "../../shared/activity";
 
@@ -56,6 +57,9 @@ export type ChatMessage = {
   shellStderr?: string;
   // 同一文言の失敗が連続したときの試行回数。1 のときは持たない。
   count?: number;
+  // 別のペインのエージェントから hwc の MCP で届いた依頼と返却。role は user のまま（ターンの
+  // 始まりとして数える）で、text は固定の注記の行を除いた本文。
+  delegate?: DelegateInfo;
   // ペイン配下のファイル名だけを持つ。
   attachments?: ChatAttachment[];
   // エージェントの本文が指していたファイル。ユーザーの添付とは別の一覧。

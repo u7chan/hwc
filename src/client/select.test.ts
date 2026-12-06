@@ -26,6 +26,7 @@ import {
   markedParentPaneIds,
   mostUrgentStatus,
   paneDisplayName,
+  paneNameById,
   placeChip,
   pullRequestLabel,
   pullRequestTone,
@@ -608,6 +609,12 @@ test("the display name uses the Herdr label, then the agent, then the terminal t
       value: expected,
     });
   }
+});
+
+// 会話に出す別のペインの名前は、一覧やタブと同じ。閉じたペインは状態に無いので、ID のまま見せる側に任せる。
+test("a pane is looked up by id and named as the list names it, and a pane that is gone has no name", () => {
+  expect(paneNameById(state, "w1:p1")).toBe(paneDisplayName(findPane(state, "w1:p1")!));
+  expect(paneNameById(state, "w9:p9")).toBeNull();
 });
 
 test("a shell without a name is called シェル, not its pane id", () => {

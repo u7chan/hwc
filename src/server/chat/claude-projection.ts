@@ -5,6 +5,7 @@ import {
   stripAttachedFiles,
 } from "../../shared/attachments";
 import { ANSWER_HEADING, parseAnswerText, type QuestionAnswer } from "../../shared/answer";
+import { parseDelegateMessage } from "../../shared/delegate-message";
 import { answersFromToolResult, askMessages } from "./claude-ask";
 import { promptCacheExpiry } from "./claude-cache";
 import { ASK_USER_QUESTION, questionPending, toolPending, toolSummary } from "./claude-pending";
@@ -388,13 +389,17 @@ function projectUser(entry: TranscriptEntry): ChatMessage | null {
     };
   }
 
-  const { text, attachments } = projectUserText(body);
+  // 別のペインのエージェントからの依頼と返却は、発話のまま（ターンの始まり）で、固定の注記を
+  // 外した本文と送り元を持つ。受け取る側の CLI の入力と transcript の本文は変えない。
+  const delegated = parseDelegateMessage(body);
+  const { text, attachments } = projectUserText(delegated === null ? body : delegated.body);
   if (text === "" && attachments.length === 0) return null;
   return {
     id: entry.uuid ?? "",
     role: "user",
     text,
     at: entry.at,
+    ...(delegated === null ? {} : { delegate: delegated.delegate }),
     ...(attachments.length === 0
       ? {}
       : { attachments: attachments.map((name) => ({ name, size: null })) }),
