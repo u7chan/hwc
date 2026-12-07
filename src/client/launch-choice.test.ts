@@ -6,6 +6,7 @@ import {
   chooseAgent,
   chooseEffort,
   chooseModel,
+  groupAgents,
   isAgentInstalled,
   type ModelCandidates,
   pickedFor,
@@ -149,5 +150,14 @@ describe("the model and effort picked by the user", () => {
 
   test("nothing is used before the user picks anything", () => {
     expect(pickedFor("pi", null)).toEqual({ model: null, effort: null });
+  });
+});
+
+describe("grouping agents by delegation support", () => {
+  test("splits delegatable agents from the rest while keeping their order", () => {
+    expect(groupAgents()).toEqual({
+      delegatable: ["claude", "pi"],
+      others: ["codex", "agy", "opencode"],
+    });
   });
 });

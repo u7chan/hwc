@@ -1,11 +1,17 @@
-import { type AgentModel, isAgentEffort, isAgentModel } from "./agents";
+import {
+  type AgentModel,
+  DELEGATION_AGENTS,
+  type DelegationAgent,
+  isAgentEffort,
+  isAgentModel,
+} from "./agents";
 import { characterCount } from "./templates";
 
 // MCP の launch_agent が起動する構成を、名前付きで持つ（docs/adr/mcp-server.md）。BFF が正で、
-// 設定画面が一覧を丸ごと置き換える。起動できるのは、子が delegate_reply を返せる Claude と Pi だけ。
-export type RoleProvider = "claude" | "pi";
+// 設定画面が一覧を丸ごと置き換える。対象エージェントの正は agents.ts。
+export type RoleProvider = DelegationAgent;
 
-export const ROLE_PROVIDERS: readonly RoleProvider[] = ["claude", "pi"];
+export const ROLE_PROVIDERS: readonly RoleProvider[] = DELEGATION_AGENTS;
 
 // model が null なら、起動のたびにエージェント画面の既定を読む。値を写すと、既定を変えても
 // ロールに届かない。effort はモデルの候補に依存するので、model が null の間は必ず null にする。

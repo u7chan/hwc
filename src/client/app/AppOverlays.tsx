@@ -64,6 +64,7 @@ export type AppOverlaysProps = {
   removing: RemovingOverlay;
   closingSpace: ClosingSpaceOverlay;
   creating: CreatingPane | null;
+  mcpEnabled: boolean | null;
   setCreating: (value: CreatingPane | null) => void;
   renaming: RenamingPane | null;
   setRenaming: (value: RenamingPane | null) => void;
@@ -83,6 +84,7 @@ export function AppOverlays(props: AppOverlaysProps) {
     removing,
     closingSpace,
     creating,
+    mcpEnabled,
     setCreating,
     renaming,
     setRenaming,
@@ -270,6 +272,7 @@ export function AppOverlays(props: AppOverlaysProps) {
         <CreatePane
           paneId={creating.paneId}
           target={creating.target}
+          mcpEnabled={mcpEnabled}
           onCreated={(paneId, launch) => {
             setPendingSelect(paneId);
             beginLaunch(paneId, launch);
