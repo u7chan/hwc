@@ -162,7 +162,7 @@ export function createLaunchAgent(deps: LaunchDeps) {
       return result.error === "agent_start_failed"
         ? fail(
             "agent_start_failed",
-            `タブ ${result.paneId} は作りましたが、エージェントを起動できませんでした。シェルのまま残っています。起動既定のモデルが使えない場合もここで失敗します。`,
+            `タブ ${result.paneId} は作りましたが、エージェントを起動できませんでした。シェルのまま残っています。ロールや起動既定のモデルが使えない場合もここで失敗します。`,
             result.paneId,
           )
         : fail(
