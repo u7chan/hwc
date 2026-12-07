@@ -14,6 +14,7 @@ hwc は新しいペインやワークツリーで、Pi / Claude / Codex / OpenCo
 - エージェント名は Herdr の制約に合わせて `hwc-<paneId>` を付ける。この名前は、hwc が起動したペインかの判定にも使う（[Codex](codex-integration.md)）。利用者のペイン名は label にだけ使う。cwd は指定せず Herdr の `terminal.new_cwd` に任せる
 - 作成直後の `agent_pane_busy` は、シェルが受け付けるまで短い間隔でリトライする。`agent_not_ready` はエージェントが起動して最初の画面で止まっている状態（信頼確認・初回画面）とみなし、成功として扱う。起動の要求ではその画面を操作しない。フォルダ信頼確認だけは、専用ビューで「信頼して続行」を答える（[入力](agent-input.md)）
 - hwc の画面からは、必ずモデルを明示して起動する。モデルが effort に対応するなら effort も選ぶ。既定はエージェントごとに 1 組を BFF が状態ディレクトリの `launch-defaults.json` に持ち、設定画面だけで変える。API はモデル未指定の起動も受け付ける
+- `agent.start` の引数は、Herdr がペインのシェルへ打ち込むコマンド行になる。改行やタブなどの制御文字を含む引数は `invalid_agent_argument` で断られ、作成直後のペインでは約 4 KB を超える行が、起動は成功と返りながら切れる（Herdr 0.9.5 で確認）。長い本文や複数行の値は引数に載せず、ファイルに書いてパスを渡す
 - 承認の扱いは、起動のたびに `autoReview` で選ぶ。対応するのは Codex だけで、既定は偽。偽のときの起動引数は変えない。真のときはエージェントごとの ADR のフラグを足す（[Codex](codex-integration.md)）。設定としては保存しない。保存すると、気づかないまま無承認に近い作業が続く。ほかのエージェントへ真を送った起動は、効かない指定を黙って捨てずに 400 で断る
 - 選んだ `autoReview` は、モデルと effort と同じくペイン id ごとにプロセス内で預かり、入力欄のモデルのパネルに出す。会話やセッションからは読めない（CLI の履歴に残らない）ので、BFF を再起動すると表示は消える
 - 候補の取り方と起動引数はエージェントごとの ADR（[pi](pi-integration.md)、[Claude](claude-integration.md)、[Codex](codex-integration.md)、[OpenCode](opencode-integration.md)、[Antigravity](antigravity-integration.md)）が定める。BFF が返す候補は各 CLI が返す値と順序を保ち、共通の段階へ変換しない（Antigravity だけは、id の末尾に含まれる段階を model と effort に分け、起動時に id へ組み直す。effort は弱い順に並べ直す）。選んだ値が起動する cwd で使えないときは、別の値へ黙って置き換えず起動失敗にする
