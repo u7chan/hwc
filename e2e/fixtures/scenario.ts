@@ -1945,7 +1945,7 @@ const sessionEntries = [
       content: [
         {
           type: "text",
-          text: "空状態のモックを HTML で作りました。[モック](docs/preview/mock.html) で確認できます。\n\n設計メモは [notes.md](docs/notes.md)、スクショは [app-icon.png](docs/preview/app-icon.png) にあります。\n\n同じパスを裸で書いた docs/notes.md は押せません。",
+          text: "空状態のモックを HTML で作りました。[モック](docs/preview/mock.html) で確認できます。\n\n設計メモは [notes.md](docs/notes.md)、スクショは [app-icon.png](docs/preview/app-icon.png) にあります。\n\n同じパスを裸で書いた docs/notes.md は押せません。\n\n行を指すと [README.md](README.md:12) のように開きます。",
         },
       ],
       model: "claude-sonnet-4-5",

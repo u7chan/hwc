@@ -302,7 +302,8 @@ function safeUrl(raw: string): string | null {
 function isLocalPath(value: string): boolean {
   if (/^file:\/\//i.test(value)) return true;
   if (value === "" || value.startsWith("//")) return false;
-  return !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(value);
+  // `app.ts:12` は scheme の形をしているので、`:` の直後が数字なら行の指定として通す。
+  return !/^[A-Za-z][A-Za-z0-9+.-]*:(?!\d)/.test(value);
 }
 
 function readLink(

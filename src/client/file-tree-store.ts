@@ -53,6 +53,9 @@ export type FileTreeReader = (
   signal: AbortSignal,
 ) => Promise<FileTreeListing | null>;
 
+// プレビューで送る行。同じ行を指し直しても飛び直せるよう、seq は要求ごとに変える。
+export type LineJump = { line: number; seq: number };
+
 export type FileTreeStore = {
   view: (paneId: string) => FileTreeView;
   subscribe: (paneId: string, listener: () => void) => () => void;
@@ -68,7 +71,9 @@ export type FileTreeStore = {
   syncRoot: (paneId: string, root: string | null) => void;
   // プレビュー中のファイル（根からの相対パス）。ツリーの開閉とは独立して持つ。
   preview: (paneId: string) => string | null;
-  selectFile: (paneId: string, path: string) => void;
+  // line を渡すと、選択中のファイルでも飛び直す。渡さない選び直しは何も変えない。
+  selectFile: (paneId: string, path: string, line?: number) => void;
+  previewJump: (paneId: string) => LineJump | null;
   clearPreview: (paneId: string) => void;
   // 行のメニュー。開くときに他のペインのメニューを捨て、常に 1 つに保つ。
   openRowMenu: (paneId: string, menu: Omit<FileTreeRowMenu, "open">) => void;
@@ -87,7 +92,8 @@ type PaneTree = {
 
 export function createFileTreeStore(read: FileTreeReader): FileTreeStore {
   const panes = new Map<string, PaneTree>();
-  const previews = new Map<string, string>();
+  const previews = new Map<string, { path: string; jump: LineJump | null }>();
+  let jumps = 0;
   // 閉じたツリーの展開状態。根が変わったら相対パスの意味が変わるので捨てる。
   const closedExpanded = new Map<string, ReadonlySet<string>>();
   // ペインがどの根の一覧を持っているか。根が変わると相対パスの意味が変わる。
@@ -292,11 +298,14 @@ export function createFileTreeStore(read: FileTreeReader): FileTreeStore {
     }
   };
 
-  const preview = (paneId: string): string | null => previews.get(paneId) ?? null;
+  const preview = (paneId: string): string | null => previews.get(paneId)?.path ?? null;
 
-  const selectFile = (paneId: string, path: string) => {
-    if (previews.get(paneId) === path) return;
-    previews.set(paneId, path);
+  const previewJump = (paneId: string): LineJump | null => previews.get(paneId)?.jump ?? null;
+
+  const selectFile = (paneId: string, path: string, line?: number) => {
+    if (line === undefined && preview(paneId) === path) return;
+    const jump = line === undefined ? null : { line, seq: ++jumps };
+    previews.set(paneId, { path, jump });
     notify(paneId);
   };
 
@@ -362,6 +371,7 @@ export function createFileTreeStore(read: FileTreeReader): FileTreeStore {
     syncRoot,
     preview,
     selectFile,
+    previewJump,
     clearPreview,
     openRowMenu,
     closeRowMenu,

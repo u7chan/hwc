@@ -18,6 +18,7 @@ import {
   messageFileKindFromName,
   messageLinkKindFromName,
   previewContentType,
+  splitLineSuffix,
 } from "../shared/message-files";
 import type { ChatFile, ChatLink, ChatMessage, ChatSnapshot } from "./chat/contract";
 import { readIgnoredPaths } from "./git";
@@ -146,10 +147,9 @@ export function messagePathCandidates(text: string): MessagePathCandidate[] {
     // `\![x](a)` は画像ではなくリンク。`\[x](a)` は記法ごとエスケープされているので、
     // リンクにもしない。
     if (before === "\\" && !image) continue;
-    // 本文の表記とそのまま一致するものだけを照合キーにする。
-    const key =
-      fileUrlCandidate(destination) ??
-      (trimToken(destination) === destination ? destination : null);
+    // 行の指定を除いて、本文の表記とそのまま一致するものだけを照合キーにする。
+    const { path: target } = splitLineSuffix(destination);
+    const key = fileUrlCandidate(target) ?? (trimToken(target) === target ? target : null);
     if (key === null) continue;
     addRef(image && before !== "\\" ? imageRefs : linkRefs, key, destination);
   }
@@ -157,8 +157,9 @@ export function messagePathCandidates(text: string): MessagePathCandidate[] {
   const body = source
     .replace(INLINE_CODE, (_match, code: string) => ` ${code} `)
     .replace(MARKDOWN_LINK, (_match, destination: string) => {
-      if (fileUrlPath(destination) === null) return ` ${destination} `;
-      const path = fileUrlCandidate(destination);
+      const { path: target } = splitLineSuffix(destination);
+      if (fileUrlPath(target) === null) return ` ${target} `;
+      const path = fileUrlCandidate(target);
       if (path === null) return " ";
       // 下の分割にかけず、出現順を保つために位置へ印だけを残す。先頭へまとめると、後ろの
       // file URL が候補の枠（MAX_CANDIDATES）を先に使い、前にあるリンクと画像が落ちる。

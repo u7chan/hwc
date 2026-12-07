@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ChatFile } from "../../server/chat/contract";
 import { formatFileSize } from "../../shared/attachments";
 import {
@@ -74,6 +74,8 @@ async function readPreview(
 type FilePreviewProps = {
   paneId: string;
   path: string;
+  // 開いたときに見せる行（1 始まり）。指定が無ければ null。
+  line: number | null;
   // パスのコピーに使うスペースの作業ディレクトリ。分からないときは根からの相対パスをコピーする。
   workspacePath: string | null;
   // プレビュー中に新しい返答が届いたか。会話に戻るボタンにバッジを付ける。
@@ -132,10 +134,13 @@ function previewRefs(paneId: string, path: string, text: string): PreviewRefs | 
 export function FilePreview(props: FilePreviewProps) {
   const [body, setBody] = useState<PreviewBody>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const [source, setSource] = useState(false);
+  // 行はソースの行なので、行を指して開いたときはソースから始める。
+  const [source, setSource] = useState(props.line !== null);
   const { copiedId, copy } = useCopy();
   const copied = copiedId === "path";
   const backRef = useRef<HTMLButtonElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const markRef = useRef<HTMLSpanElement>(null);
   // Markdown と HTML は既定でプレビューを出し、同じボタンでソースと切り替える。
   const markdown = isMarkdownPreviewPath(props.path);
   const html = isHtmlName(props.path);
@@ -171,8 +176,11 @@ export function FilePreview(props: FilePreviewProps) {
   const code = useMemo(() => {
     if (body.kind !== "text" || showPreview) return null;
     const tokens = previewTokens(body.text, props.path);
+    const numbers = previewLineNumbers(body.text);
     return {
-      numbers: previewLineNumbers(body.text),
+      numbers,
+      // 末尾の番号が行数になる。
+      count: Number(numbers.slice(numbers.lastIndexOf("\n") + 1)),
       content:
         tokens === null
           ? body.text
@@ -189,6 +197,18 @@ export function FilePreview(props: FilePreviewProps) {
             ),
     };
   }, [body, props.path, showPreview]);
+  // 先頭 256KB の外や、書き換えで無くなった行は指せない。
+  const markLine =
+    props.line !== null && code !== null && props.line <= code.count ? props.line : null;
+
+  // scrollIntoView は外側の枠まで動かすので、プレビューのスクロールだけを送る。
+  useLayoutEffect(() => {
+    const scroller = bodyRef.current;
+    const mark = markRef.current;
+    if (scroller === null || mark === null) return;
+    const offset = mark.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    scroller.scrollTop += offset - scroller.clientHeight / 3;
+  }, [code]);
 
   // Markdown を描くときだけ、本文中の相対参照を URL へ直す。ソース表示では使わない。
   const refs = useMemo(() => {
@@ -242,7 +262,7 @@ export function FilePreview(props: FilePreviewProps) {
           </button>
         ) : null}
       </div>
-      <div class="hwc-file-preview-body" data-state={body.kind}>
+      <div ref={bodyRef} class="hwc-file-preview-body" data-state={body.kind}>
         {body.kind === "loading" ? (
           <div class="hwc-file-preview-center">
             <Spinner size={16} />
@@ -304,6 +324,14 @@ export function FilePreview(props: FilePreviewProps) {
                   {code?.numbers}
                 </pre>
                 <pre class="hwc-file-preview-text">{code?.content}</pre>
+                {markLine === null ? null : (
+                  <pre class="hwc-file-preview-mark" aria-hidden="true">
+                    {"\n".repeat(markLine - 1)}
+                    <span ref={markRef} class="hwc-file-preview-mark-line">
+                      {" "}
+                    </span>
+                  </pre>
+                )}
               </div>
             )}
           </>

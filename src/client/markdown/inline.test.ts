@@ -370,3 +370,15 @@ test("区切りを大量に含む本文でも実用的な時間で終わる", ()
   assert.ok(parseInline("*a ".repeat(20000)).length > 0);
   assert.ok(Date.now() - started < 5000);
 });
+
+test("行を指すファイル名は scheme と読まず、実在を確かめるリンクにする", () => {
+  assert.deepEqual(parseInline("[x](app.ts:12)"), [
+    {
+      kind: "link",
+      href: "app.ts:12",
+      title: null,
+      raw: "[x](app.ts:12)",
+      children: [{ kind: "text", text: "x" }],
+    },
+  ]);
+});

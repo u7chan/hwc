@@ -16,6 +16,7 @@ import {
   delegateView,
   messageFileKindLabel,
   messageLinks,
+  type FileLine,
   splitInlineImages,
   taskStatusView,
 } from "../chat-view";
@@ -172,6 +173,7 @@ export function AgentMessage(props: {
   complete?: boolean;
   onOpenImage: (url: string, name: string) => void;
   onOpenPreview: (file: ChatFile) => void;
+  onOpenLine: (target: FileLine) => void;
 }) {
   const { images, rest } = splitInlineImages(props.paneId, props.message.text, props.message.files);
   const links = messageLinks(props.paneId, props.message.links);
@@ -185,6 +187,7 @@ export function AgentMessage(props: {
         links={links}
         onOpenImage={props.onOpenImage}
         onOpenPreview={props.onOpenPreview}
+        onOpenLine={props.onOpenLine}
       />
       {props.message.askOptions === undefined ? null : (
         <AskOptions options={props.message.askOptions} />

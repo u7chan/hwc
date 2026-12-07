@@ -431,6 +431,7 @@ export function PaneDetail(props: PaneDetailProps) {
                     onEdit={composer.composer.beginEdit}
                     onOpenImage={props.onOpenImage}
                     onOpenPreview={props.onOpenPreview}
+                    onOpenLine={files.openLine}
                     paneNameOf={props.paneNameOf}
                     pending={pendingMessages}
                     pendingCard={pendingView}
@@ -468,6 +469,7 @@ export function PaneDetail(props: PaneDetailProps) {
                 <PreviewSection
                   paneId={pane.id}
                   path={files.previewPath}
+                  jump={files.previewJump}
                   workspacePath={context.workspacePath}
                   hasNewReply={chat.previewHasNewReply}
                   backLabel={body.kind === "chat" ? "会話に戻る" : "出力に戻る"}

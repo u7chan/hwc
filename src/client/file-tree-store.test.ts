@@ -176,6 +176,24 @@ test("keeps the selected file when the tree closes and drops it with the pane", 
   expect(store.preview("w1:p2")).toBeNull();
 });
 
+test("selecting a line asks the preview to jump, even to the line already shown", () => {
+  const store = createFileTreeStore(async () => rootListing);
+  store.selectFile("w1:p1", "src/app.ts", 741);
+  const first = store.previewJump("w1:p1");
+  expect(store.preview("w1:p1")).toBe("src/app.ts");
+  expect(first?.line).toBe(741);
+
+  // 行を指さない選び直しは、開いている表示を変えない。
+  store.selectFile("w1:p1", "src/app.ts");
+  expect(store.previewJump("w1:p1")).toBe(first);
+
+  store.selectFile("w1:p1", "src/app.ts", 741);
+  expect(store.previewJump("w1:p1")?.seq).not.toBe(first?.seq);
+
+  store.selectFile("w1:p1", "README.md");
+  expect(store.previewJump("w1:p1")).toBeNull();
+});
+
 test("prune drops the trees of panes that no longer exist", () => {
   const store = createFileTreeStore(async () => rootListing);
   store.open("w1:p1");

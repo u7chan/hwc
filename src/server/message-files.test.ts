@@ -1118,3 +1118,16 @@ test("marks what git ignores without hiding it", async () => {
     await rm(outside, { recursive: true, force: true });
   }
 });
+
+test("links a path written with a line and keeps the notation as the key", async () => {
+  const app = await write("src/app.ts", new TextEncoder().encode("export {};"));
+  const text = `[a](${app}:741) [b](src/app.ts#L3) [c](file://${app}:5)`;
+
+  const message = (await attachMessageFiles(agentChat(text), root)).messages[0];
+
+  expect(message?.links?.map((link) => [link.href, link.kind, link.name, link.root])).toEqual([
+    [`${app}:741`, "text", "src/app.ts", 0],
+    [`file://${app}:5`, "text", "src/app.ts", 0],
+    ["src/app.ts#L3", "text", "src/app.ts", 0],
+  ]);
+});

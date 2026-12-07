@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { fileTreeStore, type FileTreeView } from "../file-tree-store";
+import { fileTreeStore, type FileTreeView, type LineJump } from "../file-tree-store";
 
 // ペインごとのツリーを購読する。ペインを切り替えると PaneDetail は作り直されるので、
 // 開き直したときに取得できていないディレクトリを ensure で取り直す。
@@ -19,16 +19,24 @@ export function useFileTree(paneId: string): FileTreeView {
 }
 
 // ツリーとは別に、選択中のファイルを購読する。同じ通知を使うが、一覧の取得状態が
-// 変わってもプレビューのパスは変わらない。
-export function useFilePreview(paneId: string): string | null {
-  const [path, setPath] = useState(() => fileTreeStore.preview(paneId));
+// 変わってもプレビューの対象は変わらない。
+function useSelection<T>(paneId: string, read: (paneId: string) => T): T {
+  const [value, setValue] = useState(() => read(paneId));
 
   useEffect(() => {
-    const update = () => setPath(fileTreeStore.preview(paneId));
+    const update = () => setValue(() => read(paneId));
     const unsubscribe = fileTreeStore.subscribe(paneId, update);
     update();
     return unsubscribe;
-  }, [paneId]);
+  }, [paneId, read]);
 
-  return path;
+  return value;
+}
+
+export function useFilePreview(paneId: string): string | null {
+  return useSelection(paneId, fileTreeStore.preview);
+}
+
+export function useFilePreviewJump(paneId: string): LineJump | null {
+  return useSelection(paneId, fileTreeStore.previewJump);
 }

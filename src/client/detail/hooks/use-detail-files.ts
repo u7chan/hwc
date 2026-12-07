@@ -1,8 +1,9 @@
 import { useEffect, useState } from "preact/hooks";
 import type { RefObject } from "preact";
-import { fileTreeStore, type FileTreeView } from "../../file-tree-store";
+import type { FileLine } from "../../chat-view";
+import { fileTreeStore, type FileTreeView, type LineJump } from "../../file-tree-store";
 import type { TreeFocusRequest } from "../../pane/file-tree";
-import { useFilePreview } from "../../pane/use-file-tree";
+import { useFilePreview, useFilePreviewJump } from "../../pane/use-file-tree";
 import { useFileTreePanel } from "../../pane/use-file-tree-panel";
 
 // ファイルのセクションが読む状態。ツリーの開閉とプレビューの対象は、見出しのボタン・
@@ -32,12 +33,14 @@ export type DetailFiles = {
   toggle: (focus: boolean) => void;
   refresh: () => void;
   previewPath: string | null;
+  previewJump: LineJump | null;
   previewFocus: { focus: boolean };
   previewOpen: boolean;
   // 会話を隠しているか。ツリーの重なりとプレビューのどちらでも隠す。
   chatHidden: boolean;
   // 狭いセルではツリーが会話を覆う。選んだら閉じて、プレビューを見せる。
   onFileSelected: () => void;
+  openLine: (target: FileLine) => void;
   closePreview: () => void;
 };
 
@@ -56,6 +59,7 @@ export function useDetailFiles(options: DetailFilesOptions): DetailFiles {
     toggle,
   } = useFileTreePanel({ paneId, current, frameWidth, treeWidth });
   const previewPath = useFilePreview(paneId);
+  const previewJump = useFilePreviewJump(paneId);
   // ライブ更新でスペースの根が変わると、取得済みの相対パスと選択中のファイルの意味が
   // 変わる。次の取得から新しい根で解決するよう、store の根を合わせる。
   useEffect(() => {
@@ -71,6 +75,12 @@ export function useDetailFiles(options: DetailFilesOptions): DetailFiles {
     // 同じファイルを選び直してもフォーカスが body に落ちないよう、選択ごとに要求する。
     setPreviewFocus({ focus: !sideBySide });
     if (!sideBySide) close();
+  };
+
+  // 本文のリンクから開く。プレビューは会話を覆うので、広いセルでも焦点を移す。
+  const openLine = (target: FileLine) => {
+    fileTreeStore.selectFile(paneId, target.path, target.line);
+    setPreviewFocus({ focus: true });
   };
 
   const closePreview = () => {
@@ -91,10 +101,12 @@ export function useDetailFiles(options: DetailFilesOptions): DetailFiles {
     toggle,
     refresh: () => fileTreeStore.refresh(paneId),
     previewPath,
+    previewJump,
     previewFocus,
     previewOpen,
     chatHidden,
     onFileSelected,
+    openLine,
     closePreview,
   };
 }
