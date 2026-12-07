@@ -151,15 +151,3 @@ test("keeps a destination that names no line", () => {
     expect(splitLineSuffix(notation)).toEqual({ path: notation, line: null });
   }
 });
-
-test("prefers a real name over a line when the whole name has no extension", () => {
-  // 行の指定を読む前から、この名前のままリンクになっていた形。
-  for (const notation of [
-    "docs/Makefile#L12",
-    "file:///tmp/export-2026-12-07T09:35:12",
-    "file:///work/app/Makefile#L12",
-  ]) {
-    expect(splitLineSuffix(notation)).toEqual({ path: notation, line: null });
-  }
-  expect(splitLineSuffix("docs/Makefile:12")).toEqual({ path: "docs/Makefile", line: 12 });
-});

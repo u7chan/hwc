@@ -6,7 +6,7 @@ import type {
   ChatUsage,
 } from "../server/chat/contract";
 import type { DelegateInfo } from "../shared/delegate-message";
-import { messageFileLabel, splitLineSuffix } from "../shared/message-files";
+import { messageFileLabel } from "../shared/message-files";
 import { MARKDOWN_MAX_LENGTH, markdownImageHrefs } from "./markdown/parse";
 import { chatFileUrl, previewTextUrl, previewUrl } from "./requests/panes-url";
 
@@ -23,15 +23,16 @@ export type MessageLinkSource = (
   | { kind: "html"; url: string; file: ChatFile }
   | { kind: "image"; url: string; file: ChatFile }
 ) & {
-  // あるときは url ではなく、アプリ内のソース表示でこの行を開く。
-  fileLine?: FileLine;
+  // ChatLink.line と同じ。
+  line?: number;
+  // line がチェックアウトのファイルのものなら持つ。url ではなくアプリ内のソース表示で開く。
+  checkoutPath?: string;
 };
 
 // 行番号は destination にしか無いことが多い。リンクにすると destination が隠れるので、
 // ラベルに書かれていなければ足す。
-export function linkLineLabel(href: string, label: string): string {
-  const { line } = splitLineSuffix(href);
-  if (line === null || new RegExp(`(?::|#L)${line}(?!\\d)`).test(label)) return "";
+export function linkLineLabel(line: number | undefined, label: string): string {
+  if (line === undefined || new RegExp(`(?::|#L)${line}(?!\\d)`).test(label)) return "";
   return `:${line}`;
 }
 
@@ -43,10 +44,13 @@ export function messageLinks(
   if (links === undefined || links.length === 0) return undefined;
   const sources = new Map<string, MessageLinkSource>();
   for (const link of links) {
-    const { line } = splitLineSuffix(link.href);
     // rootLabel が無いのはチェックアウトのファイルだけで、アプリ内のプレビューはそこしか読まない。
-    const jump =
-      line === null || link.rootLabel !== undefined ? {} : { fileLine: { path: link.name, line } };
+    const jump = {
+      ...(link.line === undefined ? {} : { line: link.line }),
+      ...(link.line === undefined || link.rootLabel !== undefined
+        ? {}
+        : { checkoutPath: link.name }),
+    };
     if (link.kind === "text") {
       sources.set(link.href, { kind: "text", url: previewTextUrl(paneId, link), ...jump });
       continue;

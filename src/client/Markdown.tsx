@@ -427,9 +427,10 @@ function linkNode(node: MdLink, context: InlineContextValue) {
   // チップと同じ行き先にする。修飾キー付きのクリックはブラウザに任せ、新しいタブでも開ける。
   const onClick = (event: MouseEvent) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
-    if (target.fileLine !== undefined && context.onOpenLine !== undefined) {
+    const { checkoutPath: path, line } = target;
+    if (path !== undefined && line !== undefined && context.onOpenLine !== undefined) {
       event.preventDefault();
-      context.onOpenLine(target.fileLine, event.currentTarget as HTMLElement);
+      context.onOpenLine({ path, line }, event.currentTarget as HTMLElement);
     } else if (target.kind === "image" && context.onOpenImage !== undefined) {
       event.preventDefault();
       const alt = inlineText(node.children).trim();
@@ -449,7 +450,7 @@ function linkNode(node: MdLink, context: InlineContextValue) {
       onClick={onClick}
     >
       {children}
-      {linkLineLabel(node.href, inlineText(node.children))}
+      {linkLineLabel(target.line, inlineText(node.children))}
     </a>
   );
 }

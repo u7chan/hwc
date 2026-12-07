@@ -607,6 +607,8 @@ test("a link keeps only the refs the client can open", () => {
   // 本文との照合は描画側（messageLinks）で、ここは形の検査だけ。通った項目は href・根・
   // 版・ラベルをそのまま保つ。
   expect(linksOf([link])).toEqual([link]);
+  expect(linksOf([{ ...link, line: 12 }])).toEqual([{ ...link, line: 12 }]);
+  expect(linksOf([{ ...link, line: 0 }])).toEqual([link]);
   expect(linksOf([{ ...link, root: 1, rootLabel: "mock" }])).toEqual([
     { ...link, root: 1, rootLabel: "mock" },
   ]);

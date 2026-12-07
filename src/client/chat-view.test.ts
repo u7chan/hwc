@@ -261,29 +261,25 @@ test("an expired or unknown cache expiry is shown as expired only when known", (
 });
 
 test("a link naming a line in the checkout opens that line in the app", () => {
+  const link = { version: "1-2", kind: "text", root: 0 } as const;
   const links = messageLinks("w1:p1", [
-    { href: "src/app.ts:741", name: "src/app.ts", version: "1-2", kind: "text", root: 0 },
-    { href: "src/app.ts", name: "src/app.ts", version: "1-2", kind: "text", root: 0 },
-    {
-      href: "/tmp/log.txt:3",
-      name: "log.txt",
-      version: "1-2",
-      kind: "text",
-      root: 1,
-      rootLabel: "/tmp",
-    },
+    { ...link, href: "src/app.ts:741", name: "src/app.ts", line: 741 },
+    // 行に見えても、BFF が実名として引いたものは行を持たない。
+    { ...link, href: "out/Makefile#L12", name: "out/Makefile#L12" },
+    { ...link, href: "/tmp/log.txt:3", name: "log.txt", root: 1, rootLabel: "/tmp", line: 3 },
   ]);
 
-  expect(links?.get("src/app.ts:741")?.fileLine).toEqual({ path: "src/app.ts", line: 741 });
-  expect(links?.get("src/app.ts")?.fileLine).toBeUndefined();
+  expect(links?.get("src/app.ts:741")).toMatchObject({ checkoutPath: "src/app.ts", line: 741 });
+  expect(links?.get("out/Makefile#L12")?.line).toBeUndefined();
   // アプリ内のプレビューはチェックアウトしか読まないので、外のファイルは新しいタブのまま。
-  expect(links?.get("/tmp/log.txt:3")?.fileLine).toBeUndefined();
+  expect(links?.get("/tmp/log.txt:3")?.line).toBe(3);
+  expect(links?.get("/tmp/log.txt:3")?.checkoutPath).toBeUndefined();
 });
 
-test("shows the line the destination names unless the label already has it", () => {
-  expect(linkLineLabel("src/app.ts:741", "app.ts")).toBe(":741");
-  expect(linkLineLabel("src/app.ts#L7", "app.ts:71")).toBe(":7");
-  expect(linkLineLabel("src/app.ts:741", "app.ts:741")).toBe("");
-  expect(linkLineLabel("src/app.ts#L741", "app.ts#L741")).toBe("");
-  expect(linkLineLabel("src/app.ts", "app.ts")).toBe("");
+test("shows the line a link points at unless the label already has it", () => {
+  expect(linkLineLabel(741, "app.ts")).toBe(":741");
+  expect(linkLineLabel(7, "app.ts:71")).toBe(":7");
+  expect(linkLineLabel(741, "app.ts:741")).toBe("");
+  expect(linkLineLabel(741, "app.ts#L741")).toBe("");
+  expect(linkLineLabel(undefined, "app.ts")).toBe("");
 });

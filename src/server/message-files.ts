@@ -114,6 +114,8 @@ export type MessagePathCandidate = {
   // 画像以外のリンクの destination として現れた表記。本文のその位置をリンクにするための
   // 照合キーになる。
   linkRefs: string[];
+  // 行の指定を外すと `path` になる表記。実名で引けなかったときだけリンクにする。
+  lineRefs?: string[];
 };
 
 // 復号した file URL のパスは、裸のトークンと同じ分割にかけず全体を 1 件の候補にする。空白を含む
@@ -138,6 +140,10 @@ export function messagePathCandidates(text: string): MessagePathCandidate[] {
   // 空白に置き換えて、候補の抽出と同じ本文を行ごと使えるようにする。
   const imageRefs = new Map<string, string[]>();
   const linkRefs = new Map<string, string[]>();
+  const lineRefs = new Map<string, string[]>();
+  // 本文の表記とそのまま一致するものだけを照合キーにする。
+  const keyOf = (reading: string) =>
+    fileUrlCandidate(reading) ?? (trimToken(reading) === reading ? reading : null);
   const masked = source.replace(INLINE_CODE, (match) => " ".repeat(match.length));
   for (const match of masked.matchAll(MARKDOWN_LINK)) {
     const destination = match[1];
@@ -147,24 +153,28 @@ export function messagePathCandidates(text: string): MessagePathCandidate[] {
     // `\![x](a)` は画像ではなくリンク。`\[x](a)` は記法ごとエスケープされているので、
     // リンクにもしない。
     if (before === "\\" && !image) continue;
-    // 行の指定を除いて、本文の表記とそのまま一致するものだけを照合キーにする。
-    const { path: target } = splitLineSuffix(destination);
-    const key = fileUrlCandidate(target) ?? (trimToken(target) === target ? target : null);
-    if (key === null) continue;
-    addRef(image && before !== "\\" ? imageRefs : linkRefs, key, destination);
+    const drawsImage = image && before !== "\\";
+    const key = keyOf(destination);
+    if (key !== null) addRef(drawsImage ? imageRefs : linkRefs, key, destination);
+    const { path, line } = splitLineSuffix(destination);
+    const lineKey = line === null || drawsImage ? null : keyOf(path);
+    if (lineKey !== null) addRef(lineRefs, lineKey, destination);
   }
   const wholePaths: string[] = [];
+  const place = (reading: string) => {
+    if (fileUrlPath(reading) === null) return ` ${reading} `;
+    const path = fileUrlCandidate(reading);
+    if (path === null) return " ";
+    // 下の分割にかけず、出現順を保つために位置へ印だけを残す。先頭へまとめると、後ろの
+    // file URL が候補の枠（MAX_CANDIDATES）を先に使い、前にあるリンクと画像が落ちる。
+    wholePaths.push(path);
+    return ` ${WHOLE_PATH_MARK}${wholePaths.length - 1} `;
+  };
   const body = source
     .replace(INLINE_CODE, (_match, code: string) => ` ${code} `)
     .replace(MARKDOWN_LINK, (_match, destination: string) => {
-      const { path: target } = splitLineSuffix(destination);
-      if (fileUrlPath(target) === null) return ` ${target} `;
-      const path = fileUrlCandidate(target);
-      if (path === null) return " ";
-      // 下の分割にかけず、出現順を保つために位置へ印だけを残す。先頭へまとめると、後ろの
-      // file URL が候補の枠（MAX_CANDIDATES）を先に使い、前にあるリンクと画像が落ちる。
-      wholePaths.push(path);
-      return ` ${WHOLE_PATH_MARK}${wholePaths.length - 1} `;
+      const { path, line } = splitLineSuffix(destination);
+      return line === null ? place(destination) : place(destination) + place(path);
     })
     .replace(HARD_SEPARATORS, " ");
   const found: string[] = [];
@@ -177,13 +187,15 @@ export function messagePathCandidates(text: string): MessagePathCandidate[] {
   for (const path of found) {
     // テキストは、本文のリンクの destination として書かれたときだけ候補にする。裸のパスまで
     // 候補にすると、チップの枠（MAX_CANDIDATES）を食って後ろの画像が消える。
-    if (messageFileKindFromName(path) === null && !linkRefs.has(path)) continue;
+    const linked = linkRefs.has(path) || lineRefs.has(path);
+    if (messageFileKindFromName(path) === null && !linked) continue;
     if (candidates.has(path)) continue;
     if (candidates.size >= MAX_CANDIDATES) break;
     candidates.set(path, {
       path,
       imageRefs: imageRefs.get(path) ?? [],
       linkRefs: linkRefs.get(path) ?? [],
+      ...(lineRefs.has(path) ? { lineRefs: lineRefs.get(path) } : {}),
     });
   }
   return [...candidates.values()];
@@ -312,6 +324,12 @@ async function collectAgainstRoots(
   const byKey = new Map<string, MessageFile>();
   const links: ChatLink[] = [];
   const byHref = new Set<string>();
+  const addLink = (link: ChatLink) => {
+    if (byHref.has(link.href)) return;
+    byHref.add(link.href);
+    links.push(link);
+  };
+  const lineLinks: ChatLink[] = [];
   let outsideFile: string | undefined;
   for (const candidate of candidates) {
     let resolved: ResolvedFile | null = null;
@@ -338,17 +356,18 @@ async function collectAgainstRoots(
     // リンクにすると、本文の見た目がそのままで押せる範囲が変わってしまう。
     const linkKind = messageLinkKindFromName(resolved.name);
     if (linkKind !== null) {
-      for (const href of candidate.linkRefs) {
-        if (byHref.has(href)) continue;
-        byHref.add(href);
-        links.push({
-          href,
-          name: resolved.name,
-          version: resolved.version,
-          kind: linkKind,
-          root: resolved.root,
-          ...(rootLabel === undefined ? {} : { rootLabel }),
-        });
+      const link = (href: string): ChatLink => ({
+        href,
+        name: resolved.name,
+        version: resolved.version,
+        kind: linkKind,
+        root: resolved.root,
+        ...(rootLabel === undefined ? {} : { rootLabel }),
+      });
+      for (const href of candidate.linkRefs) addLink(link(href));
+      for (const href of candidate.lineRefs ?? []) {
+        const { line } = splitLineSuffix(href);
+        if (line !== null) lineLinks.push({ ...link(href), line });
       }
     }
     const kind = messageFileKindFromName(resolved.name);
@@ -377,6 +396,8 @@ async function collectAgainstRoots(
     byKey.set(key, file);
     files.push(file);
   }
+  // 実名で引けた表記が先。残った表記だけを、行を外した読みで結ぶ。
+  lineLinks.forEach(addLink);
   return outsideFile === undefined ? { files, links } : { files, links, outsideFile };
 }
 

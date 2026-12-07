@@ -31,6 +31,8 @@ export type ChatLink = {
   kind: ChatLinkKind;
   root: number;
   rootLabel?: string;
+  // 本文が指した行（1 始まり）。実名では引けず、行の指定を外して引いたときだけ持つ。
+  line?: number;
 };
 
 // ユーザーが送った添付 1 件。name は保存名。

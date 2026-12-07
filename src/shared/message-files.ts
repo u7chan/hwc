@@ -234,6 +234,7 @@ export function previewWarning(html: string): PreviewWarning | null {
 }
 
 // エージェントは行を `path:12` / `path:12:5` / `path#L12` で書く。範囲は先頭の行だけを採る。
+// ここは書き方を分けるだけで、実名の一部かどうかは実在を確かめる BFF が決める。
 const LINE_SUFFIX = /(?::(\d+)(?::\d+|-\d+)?|#L(\d+)(?:C\d+|-L?\d+)?)$/;
 
 export function splitLineSuffix(destination: string): { path: string; line: number | null } {
@@ -243,10 +244,6 @@ export function splitLineSuffix(destination: string): { path: string; line: numb
   const path = destination.slice(0, match.index);
   // 画像に行は無いので、行の指定とは読まない。
   if (attachmentContentTypeFromName(path) !== null) return { path: destination, line: null };
-  // 拡張子の無い名前では、`#L12` と file URL の `:12` は実名の一部でもあり得るので実名を採る。
-  // 平文の `:12` はパスの区切りとして割るため、実名ではリンクにならない。
-  const nameable = match[2] !== undefined || /^file:/i.test(destination);
-  if (nameable && isExtensionlessName(destination)) return { path: destination, line: null };
   return { path, line };
 }
 

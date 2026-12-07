@@ -1125,22 +1125,41 @@ test("links a path written with a line and keeps the notation as the key", async
 
   const message = (await attachMessageFiles(agentChat(text), root)).messages[0];
 
-  expect(message?.links?.map((link) => [link.href, link.kind, link.name, link.root])).toEqual([
-    [`${app}:741`, "text", "src/app.ts", 0],
-    [`file://${app}:5`, "text", "src/app.ts", 0],
-    ["src/app.ts#L3", "text", "src/app.ts", 0],
+  expect(message?.links?.map((link) => [link.href, link.name, link.root, link.line])).toEqual([
+    [`${app}:741`, "src/app.ts", 0, 741],
+    [`file://${app}:5`, "src/app.ts", 0, 5],
+    ["src/app.ts#L3", "src/app.ts", 0, 3],
   ]);
 });
 
-test("keeps linking extensionless names that look like they end in a line", async () => {
+test("prefers a real name over a line when both readings are possible", async () => {
   const stamped = await write("out/export-09:35:12", new TextEncoder().encode("done"));
-  await write("out/Makefile#L12", new TextEncoder().encode("all:"));
-  const text = `[a](file://${stamped}) [b](out/Makefile#L12)`;
+  await write("out/Makefile", new TextEncoder().encode("all:"));
+  await write("out/Makefile#L12", new TextEncoder().encode("notes"));
+  // 行の無い同じファイルを先に指しても、実名の読みが勝つ。
+  const text = `[a](out/Makefile) [b](out/Makefile#L12) [c](file://${stamped})`;
 
   const message = (await attachMessageFiles(agentChat(text), root)).messages[0];
 
-  expect(message?.links?.map((link) => [link.href, link.name])).toEqual([
-    [`file://${stamped}`, "out/export-09:35:12"],
-    ["out/Makefile#L12", "out/Makefile#L12"],
+  expect(message?.links?.map((link) => [link.href, link.name, link.line])).toEqual([
+    ["out/Makefile", "out/Makefile", undefined],
+    ["out/Makefile#L12", "out/Makefile#L12", undefined],
+    [`file://${stamped}`, "out/export-09:35:12", undefined],
   ]);
+});
+
+test("reads a line on an extensionless file when no file has the whole name", async () => {
+  const license = await write("LICENSE", new TextEncoder().encode("MIT"));
+  const text = `[a](LICENSE#L2) [b](file://${license}:2) [c](LICENSE:3) [d](file://${license}#L4)`;
+
+  const message = (await attachMessageFiles(agentChat(text), root)).messages[0];
+
+  expect(new Map(message?.links?.map((link) => [link.href, [link.name, link.line]]))).toEqual(
+    new Map([
+      ["LICENSE#L2", ["LICENSE", 2]],
+      [`file://${license}:2`, ["LICENSE", 2]],
+      ["LICENSE:3", ["LICENSE", 3]],
+      [`file://${license}#L4`, ["LICENSE", 4]],
+    ]),
+  );
 });
