@@ -141,6 +141,8 @@ export function messagePathCandidates(text: string): MessagePathCandidate[] {
   const imageRefs = new Map<string, string[]>();
   const linkRefs = new Map<string, string[]>();
   const lineRefs = new Map<string, string[]>();
+  // 行つきの destination の 2 つの読み。asWritten は実名として引くパス。
+  const lineReadings: { asWritten: string | null; stripped: string }[] = [];
   // 本文の表記とそのまま一致するものだけを照合キーにする。
   const keyOf = (reading: string) =>
     fileUrlCandidate(reading) ?? (trimToken(reading) === reading ? reading : null);
@@ -157,24 +159,25 @@ export function messagePathCandidates(text: string): MessagePathCandidate[] {
     const key = keyOf(destination);
     if (key !== null) addRef(drawsImage ? imageRefs : linkRefs, key, destination);
     const { path, line } = splitLineSuffix(destination);
-    const lineKey = line === null || drawsImage ? null : keyOf(path);
-    if (lineKey !== null) addRef(lineRefs, lineKey, destination);
+    const stripped = line === null || drawsImage ? null : keyOf(path);
+    if (stripped === null) continue;
+    addRef(lineRefs, stripped, destination);
+    // `Makefile:12` は裸のトークンだとスキームに読めるが、実名としては引ける。
+    const asWritten = key ?? (keyOf(`./${destination}`) === null ? null : destination);
+    if (asWritten !== null && key === null) addRef(linkRefs, asWritten, destination);
+    lineReadings.push({ asWritten, stripped });
   }
   const wholePaths: string[] = [];
-  const place = (reading: string) => {
-    if (fileUrlPath(reading) === null) return ` ${reading} `;
-    const path = fileUrlCandidate(reading);
-    if (path === null) return " ";
-    // 下の分割にかけず、出現順を保つために位置へ印だけを残す。先頭へまとめると、後ろの
-    // file URL が候補の枠（MAX_CANDIDATES）を先に使い、前にあるリンクと画像が落ちる。
-    wholePaths.push(path);
-    return ` ${WHOLE_PATH_MARK}${wholePaths.length - 1} `;
-  };
   const body = source
     .replace(INLINE_CODE, (_match, code: string) => ` ${code} `)
     .replace(MARKDOWN_LINK, (_match, destination: string) => {
-      const { path, line } = splitLineSuffix(destination);
-      return line === null ? place(destination) : place(destination) + place(path);
+      if (fileUrlPath(destination) === null) return ` ${destination} `;
+      const path = fileUrlCandidate(destination);
+      if (path === null) return " ";
+      // 下の分割にかけず、出現順を保つために位置へ印だけを残す。先頭へまとめると、後ろの
+      // file URL が候補の枠（MAX_CANDIDATES）を先に使い、前にあるリンクと画像が落ちる。
+      wholePaths.push(path);
+      return ` ${WHOLE_PATH_MARK}${wholePaths.length - 1} `;
     })
     .replace(HARD_SEPARATORS, " ");
   const found: string[] = [];
@@ -184,21 +187,10 @@ export function messagePathCandidates(text: string): MessagePathCandidate[] {
       : trimToken(token);
     if (path !== undefined && path !== null) found.push(path);
   }
-  // 行つきの表記を実名として読む候補は、行を外した読みと同じリンクを指す。枠を分けて数え、
-  // ほかのリンクと画像の枠を減らさない。
-  const used = { asWritten: 0, other: 0 };
-  for (const path of found) {
-    // テキストは、本文のリンクの destination として書かれたときだけ候補にする。裸のパスまで
-    // 候補にすると、チップの枠（MAX_CANDIDATES）を食って後ろの画像が消える。
-    const linked = linkRefs.has(path) || lineRefs.has(path);
-    if (messageFileKindFromName(path) === null && !linked) continue;
-    if (candidates.has(path)) continue;
-    const asWritten =
-      !lineRefs.has(path) &&
-      !imageRefs.has(path) &&
-      (linkRefs.get(path)?.every((href) => splitLineSuffix(href).line !== null) ?? false);
-    const slot = asWritten ? "asWritten" : "other";
-    if (used[slot] >= MAX_CANDIDATES) continue;
+  // 行の指定を読んで増える候補は別の枠で数え、読まなくても出るリンクと画像を押し出さない。
+  const used = { body: 0, asWritten: 0, stripped: 0 };
+  const take = (path: string, slot: keyof typeof used) => {
+    if (candidates.has(path) || used[slot] >= MAX_CANDIDATES) return;
     used[slot] += 1;
     candidates.set(path, {
       path,
@@ -206,6 +198,16 @@ export function messagePathCandidates(text: string): MessagePathCandidate[] {
       linkRefs: linkRefs.get(path) ?? [],
       ...(lineRefs.has(path) ? { lineRefs: lineRefs.get(path) } : {}),
     });
+  };
+  for (const path of found) {
+    // テキストは、本文のリンクの destination として書かれたときだけ候補にする。裸のパスまで
+    // 候補にすると、チップの枠（MAX_CANDIDATES）を食って後ろの画像が消える。
+    if (messageFileKindFromName(path) !== null || linkRefs.has(path)) take(path, "body");
+  }
+  // 実名は `:` で割る前の形で引く。
+  for (const { asWritten, stripped } of lineReadings) {
+    if (asWritten !== null) take(asWritten, "asWritten");
+    take(stripped, "stripped");
   }
   return [...candidates.values()];
 }

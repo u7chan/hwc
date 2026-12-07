@@ -1164,11 +1164,34 @@ test("reads a line on an extensionless file when no file has the whole name", as
   );
 });
 
-test("does not spend the shared candidate slots on reading a line notation as a name", () => {
-  const files = Array.from({ length: 10 }, (_, index) => `[d](svc${index}/Dockerfile#L2)`);
-  const lines = Array.from({ length: 19 }, (_, index) => `[l](LICENSE#L${index + 1})`);
+test("checks a name containing a colon before reading it as a line", async () => {
+  await write("Makefile", new TextEncoder().encode("all:"));
+  await write("Makefile:12", new TextEncoder().encode("notes"));
+  const text = "[a](./Makefile:12) [b](Makefile:12) [c](./Makefile:13)";
 
-  for (const refs of [files, lines]) {
+  const message = (await attachMessageFiles(agentChat(text), root)).messages[0];
+
+  expect(new Map(message?.links?.map((link) => [link.href, [link.name, link.line]]))).toEqual(
+    new Map([
+      ["./Makefile:12", ["Makefile:12", undefined]],
+      ["Makefile:12", ["Makefile:12", undefined]],
+      ["./Makefile:13", ["Makefile", 13]],
+    ]),
+  );
+});
+
+test("keeps every link that needs no line reading however many line links precede it", () => {
+  const forms = [
+    (index: number) => `[a](src/missing${index}.ts:12)`,
+    (index: number) => `[b](svc${index}/Dockerfile#L2)`,
+    (index: number) => `[c](./svc${index}/Makefile:2)`,
+    (index: number) => `[d](LICENSE#L${index + 1})`,
+  ];
+
+  for (const form of forms) {
+    const refs = Array.from({ length: 19 }, (_, index) => form(index));
     expect(paths(`${refs.join(" ")} [README](README.md)`)).toContain("README.md");
   }
+  const missing = Array.from({ length: 40 }, (_, index) => `[a](src/missing${index}.ts:12)`);
+  expect(paths(`${missing.join(" ")} [README](README.md)`)).toContain("README.md");
 });

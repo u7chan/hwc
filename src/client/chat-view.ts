@@ -29,6 +29,11 @@ export type MessageLinkSource = (
   checkoutPath?: string;
 };
 
+// アプリ内で行を開けるのはチェックアウトだけなので、外の行は種類によらず新しいタブに任せる。
+export function linkOpensNewTab(link: MessageLinkSource): boolean {
+  return link.kind === "text" || (link.line !== undefined && link.checkoutPath === undefined);
+}
+
 // 行番号は destination にしか無いことが多い。リンクにすると destination が隠れるので、
 // ラベルに書かれていなければ足す。
 export function linkLineLabel(line: number | undefined, label: string): string {

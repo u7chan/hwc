@@ -3,6 +3,7 @@ import { useContext, useLayoutEffect, useMemo, useRef, useState } from "preact/h
 import type { ChatFile } from "../server/chat/contract";
 import {
   linkLineLabel,
+  linkOpensNewTab,
   type MessageImageSource,
   type MessageLinkSource,
   type OpenLine,
@@ -424,6 +425,7 @@ function linkNode(node: MdLink, context: InlineContextValue) {
       </a>
     );
   }
+  const newTab = linkOpensNewTab(target);
   // チップと同じ行き先にする。修飾キー付きのクリックはブラウザに任せ、新しいタブでも開ける。
   const onClick = (event: MouseEvent) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
@@ -431,6 +433,8 @@ function linkNode(node: MdLink, context: InlineContextValue) {
     if (path !== undefined && line !== undefined && context.onOpenLine !== undefined) {
       event.preventDefault();
       context.onOpenLine({ path, line }, event.currentTarget as HTMLElement);
+    } else if (newTab) {
+      return;
     } else if (target.kind === "image" && context.onOpenImage !== undefined) {
       event.preventDefault();
       const alt = inlineText(node.children).trim();
@@ -440,7 +444,6 @@ function linkNode(node: MdLink, context: InlineContextValue) {
       context.onOpenPreview(target.file);
     }
   };
-  const newTab = target.kind === "text";
   return (
     <a
       href={target.url}
