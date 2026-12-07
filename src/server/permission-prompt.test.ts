@@ -868,3 +868,218 @@ test("a narrow wrapped agy prompt with moved cursor or missing status line stays
   setScreen(`${AGY_NARROW_SCREEN}done\ndone again\ndone more\n`);
   expect(await client.inspect(pane)).toBeNull();
 });
+
+function codexOptionsScreen(options: readonly string[]): string {
+  return [
+    "  Would you like to run the following command?",
+    "",
+    "  Environment: local",
+    "",
+    "  Reason: テスト用のチェックを再実行します。",
+    "",
+    "  $ export",
+    "  DEMO_MODE=1",
+    "  /opt/hwc-demo/bin/check.sh > '/tmp/demo-check.log' 2>&1",
+    '  exit "$?"',
+    "",
+    "",
+    ...options,
+    "",
+    "  Press enter to confirm or esc to cancel",
+    "",
+  ].join("\n");
+}
+
+const CODEX_TWO_OPTION_SCREEN = codexOptionsScreen([
+  "› 1. Yes, proceed (y)",
+  "  2. No, and tell Codex what to do differently (esc)",
+]);
+
+test("a two-option Codex prompt without a prefix rule is readable and answerable", async () => {
+  expect(parseCodexPermissionPrompt(CODEX_TWO_OPTION_SCREEN)).toMatchObject({
+    command:
+      "export DEMO_MODE=1 /opt/hwc-demo/bin/check.sh > '/tmp/demo-check.log' 2>&1 exit \"$?\"",
+    reason: "テスト用のチェックを再実行します。",
+  });
+
+  // 狭い端末幅で折り返された 2 択画面。
+  const narrowTwo = CODEX_NARROW_SCREEN.replace(
+    / {2}2\. Yes, and don't ask again for[\s\S]*? {2}3\. No, and tell Codex what to do\n {5}differently \(esc\)/,
+    "  2. No, and tell Codex what to do\n     differently (esc)",
+  );
+  expect(parseCodexPermissionPrompt(narrowTwo)).toMatchObject({
+    command: CODEX_PERMISSION_COMMAND,
+    reason: "架空の PR を作成して、 通知の表示を確認します。",
+  });
+
+  const { client, keys, setScreen } = setup(
+    {
+      sendKeys: async (options) => {
+        keys.push([...options.keys]);
+        setScreen(CODEX_PERMISSION_CLEARED);
+      },
+    },
+    CODEX_TWO_OPTION_SCREEN,
+  );
+  const prompt = await promptOf(client, codexPane);
+  expect(await client.answer(codexPane, prompt.id, "approve")).toBe("done");
+  expect(keys).toEqual([["enter"]]);
+});
+
+test("a two-option Codex prompt keeps the submitted record on cursor move or partial render", async () => {
+  const { client, keys, setScreen } = setup(
+    {
+      sendKeys: async (options) => {
+        keys.push([...options.keys]);
+        throw new Error("unknown outcome");
+      },
+    },
+    CODEX_TWO_OPTION_SCREEN,
+  );
+  const prompt = await promptOf(client, codexPane);
+  expect(await client.answer(codexPane, prompt.id, "approve")).toBe("send_failed");
+
+  // 2 番（拒否）へカーソルを動かした画面、およびフッター欠けの部分描画。
+  const onDeny = CODEX_TWO_OPTION_SCREEN.replace(
+    "› 1. Yes, proceed (y)",
+    "  1. Yes, proceed (y)",
+  ).replace(
+    "  2. No, and tell Codex what to do differently (esc)",
+    "› 2. No, and tell Codex what to do differently (esc)",
+  );
+  expect(parseCodexPermissionPrompt(onDeny)).toBeNull();
+  setScreen(onDeny);
+  expect(await client.inspect(codexPane)).toEqual({ kind: "terminal" });
+
+  const partialDeny = onDeny.replace("\n  Press enter to confirm or esc to cancel\n", "\n");
+  setScreen(partialDeny);
+  expect(await client.inspect(codexPane)).toEqual({ kind: "terminal" });
+
+  const truncatedDeny = CODEX_TWO_OPTION_SCREEN.replace(
+    / {2}2\. No, and tell Codex what to do differently \(esc\)[\s\S]*$/,
+    "  2. No, and tell Codex",
+  );
+  setScreen(truncatedDeny);
+  expect(await client.inspect(codexPane)).toEqual({ kind: "terminal" });
+
+  setScreen(CODEX_TWO_OPTION_SCREEN);
+  expect(await client.inspect(codexPane)).toMatchObject({ id: prompt.id, submitted: true });
+  expect(await client.answer(codexPane, prompt.id, "approve")).toBe("changed");
+  expect(keys).toEqual([["enter"]]);
+
+  // 回答済みの 2 択メニューがスクロールバックに残っていても承認待ちにしない。
+  setScreen(`${CODEX_TWO_OPTION_SCREEN}✔ You approved codex\n`);
+  expect(await client.inspect(codexPane)).toBeNull();
+});
+
+test("Codex prompts with known session, permission, and continue options are readable", async () => {
+  const sessionPrompt = codexOptionsScreen([
+    "› 1. Yes, proceed (y)",
+    "  2. Yes, and don't ask again for this command in this session (a)",
+    "  3. No, and tell Codex what to do differently (esc)",
+  ]);
+  expect(parseCodexPermissionPrompt(sessionPrompt)).not.toBeNull();
+
+  const sessionWrapped = codexOptionsScreen([
+    "› 1. Yes, proceed (y)",
+    "  2. Yes, and don't ask again for",
+    "     this command in this session",
+    "  3. No, and tell Codex what to do differently (esc)",
+  ]);
+  expect(parseCodexPermissionPrompt(sessionWrapped)).not.toBeNull();
+
+  const permissionsPrompt = codexOptionsScreen([
+    "› 1. Yes, proceed (y)",
+    "  2. Yes, and allow these permissions for this session (a)",
+    "  3. No, and tell Codex what to do differently (esc)",
+  ]);
+  expect(parseCodexPermissionPrompt(permissionsPrompt)).not.toBeNull();
+
+  const fourOptionPrompt = codexOptionsScreen([
+    "› 1. Yes, proceed (y)",
+    "  2. Yes, and don't ask again for commands that start with",
+    "     `/opt/hwc-demo/bin/check.sh` (p)",
+    "  3. No, continue without running it (n)",
+    "  4. No, and tell Codex what to do differently (esc)",
+  ]);
+  expect(parseCodexPermissionPrompt(fourOptionPrompt)).not.toBeNull();
+
+  const fiveOptionPrompt = codexOptionsScreen([
+    "› 1. Yes, proceed (y)",
+    "  2. Yes, and don't ask again for this command in this session (a)",
+    "  3. Yes, and don't ask again for commands that start with `/opt/hwc-demo/bin/check.sh` (p)",
+    "  4. No, continue without running it (n)",
+    "  5. No, and tell Codex what to do differently (esc)",
+  ]);
+  expect(parseCodexPermissionPrompt(fiveOptionPrompt)).not.toBeNull();
+
+  // セッション許可へカーソルを動かし、後続選択肢とフッターが欠けた部分描画でも記録を残す。
+  const { client, setScreen } = setup(
+    {
+      sendKeys: async () => {
+        throw new Error("unknown outcome");
+      },
+    },
+    sessionPrompt,
+  );
+  const prompt = await promptOf(client, codexPane);
+  expect(await client.answer(codexPane, prompt.id, "approve")).toBe("send_failed");
+  setScreen(
+    codexOptionsScreen([
+      "  1. Yes, proceed (y)",
+      "› 2. Yes, and don't ask again for",
+      "     this command in this session (a)",
+    ]).replace("\n  Press enter to confirm or esc to cancel\n", "\n"),
+  );
+  expect(await client.inspect(codexPane)).toEqual({ kind: "terminal" });
+  setScreen(sessionPrompt);
+  expect(await client.inspect(codexPane)).toMatchObject({ id: prompt.id, submitted: true });
+});
+
+test("unknown middle options, numbering gaps, and injected two-option menus are rejected", () => {
+  // ネットワーク許可などコマンド承認以外の中間選択肢は読まない。
+  expect(
+    parseCodexPermissionPrompt(
+      codexOptionsScreen([
+        "› 1. Yes, proceed (y)",
+        "  2. Yes, and allow this host in the future (a)",
+        "  3. No, and tell Codex what to do differently (esc)",
+      ]),
+    ),
+  ).toBeNull();
+
+  // 番号が飛んでいる壊れた画面（3 番が欠けている）。
+  expect(
+    parseCodexPermissionPrompt(
+      codexOptionsScreen([
+        "› 1. Yes, proceed (y)",
+        "  2. Yes, and don't ask again for this command in this session (a)",
+        "  4. No, and tell Codex what to do differently (esc)",
+      ]),
+    ),
+  ).toBeNull();
+
+  // 2 択の 1 番と 2 番の間にゴミ行が挟まっている。
+  expect(
+    parseCodexPermissionPrompt(
+      codexOptionsScreen([
+        "› 1. Yes, proceed (y)",
+        "  EOF",
+        "  2. No, and tell Codex what to do differently (esc)",
+      ]),
+    ),
+  ).toBeNull();
+
+  // heredoc 内に 1 番の偽メニューがあり、実メニューは 2 番が選択中。
+  const injectedTwo = [
+    "  Would you like to run the following command?",
+    "  Environment: local",
+    "  $ cat <<'EOF'",
+    "› 1. Yes, proceed (y)",
+    "  EOF",
+    "  1. Yes, proceed (y)",
+    "› 2. No, and tell Codex what to do differently (esc)",
+    "  Press enter to confirm or esc to cancel",
+  ].join("\n");
+  expect(parseCodexPermissionPrompt(injectedTwo)).toBeNull();
+});
