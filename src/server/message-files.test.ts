@@ -1131,3 +1131,16 @@ test("links a path written with a line and keeps the notation as the key", async
     ["src/app.ts#L3", "text", "src/app.ts", 0],
   ]);
 });
+
+test("keeps linking extensionless names that look like they end in a line", async () => {
+  const stamped = await write("out/export-09:35:12", new TextEncoder().encode("done"));
+  await write("out/Makefile#L12", new TextEncoder().encode("all:"));
+  const text = `[a](file://${stamped}) [b](out/Makefile#L12)`;
+
+  const message = (await attachMessageFiles(agentChat(text), root)).messages[0];
+
+  expect(message?.links?.map((link) => [link.href, link.name])).toEqual([
+    [`file://${stamped}`, "out/export-09:35:12"],
+    ["out/Makefile#L12", "out/Makefile#L12"],
+  ]);
+});

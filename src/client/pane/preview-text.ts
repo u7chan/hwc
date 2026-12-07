@@ -138,24 +138,27 @@ export function previewSlice(
 ): { bytes: Uint8Array; firstLine: number } {
   const head = { bytes: bytes.subarray(0, limit), firstLine: 1 };
   if (line === null) return head;
+  // 行の数え方を表示（normalizePreviewText）と揃える。単独の CR も改行。
+  const text = bytes.map((byte, index) => (byte === 13 && bytes[index + 1] !== 10 ? 10 : byte));
   let target = 0;
   for (let current = 1; current < line; current += 1) {
-    const end = bytes.indexOf(10, target);
+    const end = text.indexOf(10, target);
     if (end === -1) return head;
     target = end + 1;
   }
-  const end = bytes.indexOf(10, target);
-  if (target >= bytes.length || (end === -1 ? bytes.length : end) <= limit) return head;
+  const end = text.indexOf(10, target);
+  const inHead = target < limit && (end === -1 ? text.length : end) <= limit;
+  if (target >= text.length || inHead) return head;
   let start = target;
   let firstLine = line;
   while (start > 0) {
     // lastIndexOf の負の位置は末尾から数えるので、先頭の 2 バイトは分けて扱う。
-    const previous = start < 2 ? 0 : bytes.lastIndexOf(10, start - 2) + 1;
+    const previous = start < 2 ? 0 : text.lastIndexOf(10, start - 2) + 1;
     if (target - previous > limit / 2) break;
     start = previous;
     firstLine -= 1;
   }
-  return { bytes: bytes.subarray(start, start + limit), firstLine };
+  return { bytes: text.subarray(start, start + limit), firstLine };
 }
 
 // 末尾の改行は最後の行を終えるだけなので、行番号を増やさない。

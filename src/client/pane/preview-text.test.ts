@@ -165,3 +165,17 @@ test("falls back to plain text for unknown files and the token budget", () => {
   expect(previewTokens("1;".repeat(PREVIEW_HIGHLIGHT_MAX_TOKENS), "a.ts")).toBeNull();
   expect(previewTokens("1;".repeat(10), "a.ts")).not.toBeNull();
 });
+
+test("counts a lone CR as a line break, as the view does", () => {
+  const bytes = new TextEncoder().encode("L01\rL02\r\nL03\nL04\nL05\nL06\nL07\nL08");
+  const slice = previewSlice(bytes, 7, 12);
+
+  expect(normalizePreviewText(new TextDecoder().decode(slice.bytes))).toBe("L06\nL07\nL08");
+  expect(slice.firstLine).toBe(6);
+});
+
+test("cuts around an empty line that starts exactly at the limit", () => {
+  const bytes = new TextEncoder().encode("L01\nL02\nL03\n\nL05");
+
+  expect(previewSlice(bytes, 4, 12).firstLine).toBeGreaterThan(1);
+});
