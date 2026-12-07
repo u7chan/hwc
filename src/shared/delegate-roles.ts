@@ -1,0 +1,157 @@
+import { type AgentModel, isAgentEffort, isAgentModel } from "./agents";
+import { characterCount } from "./templates";
+
+// MCP の launch_agent が起動する構成を、名前付きで持つ（docs/adr/mcp-server.md）。BFF が正で、
+// 設定画面が一覧を丸ごと置き換える。起動できるのは、子が delegate_reply を返せる Claude と Pi だけ。
+export type RoleProvider = "claude" | "pi";
+
+export const ROLE_PROVIDERS: readonly RoleProvider[] = ["claude", "pi"];
+
+// model が null なら、起動のたびにエージェント画面の既定を読む。値を写すと、既定を変えても
+// ロールに届かない。effort はモデルの候補に依存するので、model が null の間は必ず null にする。
+// hint と prompt は空文字で「無し」を表す。
+export type DelegateRole = {
+  name: string;
+  hint: string;
+  provider: RoleProvider;
+  model: AgentModel | null;
+  effort: string | null;
+  prompt: string;
+};
+
+// 消せず、名前も変えられない。並びは常にこの順で先頭に置く。
+export const PRESET_ROLE_NAMES = ["実装", "レビュー"] as const;
+
+export const MAX_ROLES = 20;
+export const MAX_ROLE_NAME_LENGTH = 20;
+export const MAX_ROLE_HINT_LENGTH = 300;
+export const MAX_ROLE_PROMPT_LENGTH = 4000;
+
+// 名前が「〜して」と続く言葉（実装・レビュー・調査）のときに文として読める。定型はここに 1 つだけ持ち、
+// 設定では変えない。
+export function hintFromName(name: string): string {
+  return `${name}を別のエージェントに任せるとき。例: 別ペインで${name}して、別AIで${name}して、別エージェントで${name}して、別で${name}して`;
+}
+
+export function isPresetRole(name: string): boolean {
+  return (PRESET_ROLE_NAMES as readonly string[]).includes(name);
+}
+
+// 「初期値に戻す」の行き先。保存はせず、コードから毎回作る。
+export function presetRole(name: (typeof PRESET_ROLE_NAMES)[number]): DelegateRole {
+  return {
+    name,
+    hint: hintFromName(name),
+    provider: "claude",
+    model: null,
+    effort: null,
+    prompt: "",
+  };
+}
+
+export function presetRoles(): DelegateRole[] {
+  return PRESET_ROLE_NAMES.map(presetRole);
+}
+
+// 本文に改行とタブは許す。それ以外の制御文字は、画面に見えないまま指示に混ざる。
+function hasControlChars(text: string): boolean {
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code === 0x09 || code === 0x0a) continue;
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
+// 名前は launch_agent の role にそのまま渡る値なので 1 行に畳む。
+export function collapseRoleName(name: string): string {
+  return name.trim().replace(/\s+/g, " ");
+}
+
+function normalizeName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const name = collapseRoleName(value);
+  if (name === "" || characterCount(name) > MAX_ROLE_NAME_LENGTH) return null;
+  return name;
+}
+
+function normalizeText(value: unknown, max: number): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.replace(/\r\n/g, "\n").trim();
+  if (characterCount(text) > max || hasControlChars(text)) return null;
+  return text;
+}
+
+function isRoleProvider(value: unknown): value is RoleProvider {
+  return (ROLE_PROVIDERS as readonly unknown[]).includes(value);
+}
+
+export function normalizeRole(value: unknown): DelegateRole | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const raw = value as Record<string, unknown>;
+  const name = normalizeName(raw.name);
+  const hint = normalizeText(raw.hint, MAX_ROLE_HINT_LENGTH);
+  const prompt = normalizeText(raw.prompt, MAX_ROLE_PROMPT_LENGTH);
+  if (name === null || hint === null || prompt === null || !isRoleProvider(raw.provider)) {
+    return null;
+  }
+  if (raw.model === null) {
+    if (raw.effort !== null) return null;
+    return { name, hint, provider: raw.provider, model: null, effort: null, prompt };
+  }
+  if (!isAgentModel(raw.model)) return null;
+  if (raw.effort !== null && !isAgentEffort(raw.effort)) return null;
+  const model = { provider: raw.model.provider, id: raw.model.id };
+  return { name, hint, provider: raw.provider, model, effort: raw.effort, prompt };
+}
+
+// 初期のロールを先頭に、残りを受け取った順に並べる。
+function orderRoles(roles: DelegateRole[]): DelegateRole[] {
+  const presets = PRESET_ROLE_NAMES.map(
+    (name) => roles.find((role) => role.name === name) ?? presetRole(name),
+  );
+  return [...presets, ...roles.filter((role) => !isPresetRole(role.name))];
+}
+
+// 画面からの保存。1 件でも壊れていたら全体を拒む。初期のロールが欠けた一覧は、削除の要求として断る。
+export function parseRoles(value: unknown): DelegateRole[] | null {
+  if (!Array.isArray(value) || value.length > MAX_ROLES) return null;
+  const roles: DelegateRole[] = [];
+  const names = new Set<string>();
+  for (const item of value) {
+    const role = normalizeRole(item);
+    if (role === null || names.has(role.name)) return null;
+    names.add(role.name);
+    roles.push(role);
+  }
+  if (!PRESET_ROLE_NAMES.every((name) => names.has(name))) return null;
+  return orderRoles(roles);
+}
+
+// 状態ディレクトリのファイルは手で書き換えられ得る。読めない行だけを捨て、欠けた初期のロールは
+// 初期値で補う。
+export function parseStoredRoles(value: unknown): DelegateRole[] {
+  if (!Array.isArray(value)) return presetRoles();
+  const roles: DelegateRole[] = [];
+  const names = new Set<string>();
+  for (const item of value) {
+    const role = normalizeRole(item);
+    if (role === null || names.has(role.name)) continue;
+    names.add(role.name);
+    roles.push(role);
+  }
+  return orderRoles(roles).slice(0, MAX_ROLES);
+}
+
+// 中身が初期値と同じ間は「初期値に戻す」を押せない。
+export function isPresetUnchanged(role: DelegateRole): boolean {
+  if (!isPresetRole(role.name)) return false;
+  const preset = presetRole(role.name as (typeof PRESET_ROLE_NAMES)[number]);
+  return (
+    role.hint === preset.hint &&
+    role.provider === preset.provider &&
+    role.model === null &&
+    role.effort === null &&
+    role.prompt === preset.prompt
+  );
+}

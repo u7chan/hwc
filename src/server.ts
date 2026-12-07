@@ -34,6 +34,8 @@ import {
 import { createRestartSettingsFile, createRestartSettingsStore } from "./server/restart";
 import { createTemplatesFile, createTemplatesStore } from "./server/templates";
 import { createLaunchDefaultsFile, createLaunchDefaultsStore } from "./server/launch-defaults";
+import { createDelegateRolesFile, createDelegateRolesStore } from "./server/delegate-roles";
+import { ensureRolePromptFile } from "./server/role-prompt-file";
 import { createUsageProvidersFile, createUsageProvidersStore } from "./server/usage-providers";
 import { createMcpSettingsFile, createMcpSettingsStore } from "./server/mcp-settings";
 import { createAgentInstallReader } from "./server/agent-installs";
@@ -95,6 +97,7 @@ const discordSender = createDiscordSender({
 const restartSettings = createRestartSettingsStore(createRestartSettingsFile(stateRoot));
 const templates = createTemplatesStore(createTemplatesFile(stateRoot));
 const launchDefaults = createLaunchDefaultsStore(createLaunchDefaultsFile(stateRoot));
+const delegateRoles = createDelegateRolesStore(createDelegateRolesFile(stateRoot));
 
 // 通知は状態の publish を購読する。startStateSync より先に張り、購読後の最初の publish を
 // 「送らない基準」として受け取る。
@@ -156,6 +159,8 @@ const app = createApp({
   restartSettings,
   templates,
   launchDefaults,
+  delegateRoles,
+  rolePromptFile: (prompt) => ensureRolePromptFile(stateRoot, prompt),
   usageProviders,
   mcpSettings,
   usage,

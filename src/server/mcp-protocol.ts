@@ -1,6 +1,7 @@
 import type { McpTools } from "../shared/mcp";
 import type { DelegateOutcome } from "./mcp-delegate";
 import type { LaunchOutcome } from "./mcp-launch";
+import type { RoleCatalog } from "./mcp-roles";
 
 // 受け付ける版。実装する initialize・ping・tools/list はどの版でも同じなので、要求された版をそのまま返す。
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"] as const;
@@ -59,17 +60,31 @@ export const MCP_TOOLS: readonly McpTool[] = [
   {
     name: "launch_agent",
     description: [
-      "自分と同じワークスペースに新しいタブを作り、呼び出し元と同じエージェント（Claude または Pi）を起動する（launch a new agent of the same kind in a new tab）。",
+      "自分と同じワークスペースに新しいタブを作り、ロールの設定でエージェント（Claude または Pi）を起動する（launch a new agent in a new tab with a role）。",
+      "role には、list_roles が返したロールの名前をそのまま指定する。依頼に合うロールが無ければ role を省く。省いたときと無い名前のときは、呼び出し元と同じエージェントを設定画面の既定で起動し、戻り値の note でそう伝える。note があれば、ユーザーに伝える。",
       "戻り値の target が、起動したエージェントのペイン ID。依頼は、その ID を target に指定して delegate で送る。",
-      "モデルと effort は、設定画面の起動既定が使われる。指定できない。",
+      "モデルと effort は、ロールまたは設定画面の既定が使われる。指定できない。",
       "起動が終わるまで待つので、数十秒かかることがある。",
     ].join("\n"),
     inputSchema: {
       type: "object",
       properties: {
-        name: { type: "string", description: "タブの表示名。省略すると名前を付けない" },
+        role: {
+          type: "string",
+          description: "list_roles が返したロールの名前。合うロールが無ければ省略する",
+        },
+        name: { type: "string", description: "タブの表示名。省略するとロール名を付ける" },
       },
     },
+  },
+  {
+    name: "list_roles",
+    description: [
+      "launch_agent で使える委譲ロールの名前と使いどころを返す（list the roles launch_agent can use）。",
+      "別のエージェントを起動して任せる前に呼び、依頼に合うロールを使いどころから選ぶ。",
+      "呼んだ時点の設定が返る。前に見た一覧は古いことがあるので、起動の前に呼び直す。",
+    ].join("\n"),
+    inputSchema: { type: "object", properties: {} },
   },
 ];
 
@@ -84,12 +99,16 @@ export type McpContext = {
   delegate: (caller: string | null, args: unknown) => Promise<DelegateOutcome>;
   delegateReply: (caller: string | null, args: unknown) => Promise<DelegateOutcome>;
   launchAgent: (caller: string | null, args: unknown) => Promise<LaunchOutcome>;
+  listRoles: (caller: string | null, args: unknown) => Promise<RoleCatalog>;
 };
 
-type ToolOutcome = DelegateOutcome | LaunchOutcome;
+type ToolOutcome = DelegateOutcome | LaunchOutcome | RoleCatalog;
 
-const failed = (outcome: ToolOutcome): boolean =>
-  "sent" in outcome ? !outcome.sent : !outcome.launched;
+const failed = (outcome: ToolOutcome): boolean => {
+  if ("sent" in outcome) return !outcome.sent;
+  if ("launched" in outcome) return !outcome.launched;
+  return false;
+};
 
 // 失敗も、モデルが読んで直せるよう、JSON-RPC のエラーでなくツールの結果として返す。
 function toolResult(outcome: ToolOutcome) {
@@ -163,6 +182,7 @@ export async function handleMcpMessage(
           ["delegate", context.delegate],
           ["delegate_reply", context.delegateReply],
           ["launch_agent", context.launchAgent],
+          ["list_roles", context.listRoles],
         ],
       );
       const run = typeof call.name === "string" ? tools.get(call.name) : undefined;

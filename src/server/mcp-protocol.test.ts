@@ -10,7 +10,14 @@ const sentOutcome: DelegateOutcome = {
   status: "idle",
 };
 
-const launchedOutcome: LaunchOutcome = { launched: true, target: "w1:p3", agent: "claude" };
+const launchedOutcome: LaunchOutcome = {
+  launched: true,
+  target: "w1:p3",
+  agent: "claude",
+  role: "レビュー",
+};
+
+const catalog = { roles: [{ name: "実装", hint: "" }], fallback: "role を省く" };
 
 // ツールの中身は mcp-delegate.test.ts と mcp-launch.test.ts が見る。ここでは、呼び出し元と引数が渡ることだけを見る。
 function handleMcpMessage(message: unknown, context: Partial<McpContext> = {}) {
@@ -19,6 +26,7 @@ function handleMcpMessage(message: unknown, context: Partial<McpContext> = {}) {
     delegate: async () => sentOutcome,
     delegateReply: async () => sentOutcome,
     launchAgent: async () => launchedOutcome,
+    listRoles: async () => catalog,
     ...context,
   });
 }
@@ -59,7 +67,7 @@ test("the reply carries the id of the request, whether it is a number or a strin
   expect(await handleMcpMessage(request("ping", undefined, "abc"))).toMatchObject({ id: "abc" });
 });
 
-test("tools/list offers delegate, delegate_reply and launch_agent, each with the arguments it needs", async () => {
+test("tools/list offers delegate, delegate_reply, launch_agent and list_roles, each with the arguments it needs", async () => {
   const response = await handleMcpMessage(request("tools/list"));
 
   expect(response).toMatchObject({
@@ -80,13 +88,17 @@ test("tools/list offers delegate, delegate_reply and launch_agent, each with the
             properties: { status: { enum: ["completed", "blocked"] } },
           },
         },
-        { name: "launch_agent", inputSchema: { properties: { name: { type: "string" } } } },
+        {
+          name: "launch_agent",
+          inputSchema: { properties: { role: { type: "string" }, name: { type: "string" } } },
+        },
+        { name: "list_roles", inputSchema: { properties: {} } },
       ],
     },
   });
 });
 
-test("launch_agent asks for nothing, and takes no model or effort", async () => {
+test("launch_agent requires nothing, and takes a role but no model or effort", async () => {
   const response = await handleMcpMessage(request("tools/list"));
   const launch = (
     response as {
@@ -95,7 +107,7 @@ test("launch_agent asks for nothing, and takes no model or effort", async () => 
   ).result.tools.find((tool) => tool.name === "launch_agent")!;
 
   expect(launch.inputSchema.required).toBeUndefined();
-  expect(Object.keys(launch.inputSchema.properties as object)).toEqual(["name"]);
+  expect(Object.keys(launch.inputSchema.properties as object)).toEqual(["role", "name"]);
 });
 
 test("tools/call delegate hands the caller and the arguments to the delegation", async () => {
@@ -234,5 +246,15 @@ test.each(
     jsonrpc: "2.0",
     id: null,
     error: { code: -32600, message: "invalid request" },
+  });
+});
+
+test("tools/call list_roles returns the roles as they are now, as a result and not an error", async () => {
+  const response = await handleMcpMessage(request("tools/call", { name: "list_roles" }));
+
+  expect(response).toEqual({
+    jsonrpc: "2.0",
+    id: 1,
+    result: { content: [{ type: "text", text: JSON.stringify(catalog) }] },
   });
 });

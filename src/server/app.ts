@@ -12,6 +12,7 @@ import { createPanesHandlers } from "./routes/panes";
 import { createRestartHandlers } from "./routes/restart";
 import { createTemplatesHandlers } from "./routes/templates";
 import { createLaunchDefaultsHandlers } from "./routes/launch-defaults";
+import { createDelegateRolesHandlers } from "./routes/delegate-roles";
 import { createMcpHandlers } from "./routes/mcp";
 import { createMcpEndpointHandlers } from "./routes/mcp-endpoint";
 import { createUsageProvidersHandlers } from "./routes/usage-providers";
@@ -44,6 +45,7 @@ export function createApp(options: CreateAppOptions) {
   const restartHandlers = createRestartHandlers(ctx);
   const templatesHandlers = createTemplatesHandlers(ctx);
   const launchDefaultsHandlers = createLaunchDefaultsHandlers(ctx);
+  const delegateRolesHandlers = createDelegateRolesHandlers(ctx);
   const usageProvidersHandlers = createUsageProvidersHandlers(ctx);
   const mcpHandlers = createMcpHandlers(ctx);
   const mcpEndpointHandlers = createMcpEndpointHandlers(ctx);
@@ -78,6 +80,8 @@ export function createApp(options: CreateAppOptions) {
       .post("/api/notifications/discord/test", requireJson, notificationsHandlers.testDiscord)
       .get("/api/launch-defaults", launchDefaultsHandlers.get)
       .put("/api/launch-defaults", requireJson, launchDefaultsHandlers.put)
+      .get("/api/delegate-roles", delegateRolesHandlers.get)
+      .put("/api/delegate-roles", requireJson, delegateRolesHandlers.put)
       .put("/api/usage-providers", requireJson, usageProvidersHandlers.put)
       .put("/api/mcp", requireJson, mcpHandlers.put)
       .get("/api/mcp/tools", mcpHandlers.tools)
