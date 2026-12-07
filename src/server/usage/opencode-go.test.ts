@@ -300,8 +300,7 @@ test("a service keeps the last value on 401, a redirect, 500 and a connection er
   });
   const refresh = async () => {
     tick += 16 * 60_000;
-    service.refresh("auto");
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await service.refresh("auto");
     return service.get().map((entry) => [entry.failed, entry.reading?.fiveHour]);
   };
   const reading = {
