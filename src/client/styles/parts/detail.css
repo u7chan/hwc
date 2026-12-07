@@ -558,6 +558,7 @@ a.hwc-pane-head-repo:focus-visible {
 
 .hwc-pane-id-copy:active {
   background: var(--color-raised);
+  color: var(--color-text);
   transform: scale(0.9);
 }
 
