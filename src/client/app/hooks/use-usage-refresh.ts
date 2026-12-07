@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { UsageRefreshMode } from "../../../shared/usage";
 import { requestUsageRefresh } from "../../requests/settings";
 
@@ -14,11 +14,16 @@ export function useUsageRefresh(live: boolean): {
   refresh: (mode: UsageRefreshMode) => Promise<void>;
 } {
   const [refreshing, setRefreshing] = useState(false);
+  const active = useRef(0);
 
   const refresh = async (mode: UsageRefreshMode) => {
+    // 同じ tick の連打は aria-disabled の再描画より先に届く。手動だけを先に弾く。
+    if (mode === "manual" && active.current > 0) return;
+    active.current += 1;
     setRefreshing(true);
     await Promise.all([requestUsageRefresh(mode), wait(MIN_REFRESHING_MS)]);
-    setRefreshing(false);
+    active.current -= 1;
+    if (active.current === 0) setRefreshing(false);
   };
 
   useEffect(() => {

@@ -246,12 +246,16 @@ export function UsageFooter(props: {
   return (
     <div class="hwc-usage-foot">
       <span class="hwc-usage-fetched">{fetchedText(oldestFetch(props.providers), props.now)}</span>
+      <span class="hwc-visually-hidden" role="status">
+        {props.refreshing ? "利用枠を更新中" : ""}
+      </span>
       <button
         type="button"
         class="hwc-usage-refresh"
-        disabled={props.refreshing}
-        aria-busy={props.refreshing ? "true" : undefined}
-        onClick={props.onRefresh}
+        aria-disabled={props.refreshing ? "true" : undefined}
+        onClick={() => {
+          if (!props.refreshing) props.onRefresh();
+        }}
       >
         {props.refreshing ? <Spinner size={14} /> : null}
         {props.refreshing ? "更新中…" : "更新"}

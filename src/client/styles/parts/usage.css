@@ -355,14 +355,12 @@
   transition: background-color var(--duration-hover) ease;
 }
 
-.hwc-usage-refresh:hover:not(:disabled) {
+.hwc-usage-refresh:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--color-raised);
 }
 
-.hwc-usage-refresh:disabled {
-  color: var(--color-secondary);
+.hwc-usage-refresh[aria-disabled="true"] {
   cursor: default;
-  opacity: 0.55;
 }
 
 .hwc-usage-panel .hwc-usage-foot {
