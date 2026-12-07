@@ -219,8 +219,9 @@
 }
 
 /* 操作できない間は、つまみを含めた全体を淡くする。面だけが明るいままだと、
-   選び直せるように見える。 */
-.hwc-segmented:has(.hwc-segment:disabled) {
+   選び直せるように見える。一部の列だけが選べないときは、その列だけを淡くする。 */
+.hwc-segmented:not(:has(.hwc-segment:enabled)),
+.hwc-segmented:has(.hwc-segment:enabled) .hwc-segment:disabled {
   opacity: 0.45;
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { LaunchDefaults } from "../../shared/launch-defaults";
 import {
+  fetchDelegateRoles,
   fetchNotifications,
   fetchRestartSettings,
   fetchTemplates,
@@ -11,6 +12,7 @@ export type SettingsSummary = {
   templates: number | null;
   notifications: boolean | null;
   restart: boolean | null;
+  delegateRoles: number | null;
   launchDefaults: LaunchDefaults | null;
 };
 
@@ -18,6 +20,7 @@ const LOADING: SettingsSummary = {
   templates: null,
   notifications: null,
   restart: null,
+  delegateRoles: null,
   launchDefaults: null,
 };
 
@@ -47,6 +50,9 @@ export function useSettingsSummary(refreshKey: number): SettingsSummary {
       () => apply({ restart: null }),
     );
     void readLaunchDefaults(signal).then((launchDefaults) => apply({ launchDefaults }));
+    void fetchDelegateRoles(signal).then((roles) =>
+      apply({ delegateRoles: roles === null ? null : roles.length }),
+    );
 
     return () => controller.abort();
   }, [refreshKey]);

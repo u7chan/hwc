@@ -1,31 +1,132 @@
-import { AGENT_LABELS, type ModelLabels, modelLabel } from "../shared/agents";
-import type { DelegateRole } from "../shared/delegate-roles";
-import type { LaunchDefaults } from "../shared/launch-defaults";
+import {
+  AGENT_LABELS,
+  type AgentInstalls,
+  type AgentModel,
+  type ModelLabels,
+  modelLabel,
+} from "../shared/agents";
+import {
+  collapseRoleName,
+  type DelegateRole,
+  MAX_ROLE_NAME_LENGTH,
+  ROLE_PROVIDERS,
+  type RoleProvider,
+} from "../shared/delegate-roles";
+import type { LaunchDefault, LaunchDefaults } from "../shared/launch-defaults";
+import { characterCount } from "../shared/templates";
+import { chooseEffort, type EffortCandidates, isAgentInstalled, sameModel } from "./launch-choice";
 
-// 一覧の 2 行目。モデルが既定のときは、いま何で起動するかを括弧で見せる。
+// ロールの「既定」がいま指すもの。値は写さず、起動の既定を引く。
+export function defaultModelName(
+  provider: RoleProvider,
+  defaults: LaunchDefaults,
+  labels: ModelLabels | null,
+): string {
+  const saved = defaults[provider];
+  return saved === undefined ? "CLI の既定" : modelLabel(provider, saved.model, labels);
+}
+
+export function defaultEffortName(provider: RoleProvider, defaults: LaunchDefaults): string {
+  const saved = defaults[provider];
+  if (saved === undefined) return "CLI の既定";
+  return saved.effort ?? "なし";
+}
+
 export function roleSummary(
   role: DelegateRole,
   defaults: LaunchDefaults,
   labels: ModelLabels | null,
-): { text: string; effort: string | null } {
-  const provider = AGENT_LABELS[role.provider];
-  const withPrompt = role.prompt === "" ? "" : " · プロンプトあり";
-  if (role.model !== null) {
-    const model = modelLabel(role.provider, role.model, labels);
-    return { text: `${provider} · ${model}${withPrompt}`, effort: role.effort };
-  }
-  const saved = defaults[role.provider];
-  const fallback =
-    saved === undefined ? "CLI の既定" : modelLabel(role.provider, saved.model, labels);
-  return { text: `${provider} · 既定（${fallback}）${withPrompt}`, effort: saved?.effort ?? null };
+): { text: string; effort: string | null; hasPrompt: boolean } {
+  const model =
+    role.model === null
+      ? `既定（${defaultModelName(role.provider, defaults, labels)}）`
+      : modelLabel(role.provider, role.model, labels);
+  return {
+    text: `${AGENT_LABELS[role.provider]} · ${model}`,
+    effort: role.model === null ? (defaults[role.provider]?.effort ?? null) : role.effort,
+    hasPrompt: role.prompt !== "",
+  };
 }
 
-// 名前の重複は入力中に出す。編集中のロール自身とは比べない。
+// editing は編集中のロールの保存済みの名前。追加では null。
 export function isDuplicateRoleName(
   roles: DelegateRole[],
   name: string,
   editing: string | null,
 ): boolean {
-  const normalized = name.trim().replace(/\s+/g, " ");
+  const normalized = collapseRoleName(name);
   return roles.some((role) => role.name === normalized && role.name !== editing);
+}
+
+// 空の名前はここでは指摘しない。打つ前から赤くせず、保存を押せないことで足りる。
+export function roleNameError(
+  roles: DelegateRole[],
+  name: string,
+  editing: string | null,
+): string | null {
+  if (characterCount(collapseRoleName(name)) > MAX_ROLE_NAME_LENGTH) {
+    return `名前は ${MAX_ROLE_NAME_LENGTH} 文字までです。`;
+  }
+  return isDuplicateRoleName(roles, name, editing) ? "同じ名前のロールがあります。" : null;
+}
+
+export function newRole(installs: AgentInstalls | null): DelegateRole {
+  const provider =
+    ROLE_PROVIDERS.find((candidate) => isAgentInstalled(installs, candidate)) ?? "claude";
+  return { name: "", hint: "", provider, model: null, effort: null, prompt: "" };
+}
+
+// モデルとエフォートはプロバイダーごとのものなので、切り替えたら既定に戻す。
+export function withProvider(draft: DelegateRole, provider: RoleProvider): DelegateRole {
+  return provider === draft.provider ? draft : { ...draft, provider, model: null, effort: null };
+}
+
+// 候補を読めるまでは、選んである値のままにする。
+export function roleEffort(
+  candidates: EffortCandidates,
+  model: AgentModel | null,
+  saved: LaunchDefault | null,
+  chosen: string | null,
+): string | null {
+  if (model === null) return null;
+  return Array.isArray(candidates) ? chooseEffort(candidates, model, saved, chosen) : chosen;
+}
+
+// effort を選べるモデルは、選ぶまで保存しない。候補を読めていない間は、モデルと effort を
+// 変えていないときだけ保存できる。本文だけの修正を、候補の取得に巻き込まない。
+export function isEffortSettled(
+  candidates: EffortCandidates,
+  draft: Pick<DelegateRole, "model" | "effort">,
+  original: Pick<DelegateRole, "model" | "effort">,
+): boolean {
+  if (draft.model === null) return true;
+  if (Array.isArray(candidates)) return candidates.length === 0 || draft.effort !== null;
+  return (
+    original.model !== null &&
+    sameModel(original.model, draft.model) &&
+    original.effort === draft.effort
+  );
+}
+
+export function isSameRole(a: DelegateRole, b: DelegateRole): boolean {
+  const model =
+    a.model === null || b.model === null ? a.model === b.model : sameModel(a.model, b.model);
+  return (
+    model &&
+    a.name === b.name &&
+    a.hint === b.hint &&
+    a.provider === b.provider &&
+    a.effort === b.effort &&
+    a.prompt === b.prompt
+  );
+}
+
+export function replaceRole(
+  roles: DelegateRole[],
+  editing: string | null,
+  next: DelegateRole,
+): DelegateRole[] {
+  return editing === null
+    ? [...roles, next]
+    : roles.map((role) => (role.name === editing ? next : role));
 }

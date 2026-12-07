@@ -28,6 +28,7 @@ export type SettingsCategoryId =
   | "usage"
   | "restart"
   | "mcp"
+  | "roles"
   | AgentCategoryId
   | "connection"
   | "build";
@@ -55,6 +56,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   { id: "usage", label: "利用枠", group: "settings" },
   { id: "restart", label: "再起動", group: "settings" },
   { id: "mcp", label: "MCP", group: "settings" },
+  { id: "roles", label: "委譲ロール", group: "settings" },
   ...AGENT_KINDS.filter(supportsModelSelection).map((agent): SettingsCategory => ({
     id: `agent-${agent}`,
     label: AGENT_LABELS[agent],
@@ -86,6 +88,7 @@ export type SettingsCategoryValues = {
   notifications: boolean | null;
   restart: boolean | null;
   mcp: McpSettings | null;
+  delegateRoles: number | null;
   usage: UsageProviders | null;
   launchDefaults: LaunchDefaults | null;
   // 読めていないときは null で、全エージェントを入っているものとして扱う。
@@ -129,6 +132,8 @@ export function settingsCategoryValue(
       return values.mcp === null
         ? null
         : `${MCP_SERVERS.filter((server) => values.mcp?.[server]).length} / ${MCP_SERVERS.length}`;
+    case "roles":
+      return values.delegateRoles === null ? null : `${values.delegateRoles} 件`;
     case "connection":
       return connectionLabel(values.connection);
     case "build":

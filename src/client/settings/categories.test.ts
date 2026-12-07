@@ -18,6 +18,7 @@ const loaded = {
   notifications: true,
   restart: true,
   mcp: { hwc: false },
+  delegateRoles: 3,
   usage: { claude: true, codex: false, opencode: true, agy: true },
   modelLabels: null,
   installs: null,
@@ -44,6 +45,7 @@ test("each row shows the current value without opening the screen", () => {
   expect(settingsCategoryValue("restart", { ...loaded, restart: false })).toBe("未設定");
   expect(settingsCategoryValue("mcp", loaded)).toBe("0 / 1");
   expect(settingsCategoryValue("mcp", { ...loaded, mcp: { hwc: true } })).toBe("1 / 1");
+  expect(settingsCategoryValue("roles", loaded)).toBe("3 件");
   expect(settingsCategoryValue("connection", loaded)).toBe("接続済み");
   expect(settingsCategoryValue("connection", { ...loaded, connection: "unavailable" })).toBe(
     "Herdr 未接続",
@@ -78,6 +80,7 @@ test("a value that has not loaded stays empty instead of guessing", () => {
   expect(settingsCategoryValue("notifications", { ...loaded, notifications: null })).toBeNull();
   expect(settingsCategoryValue("restart", { ...loaded, restart: null })).toBeNull();
   expect(settingsCategoryValue("mcp", { ...loaded, mcp: null })).toBeNull();
+  expect(settingsCategoryValue("roles", { ...loaded, delegateRoles: null })).toBeNull();
   expect(settingsCategoryValue("build", { ...loaded, revision: null })).toBeNull();
   expect(settingsCategoryValue("agent-pi", { ...loaded, launchDefaults: null })).toBeNull();
   expect(settingsCategoryBadge("agent-pi", { ...loaded, launchDefaults: null })).toBeNull();
@@ -98,6 +101,7 @@ test("rows are split into the settings you change, the agents, and the app state
     "usage",
     "restart",
     "mcp",
+    "roles",
     "agent-claude",
     "agent-codex",
     "agent-agy",
@@ -106,7 +110,7 @@ test("rows are split into the settings you change, the agents, and the app state
     "connection",
     "build",
   ]);
-  expect(SETTINGS_CATEGORIES.filter((category) => category.group === "settings")).toHaveLength(8);
+  expect(SETTINGS_CATEGORIES.filter((category) => category.group === "settings")).toHaveLength(9);
   expect(SETTINGS_CATEGORIES.filter((category) => category.group === "agents")).toHaveLength(5);
   expect(SETTINGS_CATEGORIES.filter((category) => category.group === "app")).toHaveLength(2);
 });

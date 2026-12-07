@@ -385,7 +385,8 @@ html:not([data-input-modality="pointer"])
   -webkit-user-select: text;
 }
 
-/* 定型文の設定。行は名前と本文の 1 行目だけにし、全文はタップ後のフォームで読む。 */
+/* 定型文の設定。行は名前と本文の 1 行目だけにし、全文はタップ後のフォームで読む。
+   行とフォームは委譲ロールの設定も使う。 */
 
 .hwc-template-list {
   position: relative;
@@ -533,6 +534,73 @@ html:not([data-input-modality="pointer"])
   color: var(--color-secondary);
   font-size: var(--text-secondary);
   line-height: var(--line-body);
+}
+
+/* 委譲ロール。2 行目は「プロバイダー · モデル」を縮め、effort の札と注記は縮めない。 */
+
+.hwc-role-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.hwc-role-tag {
+  flex: none;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-raised);
+  color: var(--color-secondary);
+  font-size: 0.6875rem;
+  line-height: 1.25rem;
+}
+
+.hwc-role-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--color-secondary);
+  font-size: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.hwc-role-meta-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hwc-role-meta-end {
+  flex: none;
+}
+
+.hwc-role-label {
+  margin-top: var(--space-3);
+}
+
+.hwc-role-static {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.hwc-role-note {
+  margin: 0;
+  color: var(--color-secondary);
+  font-size: var(--text-secondary);
+  line-height: var(--line-body);
+}
+
+.hwc-role-note[data-tone="danger"] {
+  color: var(--color-danger);
+}
+
+.hwc-section-note[data-tone="attention"] {
+  color: var(--color-attention);
 }
 
 /* エージェントのグローバルスキル一覧。読み取り専用で、押せるのは見出しと、description を

@@ -4,6 +4,7 @@ import type { McpSettings } from "../../shared/mcp";
 import type { UsageProviders } from "../../shared/usage-providers";
 import {
   AgentGlyphIcon,
+  AgentIcon,
   BellIcon,
   ChevronRightIcon,
   ClockIcon,
@@ -65,6 +66,8 @@ function CategoryIcon(props: { id: SettingsCategoryId }) {
       return <ReloadIcon size={20} />;
     case "mcp":
       return <PlugIcon size={20} />;
+    case "roles":
+      return <AgentIcon size={20} />;
     case "connection":
       return <LinkIcon size={20} />;
     case "build":
@@ -127,6 +130,7 @@ export function SettingsIndex(props: SettingsIndexProps) {
     notifications: summary.notifications,
     restart: summary.restart,
     mcp: props.mcp,
+    delegateRoles: summary.delegateRoles,
     usage: props.usage,
     launchDefaults: summary.launchDefaults,
     installs,

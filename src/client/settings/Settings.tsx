@@ -22,6 +22,7 @@ import { LiveUpdateSettings } from "./LiveUpdateSettings";
 import { McpSettings } from "./McpSettings";
 import { NotificationSettings } from "./NotificationSettings";
 import { RestartSettings } from "./RestartSettings";
+import { RoleSettings } from "./RoleSettings";
 import { SettingsIndex } from "./SettingsIndex";
 import { SplitSettings } from "./SplitSettings";
 import { agentOfCategory, settingsCategoryLabel, type SettingsCategoryId } from "./categories";
@@ -111,6 +112,15 @@ function section(
       return <RestartSettings onSaved={callbacks.onSaved} />;
     case "mcp":
       return <McpSettings settings={props.mcp} live={props.connection === "live"} />;
+    case "roles":
+      return (
+        <RoleSettings
+          mcp={props.mcp}
+          labels={labels}
+          onEditingTitleChange={callbacks.onEditingTitleChange}
+          onSaved={callbacks.onSaved}
+        />
+      );
     case "connection":
       return <ConnectionSettings connection={props.connection} />;
     case "build":
@@ -149,7 +159,7 @@ export function Settings(props: SettingsProps) {
   const active = sideBySide ? shown : opened;
 
   // カテゴリを常設している間の見出しは、画面の名前である「設定」にする。どのカテゴリを
-  // 出しているかは左の列が示す。定型文のフォームだけは、開いている段の名前を出す。
+  // 出しているかは左の列が示す。定型文と委譲ロールのフォームだけは、開いている段の名前を出す。
   const title =
     editingTitle ?? (opened === null || sideBySide ? "設定" : settingsCategoryLabel(opened));
 
@@ -267,7 +277,7 @@ export function Settings(props: SettingsProps) {
 
         <div class="hwc-settings-scroll" ref={scrollRef}>
           {/* 上部バーの名前は画面のもの。本文の側には、出しているカテゴリの名前を置く。
-              定型文のフォームを開いても、ここは「定型文」のままにする。 */}
+              定型文や委譲ロールのフォームを開いても、ここはカテゴリの名前のままにする。 */}
           {sideBySide ? <h2 class="hwc-visually-hidden">{settingsCategoryLabel(shown)}</h2> : null}
           {opened === null && !sideBySide ? (
             index("page", null)

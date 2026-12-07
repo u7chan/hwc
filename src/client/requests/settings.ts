@@ -9,6 +9,7 @@ import {
   isAgentEffort,
   isAgentModel,
 } from "../../shared/agents";
+import { type DelegateRole, parseRoles } from "../../shared/delegate-roles";
 import {
   type LaunchDefault,
   type LaunchDefaults,
@@ -370,6 +371,38 @@ export async function saveTemplates(templates: Template[]): Promise<TemplateSave
           ? parseTemplates((body as { templates?: unknown }).templates)
           : null;
       return parsed === null ? { ok: false, error: null } : { ok: true, templates: parsed };
+    }
+    return { ok: false, error: toErrorText(body, null) };
+  } catch {
+    return { ok: false, error: null };
+  }
+}
+
+export async function fetchDelegateRoles(signal?: AbortSignal): Promise<DelegateRole[] | null> {
+  try {
+    const response = await client.api["delegate-roles"].$get({}, { init: { signal } });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { roles?: unknown };
+    return parseRoles(body.roles);
+  } catch {
+    return null;
+  }
+}
+
+export type DelegateRolesSaveResult =
+  | { ok: true; roles: DelegateRole[] }
+  | { ok: false; error: string | null };
+
+export async function saveDelegateRoles(roles: DelegateRole[]): Promise<DelegateRolesSaveResult> {
+  try {
+    const response = await client.api["delegate-roles"].$put({ json: { roles } });
+    const body: unknown = await response.json().catch(() => null);
+    if (response.ok) {
+      const parsed =
+        typeof body === "object" && body !== null
+          ? parseRoles((body as { roles?: unknown }).roles)
+          : null;
+      return parsed === null ? { ok: false, error: null } : { ok: true, roles: parsed };
     }
     return { ok: false, error: toErrorText(body, null) };
   } catch {

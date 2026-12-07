@@ -4,6 +4,7 @@ export type SegmentedOption<T extends string> = {
   id: T;
   label: string;
   icon?: ComponentChildren;
+  disabled?: boolean;
 };
 
 // 選んだ面は、選ぶたびにボタンへ塗り直さず 1 枚のつまみとして滑らせる。押した位置と
@@ -37,7 +38,7 @@ export function Segmented<T extends string>(props: {
           role="radio"
           class="hwc-segment"
           aria-checked={props.value === option.id}
-          disabled={props.disabled}
+          disabled={props.disabled || option.disabled}
           onClick={() => props.onChange(option.id)}
         >
           {option.icon}
