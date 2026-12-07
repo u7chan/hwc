@@ -33,6 +33,8 @@ export const MAX_ROLE_NAME_LENGTH = 20;
 export const MAX_ROLE_HINT_LENGTH = 300;
 export const MAX_ROLE_PROMPT_LENGTH = 4000;
 
+export const DELEGATE_ROLES_EXPORT_FORMAT = "hwc.delegate-roles";
+
 // 名前が「〜して」と続く言葉（実装・レビュー・調査）のときに文として読める。定型はここに 1 つだけ持ち、
 // 設定では変えない。
 export function hintFromName(name: string): string {
@@ -92,23 +94,54 @@ function isRoleProvider(value: unknown): value is RoleProvider {
   return (ROLE_PROVIDERS as readonly unknown[]).includes(value);
 }
 
-export function normalizeRole(value: unknown): DelegateRole | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+type RoleRead = { role: DelegateRole } | { error: string };
+
+function readRole(value: unknown): RoleRead {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return { error: "ロールの形になっていません。" };
+  }
   const raw = value as Record<string, unknown>;
   const name = normalizeName(raw.name);
+  if (name === null) {
+    return { error: `名前が空か、${MAX_ROLE_NAME_LENGTH} 文字を超えています。` };
+  }
   const hint = normalizeText(raw.hint, MAX_ROLE_HINT_LENGTH);
+  if (hint === null) {
+    return {
+      error: `使いどころが ${MAX_ROLE_HINT_LENGTH} 文字を超えているか、使えない制御文字を含んでいます。`,
+    };
+  }
   const prompt = normalizeText(raw.prompt, MAX_ROLE_PROMPT_LENGTH);
-  if (name === null || hint === null || prompt === null || !isRoleProvider(raw.provider)) {
-    return null;
+  if (prompt === null) {
+    return {
+      error: `差し込むプロンプトが ${MAX_ROLE_PROMPT_LENGTH} 文字を超えているか、使えない制御文字を含んでいます。`,
+    };
+  }
+  if (!isRoleProvider(raw.provider)) {
+    return { error: "プロバイダーが Claude か Pi ではありません。" };
   }
   if (raw.model === null) {
-    if (raw.effort !== null) return null;
-    return { name, hint, provider: raw.provider, model: null, effort: null, prompt };
+    if (raw.effort !== null) {
+      return { error: "モデルが既定のときは、エフォートを指定できません。" };
+    }
+    return { role: { name, hint, provider: raw.provider, model: null, effort: null, prompt } };
   }
-  if (!isAgentModel(raw.model)) return null;
-  if (raw.effort !== null && !isAgentEffort(raw.effort)) return null;
+  if (!isAgentModel(raw.model)) return { error: "モデルの形が違います。" };
+  if (raw.effort !== null && !isAgentEffort(raw.effort)) {
+    return { error: "エフォートの値が違います。" };
+  }
   const model = { provider: raw.model.provider, id: raw.model.id };
-  return { name, hint, provider: raw.provider, model, effort: raw.effort, prompt };
+  return { role: { name, hint, provider: raw.provider, model, effort: raw.effort, prompt } };
+}
+
+export function normalizeRole(value: unknown): DelegateRole | null {
+  const read = readRole(value);
+  return "role" in read ? read.role : null;
+}
+
+function roleError(value: unknown): string | null {
+  const read = readRole(value);
+  return "error" in read ? read.error : null;
 }
 
 // 初期のロールを先頭に、残りを受け取った順に並べる。
@@ -132,6 +165,63 @@ export function parseRoles(value: unknown): DelegateRole[] | null {
   }
   if (!PRESET_ROLE_NAMES.every((name) => names.has(name))) return null;
   return orderRoles(roles);
+}
+
+// 目印を付ける。roles を持つだけの別の JSON を、書き出しと取り違えない。
+export function exportRoles(roles: DelegateRole[]): string {
+  return `${JSON.stringify({ format: DELEGATE_ROLES_EXPORT_FORMAT, roles }, null, 2)}\n`;
+}
+
+export type RoleImportResult = { ok: true; roles: DelegateRole[] } | { ok: false; error: string };
+
+// parseRoles と同じ規則で受け入れ、断ったときだけ理由を返す。理由を画面に出すために
+// 規則を書き分けず、通るかどうかは parseRoles に決めさせる。
+function roleListError(value: unknown): string {
+  if (!Array.isArray(value)) return "ロールの一覧がありません。";
+  if (value.length > MAX_ROLES) return `ロールは ${MAX_ROLES} 件までです。`;
+  const names = new Set<string>();
+  for (const [index, item] of value.entries()) {
+    const role = normalizeRole(item);
+    if (role === null) {
+      const detail = roleError(item) ?? "条件を満たしていません。";
+      return `${index + 1} 件目のロール: ${detail}`;
+    }
+    if (names.has(role.name)) return `名前「${role.name}」が重複しています。`;
+    names.add(role.name);
+  }
+  const missing = PRESET_ROLE_NAMES.filter((name) => !names.has(name));
+  if (missing.length > 0) {
+    return `初期のロール「${missing.join("」「")}」がありません。初期のロールは消せません。`;
+  }
+  return "ロールの一覧が条件を満たしていません。";
+}
+
+export function parseRoleExport(text: string): RoleImportResult {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return {
+      ok: false,
+      error: "JSON として読めません。書き出したテキストをそのまま貼り付けてください。",
+    };
+  }
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    Array.isArray(value) ||
+    (value as { format?: unknown }).format !== DELEGATE_ROLES_EXPORT_FORMAT
+  ) {
+    return {
+      ok: false,
+      error:
+        "委譲ロールの書き出しではありません。hwc の設定から書き出したテキストを貼り付けてください。",
+    };
+  }
+  const raw = (value as { roles?: unknown }).roles;
+  const roles = parseRoles(raw);
+  if (roles === null) return { ok: false, error: roleListError(raw) };
+  return { ok: true, roles };
 }
 
 // 状態ディレクトリのファイルは手で書き換えられ得る。読めない行だけを捨て、欠けた初期のロールは

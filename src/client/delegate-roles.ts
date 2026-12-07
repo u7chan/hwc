@@ -142,6 +142,40 @@ export function isSameRole(a: DelegateRole, b: DelegateRole): boolean {
   );
 }
 
+export type RoleDiff = {
+  added: DelegateRole[];
+  updated: { before: DelegateRole; after: DelegateRole }[];
+  removed: DelegateRole[];
+};
+
+// 取り込む前に、消えるロールと上書きされるロールを見せるための差分。並びの違いは
+// 変更として扱わない（初期のロールは常に先頭に来る）。
+export function diffRoles(current: DelegateRole[], next: DelegateRole[]): RoleDiff {
+  const currentByName = new Map(current.map((role) => [role.name, role]));
+  const nextByName = new Map(next.map((role) => [role.name, role]));
+  const added = next.filter((role) => !currentByName.has(role.name));
+  const removed = current.filter((role) => !nextByName.has(role.name));
+  const updated: RoleDiff["updated"] = [];
+  for (const role of next) {
+    const before = currentByName.get(role.name);
+    if (before !== undefined && !isSameRole(before, role)) updated.push({ before, after: role });
+  }
+  return { added, updated, removed };
+}
+
+// 取り込み先の候補に無いモデル。候補を読めていないプロバイダーは、判定できないので除く。
+export function rolesWithoutCandidateModels(
+  roles: DelegateRole[],
+  candidates: Partial<Record<RoleProvider, readonly AgentModel[] | null>>,
+): DelegateRole[] {
+  return roles.filter((role) => {
+    const model = role.model;
+    if (model === null) return false;
+    const list = candidates[role.provider];
+    return Array.isArray(list) && !list.some((candidate) => sameModel(candidate, model));
+  });
+}
+
 export function replaceRole(
   roles: DelegateRole[],
   editing: string | null,

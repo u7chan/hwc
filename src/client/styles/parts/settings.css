@@ -599,6 +599,26 @@ html:not([data-input-modality="pointer"])
   color: var(--color-danger);
 }
 
+.hwc-role-note[data-tone="attention"] {
+  color: var(--color-attention);
+}
+
+/* 書き出しと取り込みは JSON をそのまま読み書きする。行の折り返しで横スクロールを
+   出さず、スマホでも全体を読めるようにする。 */
+.hwc-role-transfer-text {
+  min-height: 220px;
+  font-family: var(--font-mono);
+  font-size: max(16px, var(--text-secondary));
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.hwc-role-transfer-notes {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+}
+
 .hwc-section-note[data-tone="attention"] {
   color: var(--color-attention);
 }

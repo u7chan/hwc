@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
+  DELEGATE_ROLES_EXPORT_FORMAT,
   type DelegateRole,
+  exportRoles,
   hintFromName,
   isPresetUnchanged,
   MAX_ROLES,
+  parseRoleExport,
   parseRoles,
   parseStoredRoles,
   presetRole,
@@ -114,5 +117,73 @@ describe("保存済みファイルの読み込み", () => {
   test("欠けた初期のロールは初期値で補い、読めない行だけを捨てる", () => {
     const stored = parseStoredRoles([REVIEW_OPUS, { name: "" }, RESEARCH]);
     expect(stored).toEqual([presetRole("実装"), REVIEW_OPUS, RESEARCH]);
+  });
+});
+
+describe("書き出しと取り込み", () => {
+  const roles = [presetRole("実装"), REVIEW_OPUS, RESEARCH];
+
+  test("書き出した内容を取り込むと、同じロールになる", () => {
+    const exported = exportRoles(roles);
+    expect(JSON.parse(exported)).toMatchObject({ format: DELEGATE_ROLES_EXPORT_FORMAT });
+    expect(parseRoleExport(exported)).toEqual({ ok: true, roles });
+  });
+
+  test("JSON として読めないテキストは断る", () => {
+    expect(parseRoleExport("{")).toEqual({
+      ok: false,
+      error: "JSON として読めません。書き出したテキストをそのまま貼り付けてください。",
+    });
+  });
+
+  test("書き出しの目印が無い JSON は断る", () => {
+    expect(parseRoleExport(JSON.stringify({ roles }))).toMatchObject({ ok: false });
+  });
+
+  test("初期のロールが欠けた一覧は断り、どれが欠けているかを返す", () => {
+    const result = parseRoleExport(
+      JSON.stringify({ format: DELEGATE_ROLES_EXPORT_FORMAT, roles: [presetRole("実装")] }),
+    );
+    expect(result).toEqual({
+      ok: false,
+      error: "初期のロール「レビュー」がありません。初期のロールは消せません。",
+    });
+  });
+
+  test("名前の重複は断る", () => {
+    const result = parseRoleExport(
+      JSON.stringify({
+        format: DELEGATE_ROLES_EXPORT_FORMAT,
+        roles: [...presetRoles(), RESEARCH, { ...RESEARCH }],
+      }),
+    );
+    expect(result).toEqual({ ok: false, error: "名前「調査」が重複しています。" });
+  });
+
+  test("上限を超える件数は断る", () => {
+    const extra = Array.from({ length: MAX_ROLES - 1 }, (_, index) => ({
+      ...RESEARCH,
+      name: `r${index}`,
+    }));
+    const result = parseRoleExport(
+      JSON.stringify({
+        format: DELEGATE_ROLES_EXPORT_FORMAT,
+        roles: [...presetRoles(), ...extra],
+      }),
+    );
+    expect(result).toEqual({ ok: false, error: `ロールは ${MAX_ROLES} 件までです。` });
+  });
+
+  test("壊れたロールは、何件目がどの条件か返す", () => {
+    const result = parseRoleExport(
+      JSON.stringify({
+        format: DELEGATE_ROLES_EXPORT_FORMAT,
+        roles: [...presetRoles(), { ...RESEARCH, name: "" }],
+      }),
+    );
+    expect(result).toEqual({
+      ok: false,
+      error: "3 件目のロール: 名前が空か、20 文字を超えています。",
+    });
   });
 });

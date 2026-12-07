@@ -8,8 +8,11 @@ import { ChevronRightIcon, PlusIcon } from "../icons";
 import { useAgentInstalls } from "../launch-candidates";
 import { fetchDelegateRoles, readLaunchDefaults, saveDelegateRoles } from "../requests/settings";
 import { RoleForm } from "./RoleForm";
+import { RoleExport, RoleImport } from "./RoleTransfer";
 
 type Editing = { kind: "new" } | { kind: "edit"; name: string };
+
+type Transfer = { kind: "export" } | { kind: "import" };
 
 type View = { roles: DelegateRole[]; defaults: LaunchDefaults };
 
@@ -25,8 +28,10 @@ export function RoleSettings(props: {
   const [failed, setFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [transfer, setTransfer] = useState<Transfer | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const installs = useAgentInstalls();
 
   useEffect(() => {
@@ -46,10 +51,20 @@ export function RoleSettings(props: {
 
   const open = (next: Editing | null) => {
     setEditing(next);
+    setTransfer(null);
     setMessage(null);
+    setNotice(null);
     props.onEditingTitleChange(
       next === null ? null : next.kind === "new" ? "ロールを追加" : "ロールを編集",
     );
+  };
+
+  const startTransfer = (kind: Transfer["kind"]) => {
+    setEditing(null);
+    setTransfer({ kind });
+    setMessage(null);
+    setNotice(null);
+    props.onEditingTitleChange(kind === "export" ? "ロールを書き出す" : "ロールを取り込む");
   };
 
   const save = async (roles: DelegateRole[]) => {
@@ -67,6 +82,25 @@ export function RoleSettings(props: {
     }
     setView((current) => (current === null ? null : { ...current, roles: result.roles }));
     open(null);
+    props.onSaved();
+  };
+
+  const importRoles = async (roles: DelegateRole[]) => {
+    if (busy) return;
+    setBusy(true);
+    const result = await saveDelegateRoles(roles);
+    setBusy(false);
+    if (!result.ok) {
+      setMessage(
+        result.error === "invalid_request"
+          ? "取り込み内容が条件を満たしていません。"
+          : "取り込めませんでした。",
+      );
+      return;
+    }
+    setView((current) => (current === null ? null : { ...current, roles: result.roles }));
+    open(null);
+    setNotice(`${result.roles.length} 件のロールを取り込みました。`);
     props.onSaved();
   };
 
@@ -94,6 +128,23 @@ export function RoleSettings(props: {
   }
 
   const { roles, defaults } = view;
+
+  if (transfer !== null) {
+    return transfer.kind === "export" ? (
+      <RoleExport roles={roles} onClose={() => open(null)} />
+    ) : (
+      <RoleImport
+        current={roles}
+        labels={props.labels}
+        busy={busy}
+        failure={message}
+        onImport={(next) => void importRoles(next)}
+        onCancel={() => open(null)}
+        onDraftChange={() => setMessage(null)}
+      />
+    );
+  }
+
   const target =
     editing === null
       ? null
@@ -165,7 +216,33 @@ export function RoleSettings(props: {
           <PlusIcon size={16} />
           ロールを追加
         </button>
+        <button
+          type="button"
+          class="hwc-setting-button"
+          disabled={busy}
+          onClick={() => startTransfer("export")}
+        >
+          書き出す
+        </button>
+        <button
+          type="button"
+          class="hwc-setting-button"
+          disabled={busy}
+          onClick={() => startTransfer("import")}
+        >
+          取り込む
+        </button>
       </div>
+      {notice === null ? null : (
+        <p class="hwc-setting-result" data-ok="true" role="status">
+          {notice}
+        </p>
+      )}
+      {message === null ? null : (
+        <p class="hwc-setting-result" data-ok="false" role="alert">
+          {message}
+        </p>
+      )}
       {props.mcp?.hwc === false ? (
         <p class="hwc-section-note" data-tone="attention">
           MCP の hwc がオフなので、いまは使われません。編集はできます。
