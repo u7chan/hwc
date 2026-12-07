@@ -13,8 +13,8 @@ export const MANUAL_INTERVAL_MS = 60_000;
 
 export type UsageService = {
   get: () => readonly ProviderUsage[];
-  // 取得の完了は待たない。結果は onChange から状態に載る。
-  refresh: (mode: UsageRefreshMode) => void;
+  // 取得の完了を待てる。待たなくても今までどおり投げっぱなしで、結果は onChange から状態に載る。
+  refresh: (mode: UsageRefreshMode) => Promise<void>;
 };
 
 export function createUsageService(options: {
@@ -31,7 +31,8 @@ export function createUsageService(options: {
   const entries = new Map<UsageAgent, ProviderUsage>();
   // 取得の成否に関わらず、前回の試行の開始時刻から数える。未認証や失敗も間隔に含める。
   const attemptedAt = new Map<UsageAgent, number>();
-  const running = new Set<UsageAgent>();
+  // 取得中の試行。合流した要求は、この Promise で完了を待つ。
+  const running = new Map<UsageAgent, Promise<void>>();
   // 未導入として値を取り下げた回数。取り下げの前に始まった取得の結果は、あとで届いても載せない。
   const withdrawals = new Map<UsageAgent, number>();
 
@@ -42,22 +43,36 @@ export function createUsageService(options: {
     if (JSON.stringify(next) !== before) options.onChange();
   };
 
-  const run = async (agent: UsageAgent, read: UsageReader) => {
+  const run = (agent: UsageAgent, read: UsageReader): Promise<void> => {
     const started = withdrawals.get(agent) ?? 0;
-    let next: ProviderUsage | null;
-    try {
-      const windows = await read();
-      next =
-        windows === null
-          ? null
-          : { agent, failed: false, reading: { ...windows, fetchedAt: now() } };
-    } catch {
-      next = { agent, failed: true, reading: entries.get(agent)?.reading ?? null };
-    } finally {
-      running.delete(agent);
-    }
-    const withdrawn = (withdrawals.get(agent) ?? 0) !== started || !options.installed()[agent];
-    store(agent, withdrawn ? null : next);
+    // 完了は後から解決する。本体の戻り値をそのまま登録すると、読み取りが同期的に失敗した回で
+    // 完了済みの Promise が残り、その agent は二度と取得されなくなる。
+    let finish!: () => void;
+    const done = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    running.set(agent, done);
+    void (async () => {
+      let next: ProviderUsage | null;
+      try {
+        const windows = await read();
+        next =
+          windows === null
+            ? null
+            : { agent, failed: false, reading: { ...windows, fetchedAt: now() } };
+      } catch {
+        next = { agent, failed: true, reading: entries.get(agent)?.reading ?? null };
+      } finally {
+        // store より前に取得中の印を外す。待つ側は store のあとに再開する。
+        running.delete(agent);
+        finish();
+      }
+      const withdrawn = (withdrawals.get(agent) ?? 0) !== started || !options.installed()[agent];
+      store(agent, withdrawn ? null : next);
+    })().catch((error) => {
+      console.error(`usage ${agent}: ${error instanceof Error ? error.message : "failed"}`);
+    });
+    return done;
   };
 
   return {
@@ -66,6 +81,8 @@ export function createUsageService(options: {
       const enabled = options.enabled();
       const installed = options.installed();
       const interval = mode === "auto" ? AUTO_INTERVAL_MS : MANUAL_INTERVAL_MS;
+      // この呼び出しが待つもの。取らなかった agent は何も足さず、待たずに返る。
+      const settling: Promise<void>[] = [];
       for (const agent of USAGE_AGENTS) {
         const read = options.readers[agent];
         // オフにしたプロバイダーは取らない。値と試行時刻は残し、足元は client が隠す。
@@ -76,15 +93,17 @@ export function createUsageService(options: {
           continue;
         }
         // 取得中の要求は、新しい取得を予約せず実行中の取得に合流する。
-        if (running.has(agent)) continue;
+        const inflight = running.get(agent);
+        if (inflight !== undefined) {
+          settling.push(inflight);
+          continue;
+        }
         const last = attemptedAt.get(agent);
         if (last !== undefined && tick() - last < interval) continue;
         attemptedAt.set(agent, tick());
-        running.add(agent);
-        run(agent, read).catch((error) => {
-          console.error(`usage ${agent}: ${error instanceof Error ? error.message : "failed"}`);
-        });
+        settling.push(run(agent, read));
       }
+      return Promise.all(settling).then(() => {});
     },
   };
 }

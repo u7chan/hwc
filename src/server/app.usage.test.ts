@@ -7,7 +7,7 @@ function createFakeUsage() {
   const requests: UsageRefreshMode[] = [];
   const usage: UsageService = {
     get: () => [],
-    refresh: (mode) => {
+    refresh: async (mode) => {
       requests.push(mode);
     },
   };
