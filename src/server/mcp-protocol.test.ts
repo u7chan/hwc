@@ -15,6 +15,8 @@ const launchedOutcome: LaunchOutcome = {
   target: "w1:p3",
   agent: "claude",
   role: "レビュー",
+  model: null,
+  effort: null,
 };
 
 const catalog = { roles: [{ name: "実装", hint: "" }], fallback: "role を省く" };

@@ -28,12 +28,13 @@ import {
   defaultModelName,
   isEffortSettled,
   isSameRole,
+  providerChoiceLabel,
   roleEffort,
   roleNameError,
   withProvider,
 } from "../delegate-roles";
 import { useEffortCandidates, useModelCandidates } from "../launch-candidates";
-import { isAgentInstalled, NOT_INSTALLED_LABEL, sameModel } from "../launch-choice";
+import { isAgentInstalled, sameModel } from "../launch-choice";
 import { modelOptions } from "../model-options";
 import { Segmented } from "../Segmented";
 
@@ -177,9 +178,7 @@ export function RoleForm(props: RoleFormProps) {
               const installed = isAgentInstalled(props.installs, provider);
               return {
                 id: provider,
-                label: installed
-                  ? AGENT_LABELS[provider]
-                  : `${AGENT_LABELS[provider]}（${NOT_INSTALLED_LABEL}）`,
+                label: providerChoiceLabel(provider, editing, installed),
                 disabled: !installed,
               };
             })}

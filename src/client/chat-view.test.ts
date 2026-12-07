@@ -11,6 +11,7 @@ import {
   contextText,
   contextTone,
   delegateView,
+  launchView,
   formatTokens,
   messageFileDisplayName,
   linkLineLabel,
@@ -300,4 +301,50 @@ test("shows the line a link points at unless the label already has it", () => {
   expect(linkLineLabel(741, "app.ts:741")).toBe("");
   expect(linkLineLabel(741, "app.ts#L741")).toBe("");
   expect(linkLineLabel(undefined, "app.ts")).toBe("");
+});
+
+test("a launch with a role names the role and what it started", () => {
+  expect(
+    launchView(
+      {
+        launched: true,
+        agent: "claude",
+        role: "レビュー",
+        requested: null,
+        model: { provider: "claude", id: "opus" },
+        effort: "high",
+      },
+      { "claude/opus": "Opus 5.5" },
+    ),
+  ).toEqual({
+    title: "レビュー ロールで起動",
+    lines: ["Claude · Opus 5.5 · high"],
+    tone: "success",
+  });
+});
+
+test.each([
+  [null, "ロールの指定がありません。"],
+  ["設計", "「設計」というロールがありません。"],
+])("a launch without a role stands out and says why (%s)", (requested, reason) => {
+  const launch = { launched: true as const, agent: "pi" as const, role: null, requested };
+
+  expect(launchView({ ...launch, model: null, effort: null }, null)).toEqual({
+    title: "ロールなしで起動",
+    lines: ["Pi · CLI の既定", reason],
+    tone: "attention",
+  });
+});
+
+test.each([
+  ["rejected", "起動できませんでした"],
+  ["agent_start_failed", "起動できませんでした"],
+  ["unknown_outcome", "起動できたか分かりません"],
+  ["pane_rename_failed", "名前を付けられませんでした"],
+])("a %s result does not claim more than what is known", (code, title) => {
+  expect(launchView({ launched: false, code, message: "理由" }, null)).toEqual({
+    title,
+    lines: ["理由"],
+    tone: "attention",
+  });
 });

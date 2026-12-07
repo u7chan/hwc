@@ -521,6 +521,25 @@ p.hwc-compaction,
   justify-content: flex-start;
 }
 
+.hwc-msg[data-role="launch"] {
+  align-items: stretch;
+}
+
+.hwc-launch .hwc-delegate-kind {
+  color: var(--hwc-delegate-tone);
+}
+
+.hwc-launch-line {
+  display: block;
+}
+
+/* 開くボタンの無い分を空けて、時刻の列を委譲の行とそろえる。 */
+.hwc-launch .hwc-delegate-head::after {
+  content: "";
+  flex: none;
+  width: calc((var(--tap) + var(--space-5)) / 2);
+}
+
 .hwc-delegate {
   --hwc-delegate-tone: var(--color-secondary);
   --hwc-delegate-rail: var(--color-control-line);

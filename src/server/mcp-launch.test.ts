@@ -126,6 +126,8 @@ test("makes a tab in the caller's own workspace, starts Claude in it and returns
     target: "w1:p3",
     agent: "claude",
     role: null,
+    model: null,
+    effort: null,
     note: "role の指定が無いので、呼び出し元と同じ Claude（CLI の既定）で起動しました。",
   });
   expect(panes.createTab).toHaveBeenCalledWith({ workspaceId: "w2" });
@@ -325,6 +327,8 @@ test("starts Pi with its saved default and MCP extension when called from a Pi p
     target: "w1:p3",
     agent: "pi",
     role: null,
+    model: PI_BEAM,
+    effort: "low",
     note: "role の指定が無いので、呼び出し元と同じ Pi（エージェント画面の既定）で起動しました。",
   });
   expect(models.startArgs).toHaveBeenCalledWith("pi", PI_BEAM, "/project", "low");
@@ -360,6 +364,8 @@ test("remembers a default-model Pi launch so the chat view can resolve its defau
     target: "w1:p3",
     agent: "pi",
     role: null,
+    model: null,
+    effort: null,
     note: "role の指定が無いので、呼び出し元と同じ Pi（CLI の既定）で起動しました。",
   });
   expect(panes.startAgent).toHaveBeenCalledWith({
@@ -409,7 +415,14 @@ test("starts the role's model and effort with its prompt in a file, and names th
 
   const outcome = await launchAgent("w1:p1", { role: "レビュー" });
 
-  expect(outcome).toEqual({ launched: true, target: "w1:p3", agent: "claude", role: "レビュー" });
+  expect(outcome).toEqual({
+    launched: true,
+    target: "w1:p3",
+    agent: "claude",
+    role: "レビュー",
+    model: OPUS,
+    effort: "high",
+  });
   expect(panes.startAgent).toHaveBeenCalledWith({
     paneId: "w1:p3",
     kind: "claude",
@@ -466,7 +479,14 @@ test("starts the role's provider even when it differs from the caller, with that
 
   const outcome = await launchAgent("w1:p1", { role: "調査", name: "API の調査" });
 
-  expect(outcome).toEqual({ launched: true, target: "w1:p3", agent: "pi", role: "調査" });
+  expect(outcome).toEqual({
+    launched: true,
+    target: "w1:p3",
+    agent: "pi",
+    role: "調査",
+    model: PI_BEAM,
+    effort: "low",
+  });
   expect(panes.startAgent).toHaveBeenCalledWith({
     paneId: "w1:p3",
     kind: "pi",
@@ -489,6 +509,9 @@ test("starts the caller's agent with its default for a role it does not know, an
     target: "w1:p3",
     agent: "claude",
     role: null,
+    model: OPUS,
+    effort: "high",
+    requested: "設計",
     note: "「設計」というロールが無いので、呼び出し元と同じ Claude（エージェント画面の既定）で起動しました。使えるロール: 実装、レビュー、調査",
   });
   expect(panes.startAgent).toHaveBeenCalledWith({

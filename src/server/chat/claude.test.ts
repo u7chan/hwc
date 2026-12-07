@@ -2127,3 +2127,69 @@ test("the expiry stays out of the passage of time but its change moves the etag"
     expect(after.cacheExpiresAt).toBe(Date.parse(second.timestamp) + HOUR_MS);
   });
 });
+
+const LAUNCHED = {
+  launched: true,
+  target: "w1:p6",
+  agent: "claude",
+  role: "レビュー",
+  model: { provider: "claude", id: "opus" },
+  effort: "high",
+};
+
+test("the result of launching an agent through hwc is a row after the words that asked for it", async () => {
+  await withRoot(async (root) => {
+    const refused = { launched: false, code: "rejected", message: "作っていません。" };
+    const succeeded = user("r1", "a2", [
+      {
+        type: "tool_result",
+        tool_use_id: "t1",
+        content: [{ type: "text", text: JSON.stringify(LAUNCHED) }],
+      },
+    ]);
+    await writeTranscript(root, [
+      assistant("a1", null, "m1", [text("別のエージェントに頼みます。")]),
+      assistant("a2", "a1", "m1", [tool("t1", "mcp__hwc__launch_agent", { role: "レビュー" })]),
+      succeeded,
+      assistant("a3", "r1", "m2", [tool("t2", "mcp__hwc__launch_agent", {})]),
+      // 失敗した MCP の戻り値は、本文が文字列になる。
+      user("r2", "a3", [
+        {
+          type: "tool_result",
+          tool_use_id: "t2",
+          is_error: true,
+          content: JSON.stringify(refused),
+        },
+      ]),
+    ]);
+
+    const snapshot = await createClaudeChatClient().snapshot(SESSION);
+
+    expect(snapshot.messages).toMatchObject([
+      { role: "agent" },
+      {
+        id: "launch:t1",
+        role: "launch",
+        text: "",
+        at: Date.parse(succeeded.timestamp),
+        launch: { launched: true, role: "レビュー", effort: "high" },
+      },
+      { id: "launch:t2", role: "launch", launch: refused },
+    ]);
+  });
+});
+
+test("another tool returning the same text does not make a launch row", async () => {
+  await withRoot(async (root) => {
+    await writeTranscript(root, [
+      assistant("a1", null, "m1", [tool("t1", "Bash", { command: "cat result.json" })]),
+      user("r1", "a1", [
+        { type: "tool_result", tool_use_id: "t1", content: JSON.stringify(LAUNCHED) },
+      ]),
+    ]);
+
+    const snapshot = await createClaudeChatClient().snapshot(SESSION);
+
+    expect(snapshot.messages).toEqual([]);
+  });
+});

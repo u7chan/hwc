@@ -19,14 +19,17 @@ import {
   type OpenLine,
   splitInlineImages,
   taskStatusView,
+  type LaunchView,
 } from "../chat-view";
 import {
   ArrowDownLeftIcon,
+  ArrowUpRightIcon,
   CheckIcon,
   ChevronRightIcon,
   EyeIcon,
   ReplyIcon,
   StatusMark,
+  WarningIcon,
 } from "../icons";
 import { Markdown } from "../Markdown";
 import { formatClock, formatElapsed } from "../time";
@@ -359,6 +362,31 @@ export function DelegateMessage(props: {
             <div class="hwc-msg-meta">{props.copyButton}</div>
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// hwc でエージェントを起動した結果。委譲の行と同じ左の線で、中身は開かずに読めるようにする。
+export function LaunchRow(props: { at: number; view: LaunchView }) {
+  const { view } = props;
+  return (
+    <div class="hwc-delegate hwc-launch" data-tone={view.tone}>
+      <div class="hwc-delegate-head">
+        <span class="hwc-delegate-main">
+          <span class="hwc-delegate-kind">
+            {view.tone === "attention" ? <WarningIcon size={16} /> : <ArrowUpRightIcon size={16} />}
+          </span>
+          <span class="hwc-delegate-label">
+            <span class="hwc-delegate-from">{view.title}</span>
+            {view.lines.map((line) => (
+              <span key={line} class="hwc-launch-line">
+                {line}
+              </span>
+            ))}
+          </span>
+        </span>
+        <span class="hwc-msg-time">{formatClock(props.at)}</span>
       </div>
     </div>
   );

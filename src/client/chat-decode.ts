@@ -14,6 +14,7 @@ import type {
 } from "../server/chat/contract";
 import { isStoredAttachmentName } from "../shared/attachments";
 import type { DelegateInfo } from "../shared/delegate-message";
+import { toLaunchNotice } from "../shared/launch-notice";
 
 function isOptionalText(value: unknown): value is string | null {
   return value === null || typeof value === "string";
@@ -202,7 +203,8 @@ function toChatMessage(value: unknown): ChatMessage | null {
     message.role !== "agent" &&
     message.role !== "error" &&
     message.role !== "task" &&
-    message.role !== "shell"
+    message.role !== "shell" &&
+    message.role !== "launch"
   ) {
     return null;
   }
@@ -223,6 +225,9 @@ function toChatMessage(value: unknown): ChatMessage | null {
   if (message.role === "shell" && shellKind === undefined) return null;
   const shellStderr = shellKind === "output" ? toNonEmptyString(message.shellStderr) : undefined;
   const delegate = message.role === "user" ? toDelegate(message.delegate) : undefined;
+  const launch = message.role === "launch" ? toLaunchNotice(message.launch) : null;
+  // 起動結果の行は本文を持たない。中身が読めなければ、出すものが無い。
+  if (message.role === "launch" && launch === null) return null;
   const synthetic = message.synthetic === true ? true : undefined;
   const askId =
     typeof message.askId === "string" && message.askId !== "" ? message.askId : undefined;
@@ -242,6 +247,7 @@ function toChatMessage(value: unknown): ChatMessage | null {
     ...(shellKind === undefined ? {} : { shellKind }),
     ...(shellStderr === undefined ? {} : { shellStderr }),
     ...(delegate === undefined ? {} : { delegate }),
+    ...(launch === null ? {} : { launch }),
     ...(attachments === undefined ? {} : { attachments }),
     ...(files === undefined ? {} : { files }),
     ...(links === undefined ? {} : { links }),

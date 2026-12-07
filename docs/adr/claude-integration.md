@@ -31,7 +31,7 @@ transcript だけでは足りないものがある。
 - 会話は transcript の JSONL を読み取り専用で射影する。`projects/*/<session uuid>.jsonl` を id で探し、cwd からプロジェクト名を組み立てない（エンコードは CLI の内部形式）。同じ id が複数のプロジェクトにあれば、どれが会話か決められないので `chat_unavailable` にする
 - 会話の枝は、最後の entry から `parentUuid` を辿り、圧縮の境界（`compact_boundary`）で `logicalParentUuid` へ乗り換えて作る。境界は `parentUuid` を持たず、圧縮前の葉を `logicalParentUuid` にだけ残すので、乗り換えなければ圧縮で会話が消える。待ち・段階・キャッシュは乗り換えない枝（圧縮後）だけで判定する（圧縮前の未解決の `tool_use` を今の待ちと取り違えないため）
 - 背景 Bash と背景エージェントは、ターンが終わっても footer に `· 2 shells · ↓ to manage` を残す。語は数える対象で変わり（`shell` / `monitor` / `background agent` / `background task`）、数に合わせて複数形になる（2.1.334 で確認）。hwc はペインが `done` の間だけ `pane.read` の `detection` からその数を読み、`working` にはせず「背景で実行中」として出す。本文の `N shells still running` は履歴なので数えない（[エージェント対応](../agent-support.md)）
-- assistant は `message.id` ごとに束ねて text block を連結し、`thinking` と `tool_use` は捨てる（回答済みの AskUserQuestion だけは下の項で Q&A にする）。サブエージェント（`isSidechain`）、`isMeta`、TUI のローカルコマンドの記録は行にしない。圧縮の要約も行にしない（下の「圧縮」）
+- assistant は `message.id` ごとに束ねて text block を連結し、`thinking` と `tool_use` は捨てる（回答済みの AskUserQuestion だけは下の項で Q&A にする）。hwc の `launch_agent` は、`tool_use` の名前が `mcp__hwc__launch_agent` の `tool_result` を起動結果の行にする。本文は、成功が text ブロックの配列、失敗が文字列（2.1.336 で確認）。サブエージェント（`isSidechain`）、`isMeta`、TUI のローカルコマンドの記録は行にしない。圧縮の要約も行にしない（下の「圧縮」）
 - 背景タスク（`run_in_background` の Bash や Monitor）が終わると、CLI は完了通知を user の行に `<task-notification>` として書く。利用者の発話ではないので、`summary` を本文にし、`status` と `event`・`note` を持つ `task` の行にして、user の行と区別する。`task-id`・`tool-use-id`・`output-file`（絶対パス）は読まず、クライアントへ渡さない。`summary` が読めない版では、今までどおり user の本文として出す（隠すより、出るほうが害が小さい）
 - `model` は会話の枝の最後の assistant の `message.model`、`effort` は最後の非 null の `perTurnEffort`
 - transcript がまだ無い（ファイルが ENOENT）ときは、空の会話として返す。最初の送信まで transcript は存在しないのが通常の状態で、読めない扱いにしないため。見つからなかった結果は短い期限（4 秒）だけ覚え、ENTER 付きの送信を通したら捨てる。権限・I/O の失敗、transcript のパスがファイルでない、同じ id が複数のプロジェクトにある、のいずれかは「読めない」ので、今までどおり端末出力へフォールバックする。読み取り口は未作成を `ChatMissingError` で区別して返し、空の会話にするのは会話の取得 API だけにする
@@ -100,7 +100,7 @@ transcript だけでは足りないものがある。
 - 信頼確認の文言・選択肢の並び・カーソル記号（`❯`）が版で変わると、Web からは答えられず端末表示に戻る
 - `down` のあとカーソルが移ったと確かめられなかったときは、カーソルが Yes に残っていることがある。端末で確かめて答える
 - 待ちのカード・速度・使用量は hwc から起動したペインだけで出る。hwc の外で起動した Claude は会話だけになる
-- ツール実行・thinking・サブエージェントは会話に出ない。圧縮の区切りには要約を畳んで添える。CLI の文脈からは圧縮で消えた行も transcript には残っているので、hwc は圧縮前の会話も並べる（モデルは読めない行が表示に残る）
+- ツール実行・thinking・サブエージェントは会話に出ない（hwc でのエージェントの起動結果を除く）。圧縮の区切りには要約を畳んで添える。CLI の文脈からは圧縮で消えた行も transcript には残っているので、hwc は圧縮前の会話も並べる（モデルは読めない行が表示に残る）
 - 圧縮直後の使用量は、次のターンが終わるまで出ない。モデルと effort は、圧縮後に応答が無い間は圧縮前の最後の応答から出すので、端末で切り替えた直後は次の応答まで古い値を出し得る
 - 使用量を読んだ時刻（`contextAt`）を書かない版の mod で起動済みのペインは、圧縮後に使用量を出さない。`--plugin-dir` は起動時に読むので、hwc から作り直すと戻る
 - Web からの回答は「質問を拒否したうえで、選んだ内容を次の発言として送る」ことになる。Esc と本文の送信は 1 つの操作ではない

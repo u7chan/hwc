@@ -11,6 +11,7 @@ import {
   roleNameError,
   roleSummary,
   withProvider,
+  providerChoiceLabel,
 } from "./delegate-roles";
 
 const OPUS = { provider: "claude", id: "opus" };
@@ -130,4 +131,15 @@ describe("モデルを指定したときのエフォート", () => {
     expect(isEffortSettled(null, REVIEW, REVIEW)).toBe(true);
     expect(isEffortSettled(null, { model: SONNET, effort: null }, REVIEW)).toBe(false);
   });
+});
+
+test("only a preset role marks the provider it starts out with", () => {
+  expect(providerChoiceLabel("claude", "レビュー", true)).toBe("Claude（初期値）");
+  expect(providerChoiceLabel("pi", "レビュー", true)).toBe("Pi");
+  expect(providerChoiceLabel("claude", "調査", true)).toBe("Claude");
+  expect(providerChoiceLabel("claude", null, true)).toBe("Claude");
+});
+
+test("a provider that is not installed says so instead", () => {
+  expect(providerChoiceLabel("claude", "レビュー", false)).toBe("Claude（未導入）");
 });

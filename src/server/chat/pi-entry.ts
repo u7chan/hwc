@@ -1,6 +1,7 @@
 import { stripAttachedFiles } from "../../shared/attachments";
 import { parseDelegateMessage } from "../../shared/delegate-message";
 import { asRecord, nonEmptyText } from "../../shared/json";
+import { LAUNCH_AGENT_TOOL, parseLaunchResult } from "../../shared/launch-notice";
 import type { ChatMessage, ChatUsage } from "./contract";
 
 export type SessionCompaction = {
@@ -100,6 +101,18 @@ export function project(
                 : { attachments: attachments.map((name) => ({ name, size: null })) }),
             },
           ],
+      model: null,
+      provider: null,
+      effort: null,
+      usageTokens: null,
+      usage: null,
+    };
+  }
+
+  if (message.role === "toolResult" && message.toolName === LAUNCH_AGENT_TOOL) {
+    const launch = parseLaunchResult(toolResultText(message.content));
+    return {
+      messages: launch === null ? [] : [{ id, role: "launch", text: "", at, launch }],
       model: null,
       provider: null,
       effort: null,

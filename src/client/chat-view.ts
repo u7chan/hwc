@@ -5,7 +5,9 @@ import type {
   ChatLink,
   ChatUsage,
 } from "../server/chat/contract";
+import { AGENT_LABELS, modelLabel, type ModelLabels } from "../shared/agents";
 import type { DelegateInfo } from "../shared/delegate-message";
+import type { LaunchNotice } from "../shared/launch-notice";
 import { messageFileLabel } from "../shared/message-files";
 import { MARKDOWN_MAX_LENGTH, markdownImageHrefs } from "./markdown/parse";
 import { chatFileUrl, previewTextUrl, previewUrl } from "./requests/panes-url";
@@ -165,6 +167,34 @@ export function delegateView(delegate: DelegateInfo): {
         ? { label: "完了", tone: "success" }
         : { label: "判断待ち", tone: "attention" },
   };
+}
+
+// ここに無い code は、何も起動していない。
+const LAUNCH_FAILURE_TITLES: Record<string, string> = {
+  unknown_outcome: "起動できたか分かりません",
+  pane_rename_failed: "名前を付けられませんでした",
+};
+
+export type LaunchView = { title: string; lines: string[]; tone: "success" | "attention" };
+
+// 期待したロールで起動できたかを確かめる行。ロールを使わない起動は、成功でも色を分ける。
+export function launchView(launch: LaunchNotice, labels: ModelLabels | null): LaunchView {
+  if (!launch.launched) {
+    const title = LAUNCH_FAILURE_TITLES[launch.code] ?? "起動できませんでした";
+    return { title, lines: [launch.message], tone: "attention" };
+  }
+  const { agent, model, effort, role, requested } = launch;
+  const config = [
+    AGENT_LABELS[agent],
+    model === null ? "CLI の既定" : modelLabel(agent, model, labels),
+    ...(effort === null ? [] : [effort]),
+  ].join(" · ");
+  if (role !== null) return { title: `${role} ロールで起動`, lines: [config], tone: "success" };
+  const reason =
+    requested === null
+      ? "ロールの指定がありません。"
+      : `「${requested}」というロールがありません。`;
+  return { title: "ロールなしで起動", lines: [config, reason], tone: "attention" };
 }
 
 export function contextPercent(context: ChatContext): number | null {

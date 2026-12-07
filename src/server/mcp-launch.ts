@@ -1,3 +1,4 @@
+import type { AgentModel } from "../shared/agents";
 import type { AgentModelsClient } from "./agent-models";
 import {
   type ClaudeSettingsProvider,
@@ -49,13 +50,17 @@ export type LaunchCode =
   | "agent_start_failed"
   | "pane_rename_failed";
 
-// role は起動に使ったロールで、省いたときと無い名前のときは null。note はそのときだけ載せる。
+// role は起動に使ったロールで、省いたときと無い名前のときは null。note と requested（無い名前）は
+// そのときだけ載せる。会話の起動結果の行は、この戻り値から作る（src/shared/launch-notice.ts）。
 export type LaunchOutcome =
   | {
       launched: true;
       target: string;
       agent: LaunchAgentKind;
       role: string | null;
+      model: AgentModel | null;
+      effort: string | null;
+      requested?: string;
       note?: string;
     }
   | { launched: false; code: LaunchCode; message: string; target?: string };
@@ -156,6 +161,9 @@ export function createLaunchAgent(deps: LaunchDeps) {
           target: result.paneId,
           agent,
           role,
+          model,
+          effort,
+          ...(role === null && input.role !== null ? { requested: input.role } : {}),
           ...(note === null ? {} : { note }),
         };
       }
