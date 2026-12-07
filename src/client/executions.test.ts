@@ -52,4 +52,7 @@ test("the state the CLI wrote decides the mark, and an unknown state is not 'ok'
   expect(executionStatusLabel(execution({ status: "inProgress", exitCode: null }))).toBe("実行中");
   // 状態が completed でも、終了コードが 0 でなければ失敗として出す。
   expect(executionStatusTone(execution({ exitCode: 1 }))).toBe("failed");
+  // 知らない状態は完了にせず、不明として出す。
+  expect(executionStatusTone(execution({ status: "unknown", exitCode: null }))).toBe("unknown");
+  expect(executionStatusLabel(execution({ status: "unknown", exitCode: null }))).toBe("不明");
 });

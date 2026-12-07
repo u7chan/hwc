@@ -45,13 +45,17 @@ export function executionSummary(executions: readonly ChatExecution[]): string {
   return parts.join(" · ");
 }
 
-export type ExecutionStatusTone = "ok" | "failed" | "declined" | "running";
+export type ExecutionStatusTone = "ok" | "failed" | "declined" | "running" | "unknown";
 
+// 知らない状態を「完了」に落とさない。BFF は状態の無い item に "unknown" を入れるので、
+// それを完了として出すと、実行できたかどうかを読み違える。
 export function executionStatusTone(execution: ChatExecution): ExecutionStatusTone {
   if (execution.status === "declined") return "declined";
   if (execution.status === "inProgress") return "running";
-  if (execution.status === "failed" || (execution.exitCode ?? 0) !== 0) return "failed";
-  return "ok";
+  // CLI は completed でも 0 以外の終了コードを書く。状態と終了コードの両方で決める。
+  if (execution.status === "completed") return (execution.exitCode ?? 0) === 0 ? "ok" : "failed";
+  if (execution.status === "failed") return "failed";
+  return "unknown";
 }
 
 // CLI が書いた状態を、そのまま読める語にする。知らない値は落とさず出す。
@@ -63,6 +67,8 @@ export function executionStatusLabel(execution: ChatExecution): string {
       return "実行中";
     case "failed":
       return execution.exitCode === null ? "失敗" : `失敗 ${execution.exitCode}`;
+    case "unknown":
+      return "不明";
     default:
       return "完了";
   }

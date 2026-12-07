@@ -16,7 +16,7 @@ Codex は起動時に新しい版があると `Update available` の確認を出
 
 - hwc から新規起動する Codex には `--no-daemon` を渡し、SessionStart フックを起動元のペインの環境で動かす。モデルは `--model id`、effort を選んだときだけ `--config 'model_reasoning_effort="value"'` を足す。既定の provider・モデル・effort の設定は保存しない
 - 組み立てた起動引数には、さらに `--config check_for_update_on_startup=false` を足して起動時の更新確認を出さない。更新は hwc の環境を変える操作（`npm install -g`）で、確認画面は端末で答えるしかない。hwc の外で起動した Codex には今までどおり出る
-- 起動のたびに選べる `autoReview` が真のときは、`--approve-for-me` を足す。これは CLI の Auto-review（`approvals_reviewer = "auto_review"` と `on-request`）で、承認の要求を別のレビュアーエージェントが判定する。サンドボックスの境界は外れない（`-a never` や `--dangerously-bypass-approvals-and-sandbox` とは別物で、これらは渡さない）。拒否が続いたときの中断や、`/approve` での取り消しは CLI 側の振る舞いのままで、hwc は関与しない
+- 起動のたびに選べる `autoReview` が真のときは、`--approve-for-me` を足す。これは CLI の Auto-review（`approvals_reviewer = "auto_review"` と `on-request`）で、承認の要求を別のレビュアーエージェントが判定する。サンドボックスの境界は外れない（`-a never` や `--dangerously-bypass-approvals-and-sandbox` とは別物で、これらは渡さない）。このフラグは `workspace-write` を前提にするので、利用者の `~/.codex/config.toml` が `read-only` でも、この起動では `workspace-write` になる。拒否が続いたときの中断や、`/approve` での取り消しは CLI 側の振る舞いのままで、hwc は関与しない
 - 会話 ID が付く前の hwc 起動の Codex は、空の会話で始める。起動直後のバナーや入力欄の例を会話の代わりに出さないため。hwc が起動したかは、Herdr の agent 名が `agentNameForPane` から作った名前（起動し直しの接尾辞を含む）かで決める。BFF の記憶ではなく Herdr の状態から導くので、BFF を再起動しても変わらない。会話 ID が報告されれば読める会話が正になる。端末出力へは見出しのトグルで切り替えられる。hwc の外で起動した Codex は、会話 ID が付かないので空の会話にしない
 - 会話は取得ごとに `codex app-server --stdio` を起動し、`initialize` / `initialized` の後に読み取り API だけを呼ぶ。保存済みの履歴を正とし、稼働中のスレッドを resume しない。`itemsView` は assistant 本文を省かない `full` を使う
 - 出すのは `userMessage` の text と `agentMessage` の本文だけ。ツール・reasoning・system の item は出さない。`contextCompaction` は本文を出さず、区切りにだけ使う
@@ -35,7 +35,7 @@ Codex は起動時に新しい版があると `Update available` の確認を出
 - hwc の外で起動した Codex は、会話 ID が報告されず端末出力のままになる。hwc が起動しても会話 ID が報告されない Codex（`--no-daemon` 以前に起動したペイン、SessionStart フックが動かない環境）は、空の会話のまま変わらない。本文は端末表示のトグルで読む
 - 取得のたびにプロセスを起動するコストを負う。ストリーミングの delta は購読しないので、保存済み item への反映とポーリングの間隔だけ表示が遅れる。圧縮の区切りも、完了した item が保存されてから出る
 - 起動直後は SessionStart フックがまだ session id を報告しないので、最初のターンまでは読める会話が無い。hwc 起動のペインは空の会話を出し、最初のターンでフックが会話 ID を報告すれば、読める会話に切り替わる
-- コマンドの承認は、画面を読めたときだけ Web のカードから答えられる。「今後は確認しない」と、ネットワーク・ MCP などのほかの承認は端末で行う
+- コマンドの承認は、画面を読めたときだけ Web のカードから答えられる。「今後は確認しない」と、ネットワーク・MCP などのほかの承認は端末で行う
 - 承認のモードは起動のたびに決める。ペインの中で切り替える手段は無く、`autoReview` を選ばずに起動したペインの承認は今までどおりカードと端末で答える
 - 実行の記録は、承認されたかどうかではなく、CLI が記録した「実行した・拒否された・失敗した」を示す。自動レビューが何を理由に拒否したかは読めない
 - 実行の記録は件数（200）とバイト数（256 KiB）で切る。古いものを落とし、落としたときは `truncated` を立てる。会話のバイト数の上限とは別に数える
