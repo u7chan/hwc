@@ -33,6 +33,7 @@ export function ChatSection(props: {
     answers: QuestionAnswer[],
   ) => Promise<AnswerResult>;
   reveal: MessageReveal | null;
+  autoReview: boolean;
 }) {
   const { snapshot } = props;
   return (
@@ -59,6 +60,7 @@ export function ChatSection(props: {
         onShowTerminal={props.onShowTerminal}
         onAnswerQuestion={props.onAnswerQuestion}
         reveal={props.reveal}
+        autoReview={props.autoReview}
       />
     </>
   );

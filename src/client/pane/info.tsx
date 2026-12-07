@@ -117,6 +117,9 @@ export function AgentInfoHint(props: {
         )}
         {effort === null ? null : <span class="hwc-effort-badge hwc-input-effort">{effort}</span>}
       </button>
+      {/* 押せない札なので、面も枠も持たない。詳細はパネルの「承認」の行に出す。
+          ボタンの外に置き、パネルを開く操作の読み上げ名に混ぜない。 */}
+      {props.info.autoReview === true ? <span class="hwc-auto-badge">[Auto]</span> : null}
       <span
         id={hint.panelId}
         ref={hint.panel}

@@ -438,6 +438,7 @@ export function PaneDetail(props: PaneDetailProps) {
                     onOpenPreview={props.onOpenPreview}
                     onOpenLine={files.openLine}
                     paneNameOf={props.paneNameOf}
+                    autoReview={chat.autoReview}
                     pending={pendingMessages}
                     pendingCard={pendingView}
                     onShowTerminal={() => {

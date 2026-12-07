@@ -594,6 +594,8 @@ export function createHandle(
           // 実 Codex は起動時に会話 ID を報告せず、最初のターンで thread を作る。
           // 起動時は指定だけを預かり、`pane.send_input` が来てから書く。
           pendingCodexThreads.set(paneId, { model, effort });
+          // 実 Codex はこの指定で承認をレビュアーに回し、通ったコマンドが履歴に残る。
+          if (args.includes("--approve-for-me")) ctx.autoReviewPanes.add(paneId);
         }
         if (kind === "opencode" && args[0] === "--session" && args[1]) {
           pane.agent_session = {

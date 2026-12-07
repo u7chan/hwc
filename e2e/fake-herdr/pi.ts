@@ -131,11 +131,26 @@ export function createPi(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
       const path = join(root, "codex", "threads", `${session.value}.json`);
       const fixture = (await Bun.file(path).json()) as CodexFixture;
       sendCount += 1;
+      const at = Date.now();
       fixture.turns.push({
         id: `turn_send_${sendCount}`,
-        startedAt: Date.now() / 1000,
+        startedAt: at / 1000,
         items: [
           { type: "userMessage", id: `u${sendCount}`, content: [{ type: "text", text }] },
+          // 自動レビューで起動したペインは、承認を通ったコマンドの記録も残す（docs/e2e.md）。
+          ...(ctx.autoReviewPanes.has(paneId)
+            ? [
+                {
+                  type: "commandExecution",
+                  id: `c${sendCount}`,
+                  command: "bun run test",
+                  cwd: findPane(paneId)?.cwd ?? null,
+                  status: "completed",
+                  exitCode: 0,
+                  startedAtMs: at,
+                },
+              ]
+            : []),
           { type: "agentMessage", id: `a${sendCount}`, text: "E2E: Codex の返答です。" },
         ],
       });

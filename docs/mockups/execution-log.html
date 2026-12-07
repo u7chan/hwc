@@ -1,0 +1,1122 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>実行ログと Auto の見せ方 — モック</title>
+    <!-- 色・余白・角丸は本物のトークンをそのまま使う。モックで値を持たない。 -->
+    <link rel="stylesheet" href="../../src/client/styles/tokens.css" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--color-bg);
+        color: var(--color-text);
+        font-family: var(--font-ui);
+        font-size: 16px;
+        line-height: var(--line-body);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      button,
+      select {
+        font: inherit;
+        color: inherit;
+      }
+
+      svg {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.7;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      /* ───────── モックの枠（本物には無い） ───────── */
+
+      .mk-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-3) var(--space-6);
+        padding: var(--space-3) var(--space-5);
+        border-bottom: 1px solid var(--color-line);
+        background: var(--color-surface);
+      }
+
+      @media (min-width: 900px) {
+        .mk-head {
+          position: sticky;
+          top: 0;
+          z-index: 5;
+        }
+      }
+
+      .mk-title {
+        margin: 0;
+        font-size: var(--text-body);
+        font-weight: 700;
+      }
+
+      .mk-ctl {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2) var(--space-5);
+      }
+
+      .mk-field {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        color: var(--color-secondary);
+        font-size: var(--text-secondary);
+      }
+
+      .mk-select {
+        min-height: 36px;
+        padding: 0 var(--space-3);
+        border: 1px solid var(--color-control-line);
+        border-radius: var(--radius-sm);
+        background: var(--color-surface);
+        font-size: var(--text-secondary);
+      }
+
+      .mk-stage {
+        display: grid;
+        gap: var(--space-8);
+        max-width: 72rem;
+        margin: 0 auto;
+        padding: var(--space-6) var(--space-5) var(--space-8);
+      }
+
+      .mk-group {
+        display: grid;
+        gap: var(--space-4);
+      }
+
+      .mk-group > h2 {
+        margin: 0;
+        padding-bottom: var(--space-2);
+        border-bottom: 1px solid var(--color-line);
+        font-size: var(--text-supporting);
+      }
+
+      .mk-cols {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: var(--space-6);
+      }
+
+      .mk-col {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+        width: min(var(--mk-w, 640px), 100%);
+      }
+
+      .mk-cap {
+        margin: 0;
+        color: var(--color-secondary);
+        font-size: var(--text-secondary);
+        font-weight: 600;
+      }
+
+      /* 会話の地。本物のチャット領域に見立てる。 */
+      .mk-chat {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
+        margin: 0;
+        padding: var(--space-4);
+        border: 1px solid var(--color-line);
+        border-radius: var(--radius-mark);
+        background: var(--color-content);
+        list-style: none;
+      }
+
+      .mk-user {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: var(--space-1);
+      }
+
+      .mk-bubble {
+        max-width: 85%;
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-panel) var(--radius-panel) var(--radius-sm) var(--radius-panel);
+        background: var(--color-accent);
+        color: var(--color-on-accent);
+      }
+
+      .mk-agent {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+      }
+
+      .mk-time {
+        color: var(--color-secondary);
+        font-size: var(--text-secondary);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* 入力欄の見立て。Auto の札をどこに置くかを見るためのもの。 */
+      .mk-composer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+        padding: var(--space-2) var(--space-3);
+        border: 1px solid var(--color-line);
+        border-radius: var(--radius-panel);
+        background: var(--color-surface);
+      }
+
+      .mk-composer-label {
+        flex: 1;
+        min-width: 6em;
+        color: var(--color-secondary);
+        font-size: var(--text-secondary);
+      }
+
+      .mk-composer-tools {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+      }
+
+      .mk-model {
+        display: inline-flex;
+        align-items: center;
+        min-height: 28px;
+        padding: 0 var(--space-2);
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--color-secondary);
+        font-size: var(--text-secondary);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .mk-effort {
+        padding: 1px 6px;
+        border: 1px solid var(--color-control-line);
+        border-radius: var(--radius-sm);
+        font-size: 0.75rem;
+      }
+
+      .mk-send {
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        border-radius: var(--radius-sm);
+        background: var(--color-accent);
+        color: var(--color-on-accent);
+      }
+
+      .mk-notes {
+        display: grid;
+        gap: var(--space-6);
+        max-width: 64rem;
+        margin: 0 auto;
+        padding: var(--space-4) var(--space-5) var(--space-8);
+      }
+
+      .mk-notes h2 {
+        margin: 0 0 var(--space-2);
+        font-size: var(--text-body);
+      }
+
+      .mk-notes p,
+      .mk-notes ul {
+        margin: 0;
+      }
+
+      .mk-notes ul {
+        display: grid;
+        gap: var(--space-1);
+        padding-left: var(--space-5);
+      }
+
+      .mk-notes li,
+      .mk-notes p {
+        color: var(--color-secondary);
+        font-size: var(--text-supporting);
+      }
+
+      .mk-notes strong {
+        color: var(--color-text);
+      }
+
+      .mk-pick {
+        padding: var(--space-3) var(--space-4);
+        border: 1px solid var(--color-accent);
+        border-radius: var(--radius-control);
+        background: var(--color-selected);
+      }
+
+      .mk-pick li,
+      .mk-pick p {
+        color: var(--color-text);
+      }
+
+      .mk-code {
+        padding: 1px 6px;
+        border-radius: 6px;
+        background: var(--color-raised);
+        font-family: var(--font-mono);
+        font-size: 0.9em;
+      }
+
+      /* ───────── 共通: 実行ログの見出し ─────────
+         畳んだ行は罫も面も持たない。開いたときだけ枠になる（案によって枠の付け方が違う）。 */
+
+      .ex-head {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-height: var(--tap);
+        padding: 0 var(--space-1);
+        border: 1px solid transparent;
+        border-radius: var(--radius-control);
+        color: var(--color-secondary);
+        font-size: var(--text-secondary);
+        list-style: none;
+        cursor: pointer;
+      }
+
+      .ex-head::-webkit-details-marker {
+        display: none;
+      }
+
+      .ex-head:focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 1px;
+      }
+
+      .ex-count {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .ex-mark {
+        flex: none;
+        padding: 0 6px;
+        border: 1px solid var(--color-control-line);
+        border-radius: var(--radius-sm);
+        color: var(--color-secondary);
+        font-size: 0.75rem;
+        line-height: 1.6;
+      }
+
+      .ex-icon {
+        flex: none;
+        display: grid;
+        place-items: center;
+        transition: transform 220ms ease;
+      }
+
+      details[open] > .ex-head .ex-icon {
+        transform: rotate(90deg);
+      }
+
+      .ex-status {
+        color: var(--color-secondary);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      [data-tone="failed"] .ex-status,
+      [data-tone="declined"] .ex-status {
+        color: var(--color-danger);
+      }
+
+      .ex-time {
+        color: var(--color-secondary);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .ex-command {
+        color: var(--color-text);
+        font-family: var(--font-mono);
+        font-size: var(--text-mono);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      .ex-cwd {
+        color: var(--color-secondary);
+        font-size: var(--text-secondary);
+        overflow-wrap: anywhere;
+        opacity: 0.9;
+      }
+
+      /* ───────── いま（#660） ───────── */
+
+      details.now[open] > .now-head {
+        border-color: transparent;
+      }
+
+      .now-head {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-height: var(--tap);
+        color: var(--color-secondary);
+        font-size: var(--text-secondary);
+        list-style: none;
+        cursor: pointer;
+      }
+
+      .now-head::-webkit-details-marker {
+        display: none;
+      }
+
+      .now-list {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+        margin: var(--space-2) 0 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .now-item {
+        display: grid;
+        grid-template-columns: auto auto minmax(0, 1fr);
+        grid-template-areas:
+          "status time command"
+          "status time cwd";
+        column-gap: var(--space-2);
+        align-items: baseline;
+        padding: var(--space-2) var(--space-3);
+        border: 1px solid var(--color-line);
+        border-radius: var(--radius-panel);
+        background: var(--color-raised);
+        font-size: var(--text-secondary);
+      }
+
+      .now-item .ex-status {
+        grid-area: status;
+        align-self: start;
+      }
+
+      .now-item .ex-time {
+        grid-area: time;
+        align-self: start;
+      }
+
+      .now-item .ex-command {
+        grid-area: command;
+      }
+
+      .now-item .ex-cwd {
+        grid-area: cwd;
+      }
+
+      /* ───────── 案A カード ───────── */
+
+      .a[open] > .a-head {
+        border-color: var(--color-control-line);
+        background: var(--color-surface);
+      }
+
+      .a-list {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+        margin: var(--space-2) 0 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .a-item {
+        display: grid;
+        grid-template-columns: auto auto minmax(0, 1fr);
+        grid-template-areas:
+          "status time command"
+          ".      .    cwd";
+        column-gap: var(--space-2);
+        align-items: baseline;
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-panel);
+        background: var(--color-raised);
+        font-size: var(--text-secondary);
+      }
+
+      .a-item .ex-status {
+        grid-area: status;
+        align-self: start;
+      }
+
+      .a-item .ex-time {
+        grid-area: time;
+        align-self: start;
+      }
+
+      .a-item .ex-command {
+        grid-area: command;
+      }
+
+      .a-item .ex-cwd {
+        grid-area: cwd;
+      }
+
+      /* ───────── 案B 左レール ─────────
+         面を持たず、ブロックの左に 1 本だけ線を引く。実行ごとの色は状態の文字で出す。 */
+
+      .b-body {
+        margin: var(--space-1) 0 0;
+        padding: 0 0 0 var(--space-3);
+        border-left: 2px solid var(--color-control-line);
+        list-style: none;
+      }
+
+      .b-item {
+        display: grid;
+        grid-template-columns: auto auto minmax(0, 1fr);
+        grid-template-areas:
+          "status time command"
+          ".      .    cwd";
+        column-gap: var(--space-2);
+        align-items: baseline;
+        padding: var(--space-1) 0;
+        font-size: var(--text-secondary);
+      }
+
+      .b-item .ex-status {
+        grid-area: status;
+        align-self: start;
+      }
+
+      .b-item .ex-time {
+        grid-area: time;
+        align-self: start;
+      }
+
+      .b-item .ex-command {
+        grid-area: command;
+      }
+
+      .b-item .ex-cwd {
+        grid-area: cwd;
+      }
+
+      /* ───────── 案C 罫線ログ ─────────
+         面も枠も持たず、行の間にだけ 1px の罫。見出しの下に罫を 1 本引いて、表ではなくログに見せる。 */
+
+      .c[open] > .c-head {
+        border-bottom: 1px solid var(--color-line);
+        border-radius: var(--radius-control) var(--radius-control) 0 0;
+      }
+
+      .c-list {
+        margin: var(--space-1) 0 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .c-item {
+        display: grid;
+        grid-template-columns: auto auto minmax(0, 1fr);
+        grid-template-areas:
+          "status time command"
+          ".      .    cwd";
+        column-gap: var(--space-2);
+        align-items: baseline;
+        padding: var(--space-2) 0;
+        font-size: var(--text-secondary);
+      }
+
+      .c-item + .c-item {
+        border-top: 1px solid var(--color-line);
+      }
+
+      .c-item .ex-status {
+        grid-area: status;
+        align-self: start;
+      }
+
+      .c-item .ex-time {
+        grid-area: time;
+        align-self: start;
+      }
+
+      .c-item .ex-command {
+        grid-area: command;
+      }
+
+      .c-item .ex-cwd {
+        grid-area: cwd;
+      }
+
+      /* ───────── 案D 面なし行 ─────────
+         見出し以外に何も足さない。1 実行 = 1 行の等幅の行。状態は行頭の記号と文字。 */
+
+      .d-list {
+        margin: var(--space-1) 0 0;
+        padding: 0 0 0 var(--space-2);
+        list-style: none;
+        font-size: var(--text-secondary);
+      }
+
+      .d-item {
+        display: grid;
+        grid-template-columns: auto auto minmax(0, 1fr);
+        grid-template-areas:
+          "status time body"
+          ".      .    cwd";
+        column-gap: var(--space-2);
+        align-items: baseline;
+        padding: 2px 0;
+      }
+
+      .d-item .ex-status {
+        grid-area: status;
+      }
+
+      .d-item .ex-command {
+        grid-area: body;
+      }
+
+      .d-item .ex-cwd {
+        grid-area: cwd;
+        font-size: 0.75rem;
+        opacity: 0.75;
+      }
+
+      /* 狭い幅では状態と時刻を 1 行目に畳み、コマンドを次の行へ落とす。 */
+      @media (max-width: 520px) {
+        .a-item,
+        .b-item,
+        .c-item {
+          grid-template-columns: auto minmax(0, 1fr);
+          grid-template-areas:
+            "status time"
+            "command command"
+            "cwd cwd";
+          row-gap: var(--space-1);
+        }
+      }
+
+      /* ───────── Auto の札（4 案） ───────── */
+
+      .auto-a,
+      .auto-b,
+      .auto-c,
+      .auto-d {
+        font-size: 0.75rem;
+        line-height: 1.6;
+        white-space: nowrap;
+      }
+
+      /* 案1 effort の札と同じ形。 */
+      .auto-a {
+        padding: 1px 6px;
+        border: 1px solid var(--color-control-line);
+        border-radius: var(--radius-sm);
+        color: var(--color-secondary);
+      }
+
+      /* 案2 角括弧だけ。面も枠も持たない。 */
+      .auto-b {
+        color: var(--color-accent);
+        font-weight: 600;
+      }
+
+      /* 案3 枠だけアクセント色。 */
+      .auto-c {
+        padding: 0 6px;
+        border: 1px solid var(--color-accent);
+        border-radius: var(--radius-sm);
+        color: var(--color-accent);
+        font-weight: 600;
+      }
+
+      /* 案4 点を添える。 */
+      .auto-d {
+        color: var(--color-accent);
+        font-weight: 600;
+      }
+
+      .auto-d::before {
+        content: "";
+        display: inline-block;
+        width: 6px;
+        height: 6px;
+        margin-right: 4px;
+        border-radius: 50%;
+        background: currentColor;
+        vertical-align: 0.1em;
+      }
+
+      .auto-gallery {
+        display: grid;
+        gap: var(--space-3);
+      }
+
+      .auto-cell {
+        display: grid;
+        gap: var(--space-1);
+      }
+
+      .auto-caption {
+        margin: 0;
+        color: var(--color-secondary);
+        font-size: var(--text-secondary);
+      }
+    </style>
+  </head>
+  <body>
+    <header class="mk-head">
+      <h1 class="mk-title">実行ログと Auto の見せ方</h1>
+      <div class="mk-ctl">
+        <label class="mk-field">
+          テーマ
+          <select class="mk-select" id="theme">
+            <option value="light">ライト</option>
+            <option value="dark">ダーク</option>
+          </select>
+        </label>
+        <label class="mk-field">
+          幅
+          <select class="mk-select" id="width">
+            <option value="640">広い（640px）</option>
+            <option value="390">スマホ（390px）</option>
+          </select>
+        </label>
+      </div>
+    </header>
+
+    <main class="mk-stage">
+      <!-- 1. 実行ログ -->
+      <section class="mk-group">
+        <h2>1. 実行ログ — 4 案</h2>
+        <div class="mk-cols">
+          <div class="mk-col">
+            <p class="mk-cap">いま（#660）— 罫の面に 3 列</p>
+            <ol class="mk-chat">
+              <li class="mk-user">
+                <span class="mk-bubble">空状態の変更をレビューしてください。</span>
+                <span class="mk-time">18:00</span>
+              </li>
+              <li>
+                <details class="now" open>
+                  <summary class="now-head">
+                    <span class="ex-count">実行 3 件 · 失敗 1</span>
+                    <span class="ex-icon">
+                      <svg width="16" height="16" viewBox="0 0 16 16">
+                        <path d="M6 3l5 5-5 5" />
+                      </svg>
+                    </span>
+                  </summary>
+                  <ol class="now-list">
+                    <li class="now-item" data-tone="ok">
+                      <span class="ex-status">完了</span>
+                      <span class="ex-time">18:00</span>
+                      <code class="ex-command">bun run test</code>
+                      <span class="ex-cwd">/home/example/work</span>
+                    </li>
+                    <li class="now-item" data-tone="declined">
+                      <span class="ex-status">拒否</span>
+                      <span class="ex-time">18:00</span>
+                      <code class="ex-command">rm -rf build</code>
+                      <span class="ex-cwd">/home/example/work</span>
+                    </li>
+                    <li class="now-item" data-tone="failed">
+                      <span class="ex-status">失敗 1</span>
+                      <span class="ex-time">18:01</span>
+                      <code class="ex-command">bun run lint --max-warnings 0</code>
+                      <span class="ex-cwd">/home/example/work</span>
+                    </li>
+                  </ol>
+                </details>
+              </li>
+              <li class="mk-agent">
+                <p>空状態の分岐と余白は揃っています。</p>
+                <span class="mk-time">18:01</span>
+              </li>
+            </ol>
+          </div>
+
+          <div class="mk-col">
+            <p class="mk-cap">案A カード — 1 実行 1 面（参照のログ）</p>
+            <ol class="mk-chat">
+              <li class="mk-user">
+                <span class="mk-bubble">空状態の変更をレビューしてください。</span>
+                <span class="mk-time">18:00</span>
+              </li>
+              <li>
+                <details class="a" open>
+                  <summary class="ex-head a-head">
+                    <span class="ex-count">実行 3 件 · 失敗 1</span>
+                    <span class="ex-icon">
+                      <svg width="16" height="16" viewBox="0 0 16 16">
+                        <path d="M6 3l5 5-5 5" />
+                      </svg>
+                    </span>
+                  </summary>
+                  <ol class="a-list">
+                    <li class="a-item" data-tone="ok">
+                      <span class="ex-status">完了</span>
+                      <span class="ex-time">18:00</span>
+                      <code class="ex-command">bun run test</code>
+                      <span class="ex-cwd">/home/example/work</span>
+                    </li>
+                    <li class="a-item" data-tone="declined">
+                      <span class="ex-status">拒否</span>
+                      <span class="ex-time">18:00</span>
+                      <code class="ex-command">rm -rf build</code>
+                      <span class="ex-cwd">/home/example/work</span>
+                    </li>
+                    <li class="a-item" data-tone="failed">
+                      <span class="ex-status">失敗 1</span>
+                      <span class="ex-time">18:01</span>
+                      <code class="ex-command">bun run lint --max-warnings 0</code>
+                      <span class="ex-cwd">/home/example/work</span>
+                    </li>
+                  </ol>
+                </details>
+              </li>
+              <li class="mk-agent">
+                <p>空状態の分岐と余白は揃っています。</p>
+                <span class="mk-time">18:01</span>
+              </li>
+            </ol>
+          </div>
+
+          <div class="mk-col">
+            <p class="mk-cap">案B 左レール — 面なし、左に 1 本</p>
+            <ol class="mk-chat">
+              <li class="mk-user">
+                <span class="mk-bubble">空状態の変更をレビューしてください。</span>
+                <span class="mk-time">18:00</span>
+              </li>
+              <li>
+                <details class="b" open>
+                  <summary class="ex-head">
+                    <span class="ex-count">実行 3 件 · 失敗 1</span>
+                    <span class="ex-icon">
+                      <svg width="16" height="16" viewBox="0 0 16 16">
+                        <path d="M6 3l5 5-5 5" />
+                      </svg>
+                    </span>
+                  </summary>
+                  <ol class="b-body">
+                    <li class="b-item" data-tone="ok">
+                      <span class="ex-status">完了</span>
+                      <span class="ex-time">18:00</span>
+                      <code class="ex-command">bun run test</code>
+                      <span class="ex-cwd">/home/example/work</span>
+                    </li>
+                    <li class="b-item" data-tone="declined">
+                      <span class="ex-status">拒否</span>
+                      <span class="ex-time">18:00</span>
+                      <code class="ex-command">rm -rf build</code>
+                      <span class="ex-cwd">/home/example/work</span>
+                    </li>
+                    <li class="b-item" data-tone="failed">
+                      <span class="ex-status">失敗 1</span>
+                      <span class="ex-time">18:01</span>
+                      <code class="ex-command">bun run lint --max-warnings 0</code>
+                      <span class="ex-cwd">/home/example/work</span>
+                    </li>
+                  </ol>
+                </details>
+              </li>
+              <li class="mk-agent">
+                <p>空状態の分岐と余白は揃っています。</p>
+                <span class="mk-time">18:01</span>
+              </li>
+            </ol>
+          </div>
+
+          <div class="mk-col">
+            <p class="mk-cap">案C 罫線ログ — 行の間だけ罫</p>
+            <ol class="mk-chat">
+              <li class="mk-user">
+                <span class="mk-bubble">空状態の変更をレビューしてください。</span>
+                <span class="mk-time">18:00</span>
+              </li>
+              <li>
+                <details class="c" open>
+                  <summary class="ex-head c-head">
+                    <span class="ex-count">実行 3 件 · 失敗 1</span>
+                    <span class="ex-icon">
+                      <svg width="16" height="16" viewBox="0 0 16 16">
+                        <path d="M6 3l5 5-5 5" />
+                      </svg>
+                    </span>
+                  </summary>
+                  <ol class="c-list">
+                    <li class="c-item" data-tone="ok">
+                      <span class="ex-status">完了</span>
+                      <span class="ex-time">18:00</span>
+                      <code class="ex-command">bun run test</code>
+                      <span class="ex-cwd">/home/example/work</span>
+                    </li>
+                    <li class="c-item" data-tone="declined">
+                      <span class="ex-status">拒否</span>
+                      <span class="ex-time">18:00</span>
+                      <code class="ex-command">rm -rf build</code>
+                      <span class="ex-cwd">/home/example/work</span>
+                    </li>
+                    <li class="c-item" data-tone="failed">
+                      <span class="ex-status">失敗 1</span>
+                      <span class="ex-time">18:01</span>
+                      <code class="ex-command">bun run lint --max-warnings 0</code>
+                      <span class="ex-cwd">/home/example/work</span>
+                    </li>
+                  </ol>
+                </details>
+              </li>
+              <li class="mk-agent">
+                <p>空状態の分岐と余白は揃っています。</p>
+                <span class="mk-time">18:01</span>
+              </li>
+            </ol>
+          </div>
+
+          <div class="mk-col">
+            <p class="mk-cap">案D 面なし行 — 見出し以外は足さない</p>
+            <ol class="mk-chat">
+              <li class="mk-user">
+                <span class="mk-bubble">空状態の変更をレビューしてください。</span>
+                <span class="mk-time">18:00</span>
+              </li>
+              <li>
+                <details class="d" open>
+                  <summary class="ex-head">
+                    <span class="ex-count">実行 3 件 · 失敗 1</span>
+                    <span class="ex-icon">
+                      <svg width="16" height="16" viewBox="0 0 16 16">
+                        <path d="M6 3l5 5-5 5" />
+                      </svg>
+                    </span>
+                  </summary>
+                  <ol class="d-list">
+                    <li class="d-item" data-tone="ok">
+                      <span class="ex-status">完了</span>
+                      <span class="ex-time">18:00</span>
+                      <code class="ex-command">bun run test</code>
+                      <span class="ex-cwd">/home/example/work</span>
+                    </li>
+                    <li class="d-item" data-tone="declined">
+                      <span class="ex-status">拒否</span>
+                      <span class="ex-time">18:00</span>
+                      <code class="ex-command">rm -rf build</code>
+                      <span class="ex-cwd">/home/example/work</span>
+                    </li>
+                    <li class="d-item" data-tone="failed">
+                      <span class="ex-status">失敗 1</span>
+                      <span class="ex-time">18:01</span>
+                      <code class="ex-command">bun run lint --max-warnings 0</code>
+                      <span class="ex-cwd">/home/example/work</span>
+                    </li>
+                  </ol>
+                </details>
+              </li>
+              <li class="mk-agent">
+                <p>空状態の分岐と余白は揃っています。</p>
+                <span class="mk-time">18:01</span>
+              </li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Auto の札 -->
+      <section class="mk-group">
+        <h2>2. Auto の札 — 4 案</h2>
+        <div class="mk-col">
+          <p class="mk-cap">入力欄のモデルの隣（effort の札と同じ並びに置いた場合）</p>
+          <div class="auto-gallery">
+            <div class="auto-cell">
+              <p class="auto-caption">案1 <span class="mk-code">Auto</span> を effort と同じ札で</p>
+              <div class="mk-composer">
+                <span class="mk-composer-label">メッセージを入力</span>
+                <span class="mk-composer-tools">
+                  <span class="mk-model">beam-small</span>
+                  <span class="mk-effort">high</span>
+                  <span class="auto-a">Auto</span>
+                  <span class="mk-send">
+                    <svg width="16" height="16" viewBox="0 0 16 16">
+                      <path d="M8 13V3M4 7l4-4 4 4" />
+                    </svg>
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            <div class="auto-cell">
+              <p class="auto-caption">案2 <span class="mk-code">[Auto]</span> 角括弧だけ、枠なし</p>
+              <div class="mk-composer">
+                <span class="mk-composer-label">メッセージを入力</span>
+                <span class="mk-composer-tools">
+                  <span class="mk-model">beam-small</span>
+                  <span class="mk-effort">high</span>
+                  <span class="auto-b">[Auto]</span>
+                  <span class="mk-send">
+                    <svg width="16" height="16" viewBox="0 0 16 16">
+                      <path d="M8 13V3M4 7l4-4 4 4" />
+                    </svg>
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            <div class="auto-cell">
+              <p class="auto-caption">案3 枠をアクセント色に</p>
+              <div class="mk-composer">
+                <span class="mk-composer-label">メッセージを入力</span>
+                <span class="mk-composer-tools">
+                  <span class="mk-model">beam-small</span>
+                  <span class="mk-effort">high</span>
+                  <span class="auto-c">Auto</span>
+                  <span class="mk-send">
+                    <svg width="16" height="16" viewBox="0 0 16 16">
+                      <path d="M8 13V3M4 7l4-4 4 4" />
+                    </svg>
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            <div class="auto-cell">
+              <p class="auto-caption">案4 点を添える</p>
+              <div class="mk-composer">
+                <span class="mk-composer-label">メッセージを入力</span>
+                <span class="mk-composer-tools">
+                  <span class="mk-model">beam-small</span>
+                  <span class="mk-effort">high</span>
+                  <span class="auto-d">Auto</span>
+                  <span class="mk-send">
+                    <svg width="16" height="16" viewBox="0 0 16 16">
+                      <path d="M8 13V3M4 7l4-4 4 4" />
+                    </svg>
+                  </span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mk-col">
+          <p class="mk-cap">実行ログの見出しに置く場合（案1 の札）</p>
+          <div class="mk-chat">
+            <details class="a" open>
+              <summary class="ex-head a-head">
+                <span class="ex-count">実行 3 件 · 拒否 1</span>
+                <span class="auto-a">Auto</span>
+                <span class="ex-icon">
+                  <svg width="16" height="16" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" /></svg>
+                </span>
+              </summary>
+              <ol class="a-list">
+                <li class="a-item" data-tone="declined">
+                  <span class="ex-status">拒否</span>
+                  <span class="ex-time">18:00</span>
+                  <code class="ex-command">rm -rf build</code>
+                  <span class="ex-cwd">/home/example/work</span>
+                </li>
+              </ol>
+            </details>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <section class="mk-notes">
+      <div>
+        <h2>実行ログの 4 案</h2>
+        <ul>
+          <li>
+            <strong>案A カード</strong> — 1 実行 1 面。参照のログと同じで、状態・時刻・コマンドが 1
+            行に流れる。実行が 20 件を超えると縦に伸びる。
+          </li>
+          <li>
+            <strong>案B 左レール</strong> — 面をやめて左に線 1
+            本。デリゲートの行（いまアプリで使っている形）と同じ語彙。件数が多くても軽い。実行ごとの色は状態の文字で出し、線は中立。
+          </li>
+          <li>
+            <strong>案C 罫線ログ</strong> — 行の間だけ
+            1px。詰まって速く読めるが、「表」に見える方向。
+          </li>
+          <li>
+            <strong>案D 面なし行</strong> — 見出し以外は何も足さない。1 実行 1
+            行。一番静かで、ログというより端末に近い。状態の記号だけで色が無いので、失敗が埋もれやすい（今回は文字に色を付けた）。
+          </li>
+        </ul>
+      </div>
+
+      <div>
+        <h2>Auto の札</h2>
+        <ul>
+          <li><strong>案1</strong> effort の札と同じ形。一番なじむが、モデルの属性に見える。</li>
+          <li>
+            <strong>案2</strong>
+            <span class="mk-code">[Auto]</span> だけ。面も枠も無いので一番軽い。記号として読める。
+          </li>
+          <li><strong>案3</strong> 枠をアクセント色に。押せそうには見えないが、色が強い。</li>
+          <li><strong>案4</strong> 点を添える。色に頼らず「なにか特別」が伝わる。</li>
+        </ul>
+      </div>
+
+      <div class="mk-pick">
+        <h2>採用（実装済み）</h2>
+        <ul>
+          <li>
+            <strong>ログは案B（左レール）</strong>。面を持たないので件数が多くても軽く、左の 1
+            本で範囲が分かる。デリゲートの行と同じ語彙で揃う。
+          </li>
+          <li>
+            <strong>札は案2 <span class="mk-code">[Auto]</span></strong
+            >。案1 は effort と見分けがつかず、案3・案4
+            は色が強すぎる。角括弧はラベルだと分かり、押せそうにも見えない。
+          </li>
+          <li>ログの見出しにも <span class="mk-code">[Auto]</span> を出す（案2 と同じ形）。</li>
+        </ul>
+      </div>
+
+      <div>
+        <h2>決めたこと</h2>
+        <ul>
+          <li>
+            ログは案B、札は案2、ログの見出しにも同じ札（<span class="mk-code">[Auto]</span>）。
+          </li>
+          <li>
+            cwd は毎行出す（今までどおり）。変化したときだけに絞るのは、次に必要になったとき。
+          </li>
+          <li>
+            コマンドの高さ上限は残す（12em で内側スクロール）。長い heredoc
+            で会話が埋まるのを避ける。
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <script>
+      const theme = document.getElementById("theme");
+      theme.addEventListener("change", () => {
+        document.documentElement.dataset.theme = theme.value;
+      });
+      const width = document.getElementById("width");
+      width.addEventListener("change", () => {
+        for (const col of document.querySelectorAll(".mk-col")) {
+          col.style.setProperty("--mk-w", `${width.value}px`);
+        }
+      });
+    </script>
+  </body>
+</html>

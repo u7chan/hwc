@@ -25,6 +25,8 @@ export type FakeContext = {
   revisions: Map<string, number>;
   pendingPiSessions: Map<string, PendingPiSession>;
   pendingCodexThreads: Map<string, PendingCodexThread>;
+  // --approve-for-me 付きで起動した Codex のペイン。次のターンに実行の記録を 1 件入れる。
+  autoReviewPanes: Set<string>;
   // 初回の確認画面で止まるエージェント。次の agent.prompt を 1 回だけ agent_blocked で断る。
   handoffBlocked: Set<string>;
   sockets: Set<net.Socket>;
@@ -58,6 +60,7 @@ export function createContext(options: { root: string; scenario: Scenario }): Fa
   // 実 Codex は最初のターンで thread を作る（SessionStart フックもその時点で走る）。
   // 起動直後に会話 ID が無い状態を E2E でも再現する。
   const pendingCodexThreads = new Map<string, PendingCodexThread>();
+  const autoReviewPanes = new Set<string>();
   const handoffBlocked = new Set<string>();
   const sockets = new Set<net.Socket>();
   const subscribers = new Set<net.Socket>();
@@ -142,6 +145,7 @@ export function createContext(options: { root: string; scenario: Scenario }): Fa
     revisions,
     pendingPiSessions,
     pendingCodexThreads,
+    autoReviewPanes,
     handoffBlocked,
     sockets,
     subscribers,

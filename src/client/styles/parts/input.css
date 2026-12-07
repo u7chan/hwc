@@ -350,6 +350,16 @@
   line-height: 1.25rem;
 }
 
+.hwc-auto-badge {
+  flex: none;
+  align-self: center;
+  margin-left: var(--space-2);
+  color: var(--color-accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .hwc-hint-wrap {
   position: relative;
   flex: none;
