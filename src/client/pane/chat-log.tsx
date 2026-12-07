@@ -56,6 +56,8 @@ export function ChatLog(props: {
     answers: QuestionAnswer[],
   ) => Promise<AnswerResult>;
   reveal: MessageReveal | null;
+  // 承認を自動レビューに任せた起動のペインか。実行ログの見出しに札を出す。
+  autoReview: boolean;
 }) {
   const copyButton = (message: ChatMessage, text = message.text) => {
     const copied = props.copiedId === message.id;
@@ -101,7 +103,7 @@ export function ChatLog(props: {
   }
   const executionRow = (group: (typeof headExecutions)[number]) => (
     <li class="hwc-exec-row" key={group.key}>
-      <ExecutionLog group={group} />
+      <ExecutionLog group={group} autoReview={props.autoReview} />
     </li>
   );
   const compaction = props.snapshot.compaction;

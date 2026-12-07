@@ -2004,7 +2004,8 @@ p.hwc-compaction,
 }
 
 /* 実行したコマンドの記録。会話の吹き出しではなく、畳んだ 1 行として並べる。畳んだ状態でも
-   失敗と拒否が読めるよう、件数の行に数える。 */
+   失敗と拒否が読めるよう、件数の行に数える。開いた中身は面を持たず、左の 1 本で範囲を示す
+   （docs/mockups/execution-log.html の案B）。 */
 .hwc-exec {
   color: var(--color-secondary);
   font-size: var(--text-secondary);
@@ -2061,32 +2062,52 @@ p.hwc-compaction,
 .hwc-exec-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  margin: var(--space-2) 0 0;
-  padding: 0;
+  margin: var(--space-1) 0 0;
+  padding: 0 0 0 var(--space-3);
+  border-left: 2px solid var(--color-control-line);
   list-style: none;
 }
 
-/* 状態・時刻・コマンド・作業ディレクトリ。コマンドは折り返し、長いheredocは内側で切らない
-   よう高さを抑えてスクロールさせる。 */
+/* 状態・時刻・コマンド・作業ディレクトリ。コマンドは折り返し、長い heredoc は会話の
+   スクロールと二重にならないよう高さを抑えて内側でスクロールさせる。 */
 .hwc-exec-item {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr);
   grid-template-areas:
     "status time command"
-    "status time cwd";
+    ".      .    cwd";
   column-gap: var(--space-2);
   align-items: baseline;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-panel);
-  background: var(--color-raised);
+  padding: var(--space-1) 0;
+}
+
+/* 狭い幅では状態と時刻を 1 行目に畳み、コマンドを次の行へ落とす。3 列のままだと
+   コマンドの欄が数文字しか残らない。 */
+@media (max-width: 520px) {
+  .hwc-exec-item {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "status time"
+      "command command"
+      "cwd cwd";
+    row-gap: var(--space-1);
+  }
 }
 
 .hwc-exec-status {
   grid-area: status;
   align-self: start;
   color: var(--color-secondary);
+  white-space: nowrap;
+}
+
+/* 自動レビューで起動したペインであることを、実行ログの見出しにも出す。押せない札なので
+   枠も面も持たない。 */
+.hwc-exec-auto {
+  flex: none;
+  color: var(--color-accent);
+  font-size: 0.75rem;
+  font-weight: 600;
   white-space: nowrap;
 }
 

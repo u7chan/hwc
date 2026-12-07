@@ -9,11 +9,12 @@ import { formatClock } from "../time";
 
 // エージェントが実行したコマンドの塊。既定は畳み、件数と失敗・拒否だけを 1 行で出す。
 // 承認の判断は CLI の履歴に残らないので、ここには出さない（docs/adr/codex-integration.md）。
-export function ExecutionLog(props: { group: ExecutionGroup }) {
+export function ExecutionLog(props: { group: ExecutionGroup; autoReview: boolean }) {
   return (
     <details class="hwc-exec">
       <summary class="hwc-exec-head">
         <span class="hwc-exec-count">{executionSummary(props.group.executions)}</span>
+        {props.autoReview ? <span class="hwc-exec-auto">[Auto]</span> : null}
         <span class="hwc-exec-icon">
           <ChevronRightIcon size={16} />
         </span>
