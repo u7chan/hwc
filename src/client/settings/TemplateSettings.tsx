@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import {
   characterCount,
   MAX_TEMPLATES,
@@ -10,6 +10,9 @@ import { fetchTemplates, saveTemplates, type TemplateSaveResult } from "../reque
 import { Confirm } from "../Confirm";
 import { ChevronRightIcon, PlusIcon, TemplateIcon } from "../icons";
 import { newTemplateId, templatePreview } from "../templates";
+import { DragGhost } from "../DragGhost";
+import { useOrderDrag, useOrderDropGuide } from "../order-drag";
+import { adjacentBeforeKey, isOrderChange, reorderKeys } from "../order";
 
 type LoadState = "loading" | "ready" | "failed";
 
@@ -34,6 +37,42 @@ export function TemplateSettings(props: {
   const [body, setBody] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
+  const listRef = useRef<HTMLDivElement>(null);
+  const units = (view ?? []).map((template) => ({ key: template.id }));
+
+  const reorder = async (key: string, beforeKey: string | null) => {
+    if (busy || view === null || !isOrderChange(units, key, beforeKey)) return;
+    const byId = new Map(view.map((template) => [template.id, template]));
+    const next = reorderKeys(
+      view.map((template) => template.id),
+      key,
+      beforeKey,
+    ).map((id) => byId.get(id)!);
+    setMessage(null);
+    setBusy(true);
+    const result = await saveTemplates(next);
+    if (applySave(result)) {
+      const moved = result.ok
+        ? result.templates.find((template) => template.id === key)
+        : undefined;
+      setAnnouncement(
+        `${moved?.title ?? "定型文"} を ${next.findIndex((template) => template.id === key) + 1} 番目に移動しました`,
+      );
+    }
+    setBusy(false);
+  };
+  const orderDrag = useOrderDrag({
+    units,
+    scrollSelector: ".hwc-settings-scroll",
+    onDrop: ({ key, beforeKey }) => void reorder(key, beforeKey),
+  });
+  const guide = useOrderDropGuide({
+    units,
+    drag: orderDrag.drag,
+    orderKey: units.map((unit) => unit.key).join("\n"),
+    root: listRef,
+  });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -178,14 +217,36 @@ export function TemplateSettings(props: {
               </button>
             </div>
           ) : (
-            <div class="hwc-setting-group">
+            <div class="hwc-setting-group hwc-template-list" ref={listRef}>
               {view.map((template) => (
                 <button
                   key={template.id}
                   type="button"
                   class="hwc-template-row"
-                  disabled={busy}
+                  data-order-key={template.id}
+                  data-dragging={orderDrag.drag?.key === template.id ? "true" : undefined}
+                  aria-disabled={busy}
                   onClick={() => startEdit(template)}
+                  onPointerDown={(event) => {
+                    if (!busy) orderDrag.begin(template.id, template.title)(event);
+                  }}
+                  onPointerMove={orderDrag.move}
+                  onPointerUp={orderDrag.up}
+                  onPointerCancel={orderDrag.cancel}
+                  onLostPointerCapture={orderDrag.lostCapture}
+                  onClickCapture={orderDrag.clickCapture}
+                  onContextMenu={orderDrag.contextMenu}
+                  aria-keyshortcuts="ArrowUp ArrowDown"
+                  onKeyDown={(event) => {
+                    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                    event.preventDefault();
+                    const before = adjacentBeforeKey(
+                      units,
+                      template.id,
+                      event.key === "ArrowUp" ? -1 : 1,
+                    );
+                    if (before !== undefined) void reorder(template.id, before);
+                  }}
                 >
                   <span class="hwc-template-row-text">
                     <span class="hwc-template-row-name">{template.title}</span>
@@ -194,6 +255,23 @@ export function TemplateSettings(props: {
                   <ChevronRightIcon size={16} />
                 </button>
               ))}
+              {guide === null ? null : (
+                <>
+                  <div
+                    class="hwc-order-drop"
+                    style={{ top: `${guide.top}px` }}
+                    aria-hidden="true"
+                  />
+                  <span
+                    class="hwc-order-drop-label"
+                    style={{ top: `${guide.top}px` }}
+                    aria-hidden="true"
+                  >
+                    ここに移動
+                  </span>
+                </>
+              )}
+              {orderDrag.drag === null ? null : <DragGhost label={orderDrag.drag.label} />}
             </div>
           )}
 
@@ -215,7 +293,16 @@ export function TemplateSettings(props: {
             入力欄の + から本文に引用できます。{MAX_TEMPLATES} 件・名前 {MAX_TEMPLATE_TITLE_LENGTH}{" "}
             文字・本文 {MAX_TEMPLATE_BODY_LENGTH} 文字まで。
             {view.length >= MAX_TEMPLATES ? " 上限に達しています。" : ""}
+            {view.length > 1 ? " 長押しまたはドラッグで並び替えられます。" : ""}
           </p>
+          {message === null ? null : (
+            <p class="hwc-setting-result" data-ok={false} role="alert">
+              {message}
+            </p>
+          )}
+          <span class="hwc-visually-hidden" aria-live="polite">
+            {announcement}
+          </span>
         </>
       ) : (
         <div class="hwc-setting-group">

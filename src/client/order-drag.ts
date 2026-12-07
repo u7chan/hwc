@@ -63,6 +63,7 @@ function clearGhostPoint() {
 export function useOrderDrag(options: {
   units: readonly { key: string }[];
   onDrop: (drop: OrderDrop) => void;
+  scrollSelector?: string;
 }) {
   const [drag, setDrag] = useState<OrderDrag | null>(null);
   const pending = useRef<Pending | null>(null);
@@ -193,7 +194,7 @@ export function useOrderDrag(options: {
         anchor: undefined,
         timer: null,
         frame: null,
-        scroll: element.closest<HTMLElement>(".hwc-list-scroll"),
+        scroll: element.closest<HTMLElement>(options.scrollSelector ?? ".hwc-list-scroll"),
         blockingScroll: false,
       };
 
@@ -280,6 +281,7 @@ export function useOrderDropGuide(options: {
   units: readonly { key: string }[];
   drag: OrderDrag | null;
   orderKey: string;
+  root?: { current: HTMLElement | null };
 }): { top: number } | null {
   const { units, drag, orderKey } = options;
   const [guide, setGuide] = useState<{ top: number } | null>(null);
@@ -301,9 +303,9 @@ export function useOrderDropGuide(options: {
       setGuide(null);
       return;
     }
-    const node = Array.from(document.querySelectorAll<HTMLElement>("[data-order-key]")).find(
-      (item) => item.dataset.orderKey === targetKey,
-    );
+    const node = Array.from(
+      (options.root?.current ?? document).querySelectorAll<HTMLElement>("[data-order-key]"),
+    ).find((item) => item.dataset.orderKey === targetKey);
     if (node === undefined) {
       setGuide(null);
       return;
@@ -316,7 +318,7 @@ export function useOrderDropGuide(options: {
       edge === "before" ? node.offsetTop - 8 : node.offsetTop + node.offsetHeight + 8,
     );
     setGuide((current) => (current !== null && current.top === top ? current : { top }));
-  }, [drag, lastRemainingKey, orderKey, units]);
+  }, [drag, lastRemainingKey, orderKey, units, options.root]);
 
   return guide;
 }

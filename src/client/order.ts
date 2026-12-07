@@ -79,7 +79,7 @@ export function isOrderChange(
 
 // キーボードで 1 つ動かす。返り値は落とし先の前のキー、末尾は null、動かせないときは undefined。
 export function adjacentBeforeKey(
-  units: readonly OrderUnit[],
+  units: readonly { key: string }[],
   movedKey: string,
   direction: -1 | 1,
 ): string | null | undefined {
