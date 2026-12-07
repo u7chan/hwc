@@ -1180,6 +1180,21 @@ test("checks a name containing a colon before reading it as a line", async () =>
   );
 });
 
+test("checks a relative name starting with file: like any other name", async () => {
+  await write("file", new TextEncoder().encode("a"));
+  await write("file:12", new TextEncoder().encode("b"));
+
+  const message = (await attachMessageFiles(agentChat("[a](file:12) [b](file:13)"), root))
+    .messages[0];
+
+  expect(new Map(message?.links?.map((link) => [link.href, [link.name, link.line]]))).toEqual(
+    new Map([
+      ["file:12", ["file:12", undefined]],
+      ["file:13", ["file", 13]],
+    ]),
+  );
+});
+
 test("does not read a line from a name it had no room to check", async () => {
   await write("Makefile", new TextEncoder().encode("all:"));
   await write("Makefile:51", new TextEncoder().encode("notes"));

@@ -162,7 +162,7 @@ export function messagePathCandidates(text: string): MessagePathCandidate[] {
     if (stripped === null) continue;
     // `Makefile:12` は裸のトークンだとスキームに読めるが、実名としては引ける。file URL の
     // `#L12` はフラグメントなので、実名の一部ではない。
-    const named = !/^file:/i.test(destination) && keyOf(`./${destination}`) !== null;
+    const named = !/^file:\/\//i.test(destination) && keyOf(`./${destination}`) !== null;
     const asWritten = key ?? (named ? destination : null);
     if (asWritten !== null && key === null) addRef(linkRefs, asWritten, destination);
     lineReadings.push({ destination, asWritten, stripped });
