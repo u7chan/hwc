@@ -1037,6 +1037,23 @@ test("Codex prompts with known session, permission, and continue options are rea
       "     this command in this session",
       "     (a)",
     ],
+    [
+      "  1. Yes, proceed (y)",
+      "› 2. Yes, and don't ask again for",
+      "     this command in this session",
+      "     (",
+    ],
+    [
+      "  1. Yes, proceed (y)",
+      "› 2. Yes, and don't ask again for",
+      "     this command in this session",
+      "     (a",
+    ],
+    [
+      "  1. Yes, proceed (y)",
+      "› 2. Yes, and don't ask again for",
+      "     this command in this session (a",
+    ],
     ["  1. Yes, proceed (y)", "› 2. Yes, and don't ask again for", "     this command in"],
     ["  1. Yes, proceed (y)", "› 2. Yes, and allow these", "     permissions for"],
     [

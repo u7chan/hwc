@@ -54,6 +54,7 @@ const CODEX_MIDDLE_LABELS = [
 ] as const;
 const CODEX_SHORTCUT_SUFFIX = /^ \([a-z]\)$/;
 const CODEX_SHORTCUT_TOKEN = /^\([a-z]\)$/;
+const CODEX_PARTIAL_SHORTCUT_TOKEN = /^\([a-z]?$/;
 const CODEX_FOOTER = "Press enter to confirm or esc to cancel";
 const CODEX_REASON = "Reason:";
 
@@ -430,8 +431,14 @@ function matchCodexMiddleLabelAt(
     if (part === "") return null;
     joined = joined === "" ? part : `${joined} ${part}`;
     if (joined === target) {
-      if (end + 1 < lines.length && CODEX_SHORTCUT_TOKEN.test(oneLine(lines[end + 1]!))) {
-        return { start, end: end + 1 };
+      if (end + 1 < lines.length) {
+        const next = oneLine(lines[end + 1]!);
+        if (
+          CODEX_SHORTCUT_TOKEN.test(next) ||
+          (end + 1 === lines.length - 1 && CODEX_PARTIAL_SHORTCUT_TOKEN.test(next))
+        ) {
+          return { start, end: end + 1 };
+        }
       }
       return { start, end };
     }
