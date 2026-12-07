@@ -427,12 +427,15 @@
   transition: background-color var(--duration-hover) ease;
 }
 
-.hwc-selection-button:hover {
+.hwc-selection-button:active {
   background: var(--color-raised);
+  opacity: 0.72;
 }
 
-.hwc-selection-button:active {
-  opacity: 0.72;
+@media (hover: hover) {
+  .hwc-selection-button:hover {
+    background: var(--color-raised);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
