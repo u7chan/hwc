@@ -184,13 +184,22 @@ export function messagePathCandidates(text: string): MessagePathCandidate[] {
       : trimToken(token);
     if (path !== undefined && path !== null) found.push(path);
   }
+  // 行つきの表記を実名として読む候補は、行を外した読みと同じリンクを指す。枠を分けて数え、
+  // ほかのリンクと画像の枠を減らさない。
+  const used = { asWritten: 0, other: 0 };
   for (const path of found) {
     // テキストは、本文のリンクの destination として書かれたときだけ候補にする。裸のパスまで
     // 候補にすると、チップの枠（MAX_CANDIDATES）を食って後ろの画像が消える。
     const linked = linkRefs.has(path) || lineRefs.has(path);
     if (messageFileKindFromName(path) === null && !linked) continue;
     if (candidates.has(path)) continue;
-    if (candidates.size >= MAX_CANDIDATES) break;
+    const asWritten =
+      !lineRefs.has(path) &&
+      !imageRefs.has(path) &&
+      (linkRefs.get(path)?.every((href) => splitLineSuffix(href).line !== null) ?? false);
+    const slot = asWritten ? "asWritten" : "other";
+    if (used[slot] >= MAX_CANDIDATES) continue;
+    used[slot] += 1;
     candidates.set(path, {
       path,
       imageRefs: imageRefs.get(path) ?? [],

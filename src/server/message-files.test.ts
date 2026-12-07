@@ -1163,3 +1163,12 @@ test("reads a line on an extensionless file when no file has the whole name", as
     ]),
   );
 });
+
+test("does not spend the shared candidate slots on reading a line notation as a name", () => {
+  const files = Array.from({ length: 10 }, (_, index) => `[d](svc${index}/Dockerfile#L2)`);
+  const lines = Array.from({ length: 19 }, (_, index) => `[l](LICENSE#L${index + 1})`);
+
+  for (const refs of [files, lines]) {
+    expect(paths(`${refs.join(" ")} [README](README.md)`)).toContain("README.md");
+  }
+});
