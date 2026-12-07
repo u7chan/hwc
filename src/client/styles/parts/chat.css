@@ -2081,6 +2081,19 @@ p.hwc-compaction,
   padding: var(--space-1) 0;
 }
 
+/* 狭い幅では状態と時刻を 1 行目に畳み、コマンドを次の行へ落とす。3 列のままだと
+   コマンドの欄が数文字しか残らない。 */
+@media (max-width: 520px) {
+  .hwc-exec-item {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "status time"
+      "command command"
+      "cwd cwd";
+    row-gap: var(--space-1);
+  }
+}
+
 .hwc-exec-status {
   grid-area: status;
   align-self: start;
