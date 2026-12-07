@@ -78,15 +78,20 @@ export function toPaneInteraction(value: unknown): PaneInteraction | null {
 
 // 会話にモデルが載るまでの表示に使う。値が無い場合と失敗は同じ null に畳む
 // （表示だけの補い。docs/adr/agent-launch.md）。
-export type ModelInfo = { model: string; effort: string | null };
+export type ModelInfo = { model: string; effort: string | null; autoReview: boolean };
 
 export function toModelInfo(value: unknown): ModelInfo | null {
   if (typeof value !== "object" || value === null) return null;
-  const { model, effort } = value as { model?: unknown; effort?: unknown };
+  const { model, effort, autoReview } = value as {
+    model?: unknown;
+    effort?: unknown;
+    autoReview?: unknown;
+  };
   if (typeof model !== "string" || model.trim() === "" || /\p{Cc}/u.test(model)) return null;
-  if (effort === null || effort === undefined) return { model, effort: null };
+  const auto = autoReview === true;
+  if (effort === null || effort === undefined) return { model, effort: null, autoReview: auto };
   if (!isAgentEffort(effort)) return null;
-  return { model, effort };
+  return { model, effort, autoReview: auto };
 }
 
 export type StartAgentFailure =

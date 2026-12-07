@@ -22,7 +22,7 @@ import { confirmationView, type ConfirmationView } from "../../confirmation";
 import { composerDisabled } from "../../input";
 import { usePaneOutput } from "../../output";
 import { useDefaultModel } from "../../pane/use-default-model";
-import { useLaunchModel } from "../../pane/use-launch-model";
+import { useLaunchAutoReview, useLaunchModel } from "../../pane/use-launch-model";
 import { useOutputVersion } from "../../pane/use-output-version";
 import { usePaneChat } from "../../pane/use-pane-chat";
 import { usePendingEcho } from "../../pane/use-pending-echo";
@@ -86,6 +86,8 @@ export type DetailChat = {
   defaultInfo: AgentInfo | null;
   defaultInfoLoading: boolean;
   launchModelInfo: AgentInfo | null;
+  // 承認を自動レビューに任せた起動か。モデルの補いとは別に、会話が読めた後も保つ。
+  autoReview: boolean;
   previewHasNewReply: boolean;
   requestOutputRefresh: () => void;
 };
@@ -252,6 +254,7 @@ export function useDetailChat(options: DetailChatOptions): DetailChat {
       launchInfo === null &&
       defaultInfo.info === null,
   );
+  const autoReview = useLaunchAutoReview(pane.id, pane.agent === "codex");
 
   return {
     serverSnapshot,
@@ -281,6 +284,7 @@ export function useDetailChat(options: DetailChatOptions): DetailChat {
     defaultInfo: defaultInfo.info,
     defaultInfoLoading: defaultInfo.loading,
     launchModelInfo,
+    autoReview,
     previewHasNewReply,
     requestOutputRefresh,
   };

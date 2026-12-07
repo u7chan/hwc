@@ -614,3 +614,45 @@ test.each(["claude", "codex", "opencode"] as const)(
     expect(piMcp).not.toHaveBeenCalled();
   },
 );
+
+test("a Codex launch with auto review asks the CLI to route approvals to the reviewer", async () => {
+  const { panes } = createFakePanes();
+  const model = { provider: "example", id: "beam" };
+  const models = {
+    list: mock(async () => [model]),
+    efforts: mock(async () => []),
+    startArgs: mock(async () => ["--model", "beam"]),
+  };
+  await createPane(panes, "w1:p1", { name: null, agent: "codex", model, autoReview: true }, models);
+  // サンドボックスは外さない。承認の要求だけをレビュアーへ回す。
+  expect(panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p3",
+    kind: "codex",
+    name: "hwc-w1-p3",
+    args: [
+      "--no-daemon",
+      "--config",
+      "check_for_update_on_startup=false",
+      "--approve-for-me",
+      "--model",
+      "beam",
+    ],
+  });
+});
+
+test("auto review is not added to other agents", async () => {
+  const { panes } = createFakePanes();
+  await startAgentInPane(panes, "w1:p2", {
+    agent: "pi",
+    model: null,
+    effort: null,
+    autoReview: true,
+    waitForShell: false,
+  });
+  expect(panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p2",
+    kind: "pi",
+    name: expect.any(String),
+    waitForShell: false,
+  });
+});

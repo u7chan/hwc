@@ -101,6 +101,21 @@ export type ChatUsage = {
   reasoning: number | null;
 };
 
+// エージェントが実行したコマンド 1 件。Codex の commandExecution から作る。
+// 承認の判断（誰が何を理由に許可したか）は CLI の履歴に残らないので持たない。
+export type ChatExecution = {
+  id: string;
+  // 実行したコマンドの全文。表示用で、送るキーや再実行には使わない。
+  command: string;
+  cwd: string | null;
+  // CLI が書いた文字列のまま（completed / failed / declined / inProgress など）。
+  status: string;
+  exitCode: number | null;
+  at: number;
+  // この実行が、会話の並びでどのメッセージの後に来るか。null は先頭。
+  afterId: string | null;
+};
+
 export type ChatCompaction = {
   at: number;
   tokensBefore: number | null;
@@ -158,6 +173,8 @@ export type ChatSnapshot = {
   context: ChatContext | null;
   usage?: ChatUsage;
   compaction: ChatCompaction | null;
+  // 実行したコマンドの記録。出すエージェントだけが持つ。
+  executions?: ChatExecution[];
   // 1 時間プロンプトキャッシュの期限（Unix ミリ秒）。transcript の完了応答から導いた目安で、
   // 次の要求がヒットする保証ではない。判断できないときは持たない。
   cacheExpiresAt?: number;

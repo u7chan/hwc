@@ -8,6 +8,7 @@ import type {
   ChatMessage,
   ChatPending,
   ChatPendingQuestion,
+  ChatExecution,
   ChatSnapshot,
   ChatUsage,
 } from "../server/chat/contract";
@@ -49,6 +50,34 @@ function toChatUsage(value: unknown): ChatUsage | undefined {
     cacheWrite: usage.cacheWrite,
     reasoning: usage.reasoning,
   };
+}
+
+// 実行の記録。壊れた 1 件は落とし、会話そのものは捨てない。目印の無い実行は並びを
+// 決められないので落とす。
+function toChatExecutions(value: unknown): ChatExecution[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const executions: ChatExecution[] = [];
+  for (const item of value) {
+    if (typeof item !== "object" || item === null) continue;
+    const execution = item as Partial<ChatExecution>;
+    if (typeof execution.id !== "string" || execution.id === "") continue;
+    if (typeof execution.command !== "string" || execution.command.trim() === "") continue;
+    if (typeof execution.status !== "string" || execution.status === "") continue;
+    if (typeof execution.at !== "number" || !Number.isFinite(execution.at)) continue;
+    if (!isOptionalText(execution.cwd)) continue;
+    if (!isOptionalNumber(execution.exitCode)) continue;
+    if (!isOptionalText(execution.afterId)) continue;
+    executions.push({
+      id: execution.id,
+      command: execution.command,
+      cwd: execution.cwd,
+      status: execution.status,
+      exitCode: execution.exitCode,
+      at: execution.at,
+      afterId: execution.afterId,
+    });
+  }
+  return executions;
 }
 
 function toChatCompaction(value: unknown): ChatCompaction | null {
@@ -354,6 +383,7 @@ export function toChatSnapshot(value: unknown): ChatSnapshot | null {
   }
   const usage = toChatUsage(snapshot.usage);
   const pending = toChatPending(snapshot.pending);
+  const executions = toChatExecutions(snapshot.executions);
   // 飾りの値が壊れても会話は捨てない。期限を出さないだけにする。
   const cacheExpiresAt =
     typeof snapshot.cacheExpiresAt === "number" && Number.isFinite(snapshot.cacheExpiresAt)
@@ -369,6 +399,7 @@ export function toChatSnapshot(value: unknown): ChatSnapshot | null {
     context: toChatContext(snapshot.context),
     ...(usage === undefined ? {} : { usage }),
     compaction: toChatCompaction(snapshot.compaction),
+    ...(executions === undefined ? {} : { executions }),
     ...(cacheExpiresAt === undefined ? {} : { cacheExpiresAt }),
     ...(pending === undefined ? {} : { pending }),
     canRewind: snapshot.canRewind === true,

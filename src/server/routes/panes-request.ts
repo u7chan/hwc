@@ -54,6 +54,8 @@ export function parseCreateTabBody(body: unknown): Parsed<CreateTabRequest> {
 
   const selection = parseAgentSelection(record, agent);
   if (!selection.ok) return selection;
+  const autoReview = parseAutoReview(record, agent);
+  if (!autoReview.ok) return autoReview;
 
   return {
     ok: true,
@@ -61,6 +63,7 @@ export function parseCreateTabBody(body: unknown): Parsed<CreateTabRequest> {
       name: name.value,
       agent,
       ...selection.value,
+      ...autoReview.value,
     },
   };
 }
@@ -142,7 +145,29 @@ export function parseStartBody(
     return { ok: false, status: 400, error: "handoffFrom must be a pane id" };
   }
 
-  return { ok: true, value: { agent, ...selection.value, waitForShell, handoffFrom } };
+  const autoReview = parseAutoReview(record, agent);
+  if (!autoReview.ok) return autoReview;
+
+  return {
+    ok: true,
+    value: { agent, ...selection.value, ...autoReview.value, waitForShell, handoffFrom },
+  };
+}
+
+// 承認を自動レビューに任せるか。Codex の --approve-for-me だけが持ち、サンドボックスは外さない。
+// 他のエージェントに true を送ると、指定が効いたつもりで効かない起動になるので拒む。
+function parseAutoReview(
+  record: Record<string, unknown>,
+  agent: AgentKind | null,
+): Parsed<{ autoReview?: true }> {
+  const value = record.autoReview ?? false;
+  if (typeof value !== "boolean") {
+    return { ok: false, status: 400, error: "autoReview must be a boolean" };
+  }
+  if (value && agent !== "codex") {
+    return { ok: false, status: 400, error: "autoReview is only available for codex" };
+  }
+  return { ok: true, value: value ? { autoReview: true } : {} };
 }
 
 // モデルと effort の整合は、分割で作る場合と既存のシェルで起動する場合で同じ。

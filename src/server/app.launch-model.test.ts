@@ -52,7 +52,11 @@ test("a model chosen at launch is readable after the chat is not available", asy
   const response = await app.request("/api/panes/w1:p2/launch-model");
   expect(response.status).toBe(200);
   expect(response.headers.get("cache-control")).toBe("no-store");
-  expect(await response.json()).toEqual({ model: "sonnet", effort: "medium" });
+  expect(await response.json()).toEqual({
+    model: "sonnet",
+    effort: "medium",
+    autoReview: false,
+  });
 });
 
 test("a launch without a model keeps no launch model", async () => {
@@ -62,6 +66,7 @@ test("a launch without a model keeps no launch model", async () => {
   expect(await (await app.request("/api/panes/w1:p2/launch-model")).json()).toEqual({
     model: null,
     effort: null,
+    autoReview: false,
   });
 });
 
@@ -70,6 +75,7 @@ test("a shell pane has no launch model", async () => {
   expect(await (await app.request("/api/panes/w1:p1/launch-model")).json()).toEqual({
     model: null,
     effort: null,
+    autoReview: false,
   });
 });
 
@@ -89,6 +95,7 @@ test("closing the pane drops the remembered launch model", async () => {
   expect(await (await app.request("/api/panes/w1:p2/launch-model")).json()).toEqual({
     model: null,
     effort: null,
+    autoReview: false,
   });
 });
 
@@ -146,6 +153,7 @@ test("the launch model does not outlive an agent that exited after an unconfirme
   expect(await (await app.request("/api/panes/w1:p2/launch-model")).json()).toEqual({
     model: "sonnet",
     effort: "medium",
+    autoReview: false,
   });
 
   store.push(onlyP2(null), true);
@@ -153,6 +161,7 @@ test("the launch model does not outlive an agent that exited after an unconfirme
   expect(await (await app.request("/api/panes/w1:p2/launch-model")).json()).toEqual({
     model: null,
     effort: null,
+    autoReview: false,
   });
 });
 
@@ -188,6 +197,7 @@ test("another agent in the same pane does not inherit the launch model", async (
   expect(await (await app.request("/api/panes/w1:p2/launch-model")).json()).toEqual({
     model: null,
     effort: null,
+    autoReview: false,
   });
 });
 

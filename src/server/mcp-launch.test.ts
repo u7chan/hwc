@@ -141,7 +141,11 @@ test("starts with the model and effort saved for Claude on the settings screen",
     args: ["--model", "opus", "--effort", "high"],
   });
   // 最初の応答までの表示に使う。
-  expect(launchModels.read("w1:p3", "claude")).toEqual({ model: "opus", effort: "high" });
+  expect(launchModels.read("w1:p3", "claude")).toEqual({
+    model: "opus",
+    effort: "high",
+    autoReview: false,
+  });
 });
 
 test("ignores what is saved for the other agents", async () => {
@@ -282,7 +286,11 @@ test("a failed rename is reported with the pane id, because the agent is already
     code: "pane_rename_failed",
     target: "w1:p3",
   });
-  expect(launchModels.read("w1:p3", "claude")).toEqual({ model: "opus", effort: null });
+  expect(launchModels.read("w1:p3", "claude")).toEqual({
+    model: "opus",
+    effort: null,
+    autoReview: false,
+  });
 });
 
 test("starts Pi with its saved default and MCP extension when called from a Pi pane", async () => {
@@ -310,7 +318,11 @@ test("starts Pi with its saved default and MCP extension when called from a Pi p
     args: ["-e", "/state/pi/mcp-extension.ts", "--model", "example/beam", "--thinking", "low"],
   });
   expect(panes.rename).toHaveBeenCalledWith({ paneId: "w1:p3", label: "調査" });
-  expect(launchModels.read("w1:p3", "pi")).toEqual({ model: "beam", effort: "low" });
+  expect(launchModels.read("w1:p3", "pi")).toEqual({
+    model: "beam",
+    effort: "low",
+    autoReview: false,
+  });
   expect(remembered).toEqual([]);
 });
 

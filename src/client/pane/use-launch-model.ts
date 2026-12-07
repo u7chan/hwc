@@ -8,3 +8,9 @@ import { useModelInfo } from "./use-model-info";
 export function useLaunchModel(paneId: string, enabled: boolean): AgentInfo | null {
   return useModelInfo(readLaunchModel, paneId, enabled).info;
 }
+
+// 起動の指定に含めた承認の自動レビュー。会話のモデルが載った後も、同じ起動の間は残る。
+// 実際にどう判定されたかは CLI の履歴に残らないので、指定した事実だけを持つ。
+export function useLaunchAutoReview(paneId: string, enabled: boolean): boolean {
+  return useModelInfo(readLaunchModel, paneId, enabled).info?.autoReview === true;
+}

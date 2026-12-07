@@ -13,6 +13,8 @@ export type PaneLaunch = {
   agent: AgentKind;
   model: AgentModel | null;
   effort: string | null;
+  // Codex の承認を自動レビューに任せたか。起動の指定としてのみ持ち、正は CLI の設定。
+  autoReview: boolean;
   // waiting: 新しいペインがスナップショットに現れるのを待っている。started / failed: 応答済み。
   request: "waiting" | "started" | "failed";
   waitForShell: boolean;
@@ -28,6 +30,7 @@ export type LaunchIntent = {
   agent: AgentKind;
   model: AgentModel | null;
   effort: string | null;
+  autoReview: boolean;
   waitForShell: boolean;
   // 起動の後に引継ぎ文を送る元のペイン。送るのは BFF で、再試行しても同じ元から送る。
   handoffFrom: string | null;

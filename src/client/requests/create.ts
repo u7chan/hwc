@@ -24,6 +24,7 @@ export type StartAgentRequest = {
   agent: AgentKind;
   model: AgentModel | null;
   effort: string | null;
+  autoReview: boolean;
   waitForShell: boolean;
   // 起動の後に、このペインの会話を引継ぎ文にして BFF が送る。
   handoffFrom: string | null;

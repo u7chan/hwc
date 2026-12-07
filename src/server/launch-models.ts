@@ -1,7 +1,7 @@
 import type { AgentKind, AgentModel } from "../shared/agents";
 import type { ChatSnapshot } from "./chat/contract";
 
-type LaunchModel = { model: string; effort: string | null };
+type LaunchModel = { model: string; effort: string | null; autoReview: boolean };
 type LaunchSelection = LaunchModel & { agent: AgentKind };
 
 // pi は最初のメッセージまでセッション JSONL を書かず、/new の後も同じ状態に戻る。
@@ -16,8 +16,9 @@ export function createLaunchModels() {
     agent: AgentKind,
     model: AgentModel,
     effort: string | null,
+    autoReview = false,
   ): void => {
-    selections.set(paneId, { agent, model: model.id, effort });
+    selections.set(paneId, { agent, model: model.id, effort, autoReview });
   };
 
   // 同じペインで前のエージェントを終了し、hwc の外で別のエージェントを起動すると、ペイン id は
@@ -39,13 +40,16 @@ export function createLaunchModels() {
       agent: AgentKind | null,
       model: AgentModel | null | undefined,
       effort: string | null,
+      autoReview = false,
     ): void {
       if (agent === null || model === null || model === undefined) selections.delete(paneId);
-      else remember(paneId, agent, model, effort);
+      else remember(paneId, agent, model, effort, autoReview);
     },
     read(paneId: string, agent: string | null): LaunchModel | null {
       const selection = selectionOf(paneId, agent);
-      return selection === null ? null : { model: selection.model, effort: selection.effort };
+      return selection === null
+        ? null
+        : { model: selection.model, effort: selection.effort, autoReview: selection.autoReview };
     },
     apply(paneId: string, agent: string | null, snapshot: ChatSnapshot): ChatSnapshot {
       const selection = selectionOf(paneId, agent);

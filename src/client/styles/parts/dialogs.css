@@ -970,3 +970,28 @@
     animation-duration: 2s;
   }
 }
+
+/* 起動のたびに選ぶ承認の指定。設定として残さないので、モデルや effort の下に 1 つ置く。
+   チェックボックスはタップ領域を確保するため、行の高さを tap に合わせる。 */
+.hwc-create-toggle {
+  margin-top: var(--space-4);
+}
+
+.hwc-create-toggle-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: var(--tap);
+}
+
+.hwc-create-toggle-row input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.hwc-create-toggle .hwc-create-note {
+  margin-top: 0;
+}

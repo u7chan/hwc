@@ -1,0 +1,69 @@
+import type { ChatExecution } from "../server/chat/contract";
+
+// 会話の並びに差し込む実行の塊。連続する実行は 1 つの折りたたみにまとめる。
+// 並びはメッセージの id を目印にするので、時刻では並べ替えない（CLI の時刻は前後する）。
+export type ExecutionGroup = {
+  // 開閉の記憶と再描画の識別に使う。中身が同じ塊なら並びが変わっても同じ値。
+  key: string;
+  // この塊の直前に来るメッセージの id。null は会話の先頭。
+  afterId: string | null;
+  executions: readonly ChatExecution[];
+};
+
+export function executionGroups(executions: readonly ChatExecution[]): readonly ExecutionGroup[] {
+  const groups: ExecutionGroup[] = [];
+  for (const execution of executions) {
+    const last = groups.at(-1);
+    if (last !== undefined && last.afterId === execution.afterId) {
+      groups[groups.length - 1] = {
+        ...last,
+        executions: [...last.executions, execution],
+      };
+      continue;
+    }
+    groups.push({
+      key: `exec:${execution.id}`,
+      afterId: execution.afterId,
+      executions: [execution],
+    });
+  }
+  return groups;
+}
+
+// 失敗と拒否は畳んだままでも数える。開かないと分からないと、自動で走らせた作業の
+// 後始末ができない。
+export function executionSummary(executions: readonly ChatExecution[]): string {
+  let failed = 0;
+  let declined = 0;
+  for (const execution of executions) {
+    if (execution.status === "declined") declined += 1;
+    else if (execution.status === "failed" || (execution.exitCode ?? 0) !== 0) failed += 1;
+  }
+  const parts = [`実行 ${executions.length} 件`];
+  if (declined > 0) parts.push(`拒否 ${declined}`);
+  if (failed > 0) parts.push(`失敗 ${failed}`);
+  return parts.join(" · ");
+}
+
+export type ExecutionStatusTone = "ok" | "failed" | "declined" | "running";
+
+export function executionStatusTone(execution: ChatExecution): ExecutionStatusTone {
+  if (execution.status === "declined") return "declined";
+  if (execution.status === "inProgress") return "running";
+  if (execution.status === "failed" || (execution.exitCode ?? 0) !== 0) return "failed";
+  return "ok";
+}
+
+// CLI が書いた状態を、そのまま読める語にする。知らない値は落とさず出す。
+export function executionStatusLabel(execution: ChatExecution): string {
+  switch (executionStatusTone(execution)) {
+    case "declined":
+      return "拒否";
+    case "running":
+      return "実行中";
+    case "failed":
+      return execution.exitCode === null ? "失敗" : `失敗 ${execution.exitCode}`;
+    default:
+      return "完了";
+  }
+}

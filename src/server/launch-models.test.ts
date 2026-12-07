@@ -96,7 +96,7 @@ test("does not fill a pane that now runs another agent", () => {
   // TUI で pi を終了し、hwc の外で同じペインに agy を起動した。ペイン id は同じまま。
   expect(launch.apply("w1:p2", "agy", empty)).toEqual(empty);
   expect(launch.read("w1:p2", "agy")).toBeNull();
-  expect(launch.read("w1:p2", "pi")).toEqual({ model: "beam", effort: "low" });
+  expect(launch.read("w1:p2", "pi")).toEqual({ model: "beam", effort: "low", autoReview: false });
 });
 
 test("fills from a selection recorded in one call", () => {

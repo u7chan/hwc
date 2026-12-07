@@ -321,8 +321,9 @@ export function createChatHandlers(ctx: AppContext) {
 
       // 会話が読めるまでの表示だけに使う。シェルや、hwc 以外から起動したペインは空。
       c.header("cache-control", "no-store");
-      if (pane.agent === null) return c.json({ model: null, effort: null });
-      return c.json(launchModels.read(paneId, pane.agent) ?? { model: null, effort: null });
+      const empty = { model: null, effort: null, autoReview: false };
+      if (pane.agent === null) return c.json(empty);
+      return c.json(launchModels.read(paneId, pane.agent) ?? empty);
     },
     activity: async (c: IdContext) => {
       const resolved = await resolvePane(c);

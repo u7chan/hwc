@@ -154,6 +154,12 @@ export function AgentInfoHint(props: {
             <span>{effort}</span>
           </span>
         )}
+        {props.info.autoReview === true ? (
+          <span class="hwc-hint-row">
+            <span>承認</span>
+            <span>自動レビュー</span>
+          </span>
+        ) : null}
         {cache === null ? null : (
           <span class="hwc-hint-row">
             <span>キャッシュ</span>

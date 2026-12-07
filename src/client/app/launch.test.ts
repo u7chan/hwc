@@ -58,6 +58,7 @@ const launch = (overrides: Partial<PaneLaunch> = {}): PaneLaunch => ({
   agent: "pi",
   model: null,
   effort: null,
+  autoReview: false,
   request: "started",
   waitForShell: true,
   handoffFrom: null,
@@ -73,7 +74,14 @@ test("a launch records the chosen agent and waits for the pane to appear", () =>
   const next = recordLaunch(
     new Map(),
     "w1:p2",
-    { agent: "pi", model: OPUS, effort: "high", waitForShell: true, handoffFrom: null },
+    {
+      agent: "pi",
+      model: OPUS,
+      effort: "high",
+      autoReview: false,
+      waitForShell: true,
+      handoffFrom: null,
+    },
     AT,
   );
   expect(next.get("w1:p2")).toEqual({
@@ -82,6 +90,7 @@ test("a launch records the chosen agent and waits for the pane to appear", () =>
     agent: "pi",
     model: OPUS,
     effort: "high",
+    autoReview: false,
     request: "waiting",
     waitForShell: true,
     handoffFrom: null,
@@ -154,6 +163,7 @@ test("a retry asks again with the same choices", () => {
     agent: "pi",
     model: OPUS,
     effort: "high",
+    autoReview: false,
     request: "waiting",
     waitForShell: true,
     handoffFrom: null,

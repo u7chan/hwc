@@ -15,6 +15,8 @@ export type CreateTabRequest = {
   agent: AgentKind | null;
   model?: AgentModel | null;
   effort?: string | null;
+  // Codex の承認を自動レビューに任せる。サンドボックスは外さない。
+  autoReview?: boolean;
 };
 
 // 既存のシェルペインで起動する要求。ペインは作らず名前も変えない。
@@ -22,6 +24,7 @@ export type StartRequest = {
   agent: AgentKind;
   model: AgentModel | null;
   effort: string | null;
+  autoReview?: boolean;
   // 作成直後の起動だけ true。シェルが agent.start を受け付けるまで待つ。
   waitForShell: boolean;
 };
@@ -91,7 +94,13 @@ export async function startAgentInPane(
   const failure = await setupPane(
     panes,
     paneId,
-    { name: null, agent: request.agent, model: request.model, effort: request.effort },
+    {
+      name: null,
+      agent: request.agent,
+      model: request.model,
+      effort: request.effort,
+      autoReview: request.autoReview,
+    },
     models,
     piDefaults,
     { agentName, waitForShell: request.waitForShell },
@@ -135,7 +144,15 @@ export async function setupPane(
       if (request.agent === "codex") {
         // 共有デーモンのフックは別ペインの環境を引き継ぎ、会話 ID を誤ったペインに報告する。
         // 更新の確認は起動を止めたままになり、hwc の端末出力からは答えられない。
-        args = ["--no-daemon", "--config", "check_for_update_on_startup=false", ...(args ?? [])];
+        args = [
+          "--no-daemon",
+          "--config",
+          "check_for_update_on_startup=false",
+          // 承認要求を別のレビュアーが判定する。作業ディレクトリの外やネットワークは
+          // 引き続き制限され、危険なものは拒否される（docs/adr/codex-integration.md）。
+          ...(request.autoReview === true ? ["--approve-for-me"] : []),
+          ...(args ?? []),
+        ];
       }
       if (request.agent === "claude" && claudeSettings !== undefined) {
         // 応答待ちを読むための hook と、生成中の速度・使用量を書く mod。足せなくても起動は続け、
