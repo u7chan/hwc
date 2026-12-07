@@ -37,15 +37,24 @@ const AGY_STATUS_TASK_PREFIX = new RegExp(
 const AGY_STATUS_BASE_PREFIX = /^[^\s·]+(?: ·(?: [^·]+(?: ·)?)?)?$/;
 const MAX_AGY_STATUS_WRAP_LINES = 6;
 
-// Codex の承認（permission prompt）の画面（docs/adr/codex-integration.md）。2 番の
-// 「今後は確認しない」はコマンドのパスが入って折り返されるので、行頭と末尾の形だけを読む。
+// Codex の承認（permission prompt）の画面（docs/adr/codex-integration.md）。1 番（承認）と
+// 末尾（拒否）の間に入る選択肢は 0 個以上あり、プレフィックス許可は折り返されるので行頭と末尾を読む。
 const CODEX_TITLE = "Would you like to run the following command?";
 const CODEX_APPROVE = "› 1. Yes, proceed (y)";
 const CODEX_APPROVE_PLAIN = "1. Yes, proceed (y)";
-const CODEX_ALWAYS_HEAD = "2. Yes, and don't ask again for commands that start with";
-const CODEX_ALWAYS_PREFIX = "2. Yes, and don't ask again";
-const CODEX_ALWAYS_END = "` (p)";
-const CODEX_DENY = "3. No, and tell Codex what to do differently (esc)";
+const CODEX_PREFIX_RULE_HEAD = "Yes, and don't ask again for commands that start with `";
+const CODEX_PREFIX_RULE_END = "` (p)";
+const CODEX_DENY_LABEL = "No, and tell Codex what to do differently (esc)";
+const CODEX_OPTION_COUNTS = [2, 3, 4, 5] as const;
+const CODEX_DENY_OPTIONS = CODEX_OPTION_COUNTS.map((count) => `${count}. ${CODEX_DENY_LABEL}`);
+const CODEX_MIDDLE_LABELS = [
+  "Yes, and don't ask again for this command in this session",
+  "Yes, and allow these permissions for this session",
+  "No, continue without running it",
+] as const;
+const CODEX_SHORTCUT_SUFFIX = /^ \([a-z]\)$/;
+const CODEX_SHORTCUT_TOKEN = /^\([a-z]\)$/;
+const CODEX_PARTIAL_SHORTCUT_TOKEN = /^\([a-z]?$/;
 const CODEX_FOOTER = "Press enter to confirm or esc to cancel";
 const CODEX_REASON = "Reason:";
 
@@ -219,21 +228,64 @@ function findFirstPrefixSpan(
   return null;
 }
 
-function findLastPrefixSpan(
+function startsNumberedItem(line: string, num: number | "2" | "3"): boolean {
+  return line === `${num}.` || line.startsWith(`${num}. `);
+}
+
+function matchCodexDeny(
   lines: readonly string[],
-  prefix: string,
-  maxEnd = lines.length - 1,
-  minStart = 0,
-): LineSpan | null {
-  for (let start = maxEnd; start >= minStart; start -= 1) {
-    const span = matchPrefixSpanAt(lines, start, prefix);
-    if (span !== null && span.end <= maxEnd) return span;
+  end: number,
+): { span: LineSpan; count: number } | null {
+  for (const count of CODEX_OPTION_COUNTS) {
+    const span = matchSpanEndingAt(lines, end, `${count}. ${CODEX_DENY_LABEL}`);
+    if (span !== null) return { span, count };
   }
   return null;
 }
 
-function startsNumberedItem(line: string, num: "2" | "3"): boolean {
-  return line === `${num}.` || line.startsWith(`${num}. `);
+function isCodexMiddleOption(body: string): boolean {
+  if (
+    body.startsWith(CODEX_PREFIX_RULE_HEAD) &&
+    body.length > CODEX_PREFIX_RULE_HEAD.length + CODEX_PREFIX_RULE_END.length &&
+    body.endsWith(CODEX_PREFIX_RULE_END)
+  ) {
+    return true;
+  }
+  return CODEX_MIDDLE_LABELS.some(
+    (label) =>
+      body === label ||
+      (body.startsWith(label) && CODEX_SHORTCUT_SUFFIX.test(body.slice(label.length))),
+  );
+}
+
+// 1 番と末尾の拒否の間にある中間選択肢を連番（2..N-1）で区切り、既知の文言だけを通す。
+function hasValidCodexMiddleOptions(lines: readonly string[], count: number): boolean {
+  if (count === 2) return lines.length === 0;
+  if (lines.length === 0) return false;
+  if (lines.some((line) => line.startsWith("›"))) return false;
+  const last = count - 1;
+  if (!startsNumberedItem(lines[0]!, 2)) return false;
+
+  let current = 2;
+  let itemLines: string[] = [lines[0]!];
+  const checkItem = (num: number, parts: readonly string[]): boolean => {
+    const prefix = `${num}. `;
+    const joined = oneLine(parts.join(" "));
+    if (!joined.startsWith(prefix)) return false;
+    return isCodexMiddleOption(joined.slice(prefix.length));
+  };
+
+  for (let index = 1; index < lines.length; index += 1) {
+    const line = lines[index]!;
+    if (current < last && startsNumberedItem(line, current + 1)) {
+      if (!checkItem(current, itemLines)) return false;
+      current += 1;
+      itemLines = [line];
+    } else {
+      itemLines.push(line);
+    }
+  }
+  return current === last && checkItem(current, itemLines);
 }
 
 // 端末に出ている承認のダイアログを読む。`> 1. Yes, run command` にカーソルがあるときだけ
@@ -284,20 +336,19 @@ export function parseCodexPermissionPrompt(text: string): PermissionPrompt | nul
   // フッターの下に出力が続くなら、回答済みのダイアログが会話に残っているだけ。
   const footer = matchSpanEndingAt(lines, lines.length - 1, CODEX_FOOTER);
   if (footer === null) return null;
-  const deny = matchSpanEndingAt(lines, footer.start - 1, CODEX_DENY);
+  const deny = matchCodexDeny(lines, footer.start - 1);
   if (deny === null) return null;
 
-  // 実メニューの 1 番は 2 番の選択肢の直前にある。コマンド本文に同じ行があっても、
+  // 実メニューの 1 番は末尾の拒否より手前にある。コマンド本文に同じ行があっても、
   // 後ろから探した最後の候補だけを読む。カーソルが 2 番以降ならここで弾かれる。
-  const approve = findLastSpan(lines, CODEX_APPROVE, deny.start - 1);
-  const approvePlain = findLastSpan(lines, CODEX_APPROVE_PLAIN, deny.start - 1);
+  const approve = findLastSpan(lines, CODEX_APPROVE, deny.span.start - 1);
+  const approvePlain = findLastSpan(lines, CODEX_APPROVE_PLAIN, deny.span.start - 1);
   if (approve === null) return null;
   if (approvePlain !== null && approvePlain.start > approve.start) return null;
 
-  // 2 番はコマンドのパスで折り返され得る。選択肢の並びと末尾の形だけを確かめる。
-  const always = oneLine(lines.slice(approve.end + 1, deny.start).join(" "));
-  if (!always.startsWith("2. ") || !always.includes(CODEX_ALWAYS_HEAD)) return null;
-  if (!always.endsWith(CODEX_ALWAYS_END)) return null;
+  if (!hasValidCodexMiddleOptions(lines.slice(approve.end + 1, deny.span.start), deny.count)) {
+    return null;
+  }
 
   const title = findLastSpan(lines, CODEX_TITLE, approve.start - 1);
   if (title === null) return null;
@@ -368,6 +419,71 @@ function optionText(line: string): string {
   return line.replace(/^(?:›|>)\s*/, "");
 }
 
+// 折り返された既知の中間選択肢（任意のショートカット付き）の完全一致スパンを読む。
+function matchCodexMiddleLabelAt(
+  lines: readonly string[],
+  start: number,
+  target: string,
+): LineSpan | null {
+  let joined = "";
+  for (let end = start; end < lines.length; end += 1) {
+    const part = oneLine(lines[end]!);
+    if (part === "") return null;
+    joined = joined === "" ? part : `${joined} ${part}`;
+    if (joined === target) {
+      if (end + 1 < lines.length) {
+        const next = oneLine(lines[end + 1]!);
+        if (
+          CODEX_SHORTCUT_TOKEN.test(next) ||
+          (end + 1 === lines.length - 1 && CODEX_PARTIAL_SHORTCUT_TOKEN.test(next))
+        ) {
+          return { start, end: end + 1 };
+        }
+      }
+      return { start, end };
+    }
+    if (joined.startsWith(target) && CODEX_SHORTCUT_SUFFIX.test(joined.slice(target.length))) {
+      return { start, end };
+    }
+    if (!target.startsWith(`${joined} `)) return null;
+  }
+  return null;
+}
+
+function findLastCodexMiddleLabel(
+  lines: readonly string[],
+  target: string,
+  maxEnd: number,
+  minStart: number,
+): LineSpan | null {
+  for (let start = maxEnd; start >= minStart; start -= 1) {
+    const span = matchCodexMiddleLabelAt(lines, start, target);
+    if (span !== null && span.end <= maxEnd) return span;
+  }
+  return null;
+}
+
+function isPartialCodexMiddle(lines: readonly string[]): boolean {
+  if (lines.length === 0) return false;
+  const joined = oneLine(lines.join(" "));
+  const maxMiddle = CODEX_OPTION_COUNTS.at(-1)! - 1;
+  for (let num = 2; num <= maxMiddle; num += 1) {
+    const prefixHead = `${num}. ${CODEX_PREFIX_RULE_HEAD}`;
+    if (
+      isPartialSpan(lines, prefixHead) ||
+      (joined.startsWith(prefixHead) && !joined.includes(CODEX_PREFIX_RULE_END))
+    ) {
+      return true;
+    }
+    for (const label of CODEX_MIDDLE_LABELS) {
+      const full = `${num}. ${label}`;
+      if (isPartialSpan(lines, full)) return true;
+      if (joined.startsWith(full) && /^ \([a-z]?$/.test(joined.slice(full.length))) return true;
+    }
+  }
+  return false;
+}
+
 // 承認のダイアログが出ているのに答えられない画面と、ダイアログが消えた画面を区別する。
 // 画面の下端にメニューが残っているものだけを対象にし、回答済みの古いメニューは含めない。
 // メニューの末尾は、選択肢の行のうち最後のもの。コマンド本文に同じ行があっても、実メニュー
@@ -415,25 +531,37 @@ function looksLikePermission(agent: PermissionAgent, text: string): boolean {
   const alwaysEnd = options.findLastIndex(
     (line, index) =>
       index >= min &&
-      (line.endsWith(CODEX_ALWAYS_END) ||
-        (index > min && oneLine(`${options[index - 1]!} ${line}`).endsWith(CODEX_ALWAYS_END))),
+      (line.endsWith(CODEX_PREFIX_RULE_END) ||
+        (index > min && oneLine(`${options[index - 1]!} ${line}`).endsWith(CODEX_PREFIX_RULE_END))),
   );
-  const tail = Math.max(
+  let tail = Math.max(
     findLastSpan(options, CODEX_APPROVE_PLAIN, options.length - 1, min)?.end ?? -1,
-    findLastSpan(options, CODEX_DENY, options.length - 1, min)?.end ?? -1,
-    findLastPrefixSpan(options, CODEX_ALWAYS_PREFIX, options.length - 1, min)?.end ?? -1,
     alwaysEnd,
   );
+  for (const denyOption of CODEX_DENY_OPTIONS) {
+    tail = Math.max(tail, findLastSpan(options, denyOption, options.length - 1, min)?.end ?? -1);
+  }
+  const maxMiddle = CODEX_OPTION_COUNTS.at(-1)! - 1;
+  for (let num = 2; num <= maxMiddle; num += 1) {
+    for (const label of CODEX_MIDDLE_LABELS) {
+      tail = Math.max(
+        tail,
+        findLastCodexMiddleLabel(options, `${num}. ${label}`, options.length - 1, min)?.end ?? -1,
+      );
+    }
+  }
   if (tail === -1) return false;
   // コマンド本文にあるフッターを、実メニューのフッターと誤認しない。実メニューの選択肢より
   // 後ろのフッターだけを見る。
   const footer = findFirstSpan(lines, CODEX_FOOTER, tail + 1);
   if (footer !== null) return footer.end === lines.length - 1;
-  // フッターや末尾選択肢が途中で切れた部分描画は消失とみなさない。
+  // フッターや末尾・中間選択肢が途中で切れた部分描画は消失とみなさない。
+  const rest = options.slice(tail + 1);
   return (
     tail === lines.length - 1 ||
     isPartialSpan(lines.slice(tail + 1), CODEX_FOOTER) ||
-    isPartialSpan(options.slice(tail + 1), CODEX_DENY)
+    CODEX_DENY_OPTIONS.some((denyOption) => isPartialSpan(rest, denyOption)) ||
+    isPartialCodexMiddle(rest)
   );
 }
 
