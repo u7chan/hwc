@@ -556,13 +556,16 @@ a.hwc-pane-head-repo:focus-visible {
     transform 120ms ease;
 }
 
-.hwc-pane-id-copy:hover {
+.hwc-pane-id-copy:active {
   background: var(--color-raised);
-  color: var(--color-text);
+  transform: scale(0.9);
 }
 
-.hwc-pane-id-copy:active {
-  transform: scale(0.9);
+@media (hover: hover) {
+  .hwc-pane-id-copy:hover {
+    background: var(--color-raised);
+    color: var(--color-text);
+  }
 }
 
 /* 見出しの道具ボタン（ファイルツリーの開閉、会話と端末出力の切り替え）。ペイン ID の左、ブランチ・PR の右に置く。
@@ -711,7 +714,6 @@ a.hwc-pane-head-repo:focus-visible {
     animation: none;
   }
 
-  .hwc-copy-glyph-layer,
   .hwc-pane-id-copy {
     transition: none;
   }

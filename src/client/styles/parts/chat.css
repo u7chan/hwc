@@ -200,10 +200,18 @@ p.hwc-compaction,
     color var(--duration-hover) ease;
 }
 
-.hwc-msg-copy:hover,
-.hwc-msg-edit:hover {
+.hwc-msg-copy:active,
+.hwc-msg-edit:active {
   background: var(--color-raised);
   color: var(--color-text);
+}
+
+@media (hover: hover) {
+  .hwc-msg-copy:hover,
+  .hwc-msg-edit:hover {
+    background: var(--color-raised);
+    color: var(--color-text);
+  }
 }
 
 /* 押した結果は、記号の入れ替えに加えて面の色と弾みでも示す。 */
@@ -1181,6 +1189,11 @@ p.hwc-compaction,
   -webkit-user-select: none;
 }
 
+.hwc-md-copy:active {
+  background: var(--color-selected);
+  color: var(--color-text);
+}
+
 @media (hover: hover) {
   .hwc-md-copy {
     opacity: 0;
@@ -1190,11 +1203,11 @@ p.hwc-compaction,
   .hwc-md-copy:focus-visible {
     opacity: 1;
   }
-}
 
-.hwc-md-copy:hover {
-  background: var(--color-selected);
-  color: var(--color-text);
+  .hwc-md-copy:hover {
+    background: var(--color-selected);
+    color: var(--color-text);
+  }
 }
 
 .hwc-md-copy[data-copied="true"] {

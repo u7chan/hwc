@@ -534,9 +534,16 @@
   inset: calc((var(--space-6) - var(--tap)) / 2);
 }
 
-.hwc-hint-icon-button:hover {
+.hwc-hint-icon-button:active {
   background: var(--color-raised);
   color: var(--color-text);
+}
+
+@media (hover: hover) {
+  .hwc-hint-icon-button:hover {
+    background: var(--color-raised);
+    color: var(--color-text);
+  }
 }
 
 .hwc-model-copy[data-copied="true"] {

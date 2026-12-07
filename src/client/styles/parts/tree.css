@@ -580,13 +580,17 @@ button.hwc-tree-row {
   inset: calc((var(--space-6) - var(--tap)) / 2);
 }
 
-.hwc-file-preview-copy:hover {
+.hwc-file-preview-copy:active {
   background: var(--color-raised);
   color: var(--color-text);
+  opacity: 0.72;
 }
 
-.hwc-file-preview-copy:active {
-  opacity: 0.72;
+@media (hover: hover) {
+  .hwc-file-preview-copy:hover {
+    background: var(--color-raised);
+    color: var(--color-text);
+  }
 }
 
 .hwc-file-preview-body {
