@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { stripAttachedFiles } from "../../shared/attachments";
 import { asRecord, nonEmptyText } from "../../shared/json";
 import { type CodexReader, nextCursor, withCodex } from "../codex";
-import type { ChatMessage, ChatSnapshot, SessionChatClient } from "./contract";
+import type { ChatExecution, ChatMessage, ChatSnapshot, SessionChatClient } from "./contract";
 import { ChatUnavailableError } from "./errors";
-import { limitMessages, MAX_CHAT_MESSAGES } from "./limit";
+import { limitExecutions, limitMessages, MAX_CHAT_MESSAGES } from "./limit";
 
 const TURNS_PER_PAGE = 20;
 const MAX_TURN_PAGES = 25;
@@ -20,6 +20,7 @@ export function createCodexChatClient(options: { read?: CodexReader } = {}): Ses
       if (thread?.id !== sessionId) throw new ChatUnavailableError("codex thread is missing");
 
       let messages: ChatMessage[] = [];
+      let executions: ChatExecution[] = [];
       let compaction: CompactionMarker | null = null;
       let cursor: string | null = null;
       let truncated = false;
@@ -45,6 +46,17 @@ export function createCodexChatClient(options: { read?: CodexReader } = {}): Ses
             ? older.compaction
             : { at: compaction.at, index: compaction.index + older.messages.length };
         const combined = [...older.messages, ...messages];
+        // 古いページを前に足したとき、そのページの先頭より前にある実行の目印（null）は、
+        // 足した側の最後のメッセージの後ろになる。
+        const olderLast = older.messages.at(-1)?.id ?? null;
+        executions = [
+          ...older.executions,
+          ...executions.map((execution) =>
+            execution.afterId === null && olderLast !== null
+              ? { ...execution, afterId: olderLast }
+              : execution,
+          ),
+        ];
         const limited = limitMessages(combined);
         // 古い側を落としたら、区切りも同じだけ手前へずれる。落ちた区切りは出さない。
         if (compaction !== null) {
@@ -52,8 +64,10 @@ export function createCodexChatClient(options: { read?: CodexReader } = {}): Ses
           compaction = index < 0 ? null : { at: compaction.at, index };
         }
         messages = limited.messages;
+        const limitedExecutions = limitExecutions(executions, messages, limited.truncated);
+        executions = limitedExecutions.executions;
         cursor = nextCursor(result);
-        truncated = limited.truncated || cursor !== null;
+        truncated = limited.truncated || limitedExecutions.truncated || cursor !== null;
         if (limited.truncated || messages.length >= MAX_CHAT_MESSAGES || cursor === null) break;
         if (seen.has(cursor)) throw new ChatUnavailableError("codex cursor did not advance");
         seen.add(cursor);
@@ -61,6 +75,7 @@ export function createCodexChatClient(options: { read?: CodexReader } = {}): Ses
 
       const body: Omit<ChatSnapshot, "etag"> = {
         messages,
+        executions,
         model: nonEmptyText(thread.model),
         effort: nonEmptyText(thread.reasoningEffort),
         truncated,
@@ -97,15 +112,22 @@ export function createCodexChatClient(options: { read?: CodexReader } = {}): Ses
 
 type CompactionMarker = { at: number; index: number };
 
+// 実行の目印に使う、その時点で最後に出したメッセージの id。ページをまたいで null のままの
+// 実行は、古いページを足したときに snapshot 側で付け直す。
+type Anchor = { lastMessageId: string | null };
+
 // ターンを古い順に受け取り、圧縮の区切りは最後に現れた 1 つだけを残す。
 function projectPage(turns: readonly unknown[]): {
   messages: ChatMessage[];
+  executions: ChatExecution[];
   compaction: CompactionMarker | null;
 } {
   const messages: ChatMessage[] = [];
+  const executions: ChatExecution[] = [];
+  const anchor: Anchor = { lastMessageId: null };
   let compaction: CompactionMarker | null = null;
   for (const raw of turns) {
-    const projected = projectTurn(raw);
+    const projected = projectTurn(raw, anchor);
     if (projected.compaction !== null) {
       compaction = {
         at: projected.compaction.at,
@@ -113,12 +135,17 @@ function projectPage(turns: readonly unknown[]): {
       };
     }
     messages.push(...projected.messages);
+    executions.push(...projected.executions);
   }
-  return { messages, compaction };
+  return { messages, executions, compaction };
 }
 
-function projectTurn(raw: unknown): {
+function projectTurn(
+  raw: unknown,
+  anchor: Anchor,
+): {
   messages: ChatMessage[];
+  executions: ChatExecution[];
   compaction: CompactionMarker | null;
 } {
   const turn = asRecord(raw);
@@ -126,6 +153,7 @@ function projectTurn(raw: unknown): {
     throw new ChatUnavailableError("codex turn is invalid");
   }
   const messages: ChatMessage[] = [];
+  const executions: ChatExecution[] = [];
   let compaction: CompactionMarker | null = null;
   for (const value of turn.items) {
     const item = asRecord(value);
@@ -135,8 +163,23 @@ function projectTurn(raw: unknown): {
       finiteNumber(item.startedAtMs) ??
       finiteNumber(item.completedAtMs) ??
       (finiteNumber(turn.startedAt) ?? 0) * 1000;
-    if (item.type === "agentMessage" && typeof item.text === "string" && item.text !== "") {
+    if (item.type === "commandExecution") {
+      // 拒否された実行も declined として item に残る。何が走らなかったかを出すために含める。
+      const command = typeof item.command === "string" ? item.command : "";
+      if (command.trim() !== "") {
+        executions.push({
+          id,
+          command,
+          cwd: nonEmptyText(item.cwd),
+          status: nonEmptyText(item.status) ?? "unknown",
+          exitCode: finiteNumber(item.exitCode),
+          at,
+          afterId: anchor.lastMessageId,
+        });
+      }
+    } else if (item.type === "agentMessage" && typeof item.text === "string" && item.text !== "") {
       messages.push({ id, role: "agent", text: item.text, at });
+      anchor.lastMessageId = id;
     } else if (item.type === "contextCompaction") {
       // 会話を切った位置は、その時点までのメッセージ数。ターン内の後続は数えない。
       compaction = {
@@ -158,9 +201,10 @@ function projectTurn(raw: unknown): {
           ? {}
           : { attachments: attachments.map((name) => ({ name, size: null })) }),
       });
+      anchor.lastMessageId = id;
     }
   }
-  return { messages, compaction };
+  return { messages, executions, compaction };
 }
 
 function userText(content: unknown): string {

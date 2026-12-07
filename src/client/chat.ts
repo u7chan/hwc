@@ -133,7 +133,12 @@ export function shellCopyText(message: ChatMessage): string {
   return [message.text, message.shellStderr ?? ""].filter((part) => part !== "").join("\n");
 }
 
-export type AgentInfo = { model: string | null; effort: string | null };
+export type AgentInfo = {
+  model: string | null;
+  effort: string | null;
+  // Codex の承認を自動レビューに任せた起動か。会話からは読めないので、起動の預かりから埋める。
+  autoReview?: boolean;
+};
 
 // どちらも無ければ札を出さない。片方だけ分かるならそれだけ出す。
 export function agentInfo(snapshot: ChatSnapshot | null): AgentInfo | null {

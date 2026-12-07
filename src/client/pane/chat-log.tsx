@@ -11,6 +11,7 @@ import {
   type PendingMessage,
 } from "../chat-echo";
 import type { AnswerResult } from "../requests/chat";
+import { executionGroups } from "../executions";
 import { CopyGlyph, PencilIcon } from "../icons";
 import { type MessageReveal } from "../reveal";
 import { ChatEmpty } from "./empty";
@@ -25,6 +26,7 @@ import {
   TaskNotice,
   UserMessage,
 } from "./message";
+import { ExecutionLog } from "./executions";
 import { PendingCard } from "./pending";
 
 // 会話として読むための並び。ユーザーは右、エージェントは左。
@@ -85,6 +87,23 @@ export function ChatLog(props: {
 
   // ツール実行だけのターンは会話に残らない。返答待ちの表示だけが動いていることを示す。
   const rows = chatRows(props.snapshot.messages, props.pending);
+  // 実行の塊は、直前に来るメッセージの後ろに置く。時刻ではなく並びで決めるのは、
+  // CLI の時刻がメッセージの順と一致しないため（src/server/chat/codex.ts）。
+  const executionGroupsByAnchor = new Map<string, ReturnType<typeof executionGroups>>();
+  let headExecutions: ReturnType<typeof executionGroups> = [];
+  for (const group of executionGroups(props.snapshot.executions ?? [])) {
+    if (group.afterId === null) {
+      headExecutions = [...headExecutions, group];
+      continue;
+    }
+    const groups = executionGroupsByAnchor.get(group.afterId) ?? [];
+    executionGroupsByAnchor.set(group.afterId, [...groups, group]);
+  }
+  const executionRow = (group: (typeof headExecutions)[number]) => (
+    <li class="hwc-exec-row" key={group.key}>
+      <ExecutionLog group={group} />
+    </li>
+  );
   const compaction = props.snapshot.compaction;
   // サーバーが返す位置は messages 基準。再取得の境目で欠けても落ちないよう clamp する。
   const compactionAt =
@@ -126,11 +145,13 @@ export function ChatLog(props: {
     !props.compacting &&
     compaction === null &&
     !echoVisible &&
+    headExecutions.length === 0 &&
     props.pendingCard === null
   )
     return <ChatEmpty />;
   return (
     <ol class="hwc-chat">
+      {headExecutions.map(executionRow)}
       {rows.map((row, index) => {
         const reveal = props.reveal;
         const revealing = reveal !== null && row.message.id === reveal.id;
@@ -199,6 +220,7 @@ export function ChatLog(props: {
                 )}
               </li>
             )}
+            {executionGroupsByAnchor.get(row.message.id)?.map(executionRow)}
           </Fragment>
         );
       })}

@@ -86,6 +86,8 @@ export type DetailChat = {
   defaultInfo: AgentInfo | null;
   defaultInfoLoading: boolean;
   launchModelInfo: AgentInfo | null;
+  // 承認を自動レビューに任せた起動か。モデルの補いとは別に、会話が読めた後も保つ。
+  autoReview: boolean;
   previewHasNewReply: boolean;
   requestOutputRefresh: () => void;
 };
@@ -244,14 +246,16 @@ export function useDetailChat(options: DetailChatOptions): DetailChat {
   );
   // 会話を読めないペインは、hwc が預かっている起動時の指定でモデルを補う（docs/adr/agent-launch.md）。
   // agy は会話 ID が付くまで pane.chat が false のままなので、起動の完了と同じ判定を使う。
-  const launchModelInfo = useLaunchModel(
+  // 会話にモデルが載るまで補う条件。Codex は承認の指定も見たいので、その間だけではなく
+  // 起動している間ずっと同じ 1 回の取得から両方を導く。
+  const needsLaunchModel =
+    snapshotInfo === null && launchInfo === null && defaultInfo.info === null;
+  const launchModel = useLaunchModel(
     pane.id,
-    agentStarted(pane) &&
-      !readOnly &&
-      snapshotInfo === null &&
-      launchInfo === null &&
-      defaultInfo.info === null,
+    agentStarted(pane) && !readOnly && (needsLaunchModel || pane.agent === "codex"),
   );
+  const launchModelInfo = needsLaunchModel ? launchModel : null;
+  const autoReview = launchModel?.autoReview === true;
 
   return {
     serverSnapshot,
@@ -281,6 +285,7 @@ export function useDetailChat(options: DetailChatOptions): DetailChat {
     defaultInfo: defaultInfo.info,
     defaultInfoLoading: defaultInfo.loading,
     launchModelInfo,
+    autoReview,
     previewHasNewReply,
     requestOutputRefresh,
   };

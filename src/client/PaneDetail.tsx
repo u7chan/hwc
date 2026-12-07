@@ -188,7 +188,12 @@ export function PaneDetail(props: PaneDetailProps) {
     props.branch,
     props.sync?.upstreamBranch ?? null,
   );
-  const info = chat.snapshotInfo ?? launchInfo ?? chat.defaultInfo ?? chat.launchModelInfo;
+  const launchOrSnapshot =
+    chat.snapshotInfo ?? launchInfo ?? chat.defaultInfo ?? chat.launchModelInfo;
+  // 承認の自動レビューは起動の指定で、会話のモデルとは出どころが違う。モデルが載った後も
+  // 同じ起動の間は同じ値なので、最後に重ねる。
+  const info =
+    launchOrSnapshot === null ? null : { ...launchOrSnapshot, autoReview: chat.autoReview };
   const send = useDetailSend({
     pane,
     chat,

@@ -117,6 +117,8 @@ export function CreatePane(props: CreatePaneProps) {
   const [chosenAgent, setChosenAgent] = useState<AgentKind | null>(null);
   // 利用者が選んだ値だけを持つ。起動する値は、既定と候補から描画中に導く。
   const [picked, setPicked] = useState<Picked | null>(null);
+  // 起動するたびに選ぶ。既定で自動にすると、気づかないまま無承認の作業が走る。
+  const [autoReview, setAutoReview] = useState(false);
   // 開いたときの既定のスナップショット。読めなかったときは既定なしとして開く。
   const [defaults, setDefaults] = useState<LaunchDefaults>({});
   const [busy, setBusy] = useState(false);
@@ -157,6 +159,8 @@ export function CreatePane(props: CreatePaneProps) {
           agent,
           model,
           effort,
+          // Codex 以外へは送らない。BFF も受け取らない。
+          autoReview: agent === "codex" && autoReview,
           waitForShell,
           handoffFrom: target.kind === "handoff" ? props.paneId : null,
         }
@@ -328,6 +332,23 @@ export function CreatePane(props: CreatePaneProps) {
                 onChange={(next) => setPicked({ agent, model: chosenModel, effort: next })}
                 onRetry={efforts.reload}
               />
+              {agent === "codex" ? (
+                <div class="hwc-create-field hwc-create-toggle">
+                  {/* 注記を label の外に置く。読み上げの名前を、選択肢の文言だけにする。 */}
+                  <label class="hwc-create-toggle-row">
+                    <input
+                      type="checkbox"
+                      checked={autoReview}
+                      disabled={busy || settled}
+                      onChange={(event) => setAutoReview(event.currentTarget.checked)}
+                    />
+                    <span class="hwc-create-label">承認を自動レビューに任せる</span>
+                  </label>
+                  <span class="hwc-create-note">
+                    承認の要求を、人間の代わりに別のレビュアーが判定します。サンドボックスは外れず、危険と判断された操作は止まります。
+                  </span>
+                </div>
+              ) : null}
             </>
           ) : (
             // 1 つも入っていないときだけ、選べるエージェントが無いまま残る。

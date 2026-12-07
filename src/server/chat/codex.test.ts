@@ -301,3 +301,84 @@ test("concurrent reads of one Codex thread share a request, and failures can be 
   expect((await client.snapshot(thread.id)).messages).toEqual([]);
   expect(count).toBe(2);
 });
+
+test("Codex command executions keep the message they follow, including declined ones", async () => {
+  const { client } = clientFor({
+    pages: [
+      {
+        data: [
+          turn(
+            "t1",
+            user("u1", "run tests"),
+            agent("a1", "running"),
+            {
+              type: "commandExecution",
+              id: "c1",
+              command: "bun test",
+              cwd: "/work",
+              status: "completed",
+              exitCode: 0,
+              startedAtMs: 1200,
+            },
+            {
+              type: "commandExecution",
+              id: "c2",
+              command: "rm -rf /",
+              status: "declined",
+              startedAtMs: 1300,
+            },
+            { type: "commandExecution", id: "c3", command: "   " },
+          ),
+        ],
+        nextCursor: null,
+      },
+    ],
+  });
+  const snapshot = await client.snapshot(thread.id);
+  expect(snapshot.executions).toEqual([
+    {
+      id: "t1/c1",
+      command: "bun test",
+      cwd: "/work",
+      status: "completed",
+      exitCode: 0,
+      at: 1200,
+      afterId: "t1/a1",
+    },
+    {
+      id: "t1/c2",
+      command: "rm -rf /",
+      cwd: null,
+      status: "declined",
+      exitCode: null,
+      at: 1300,
+      afterId: "t1/a1",
+    },
+  ]);
+});
+
+test("an execution before the first message of a page follows the older page's last message", async () => {
+  const { client } = clientFor({
+    pages: [
+      {
+        data: [
+          turn(
+            "t2",
+            { type: "commandExecution", id: "c1", command: "bun test" },
+            agent("a2", "done"),
+          ),
+        ],
+        nextCursor: "page2",
+      },
+      {
+        data: [turn("t1", user("u1", "go"), agent("a1", "working"))],
+        nextCursor: null,
+      },
+    ],
+  });
+  const snapshot = await client.snapshot(thread.id);
+  expect(snapshot.messages.map((message) => message.id)).toEqual(["t1/u1", "t1/a1", "t2/a2"]);
+  expect(snapshot.executions?.map((execution) => [execution.id, execution.afterId])).toEqual([
+    ["t2/c1", "t1/a1"],
+  ]);
+});

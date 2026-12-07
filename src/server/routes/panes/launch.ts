@@ -60,6 +60,7 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
             request.value.agent,
             request.value.model,
             request.value.effort ?? null,
+            request.value.autoReview === true,
           );
         }
         if (!result.ok) {
@@ -106,6 +107,7 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
           request.value.agent,
           request.value.model,
           request.value.effort ?? null,
+          request.value.autoReview === true,
         );
         if (baseline === null) {
           // 取り直しは pane.updated に任せる。

@@ -28,6 +28,7 @@ const launch = (overrides: Partial<PaneLaunch> = {}): PaneLaunch => ({
   agent: "pi",
   model: null,
   effort: null,
+  autoReview: false,
   request: "started",
   waitForShell: true,
   handoffFrom: null,

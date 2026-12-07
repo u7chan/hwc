@@ -660,3 +660,26 @@ test("a cache expiry is kept only when it is a finite absolute time", () => {
     expect(snapshot?.cacheExpiresAt).toBeUndefined();
   }
 });
+
+test("executions keep their anchor and drop only the broken entries", () => {
+  const execution = {
+    id: "t1/c1",
+    command: "bun test",
+    cwd: null,
+    status: "declined",
+    exitCode: null,
+    at: 1_000,
+    afterId: "t1/a1",
+  };
+  expect(toChatSnapshot({ ...chatBody, executions: [execution] })).toEqual({
+    ...chatBody,
+    executions: [execution],
+  });
+  // 目印を持たない実行は並びを決められない。壊れた 1 件だけを落とす。
+  expect(
+    toChatSnapshot({
+      ...chatBody,
+      executions: [{ ...execution, id: "" }, { ...execution, afterId: 3 }, execution],
+    }),
+  ).toEqual({ ...chatBody, executions: [execution] });
+});

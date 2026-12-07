@@ -326,3 +326,29 @@ test.each([
 ])("parseStartBody reuses the model and effort rules: %j", (body) => {
   expect(parseStartBody(body).ok).toBe(false);
 });
+
+test("autoReview is only accepted for codex", () => {
+  expect(parseStartBody({ agent: "codex", autoReview: true })).toEqual({
+    ok: true,
+    value: {
+      agent: "codex",
+      model: null,
+      effort: null,
+      waitForShell: false,
+      handoffFrom: null,
+      autoReview: true,
+    },
+  });
+  // 効かない指定を黙って捨てず、起動の前に断る。
+  for (const body of [
+    { agent: "pi", autoReview: true },
+    { agent: "codex", autoReview: "yes" },
+  ]) {
+    expect(parseStartBody(body).ok).toBe(false);
+  }
+  expect(parseCreateTabBody({ agent: "agy", autoReview: true }).ok).toBe(false);
+  expect(parseCreateTabBody({ agent: "codex", autoReview: true })).toMatchObject({
+    ok: true,
+    value: { autoReview: true },
+  });
+});

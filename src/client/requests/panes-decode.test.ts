@@ -14,9 +14,23 @@ test("the model info keeps only a model and a valid effort", () => {
   expect(toModelInfo({ model: "beam", effort: "high" })).toEqual({
     model: "beam",
     effort: "high",
+    autoReview: false,
   });
-  expect(toModelInfo({ model: "beam" })).toEqual({ model: "beam", effort: null });
-  expect(toModelInfo({ model: "beam", effort: null })).toEqual({ model: "beam", effort: null });
+  expect(toModelInfo({ model: "beam" })).toEqual({
+    model: "beam",
+    effort: null,
+    autoReview: false,
+  });
+  expect(toModelInfo({ model: "beam", effort: null })).toEqual({
+    model: "beam",
+    effort: null,
+    autoReview: false,
+  });
+  expect(toModelInfo({ model: "beam", effort: "high", autoReview: true })).toEqual({
+    model: "beam",
+    effort: "high",
+    autoReview: true,
+  });
   for (const body of [
     null,
     {},
