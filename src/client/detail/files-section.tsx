@@ -3,7 +3,7 @@ import type { ChatFile } from "../../server/chat/contract";
 import type { FileTreeEntry } from "../../shared/file-tree";
 import { FILE_REFERENCE_TYPE, fileReference } from "../file-reference";
 import type { FileTreeIcons } from "../file-tree-display";
-import { fileTreeStore, type FileTreeView } from "../file-tree-store";
+import { fileTreeStore, type FileTreeView, type LineJump } from "../file-tree-store";
 import { FilePreview } from "../pane/file-preview";
 import { FileTree, type TreeFocusRequest } from "../pane/file-tree";
 import type { FileTreeSide } from "../file-tree-side";
@@ -107,6 +107,7 @@ export function TreeHead(props: {
 export function PreviewSection(props: {
   paneId: string;
   path: string;
+  jump: LineJump | null;
   workspacePath: string | null;
   hasNewReply: boolean;
   // 戻り先の名前。会話か端末出力か。
@@ -119,9 +120,11 @@ export function PreviewSection(props: {
 }) {
   return (
     <FilePreview
-      key={props.path}
+      // 行を指すたびに作り直し、最新の中身をソース表示で開き直す。
+      key={`${props.path}#${props.jump?.seq ?? ""}`}
       paneId={props.paneId}
       path={props.path}
+      line={props.jump?.line ?? null}
       workspacePath={props.workspacePath}
       hasNewReply={props.hasNewReply}
       backLabel={props.backLabel}

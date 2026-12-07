@@ -1,7 +1,13 @@
 import { createContext, Fragment, type ComponentChildren } from "preact";
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ChatFile } from "../server/chat/contract";
-import type { MessageImageSource, MessageLinkSource } from "./chat-view";
+import {
+  linkLineLabel,
+  linkOpensNewTab,
+  type MessageImageSource,
+  type MessageLinkSource,
+  type OpenLine,
+} from "./chat-view";
 import { useCopy } from "./copy";
 import { CopyGlyph } from "./icons";
 import { imageOnlyNodes, inlineText, parseInline } from "./markdown/inline";
@@ -16,6 +22,7 @@ type InlineContextValue = {
   links?: ReadonlyMap<string, MessageLinkSource>;
   onOpenImage?: (url: string, name: string) => void;
   onOpenPreview?: (file: ChatFile) => void;
+  onOpenLine?: OpenLine;
 };
 
 // 本文の深さをそのまま関数の引数で渡すと、絵やリンクを使わない入れ子のすべてに同じ値を配る
@@ -57,6 +64,7 @@ export function Markdown({
   links,
   onOpenImage,
   onOpenPreview,
+  onOpenLine,
 }: {
   text: string;
   taskScope?: string;
@@ -64,6 +72,7 @@ export function Markdown({
   links?: ReadonlyMap<string, MessageLinkSource>;
   onOpenImage?: (url: string, name: string) => void;
   onOpenPreview?: (file: ChatFile) => void;
+  onOpenLine?: OpenLine;
 }) {
   if (text.length > MARKDOWN_MAX_LENGTH) {
     return (
@@ -75,7 +84,7 @@ export function Markdown({
   // タスクの通し番号は Markdown の描画ごとに 0 から数える。メッセージをまたぐ一意性は taskScope が担う。
   const taskCounter = { value: 0 };
   return (
-    <InlineContext.Provider value={{ images, links, onOpenImage, onOpenPreview }}>
+    <InlineContext.Provider value={{ images, links, onOpenImage, onOpenPreview, onOpenLine }}>
       <div class="hwc-md">
         <MarkdownBlocks text={text} taskScope={taskScope} taskCounter={taskCounter} />
       </div>
@@ -416,17 +425,17 @@ function linkNode(node: MdLink, context: InlineContextValue) {
       </a>
     );
   }
-  if (target.kind === "text") {
-    return (
-      <a href={target.url} title={title} target="_blank" rel="noopener noreferrer">
-        {children}
-      </a>
-    );
-  }
+  const newTab = linkOpensNewTab(target);
   // チップと同じ行き先にする。修飾キー付きのクリックはブラウザに任せ、新しいタブでも開ける。
   const onClick = (event: MouseEvent) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
-    if (target.kind === "image" && context.onOpenImage !== undefined) {
+    const { checkoutPath: path, line } = target;
+    if (path !== undefined && line !== undefined && context.onOpenLine !== undefined) {
+      event.preventDefault();
+      context.onOpenLine({ path, line }, event.currentTarget as HTMLElement);
+    } else if (newTab) {
+      return;
+    } else if (target.kind === "image" && context.onOpenImage !== undefined) {
       event.preventDefault();
       const alt = inlineText(node.children).trim();
       context.onOpenImage(target.url, alt === "" ? messageFileLabel(target.file.name) : alt);
@@ -436,8 +445,15 @@ function linkNode(node: MdLink, context: InlineContextValue) {
     }
   };
   return (
-    <a href={target.url} title={title} onClick={onClick}>
+    <a
+      href={target.url}
+      title={title}
+      target={newTab ? "_blank" : undefined}
+      rel={newTab ? "noopener noreferrer" : undefined}
+      onClick={onClick}
+    >
       {children}
+      {linkLineLabel(target.line, inlineText(node.children))}
     </a>
   );
 }

@@ -233,9 +233,23 @@ export function previewWarning(html: string): PreviewWarning | null {
   return null;
 }
 
+// エージェントは行を `path:12` / `path:12:5` / `path#L12` で書く。範囲は先頭の行だけを採る。
+// ここは書き方を分けるだけで、実名の一部かどうかは実在を確かめる BFF が決める。
+const LINE_SUFFIX = /(?::(\d+)(?::\d+|-\d+)?|#L(\d+)(?:C\d+|-L?\d+)?)$/;
+
+export function splitLineSuffix(destination: string): { path: string; line: number | null } {
+  const match = LINE_SUFFIX.exec(destination);
+  const line = Number(match?.[1] ?? match?.[2] ?? 0);
+  if (match === null || line === 0) return { path: destination, line: null };
+  const path = destination.slice(0, match.index);
+  // 画像に行は無いので、行の指定とは読まない。
+  if (attachmentContentTypeFromName(path) !== null) return { path: destination, line: null };
+  return { path, line };
+}
+
 // ローカルのファイルを `file://` の URL で書くエージェントがいる。BFF が実在を確かめられる
-// 絶対パスへ戻す。ホストは空か localhost だけで、クエリとフラグメントは付いていたら読まない
-// （行番号のアンカーを黙って落として別の場所を開くより、リンクにしない方を選ぶ）。
+// 絶対パスへ戻す。ホストは空か localhost だけ。行の指定は呼び出し側が splitLineSuffix で
+// 先に外し、残ったクエリとフラグメントは読まない（黙って落として別の場所を開かない）。
 export function fileUrlPath(url: string): string | null {
   const match = /^file:\/\/(?:localhost)?(\/[^?#]*)$/i.exec(url);
   if (match === null) return null;

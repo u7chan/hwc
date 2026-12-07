@@ -1118,3 +1118,121 @@ test("marks what git ignores without hiding it", async () => {
     await rm(outside, { recursive: true, force: true });
   }
 });
+
+test("links a path written with a line and keeps the notation as the key", async () => {
+  const app = await write("src/app.ts", new TextEncoder().encode("export {};"));
+  const text = `[a](${app}:741) [b](src/app.ts#L3) [c](file://${app}:5)`;
+
+  const message = (await attachMessageFiles(agentChat(text), root)).messages[0];
+
+  expect(message?.links?.map((link) => [link.href, link.name, link.root, link.line])).toEqual([
+    [`${app}:741`, "src/app.ts", 0, 741],
+    [`file://${app}:5`, "src/app.ts", 0, 5],
+    ["src/app.ts#L3", "src/app.ts", 0, 3],
+  ]);
+});
+
+test("prefers a real name over a line when both readings are possible", async () => {
+  const stamped = await write("out/export-09:35:12", new TextEncoder().encode("done"));
+  await write("out/Makefile", new TextEncoder().encode("all:"));
+  await write("out/Makefile#L12", new TextEncoder().encode("notes"));
+  // 行の無い同じファイルを先に指しても、実名の読みが勝つ。
+  const text = `[a](out/Makefile) [b](out/Makefile#L12) [c](file://${stamped})`;
+
+  const message = (await attachMessageFiles(agentChat(text), root)).messages[0];
+
+  expect(message?.links?.map((link) => [link.href, link.name, link.line])).toEqual([
+    ["out/Makefile", "out/Makefile", undefined],
+    ["out/Makefile#L12", "out/Makefile#L12", undefined],
+    [`file://${stamped}`, "out/export-09:35:12", undefined],
+  ]);
+});
+
+test("reads a line on an extensionless file when no file has the whole name", async () => {
+  const license = await write("LICENSE", new TextEncoder().encode("MIT"));
+  const text = `[a](LICENSE#L2) [b](file://${license}:2) [c](LICENSE:3) [d](file://${license}#L4)`;
+
+  const message = (await attachMessageFiles(agentChat(text), root)).messages[0];
+
+  expect(new Map(message?.links?.map((link) => [link.href, [link.name, link.line]]))).toEqual(
+    new Map([
+      ["LICENSE#L2", ["LICENSE", 2]],
+      [`file://${license}:2`, ["LICENSE", 2]],
+      ["LICENSE:3", ["LICENSE", 3]],
+      [`file://${license}#L4`, ["LICENSE", 4]],
+    ]),
+  );
+});
+
+test("checks a name containing a colon before reading it as a line", async () => {
+  await write("Makefile", new TextEncoder().encode("all:"));
+  await write("Makefile:12", new TextEncoder().encode("notes"));
+  const text = "[a](./Makefile:12) [b](Makefile:12) [c](./Makefile:13)";
+
+  const message = (await attachMessageFiles(agentChat(text), root)).messages[0];
+
+  expect(new Map(message?.links?.map((link) => [link.href, [link.name, link.line]]))).toEqual(
+    new Map([
+      ["./Makefile:12", ["Makefile:12", undefined]],
+      ["Makefile:12", ["Makefile:12", undefined]],
+      ["./Makefile:13", ["Makefile", 13]],
+    ]),
+  );
+});
+
+test("checks a relative name starting with file: like any other name", async () => {
+  await write("file", new TextEncoder().encode("a"));
+  await write("file:12", new TextEncoder().encode("b"));
+
+  const message = (await attachMessageFiles(agentChat("[a](file:12) [b](file:13)"), root))
+    .messages[0];
+
+  expect(new Map(message?.links?.map((link) => [link.href, [link.name, link.line]]))).toEqual(
+    new Map([
+      ["file:12", ["file:12", undefined]],
+      ["file:13", ["file", 13]],
+    ]),
+  );
+});
+
+test("does not read a line from a name it had no room to check", async () => {
+  await write("Makefile", new TextEncoder().encode("all:"));
+  await write("Makefile:51", new TextEncoder().encode("notes"));
+  const others = Array.from({ length: 20 }, (_, index) => `[a](./Makefile:${index + 21})`);
+  const text = `${others.join(" ")} [b](./Makefile:51)`;
+
+  const message = (await attachMessageFiles(agentChat(text), root)).messages[0];
+
+  const links = new Map(message?.links?.map((link) => [link.href, [link.name, link.line]]));
+  expect(links.get("./Makefile:40")).toEqual(["Makefile", 40]);
+  expect(links.has("./Makefile:51")).toBe(false);
+});
+
+test("links any number of lines when no real name could be meant", async () => {
+  const app = await write("src/app.ts", new TextEncoder().encode("export {};"));
+  const license = await write("LICENSE", new TextEncoder().encode("MIT"));
+  const refs = Array.from({ length: 30 }, (_, index) => [
+    `[a](${app}:${index + 1})`,
+    `[b](file://${license}#L${index + 1})`,
+  ]).flat();
+
+  const message = (await attachMessageFiles(agentChat(refs.join(" ")), root)).messages[0];
+
+  expect(message?.links?.filter((link) => link.line !== undefined)).toHaveLength(60);
+});
+
+test("keeps every link that needs no line reading however many line links precede it", () => {
+  const forms = [
+    (index: number) => `[a](src/missing${index}.ts:12)`,
+    (index: number) => `[b](svc${index}/Dockerfile#L2)`,
+    (index: number) => `[c](./svc${index}/Makefile:2)`,
+    (index: number) => `[d](LICENSE#L${index + 1})`,
+  ];
+
+  for (const form of forms) {
+    const refs = Array.from({ length: 19 }, (_, index) => form(index));
+    expect(paths(`${refs.join(" ")} [README](README.md)`)).toContain("README.md");
+  }
+  const missing = Array.from({ length: 40 }, (_, index) => `[a](src/missing${index}.ts:12)`);
+  expect(paths(`${missing.join(" ")} [README](README.md)`)).toContain("README.md");
+});

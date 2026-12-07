@@ -150,6 +150,7 @@ function toChatLinks(value: unknown): ChatLink[] | undefined {
     if (!isFileRef(link)) continue;
     if (link.kind !== "image" && link.kind !== "html" && link.kind !== "text") continue;
     const rootLabel = toRootLabel(link.rootLabel);
+    const line = Number.isInteger(link.line) && Number(link.line) > 0 ? link.line : undefined;
     links.push({
       href: link.href,
       name: link.name,
@@ -157,6 +158,7 @@ function toChatLinks(value: unknown): ChatLink[] | undefined {
       kind: link.kind,
       root: link.root,
       ...(rootLabel === undefined ? {} : { rootLabel }),
+      ...(line === undefined ? {} : { line }),
     });
   }
   return links.length === 0 ? undefined : links;

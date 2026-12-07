@@ -1,8 +1,9 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { RefObject } from "preact";
-import { fileTreeStore, type FileTreeView } from "../../file-tree-store";
+import type { OpenLine } from "../../chat-view";
+import { fileTreeStore, type FileTreeView, type LineJump } from "../../file-tree-store";
 import type { TreeFocusRequest } from "../../pane/file-tree";
-import { useFilePreview } from "../../pane/use-file-tree";
+import { useFilePreview, useFilePreviewJump } from "../../pane/use-file-tree";
 import { useFileTreePanel } from "../../pane/use-file-tree-panel";
 
 // ファイルのセクションが読む状態。ツリーの開閉とプレビューの対象は、見出しのボタン・
@@ -32,12 +33,14 @@ export type DetailFiles = {
   toggle: (focus: boolean) => void;
   refresh: () => void;
   previewPath: string | null;
+  previewJump: LineJump | null;
   previewFocus: { focus: boolean };
   previewOpen: boolean;
   // 会話を隠しているか。ツリーの重なりとプレビューのどちらでも隠す。
   chatHidden: boolean;
   // 狭いセルではツリーが会話を覆う。選んだら閉じて、プレビューを見せる。
   onFileSelected: () => void;
+  openLine: OpenLine;
   closePreview: () => void;
 };
 
@@ -56,6 +59,7 @@ export function useDetailFiles(options: DetailFilesOptions): DetailFiles {
     toggle,
   } = useFileTreePanel({ paneId, current, frameWidth, treeWidth });
   const previewPath = useFilePreview(paneId);
+  const previewJump = useFilePreviewJump(paneId);
   // ライブ更新でスペースの根が変わると、取得済みの相対パスと選択中のファイルの意味が
   // 変わる。次の取得から新しい根で解決するよう、store の根を合わせる。
   useEffect(() => {
@@ -67,17 +71,37 @@ export function useDetailFiles(options: DetailFilesOptions): DetailFiles {
   // 会話は DOM に残してスクロール位置を保ち、表示だけを差し替える。
   const chatHidden = overlay || previewOpen;
 
+  // 本文のリンクから開いたときの戻り先。ツリーから選び直したら捨てる。
+  const openerRef = useRef<HTMLElement | null>(null);
+
   const onFileSelected = () => {
+    openerRef.current = null;
     // 同じファイルを選び直してもフォーカスが body に落ちないよう、選択ごとに要求する。
     setPreviewFocus({ focus: !sideBySide });
     if (!sideBySide) close();
   };
 
+  // 本文のリンクから開く。プレビューは会話を覆うので、広いセルでも焦点を移す。
+  const openLine: OpenLine = (target, opener) => {
+    openerRef.current = opener;
+    fileTreeStore.selectFile(paneId, target.path, target.line);
+    setPreviewFocus({ focus: true });
+  };
+
   const closePreview = () => {
     fileTreeStore.clearPreview(paneId);
     // 閉じた後にフォーカスが body へ落ちないよう、ツリーの入口へ戻す。
-    buttonRef.current?.focus();
+    if (openerRef.current === null) buttonRef.current?.focus();
   };
+
+  // 押したリンクは会話の inert が外れるまで焦点を受けないので、描き直した後に戻す。
+  useLayoutEffect(() => {
+    const opener = openerRef.current;
+    if (previewOpen || opener === null) return;
+    openerRef.current = null;
+    if (opener.isConnected) opener.focus({ preventScroll: true });
+    else buttonRef.current?.focus();
+  }, [previewOpen, buttonRef]);
 
   return {
     view,
@@ -91,10 +115,12 @@ export function useDetailFiles(options: DetailFilesOptions): DetailFiles {
     toggle,
     refresh: () => fileTreeStore.refresh(paneId),
     previewPath,
+    previewJump,
     previewFocus,
     previewOpen,
     chatHidden,
     onFileSelected,
+    openLine,
     closePreview,
   };
 }

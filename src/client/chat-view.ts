@@ -10,12 +10,36 @@ import { messageFileLabel } from "../shared/message-files";
 import { MARKDOWN_MAX_LENGTH, markdownImageHrefs } from "./markdown/parse";
 import { chatFileUrl, previewTextUrl, previewUrl } from "./requests/panes-url";
 
+// チェックアウトのファイルの 1 行。path は根からの相対パスで、line は 1 始まり。
+export type FileLine = { path: string; line: number };
+
+// opener は押したリンク。プレビューを閉じたときの戻り先になる。
+export type OpenLine = (target: FileLine, opener: HTMLElement) => void;
+
 // 本文の相対パスのリンク 1 つの行き先。text は新しいタブ、html はプレビュー、image は
 // 拡大ダイアログで、html と image はチップと同じ行き先になる。
-export type MessageLinkSource =
+export type MessageLinkSource = (
   | { kind: "text"; url: string }
   | { kind: "html"; url: string; file: ChatFile }
-  | { kind: "image"; url: string; file: ChatFile };
+  | { kind: "image"; url: string; file: ChatFile }
+) & {
+  // ChatLink.line と同じ。
+  line?: number;
+  // line がチェックアウトのファイルのものなら持つ。url ではなくアプリ内のソース表示で開く。
+  checkoutPath?: string;
+};
+
+// アプリ内で行を開けるのはチェックアウトだけなので、外の行は種類によらず新しいタブに任せる。
+export function linkOpensNewTab(link: MessageLinkSource): boolean {
+  return link.kind === "text" || (link.line !== undefined && link.checkoutPath === undefined);
+}
+
+// 行番号は destination にしか無いことが多い。リンクにすると destination が隠れるので、
+// ラベルに書かれていなければ足す。
+export function linkLineLabel(line: number | undefined, label: string): string {
+  if (line === undefined || new RegExp(`(?::|#L)${line}(?!\\d)`).test(label)) return "";
+  return `:${line}`;
+}
 
 // 本文の表記（href）から行き先を引く。一致しないリンクは原文のまま描かれる。
 export function messageLinks(
@@ -25,8 +49,15 @@ export function messageLinks(
   if (links === undefined || links.length === 0) return undefined;
   const sources = new Map<string, MessageLinkSource>();
   for (const link of links) {
+    // rootLabel が無いのはチェックアウトのファイルだけで、アプリ内のプレビューはそこしか読まない。
+    const jump = {
+      ...(link.line === undefined ? {} : { line: link.line }),
+      ...(link.line === undefined || link.rootLabel !== undefined
+        ? {}
+        : { checkoutPath: link.name }),
+    };
     if (link.kind === "text") {
-      sources.set(link.href, { kind: "text", url: previewTextUrl(paneId, link) });
+      sources.set(link.href, { kind: "text", url: previewTextUrl(paneId, link), ...jump });
       continue;
     }
     const file: ChatFile = {
@@ -40,6 +71,7 @@ export function messageLinks(
       kind: link.kind,
       url: link.kind === "image" ? chatFileUrl(paneId, file) : previewUrl(paneId, file),
       file,
+      ...jump,
     });
   }
   return sources;

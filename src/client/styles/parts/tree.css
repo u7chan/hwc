@@ -659,6 +659,7 @@ button.hwc-tree-row {
 /* 行番号と本文は、同じ文字寸法の 2 つの pre を横に並べる。行ごとの要素を作らずに
    数万行でも軽く、折り返さないので 1 行 1 番号が揃う。 */
 .hwc-file-preview-code {
+  position: relative;
   display: flex;
   align-items: flex-start;
   width: max-content;
@@ -667,7 +668,8 @@ button.hwc-tree-row {
 }
 
 .hwc-file-preview-lines,
-.hwc-file-preview-text {
+.hwc-file-preview-text,
+.hwc-file-preview-mark {
   margin: 0;
   font-family: var(--font-mono);
   font-size: var(--hwc-code-font-size);
@@ -692,6 +694,22 @@ button.hwc-tree-row {
   flex: none;
   padding-left: var(--space-3);
   color: var(--color-text);
+}
+
+/* 指された行の帯。位置は本文と同じ文字寸法の改行で作る。行の高さを計算で出すと、
+   ブラウザの丸めが行数ぶん積もってずれる。 */
+.hwc-file-preview-mark {
+  position: absolute;
+  top: var(--space-3);
+  right: 0;
+  left: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.hwc-file-preview-mark-line {
+  display: block;
+  background: color-mix(in srgb, var(--color-accent) 20%, transparent);
 }
 
 /* 色は端末出力と同じ ANSI の 8 色を借りる。テーマごとにコード用の 6 色を足さず、

@@ -5,6 +5,7 @@ import {
   messageLinkKindFromName,
   previewContentType,
   previewWarning,
+  splitLineSuffix,
 } from "./message-files";
 
 // 案内を出すのは、iframe の中で白くなる原因の 1 つ目（配信できない script）だけ。
@@ -123,10 +124,30 @@ test("turns a file URL back into the absolute path it points at", () => {
 test("does not read a file URL that is not a plain local path", () => {
   // 別のホストのファイルは、このマシンのパスとして読み替えない。
   expect(fileUrlPath("file://host.example/share/a.md")).toBeNull();
-  // 行番号のアンカーを落とすと別の場所を開く。リンクにしない。
+  // 行の指定は先に splitLineSuffix が外す。残っていたら黙って落とさない。
   expect(fileUrlPath("file:///home/user/a.ts#L10")).toBeNull();
   expect(fileUrlPath("file:///home/user/a.ts?x=1")).toBeNull();
   expect(fileUrlPath("file:///home/user/%E0%A4%A.md")).toBeNull();
   expect(fileUrlPath("https://example.com/a.md")).toBeNull();
   expect(fileUrlPath("docs/a.md")).toBeNull();
+});
+
+test("separates a line written after a path", () => {
+  for (const notation of [
+    "src/app.ts:12",
+    "src/app.ts:12:5",
+    "src/app.ts:12-20",
+    "src/app.ts#L12",
+    "src/app.ts#L12C5",
+    "src/app.ts#L12-L20",
+  ]) {
+    expect(splitLineSuffix(notation)).toEqual({ path: "src/app.ts", line: 12 });
+  }
+});
+
+test("keeps a destination that names no line", () => {
+  // 行は 1 始まりで、画像には行が無い。
+  for (const notation of ["src/app.ts", "docs/a.md#setup", "src/app.ts:0", "docs/a.png#L1"]) {
+    expect(splitLineSuffix(notation)).toEqual({ path: notation, line: null });
+  }
 });

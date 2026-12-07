@@ -18,6 +18,7 @@ import {
   messageFileKindFromName,
   messageLinkKindFromName,
   previewContentType,
+  splitLineSuffix,
 } from "../shared/message-files";
 import type { ChatFile, ChatLink, ChatMessage, ChatSnapshot } from "./chat/contract";
 import { readIgnoredPaths } from "./git";
@@ -113,6 +114,8 @@ export type MessagePathCandidate = {
   // 画像以外のリンクの destination として現れた表記。本文のその位置をリンクにするための
   // 照合キーになる。
   linkRefs: string[];
+  // 行の指定を外すと `path` になる表記。実名で引けなかったときだけリンクにする。
+  lineRefs?: string[];
 };
 
 // 復号した file URL のパスは、裸のトークンと同じ分割にかけず全体を 1 件の候補にする。空白を含む
@@ -131,12 +134,17 @@ function addRef(refs: Map<string, string[]>, path: string, notation: string): vo
 
 // 本文に書かれたファイルパスの候補。実在するかはここでは見ない。
 export function messagePathCandidates(text: string): MessagePathCandidate[] {
-  const candidates = new Map<string, MessagePathCandidate>();
   const source = withoutFencedCode(text);
   // 描画位置は、本文を解析する側と同じくコードスパンの中を見ない。中身を同じ長さの
   // 空白に置き換えて、候補の抽出と同じ本文を行ごと使えるようにする。
   const imageRefs = new Map<string, string[]>();
   const linkRefs = new Map<string, string[]>();
+  const lineRefs = new Map<string, string[]>();
+  // 行つきの destination の 2 つの読み。asWritten は実名として引くパスで、null は引ける実名が無い。
+  const lineReadings: { destination: string; asWritten: string | null; stripped: string }[] = [];
+  // 本文の表記とそのまま一致するものだけを照合キーにする。
+  const keyOf = (reading: string) =>
+    fileUrlCandidate(reading) ?? (trimToken(reading) === reading ? reading : null);
   const masked = source.replace(INLINE_CODE, (match) => " ".repeat(match.length));
   for (const match of masked.matchAll(MARKDOWN_LINK)) {
     const destination = match[1];
@@ -146,12 +154,18 @@ export function messagePathCandidates(text: string): MessagePathCandidate[] {
     // `\![x](a)` は画像ではなくリンク。`\[x](a)` は記法ごとエスケープされているので、
     // リンクにもしない。
     if (before === "\\" && !image) continue;
-    // 本文の表記とそのまま一致するものだけを照合キーにする。
-    const key =
-      fileUrlCandidate(destination) ??
-      (trimToken(destination) === destination ? destination : null);
-    if (key === null) continue;
-    addRef(image && before !== "\\" ? imageRefs : linkRefs, key, destination);
+    const drawsImage = image && before !== "\\";
+    const key = keyOf(destination);
+    if (key !== null) addRef(drawsImage ? imageRefs : linkRefs, key, destination);
+    const { path, line } = splitLineSuffix(destination);
+    const stripped = line === null || drawsImage ? null : keyOf(path);
+    if (stripped === null) continue;
+    // `Makefile:12` は裸のトークンだとスキームに読めるが、実名としては引ける。file URL の
+    // `#L12` はフラグメントなので、実名の一部ではない。
+    const named = !/^file:\/\//i.test(destination) && keyOf(`./${destination}`) !== null;
+    const asWritten = key ?? (named ? destination : null);
+    if (asWritten !== null && key === null) addRef(linkRefs, asWritten, destination);
+    lineReadings.push({ destination, asWritten, stripped });
   }
   const wholePaths: string[] = [];
   const body = source
@@ -173,19 +187,33 @@ export function messagePathCandidates(text: string): MessagePathCandidate[] {
       : trimToken(token);
     if (path !== undefined && path !== null) found.push(path);
   }
+  // 行の指定を読んで増える候補は別の枠で数え、読まなくても出るリンクと画像を押し出さない。
+  const used = { body: 0, asWritten: 0, stripped: 0 };
+  const taken = new Set<string>();
+  const take = (path: string, slot: keyof typeof used): boolean => {
+    if (taken.has(path)) return true;
+    if (used[slot] >= MAX_CANDIDATES) return false;
+    used[slot] += 1;
+    taken.add(path);
+    return true;
+  };
   for (const path of found) {
     // テキストは、本文のリンクの destination として書かれたときだけ候補にする。裸のパスまで
     // 候補にすると、チップの枠（MAX_CANDIDATES）を食って後ろの画像が消える。
-    if (messageFileKindFromName(path) === null && !linkRefs.has(path)) continue;
-    if (candidates.has(path)) continue;
-    if (candidates.size >= MAX_CANDIDATES) break;
-    candidates.set(path, {
-      path,
-      imageRefs: imageRefs.get(path) ?? [],
-      linkRefs: linkRefs.get(path) ?? [],
-    });
+    if (messageFileKindFromName(path) !== null || linkRefs.has(path)) take(path, "body");
   }
-  return [...candidates.values()];
+  for (const { destination, asWritten, stripped } of lineReadings) {
+    // 実名は `:` で割る前の形で引く。確かめる枠が無い表記は行でも結ばない。実名のファイルが
+    // あるのに、別のファイルを開かないため。
+    if (asWritten !== null && !take(asWritten, "asWritten")) continue;
+    if (take(stripped, "stripped")) addRef(lineRefs, stripped, destination);
+  }
+  return [...taken].map((path) => ({
+    path,
+    imageRefs: imageRefs.get(path) ?? [],
+    linkRefs: linkRefs.get(path) ?? [],
+    ...(lineRefs.has(path) ? { lineRefs: lineRefs.get(path) } : {}),
+  }));
 }
 
 type ResolvedFile = { name: string; version: string; path: string; root: number };
@@ -311,6 +339,12 @@ async function collectAgainstRoots(
   const byKey = new Map<string, MessageFile>();
   const links: ChatLink[] = [];
   const byHref = new Set<string>();
+  const addLink = (link: ChatLink) => {
+    if (byHref.has(link.href)) return;
+    byHref.add(link.href);
+    links.push(link);
+  };
+  const lineLinks: ChatLink[] = [];
   let outsideFile: string | undefined;
   for (const candidate of candidates) {
     let resolved: ResolvedFile | null = null;
@@ -337,17 +371,18 @@ async function collectAgainstRoots(
     // リンクにすると、本文の見た目がそのままで押せる範囲が変わってしまう。
     const linkKind = messageLinkKindFromName(resolved.name);
     if (linkKind !== null) {
-      for (const href of candidate.linkRefs) {
-        if (byHref.has(href)) continue;
-        byHref.add(href);
-        links.push({
-          href,
-          name: resolved.name,
-          version: resolved.version,
-          kind: linkKind,
-          root: resolved.root,
-          ...(rootLabel === undefined ? {} : { rootLabel }),
-        });
+      const link = (href: string): ChatLink => ({
+        href,
+        name: resolved.name,
+        version: resolved.version,
+        kind: linkKind,
+        root: resolved.root,
+        ...(rootLabel === undefined ? {} : { rootLabel }),
+      });
+      for (const href of candidate.linkRefs) addLink(link(href));
+      for (const href of candidate.lineRefs ?? []) {
+        const { line } = splitLineSuffix(href);
+        if (line !== null) lineLinks.push({ ...link(href), line });
       }
     }
     const kind = messageFileKindFromName(resolved.name);
@@ -376,6 +411,8 @@ async function collectAgainstRoots(
     byKey.set(key, file);
     files.push(file);
   }
+  // 実名で引けた表記が先。残った表記だけを、行を外した読みで結ぶ。
+  lineLinks.forEach(addLink);
   return outsideFile === undefined ? { files, links } : { files, links, outsideFile };
 }
 
