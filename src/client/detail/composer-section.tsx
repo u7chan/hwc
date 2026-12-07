@@ -5,7 +5,7 @@ import { StatusMark } from "../icons";
 import { waitingAgentName } from "../input";
 import { PaneComposer, type ComposerActions, type ComposerView } from "../pane/pane-composer";
 import type { Composer } from "../pane/use-composer";
-import type { PaneContext } from "../select";
+import type { PaneContext } from "../select-tabs";
 
 // 入力欄のセクション。引継ぎの知らせ・送信の失敗・閲覧のみの案内も、入力欄と同じ列に出す。
 export function ComposerSection(props: {

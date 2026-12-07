@@ -1,6 +1,6 @@
 import type { ChatFile, ChatMessage, ChatPending, ChatSnapshot } from "../../server/chat/contract";
 import type { QuestionAnswer } from "../../shared/answer";
-import type { ChatRow, PendingMessage } from "../chat";
+import type { ChatRow, PendingMessage } from "../chat-echo";
 import { ChatLog } from "../pane/chat-log";
 import type { CompactionEcho } from "../pane/use-compaction-echo";
 import type { MessageReveal } from "../reveal";

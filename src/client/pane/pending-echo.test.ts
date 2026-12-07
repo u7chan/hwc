@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ChatMessage } from "../../server/chat/contract";
-import { ANSWER_ECHO_GRACE_MS, PENDING_TURN_GRACE_MS } from "../chat";
+import { ANSWER_ECHO_GRACE_MS, PENDING_TURN_GRACE_MS } from "../chat-echo";
 import {
   nextPendingDeadline,
   PENDING_TIMEOUT_MS,

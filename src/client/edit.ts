@@ -1,6 +1,6 @@
 import type { ChatSnapshot } from "../server/chat/contract";
 import type { PaneState } from "../server/herdr/state";
-import type { ChatRow } from "./chat";
+import type { ChatRow } from "./chat-echo";
 
 export type EditSession = {
   messageId: string;

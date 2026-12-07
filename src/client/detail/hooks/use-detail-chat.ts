@@ -9,8 +9,6 @@ import {
   agentInfo,
   awaitsFirstTurn,
   EMPTY_CHAT,
-  isPendingConfirmed,
-  latestUserAt,
   newSessionPending,
   newSessionSnapshot,
   paneBody,
@@ -18,8 +16,8 @@ import {
   type AgentInfo,
   type NewSessionReset,
   type PaneBody,
-  type PendingMessage,
 } from "../../chat";
+import { isPendingConfirmed, latestUserAt, type PendingMessage } from "../../chat-echo";
 import { confirmationView, type ConfirmationView } from "../../confirmation";
 import { composerDisabled } from "../../input";
 import { usePaneOutput } from "../../output";

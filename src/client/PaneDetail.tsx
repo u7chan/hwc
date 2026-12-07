@@ -29,7 +29,8 @@ import { OutputSkeleton } from "./pane/empty";
 import { PaneConfirmation } from "./PaneConfirmation";
 import { PanePermission } from "./PanePermission";
 import { usePullRequest } from "./pull-request";
-import { isShellPane, type PaneContext } from "./select";
+import { isShellPane } from "./select";
+import type { PaneContext } from "./select-tabs";
 import type { FileTreeAppearance } from "./file-tree-display";
 import type { PaneLaunchView } from "./starting";
 

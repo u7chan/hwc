@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { ChatMessage, ChatSnapshot } from "../server/chat/contract";
 import type { PaneState } from "../server/herdr/state";
 import { REWIND_ID_PATTERN } from "../shared/rewind";
-import type { ChatRow } from "./chat";
+import type { ChatRow } from "./chat-echo";
 import { canEditMessage, editFailureNotice, newRequestId } from "./edit";
 
 const snapshot = (overrides: Partial<ChatSnapshot> = {}): ChatSnapshot => ({
