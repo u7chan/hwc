@@ -134,15 +134,14 @@ function addRef(refs: Map<string, string[]>, path: string, notation: string): vo
 
 // 本文に書かれたファイルパスの候補。実在するかはここでは見ない。
 export function messagePathCandidates(text: string): MessagePathCandidate[] {
-  const candidates = new Map<string, MessagePathCandidate>();
   const source = withoutFencedCode(text);
   // 描画位置は、本文を解析する側と同じくコードスパンの中を見ない。中身を同じ長さの
   // 空白に置き換えて、候補の抽出と同じ本文を行ごと使えるようにする。
   const imageRefs = new Map<string, string[]>();
   const linkRefs = new Map<string, string[]>();
   const lineRefs = new Map<string, string[]>();
-  // 行つきの destination の 2 つの読み。asWritten は実名として引くパス。
-  const lineReadings: { asWritten: string | null; stripped: string }[] = [];
+  // 行つきの destination の 2 つの読み。asWritten は実名として引くパスで、null は引ける実名が無い。
+  const lineReadings: { destination: string; asWritten: string | null; stripped: string }[] = [];
   // 本文の表記とそのまま一致するものだけを照合キーにする。
   const keyOf = (reading: string) =>
     fileUrlCandidate(reading) ?? (trimToken(reading) === reading ? reading : null);
@@ -161,11 +160,12 @@ export function messagePathCandidates(text: string): MessagePathCandidate[] {
     const { path, line } = splitLineSuffix(destination);
     const stripped = line === null || drawsImage ? null : keyOf(path);
     if (stripped === null) continue;
-    addRef(lineRefs, stripped, destination);
-    // `Makefile:12` は裸のトークンだとスキームに読めるが、実名としては引ける。
-    const asWritten = key ?? (keyOf(`./${destination}`) === null ? null : destination);
+    // `Makefile:12` は裸のトークンだとスキームに読めるが、実名としては引ける。file URL の
+    // `#L12` はフラグメントなので、実名の一部ではない。
+    const named = !/^file:/i.test(destination) && keyOf(`./${destination}`) !== null;
+    const asWritten = key ?? (named ? destination : null);
     if (asWritten !== null && key === null) addRef(linkRefs, asWritten, destination);
-    lineReadings.push({ asWritten, stripped });
+    lineReadings.push({ destination, asWritten, stripped });
   }
   const wholePaths: string[] = [];
   const body = source
@@ -189,27 +189,31 @@ export function messagePathCandidates(text: string): MessagePathCandidate[] {
   }
   // 行の指定を読んで増える候補は別の枠で数え、読まなくても出るリンクと画像を押し出さない。
   const used = { body: 0, asWritten: 0, stripped: 0 };
-  const take = (path: string, slot: keyof typeof used) => {
-    if (candidates.has(path) || used[slot] >= MAX_CANDIDATES) return;
+  const taken = new Set<string>();
+  const take = (path: string, slot: keyof typeof used): boolean => {
+    if (taken.has(path)) return true;
+    if (used[slot] >= MAX_CANDIDATES) return false;
     used[slot] += 1;
-    candidates.set(path, {
-      path,
-      imageRefs: imageRefs.get(path) ?? [],
-      linkRefs: linkRefs.get(path) ?? [],
-      ...(lineRefs.has(path) ? { lineRefs: lineRefs.get(path) } : {}),
-    });
+    taken.add(path);
+    return true;
   };
   for (const path of found) {
     // テキストは、本文のリンクの destination として書かれたときだけ候補にする。裸のパスまで
     // 候補にすると、チップの枠（MAX_CANDIDATES）を食って後ろの画像が消える。
     if (messageFileKindFromName(path) !== null || linkRefs.has(path)) take(path, "body");
   }
-  // 実名は `:` で割る前の形で引く。
-  for (const { asWritten, stripped } of lineReadings) {
-    if (asWritten !== null) take(asWritten, "asWritten");
-    take(stripped, "stripped");
+  for (const { destination, asWritten, stripped } of lineReadings) {
+    // 実名は `:` で割る前の形で引く。確かめる枠が無い表記は行でも結ばない。実名のファイルが
+    // あるのに、別のファイルを開かないため。
+    if (asWritten !== null && !take(asWritten, "asWritten")) continue;
+    if (take(stripped, "stripped")) addRef(lineRefs, stripped, destination);
   }
-  return [...candidates.values()];
+  return [...taken].map((path) => ({
+    path,
+    imageRefs: imageRefs.get(path) ?? [],
+    linkRefs: linkRefs.get(path) ?? [],
+    ...(lineRefs.has(path) ? { lineRefs: lineRefs.get(path) } : {}),
+  }));
 }
 
 type ResolvedFile = { name: string; version: string; path: string; root: number };

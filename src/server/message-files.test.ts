@@ -1180,6 +1180,32 @@ test("checks a name containing a colon before reading it as a line", async () =>
   );
 });
 
+test("does not read a line from a name it had no room to check", async () => {
+  await write("Makefile", new TextEncoder().encode("all:"));
+  await write("Makefile:51", new TextEncoder().encode("notes"));
+  const others = Array.from({ length: 20 }, (_, index) => `[a](./Makefile:${index + 21})`);
+  const text = `${others.join(" ")} [b](./Makefile:51)`;
+
+  const message = (await attachMessageFiles(agentChat(text), root)).messages[0];
+
+  const links = new Map(message?.links?.map((link) => [link.href, [link.name, link.line]]));
+  expect(links.get("./Makefile:40")).toEqual(["Makefile", 40]);
+  expect(links.has("./Makefile:51")).toBe(false);
+});
+
+test("links any number of lines when no real name could be meant", async () => {
+  const app = await write("src/app.ts", new TextEncoder().encode("export {};"));
+  const license = await write("LICENSE", new TextEncoder().encode("MIT"));
+  const refs = Array.from({ length: 30 }, (_, index) => [
+    `[a](${app}:${index + 1})`,
+    `[b](file://${license}#L${index + 1})`,
+  ]).flat();
+
+  const message = (await attachMessageFiles(agentChat(refs.join(" ")), root)).messages[0];
+
+  expect(message?.links?.filter((link) => link.line !== undefined)).toHaveLength(60);
+});
+
 test("keeps every link that needs no line reading however many line links precede it", () => {
   const forms = [
     (index: number) => `[a](src/missing${index}.ts:12)`,
