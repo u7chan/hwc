@@ -21,6 +21,7 @@ import {
   isMarkdownPreviewPath,
   normalizePreviewText,
   previewLineNumbers,
+  previewSlice,
   previewTokens,
   resolvePreviewReference,
 } from "./preview-text";
@@ -31,13 +32,15 @@ const PREVIEW_DISPLAY_BYTES = 256 * 1024;
 
 type PreviewBody =
   | { kind: "loading" }
-  | { kind: "text"; text: string; totalBytes: number }
+  // firstLine は text の 1 行目がファイルの何行目か。
+  | { kind: "text"; text: string; firstLine: number; totalBytes: number }
   | { kind: "binary" }
   | { kind: "error"; message: string };
 
 async function readPreview(
   paneId: string,
   path: string,
+  line: number | null,
   signal: AbortSignal,
 ): Promise<PreviewBody> {
   let response: Response;
@@ -64,9 +67,11 @@ async function readPreview(
   // 表示だけは必ず止まるよう、クライアントでも同じ判定をする。
   if (looksBinary(bytes)) return { kind: "binary" };
 
+  const slice = previewSlice(bytes, line, PREVIEW_DISPLAY_BYTES);
   return {
     kind: "text",
-    text: normalizePreviewText(new TextDecoder().decode(bytes.subarray(0, PREVIEW_DISPLAY_BYTES))),
+    text: normalizePreviewText(new TextDecoder().decode(slice.bytes)),
+    firstLine: slice.firstLine,
     totalBytes: bytes.byteLength,
   };
 }
@@ -155,11 +160,11 @@ export function FilePreview(props: FilePreviewProps) {
   useEffect(() => {
     const controller = new AbortController();
     setBody({ kind: "loading" });
-    void readPreview(props.paneId, props.path, controller.signal).then((next) => {
+    void readPreview(props.paneId, props.path, props.line, controller.signal).then((next) => {
       if (!controller.signal.aborted) setBody(next);
     });
     return () => controller.abort();
-  }, [props.paneId, props.path, attempt]);
+  }, [props.paneId, props.path, props.line, attempt]);
 
   // 狭いセルでは選択時にツリーの行が消える。そのときだけフォーカスをプレビューへ
   // 移し、キーボードと読み上げが document の先頭へ戻らないようにする。同じファイルを
@@ -176,11 +181,11 @@ export function FilePreview(props: FilePreviewProps) {
   const code = useMemo(() => {
     if (body.kind !== "text" || showPreview) return null;
     const tokens = previewTokens(body.text, props.path);
-    const numbers = previewLineNumbers(body.text);
+    const numbers = previewLineNumbers(body.text, body.firstLine);
     return {
       numbers,
-      // 末尾の番号が行数になる。
-      count: Number(numbers.slice(numbers.lastIndexOf("\n") + 1)),
+      firstLine: body.firstLine,
+      lastLine: Number(numbers.slice(numbers.lastIndexOf("\n") + 1)),
       content:
         tokens === null
           ? body.text
@@ -197,9 +202,11 @@ export function FilePreview(props: FilePreviewProps) {
             ),
     };
   }, [body, props.path, showPreview]);
-  // 先頭 256KB の外や、書き換えで無くなった行は指せない。
-  const markLine =
-    props.line !== null && code !== null && props.line <= code.count ? props.line : null;
+  // 帯を置く位置。表示している何行目かで、書き換えで無くなった行は指せない。
+  const markRow =
+    props.line !== null && code !== null && props.line <= code.lastLine
+      ? props.line - code.firstLine
+      : null;
 
   // scrollIntoView は外側の枠まで動かすので、プレビューのスクロールだけを送る。
   useLayoutEffect(() => {
@@ -287,8 +294,9 @@ export function FilePreview(props: FilePreviewProps) {
           <>
             {!showHtml && body.totalBytes > PREVIEW_DISPLAY_BYTES ? (
               <p class="hwc-output-notice hwc-file-preview-notice">
-                大きいファイルのため先頭 256KB を表示しています（全
-                {formatFileSize(body.totalBytes)}）。
+                大きいファイルのため
+                {body.firstLine === 1 ? "先頭 " : ` ${body.firstLine} 行目から `}
+                256KB を表示しています（全{formatFileSize(body.totalBytes)}）。
                 <a
                   class="hwc-file-preview-more"
                   href={previewTextUrl(props.paneId, { root: 0, name: props.path })}
@@ -324,9 +332,9 @@ export function FilePreview(props: FilePreviewProps) {
                   {code?.numbers}
                 </pre>
                 <pre class="hwc-file-preview-text">{code?.content}</pre>
-                {markLine === null ? null : (
+                {markRow === null ? null : (
                   <pre class="hwc-file-preview-mark" aria-hidden="true">
-                    {"\n".repeat(markLine - 1)}
+                    {"\n".repeat(markRow)}
                     <span ref={markRef} class="hwc-file-preview-mark-line">
                       {" "}
                     </span>

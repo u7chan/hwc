@@ -234,6 +234,7 @@ export function previewWarning(html: string): PreviewWarning | null {
 }
 
 // エージェントは行を `path:12` / `path:12:5` / `path#L12` で書く。範囲は先頭の行だけを採る。
+// `Makefile#L12` という名前の実ファイルは考えず、実在確認を名前と行の二段にしない。
 const LINE_SUFFIX = /(?::(\d+)(?::\d+|-\d+)?|#L(\d+)(?:C\d+|-L?\d+)?)$/;
 
 export function splitLineSuffix(destination: string): { path: string; line: number | null } {

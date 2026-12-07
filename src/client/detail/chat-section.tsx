@@ -1,7 +1,7 @@
 import type { ChatFile, ChatMessage, ChatPending, ChatSnapshot } from "../../server/chat/contract";
 import type { QuestionAnswer } from "../../shared/answer";
 import type { ChatRow, PendingMessage } from "../chat-echo";
-import type { FileLine } from "../chat-view";
+import type { OpenLine } from "../chat-view";
 import { ChatLog } from "../pane/chat-log";
 import type { CompactionEcho } from "../pane/use-compaction-echo";
 import type { MessageReveal } from "../reveal";
@@ -23,7 +23,7 @@ export function ChatSection(props: {
   onEdit: (message: ChatMessage) => void;
   onOpenImage: (url: string, name: string) => void;
   onOpenPreview: (file: ChatFile) => void;
-  onOpenLine: (target: FileLine) => void;
+  onOpenLine: OpenLine;
   paneNameOf: (paneId: string) => string | null;
   pending: readonly PendingMessage[];
   pendingCard: ChatPending | null;

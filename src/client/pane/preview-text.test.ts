@@ -6,6 +6,7 @@ import {
   previewLang,
   previewLineNumbers,
   previewShebangLang,
+  previewSlice,
   previewTokens,
   resolvePreviewReference,
 } from "./preview-text";
@@ -19,6 +20,34 @@ test("numbers logical lines without counting the final newline", () => {
   expect(previewLineNumbers("one\n\n")).toBe("1\n2");
   expect(previewLineNumbers("\n")).toBe("1");
   expect(previewLineNumbers("\n\n")).toBe("1\n2");
+  expect(previewLineNumbers("one\ntwo", 41)).toBe("41\n42");
+});
+
+// 4 バイトの行が 10 本。上限は 12 バイト（3 行）。
+const tenLines = new TextEncoder().encode(
+  Array.from({ length: 10 }, (_, index) => `L${String(index + 1).padStart(2, "0")}`).join("\n"),
+);
+const shown = (line: number | null) => {
+  const slice = previewSlice(tenLines, line, 12);
+  return [slice.firstLine, new TextDecoder().decode(slice.bytes)];
+};
+
+test("shows the head of a file while the named line is inside the limit", () => {
+  expect(shown(null)).toEqual([1, "L01\nL02\nL03\n"]);
+  expect(shown(3)).toEqual([1, "L01\nL02\nL03\n"]);
+  // 書き換えで無くなった行は指せないので、先頭を見せる。
+  expect(shown(11)).toEqual([1, "L01\nL02\nL03\n"]);
+});
+
+test("cuts around a named line beyond the limit, keeping its line numbers", () => {
+  expect(shown(8)).toEqual([7, "L07\nL08\nL09\n"]);
+  expect(shown(10)).toEqual([9, "L09\nL10"]);
+});
+
+test("starts at the top when the lines before the named one are within reach", () => {
+  const bytes = new TextEncoder().encode("\n\n0123456789");
+
+  expect(previewSlice(bytes, 3, 8).firstLine).toBe(1);
 });
 
 test("normalizes CRLF and CR to LF", () => {

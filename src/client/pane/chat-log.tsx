@@ -1,7 +1,7 @@
 import { Fragment } from "preact";
 import type { ChatFile, ChatMessage, ChatPending, ChatSnapshot } from "../../server/chat/contract";
 import type { QuestionAnswer } from "../../shared/answer";
-import type { FileLine } from "../chat-view";
+import type { OpenLine } from "../chat-view";
 import { shellCopyText } from "../chat";
 import {
   chatRows,
@@ -43,7 +43,7 @@ export function ChatLog(props: {
   onEdit: (message: ChatMessage) => void;
   onOpenImage: (url: string, name: string) => void;
   onOpenPreview: (file: ChatFile) => void;
-  onOpenLine: (target: FileLine) => void;
+  onOpenLine: OpenLine;
   paneNameOf: (paneId: string) => string | null;
   pending: readonly PendingMessage[];
   // 人間の応答待ち。Herdr が blocked の間だけ入る（chat.ts の pendingCard）。

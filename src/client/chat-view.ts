@@ -13,6 +13,9 @@ import { chatFileUrl, previewTextUrl, previewUrl } from "./requests/panes-url";
 // チェックアウトのファイルの 1 行。path は根からの相対パスで、line は 1 始まり。
 export type FileLine = { path: string; line: number };
 
+// opener は押したリンク。プレビューを閉じたときの戻り先になる。
+export type OpenLine = (target: FileLine, opener: HTMLElement) => void;
+
 // 本文の相対パスのリンク 1 つの行き先。text は新しいタブ、html はプレビュー、image は
 // 拡大ダイアログで、html と image はチップと同じ行き先になる。
 export type MessageLinkSource = (

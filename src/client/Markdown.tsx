@@ -2,10 +2,10 @@ import { createContext, Fragment, type ComponentChildren } from "preact";
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ChatFile } from "../server/chat/contract";
 import {
-  type FileLine,
   linkLineLabel,
   type MessageImageSource,
   type MessageLinkSource,
+  type OpenLine,
 } from "./chat-view";
 import { useCopy } from "./copy";
 import { CopyGlyph } from "./icons";
@@ -21,7 +21,7 @@ type InlineContextValue = {
   links?: ReadonlyMap<string, MessageLinkSource>;
   onOpenImage?: (url: string, name: string) => void;
   onOpenPreview?: (file: ChatFile) => void;
-  onOpenLine?: (target: FileLine) => void;
+  onOpenLine?: OpenLine;
 };
 
 // 本文の深さをそのまま関数の引数で渡すと、絵やリンクを使わない入れ子のすべてに同じ値を配る
@@ -71,7 +71,7 @@ export function Markdown({
   links?: ReadonlyMap<string, MessageLinkSource>;
   onOpenImage?: (url: string, name: string) => void;
   onOpenPreview?: (file: ChatFile) => void;
-  onOpenLine?: (target: FileLine) => void;
+  onOpenLine?: OpenLine;
 }) {
   if (text.length > MARKDOWN_MAX_LENGTH) {
     return (
@@ -429,7 +429,7 @@ function linkNode(node: MdLink, context: InlineContextValue) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
     if (target.fileLine !== undefined && context.onOpenLine !== undefined) {
       event.preventDefault();
-      context.onOpenLine(target.fileLine);
+      context.onOpenLine(target.fileLine, event.currentTarget as HTMLElement);
     } else if (target.kind === "image" && context.onOpenImage !== undefined) {
       event.preventDefault();
       const alt = inlineText(node.children).trim();

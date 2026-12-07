@@ -130,8 +130,36 @@ export function previewTokens(text: string, path: string): Token[] | null {
   return highlightCode(text, lang, PREVIEW_HIGHLIGHT_MAX_TOKENS);
 }
 
+// 表示する範囲。上限の外の行を指されたら、手前に上限の半分を残して行の先頭から切る。
+export function previewSlice(
+  bytes: Uint8Array,
+  line: number | null,
+  limit: number,
+): { bytes: Uint8Array; firstLine: number } {
+  const head = { bytes: bytes.subarray(0, limit), firstLine: 1 };
+  if (line === null) return head;
+  let target = 0;
+  for (let current = 1; current < line; current += 1) {
+    const end = bytes.indexOf(10, target);
+    if (end === -1) return head;
+    target = end + 1;
+  }
+  const end = bytes.indexOf(10, target);
+  if (target >= bytes.length || (end === -1 ? bytes.length : end) <= limit) return head;
+  let start = target;
+  let firstLine = line;
+  while (start > 0) {
+    // lastIndexOf の負の位置は末尾から数えるので、先頭の 2 バイトは分けて扱う。
+    const previous = start < 2 ? 0 : bytes.lastIndexOf(10, start - 2) + 1;
+    if (target - previous > limit / 2) break;
+    start = previous;
+    firstLine -= 1;
+  }
+  return { bytes: bytes.subarray(start, start + limit), firstLine };
+}
+
 // 末尾の改行は最後の行を終えるだけなので、行番号を増やさない。
-export function previewLineNumbers(text: string): string {
+export function previewLineNumbers(text: string, firstLine = 1): string {
   if (text === "") return "";
   let count = 1;
   for (let index = 0; index < text.length; index += 1) {
@@ -140,6 +168,6 @@ export function previewLineNumbers(text: string): string {
     count += 1;
   }
   const numbers: string[] = [];
-  for (let number = 1; number <= count; number += 1) numbers.push(String(number));
+  for (let index = 0; index < count; index += 1) numbers.push(String(firstLine + index));
   return numbers.join("\n");
 }
