@@ -1,6 +1,7 @@
 import { Fragment } from "preact";
 import { AgentGlyphIcon, WarningIcon } from "./icons";
 import { Sheet } from "./Sheet";
+import { Spinner } from "./Spinner";
 import type { UsageAgent } from "../shared/usage-providers";
 import type { ProviderUsage, UsageWindow } from "../shared/usage";
 import type { UsageDirection } from "./usage-direction";
@@ -249,9 +250,11 @@ export function UsageFooter(props: {
         type="button"
         class="hwc-usage-refresh"
         disabled={props.refreshing}
+        aria-busy={props.refreshing ? "true" : undefined}
         onClick={props.onRefresh}
       >
-        更新
+        {props.refreshing ? <Spinner size={14} /> : null}
+        {props.refreshing ? "更新中…" : "更新"}
       </button>
     </div>
   );
