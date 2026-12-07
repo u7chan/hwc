@@ -6,6 +6,7 @@ import {
 } from "../../shared/attachments";
 import { ANSWER_HEADING, parseAnswerText, type QuestionAnswer } from "../../shared/answer";
 import { parseDelegateMessage } from "../../shared/delegate-message";
+import { LAUNCH_AGENT_TOOL, parseLaunchResult } from "../../shared/launch-notice";
 import { answersFromToolResult, askMessages } from "./claude-ask";
 import { promptCacheExpiry } from "./claude-cache";
 import { ASK_USER_QUESTION, questionPending, toolPending, toolSummary } from "./claude-pending";
@@ -173,6 +174,7 @@ function projectMessages(branch: readonly TranscriptEntry[]): {
   }
 
   const asks = askExchanges(branch);
+  const launches = launchToolUseIds(branch);
   const messages: ChatMessage[] = [];
   const emitted = new Set<string>();
   let dividerIndex: number | null = null;
@@ -183,6 +185,7 @@ function projectMessages(branch: readonly TranscriptEntry[]): {
       dividerIndex = messages.length;
     }
     if (entry.type === "user") {
+      messages.push(...launchMessages(entry, launches));
       if (entry.uuid !== null && asks.consumed.has(entry.uuid)) continue;
       const message = projectUser(entry);
       if (message !== null) messages.push(message);
@@ -200,6 +203,29 @@ function projectMessages(branch: readonly TranscriptEntry[]): {
     if (exchange !== undefined) messages.push(...exchange);
   }
   return { messages, dividerIndex };
+}
+
+function launchToolUseIds(branch: readonly TranscriptEntry[]): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const entry of branch) {
+    if (entry.sidechain || entry.type !== "assistant") continue;
+    for (const tool of toolUses(entry.message?.content)) {
+      if (tool.name === LAUNCH_AGENT_TOOL) ids.add(tool.id);
+    }
+  }
+  return ids;
+}
+
+// hwc でエージェントを起動した結果は、戻り値が書かれた位置の 1 行にする。
+function launchMessages(entry: TranscriptEntry, launches: ReadonlySet<string>): ChatMessage[] {
+  return blocksOf(entry.message?.content).flatMap((block): ChatMessage[] => {
+    const { toolUseId, launchResult } = block;
+    if (toolUseId === undefined || launchResult === undefined) return [];
+    if (!launches.has(toolUseId)) return [];
+    const launch = parseLaunchResult(launchResult);
+    if (launch === null) return [];
+    return [{ id: `launch:${toolUseId}`, role: "launch", text: "", at: entry.at, launch }];
+  });
 }
 
 // 圧縮の区切り。今の文脈を作った最後の 1 本だけを出す（contract の compaction は 1 本）。

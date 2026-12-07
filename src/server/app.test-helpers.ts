@@ -431,6 +431,8 @@ export type TestAppOptions = {
     | "restartSettings"
     | "restart"
     | "launchDefaults"
+    | "delegateRoles"
+    | "rolePromptFile"
     | "usageProviders"
     | "mcpSettings"
     | "usage"

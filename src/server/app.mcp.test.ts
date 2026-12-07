@@ -97,6 +97,7 @@ test("GET /api/mcp/tools lists the tools that tools/list offers, for each MCP", 
     "delegate",
     "delegate_reply",
     "launch_agent",
+    "list_roles",
   ]);
 });
 

@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HerdrSnapshot } from "../../src/server/herdr/contract";
 import { delegateReplyText, delegateText } from "../../src/shared/delegate-message";
+import { LAUNCH_AGENT_TOOL } from "../../src/shared/launch-notice";
 import { AGY_ASK_QUESTIONS, AGY_ASK_START, renderAgyAsk } from "./agy-question";
 import { AGY_PERMISSION_SCREEN, AGY_PERMISSION_SESSION } from "./agy-permission";
 import { CODEX_PERMISSION_SCREEN, CODEX_PERMISSION_THREAD } from "./codex-permission";
@@ -455,6 +456,51 @@ function claudeChatTranscript(): ClaudeEntry[] {
     );
     user("<bash-input> true</bash-input>");
     user("<bash-stdout></bash-stdout><bash-stderr></bash-stderr>");
+    // hwc の MCP で別のエージェントを起動した結果。ロールでの起動、ロールなしの起動、失敗の 3 行。
+    const launch = (id: string, input: Record<string, string>, result: Record<string, unknown>) => {
+      assistant(`msg-${id}`, [{ type: "tool_use", id, name: LAUNCH_AGENT_TOOL, input }]);
+      user([
+        {
+          type: "tool_result",
+          tool_use_id: id,
+          content: [{ type: "text", text: JSON.stringify(result) }],
+        },
+      ]);
+    };
+    launch(
+      "launch-1",
+      { role: "レビュー" },
+      {
+        launched: true,
+        target: "w1:p3",
+        agent: "claude",
+        role: "レビュー",
+        model: { provider: "claude", id: "opus" },
+        effort: "high",
+      },
+    );
+    launch(
+      "launch-2",
+      { role: "設計" },
+      {
+        launched: true,
+        target: "w2:p1",
+        agent: "claude",
+        role: null,
+        model: null,
+        effort: null,
+        requested: "設計",
+      },
+    );
+    launch(
+      "launch-3",
+      {},
+      {
+        launched: false,
+        code: "rejected",
+        message: "Herdr が受け付けませんでした（invalid_request）。作っていません。",
+      },
+    );
     // 別のペインのエージェントから hwc の MCP で届いた依頼と返却。実物と同じ前置きを、hwc が
     // 組み立てる関数で作る（docs/adr/mcp-server.md）。送り元は、同じスペースの writer（w2:p1）、
     // 別のスペースの review（w1:p3）と frontend（w1:p1）、閉じたあとで状態に無いペイン（w9:p9）。
@@ -2017,11 +2063,37 @@ const sessionEntries = [
       timestamp: Date.parse("2026-01-01T09:00:12.600Z"),
     },
   },
+  // hwc の MCP で別のエージェントを起動した結果。
+  {
+    type: "message",
+    id: "l1",
+    parentId: "d3",
+    timestamp: "2026-01-01T09:00:12.800Z",
+    message: {
+      role: "toolResult",
+      toolCallId: "launch-1",
+      toolName: LAUNCH_AGENT_TOOL,
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            launched: true,
+            target: "w2:p2",
+            agent: "pi",
+            role: "調査",
+            model: { provider: "example", id: "beam-small" },
+            effort: "low",
+          }),
+        },
+      ],
+      timestamp: Date.parse("2026-01-01T09:00:12.800Z"),
+    },
+  },
   // 編集の E2E 用に、添付の無い古い user 発言を 1 つ置く。
   {
     type: "message",
     id: "u3",
-    parentId: "d3",
+    parentId: "l1",
     timestamp: "2026-01-01T09:00:13.000Z",
     message: {
       role: "user",

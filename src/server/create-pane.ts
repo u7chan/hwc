@@ -17,6 +17,8 @@ export type CreateTabRequest = {
   effort?: string | null;
   // Codex の承認を自動レビューに任せる。サンドボックスは外さない。
   autoReview?: boolean;
+  // システムプロンプトの末尾へ足すファイル。Claude と Pi だけが受け取る（docs/adr/mcp-server.md）。
+  systemPromptFile?: string | null;
 };
 
 // 既存のシェルペインで起動する要求。ペインは作らず名前も変えない。
@@ -175,6 +177,15 @@ export async function setupPane(
         if (extension !== null) {
           args = ["-e", extension, ...(args ?? [])];
         }
+      }
+      if (
+        request.systemPromptFile != null &&
+        (request.agent === "claude" || request.agent === "pi")
+      ) {
+        // Pi にはファイル用のフラグが無く、値が実在するパスなら中身を読む。
+        const flag =
+          request.agent === "claude" ? "--append-system-prompt-file" : "--append-system-prompt";
+        args = [...(args ?? []), flag, request.systemPromptFile];
       }
       await panes.startAgent({
         paneId,

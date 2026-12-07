@@ -1,0 +1,145 @@
+import { describe, expect, test } from "bun:test";
+import { type DelegateRole, presetRole, presetRoles } from "../shared/delegate-roles";
+import {
+  defaultEffortName,
+  isDuplicateRoleName,
+  isEffortSettled,
+  isSameRole,
+  newRole,
+  replaceRole,
+  roleEffort,
+  roleNameError,
+  roleSummary,
+  withProvider,
+  providerChoiceLabel,
+} from "./delegate-roles";
+
+const OPUS = { provider: "claude", id: "opus" };
+const SONNET = { provider: "claude", id: "sonnet" };
+
+const REVIEW: DelegateRole = {
+  ...presetRole("レビュー"),
+  model: OPUS,
+  effort: "high",
+  prompt: "コードは変更せず、指摘だけを返してください。",
+};
+
+describe("一覧の 2 行目", () => {
+  test("モデルが既定のときは、エージェント画面の既定を括弧で見せ、その effort を札にする", () => {
+    const defaults = { claude: { model: SONNET, effort: "medium" } };
+    expect(roleSummary(presetRole("実装"), defaults, { "claude/sonnet": "Sonnet" })).toEqual({
+      text: "Claude · 既定（Sonnet）",
+      effort: "medium",
+      hasPrompt: false,
+    });
+  });
+
+  test("エージェント画面に既定が無ければ、CLI の既定と出す", () => {
+    const research: DelegateRole = { ...presetRole("実装"), name: "調査", provider: "pi" };
+    expect(roleSummary(research, {}, null)).toEqual({
+      text: "Pi · 既定（CLI の既定）",
+      effort: null,
+      hasPrompt: false,
+    });
+  });
+
+  test("モデルを指定したロールは、そのモデルと effort を出し、プロンプトの有無を持つ", () => {
+    expect(roleSummary(REVIEW, {}, { "claude/opus": "Opus" })).toEqual({
+      text: "Claude · Opus",
+      effort: "high",
+      hasPrompt: true,
+    });
+  });
+
+  test("effort に対応しない既定のモデルは、エフォートを「なし」と出す", () => {
+    expect(defaultEffortName("claude", { claude: { model: SONNET, effort: null } })).toBe("なし");
+  });
+});
+
+describe("名前の指摘", () => {
+  test("ほかのロールと同じ名前は重複とみなす。前後の空白は落として比べる", () => {
+    expect(isDuplicateRoleName(presetRoles(), " レビュー ", null)).toBe(true);
+    expect(roleNameError(presetRoles(), " レビュー ", null)).toBe("同じ名前のロールがあります。");
+  });
+
+  test("編集中のロール自身の名前は重複としない", () => {
+    expect(roleNameError(presetRoles(), "レビュー", "レビュー")).toBeNull();
+  });
+
+  test("20 文字を超える名前は指摘し、空の名前は指摘しない", () => {
+    expect(roleNameError([], "あ".repeat(21), null)).toBe("名前は 20 文字までです。");
+    expect(roleNameError([], "", null)).toBeNull();
+  });
+});
+
+describe("追加と切り替え", () => {
+  test("追加するロールは Claude・既定で始め、Claude が未導入なら Pi にする", () => {
+    expect(newRole(null)).toMatchObject({ provider: "claude", model: null, effort: null });
+    const installs = { claude: false, codex: false, agy: false, opencode: false, pi: true };
+    expect(newRole(installs).provider).toBe("pi");
+  });
+
+  test("プロバイダーを切り替えると、モデルとエフォートは既定に戻る", () => {
+    expect(withProvider(REVIEW, "pi")).toEqual({
+      ...REVIEW,
+      provider: "pi",
+      model: null,
+      effort: null,
+    });
+    expect(withProvider(REVIEW, "claude")).toBe(REVIEW);
+  });
+
+  test("追加は末尾に足し、編集は同じ位置で置き換える", () => {
+    const renamed = { ...REVIEW, name: "別名" };
+    expect(replaceRole(presetRoles(), null, renamed).map((role) => role.name)).toEqual([
+      "実装",
+      "レビュー",
+      "別名",
+    ]);
+    expect(replaceRole(presetRoles(), "実装", renamed).map((role) => role.name)).toEqual([
+      "別名",
+      "レビュー",
+    ]);
+  });
+
+  test("モデルの印（free）が違うだけなら、同じロールとみなす", () => {
+    expect(isSameRole(REVIEW, { ...REVIEW, model: { ...OPUS, free: true } })).toBe(true);
+    expect(isSameRole(REVIEW, { ...REVIEW, model: SONNET })).toBe(false);
+  });
+});
+
+describe("モデルを指定したときのエフォート", () => {
+  const saved = { model: OPUS, effort: "medium" };
+
+  test("選んだ値を使い、選んでいなければ起動の既定と同じモデルのときだけ既定の値を入れる", () => {
+    expect(roleEffort(["medium", "high"], OPUS, saved, "high")).toBe("high");
+    expect(roleEffort(["medium", "high"], OPUS, saved, null)).toBe("medium");
+    expect(roleEffort(["medium", "high"], SONNET, saved, null)).toBeNull();
+  });
+
+  test("候補を読めるまでは、保存してある値のまま", () => {
+    expect(roleEffort(undefined, OPUS, saved, "high")).toBe("high");
+  });
+
+  test("effort を選べるモデルは、選ぶまで保存できない", () => {
+    const original = { model: null, effort: null };
+    expect(isEffortSettled(["high"], { model: OPUS, effort: null }, original)).toBe(false);
+    expect(isEffortSettled([], { model: OPUS, effort: null }, original)).toBe(true);
+  });
+
+  test("候補を読めない間は、モデルと effort を変えていないときだけ保存できる", () => {
+    expect(isEffortSettled(null, REVIEW, REVIEW)).toBe(true);
+    expect(isEffortSettled(null, { model: SONNET, effort: null }, REVIEW)).toBe(false);
+  });
+});
+
+test("only a preset role marks the provider it starts out with", () => {
+  expect(providerChoiceLabel("claude", "レビュー", true)).toBe("Claude（初期値）");
+  expect(providerChoiceLabel("pi", "レビュー", true)).toBe("Pi");
+  expect(providerChoiceLabel("claude", "調査", true)).toBe("Claude");
+  expect(providerChoiceLabel("claude", null, true)).toBe("Claude");
+});
+
+test("a provider that is not installed says so instead", () => {
+  expect(providerChoiceLabel("claude", "レビュー", false)).toBe("Claude（未導入）");
+});

@@ -1,5 +1,6 @@
 import { expect, mock, test } from "bun:test";
 import type { AgentModel } from "../shared/agents";
+import { type DelegateRole, presetRole, presetRoles } from "../shared/delegate-roles";
 import type { LaunchDefaults } from "../shared/launch-defaults";
 import { state as baseState } from "./app.test-helpers";
 import type { AgentStartOptions, CreateTabOptions, RenameOptions } from "./herdr/panes";
@@ -44,6 +45,8 @@ function setup(
   options: {
     state?: AppState | Error;
     defaults?: LaunchDefaults;
+    roles?: DelegateRole[];
+    rolePromptFile?: (prompt: string) => string;
     createTab?: (options: CreateTabOptions) => Promise<{ paneId: string }>;
     startAgent?: (options: AgentStartOptions) => Promise<void>;
     rename?: (options: RenameOptions) => Promise<void>;
@@ -103,6 +106,8 @@ function setup(
     },
     panes,
     launchDefaults: { get: () => options.defaults ?? {} },
+    roles: { get: () => options.roles ?? presetRoles() },
+    rolePromptFile: options.rolePromptFile ?? (() => "/state/role-prompts/review.md"),
     launchModels,
     models,
     piDefaults,
@@ -116,7 +121,15 @@ test("makes a tab in the caller's own workspace, starts Claude in it and returns
 
   const outcome = await launchAgent("w2:p1", {});
 
-  expect(outcome).toEqual({ launched: true, target: "w1:p3", agent: "claude" });
+  expect(outcome).toEqual({
+    launched: true,
+    target: "w1:p3",
+    agent: "claude",
+    role: null,
+    model: null,
+    effort: null,
+    note: "role の指定が無いので、呼び出し元と同じ Claude（CLI の既定）で起動しました。",
+  });
   expect(panes.createTab).toHaveBeenCalledWith({ workspaceId: "w2" });
   expect(calls).toEqual(["createTab", "start"]);
   expect(panes.startAgent).toHaveBeenCalledWith({
@@ -309,7 +322,15 @@ test("starts Pi with its saved default and MCP extension when called from a Pi p
 
   const outcome = await launchAgent("w1:p1", { name: "調査" });
 
-  expect(outcome).toEqual({ launched: true, target: "w1:p3", agent: "pi" });
+  expect(outcome).toEqual({
+    launched: true,
+    target: "w1:p3",
+    agent: "pi",
+    role: null,
+    model: PI_BEAM,
+    effort: "low",
+    note: "role の指定が無いので、呼び出し元と同じ Pi（エージェント画面の既定）で起動しました。",
+  });
   expect(models.startArgs).toHaveBeenCalledWith("pi", PI_BEAM, "/project", "low");
   expect(panes.startAgent).toHaveBeenCalledWith({
     paneId: "w1:p3",
@@ -338,7 +359,15 @@ test("remembers a default-model Pi launch so the chat view can resolve its defau
 
   const outcome = await launchAgent("w1:p1", {});
 
-  expect(outcome).toEqual({ launched: true, target: "w1:p3", agent: "pi" });
+  expect(outcome).toEqual({
+    launched: true,
+    target: "w1:p3",
+    agent: "pi",
+    role: null,
+    model: null,
+    effort: null,
+    note: "role の指定が無いので、呼び出し元と同じ Pi（CLI の既定）で起動しました。",
+  });
   expect(panes.startAgent).toHaveBeenCalledWith({
     paneId: "w1:p3",
     kind: "pi",
@@ -363,3 +392,142 @@ test.each([null, "codex", "opencode", "agy"] as const)(
     expect(panes.createTab).not.toHaveBeenCalled();
   },
 );
+
+const REVIEW: DelegateRole = {
+  ...presetRole("レビュー"),
+  model: OPUS,
+  effort: "high",
+  prompt: "コードは変更せず、指摘だけを返してください。",
+};
+
+const RESEARCH_ON_PI: DelegateRole = {
+  name: "調査",
+  hint: "調べものを別のエージェントに任せるとき。",
+  provider: "pi",
+  model: null,
+  effort: null,
+  prompt: "",
+};
+
+test("starts the role's model and effort with its prompt in a file, and names the tab after the role", async () => {
+  const rolePromptFile = mock((_prompt: string) => "/state/role-prompts/review.md");
+  const { launchAgent, panes } = setup({ roles: [presetRole("実装"), REVIEW], rolePromptFile });
+
+  const outcome = await launchAgent("w1:p1", { role: "レビュー" });
+
+  expect(outcome).toEqual({
+    launched: true,
+    target: "w1:p3",
+    agent: "claude",
+    role: "レビュー",
+    model: OPUS,
+    effort: "high",
+  });
+  expect(panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p3",
+    kind: "claude",
+    name: "hwc-w1-p3",
+    args: [
+      "--model",
+      "opus",
+      "--effort",
+      "high",
+      "--append-system-prompt-file",
+      "/state/role-prompts/review.md",
+    ],
+  });
+  expect(rolePromptFile).toHaveBeenCalledWith("コードは変更せず、指摘だけを返してください。");
+  expect(panes.rename).toHaveBeenCalledWith({ paneId: "w1:p3", label: "レビュー" });
+});
+
+test("hands Pi the prompt file through its text flag, since Pi reads a path that exists", async () => {
+  const { launchAgent, panes } = setup({
+    roles: [...presetRoles(), { ...RESEARCH_ON_PI, prompt: "調べた結果だけを返してください。" }],
+    rolePromptFile: () => "/state/role-prompts/research.md",
+  });
+
+  await launchAgent("w1:p1", { role: "調査" });
+
+  expect(panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p3",
+    kind: "pi",
+    name: "hwc-w1-p3",
+    args: ["--append-system-prompt", "/state/role-prompts/research.md"],
+  });
+});
+
+test("creates nothing when it cannot write the role's prompt", async () => {
+  const { launchAgent, panes } = setup({
+    roles: [presetRole("実装"), REVIEW],
+    rolePromptFile: () => {
+      throw new Error("disk full");
+    },
+  });
+
+  const outcome = await launchAgent("w1:p1", { role: "レビュー" });
+
+  expect(outcome).toMatchObject({ launched: false, code: "prompt_unavailable" });
+  expect(panes.createTab).not.toHaveBeenCalled();
+});
+
+test("starts the role's provider even when it differs from the caller, with that agent's saved default", async () => {
+  const { launchAgent, panes } = setup({
+    roles: [...presetRoles(), RESEARCH_ON_PI],
+    defaults: { pi: { model: PI_BEAM, effort: "low" } },
+    piMcp: async () => "/state/pi/mcp-extension.ts",
+  });
+
+  const outcome = await launchAgent("w1:p1", { role: "調査", name: "API の調査" });
+
+  expect(outcome).toEqual({
+    launched: true,
+    target: "w1:p3",
+    agent: "pi",
+    role: "調査",
+    model: PI_BEAM,
+    effort: "low",
+  });
+  expect(panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p3",
+    kind: "pi",
+    name: "hwc-w1-p3",
+    args: ["-e", "/state/pi/mcp-extension.ts", "--model", "example/beam", "--thinking", "low"],
+  });
+  expect(panes.rename).toHaveBeenCalledWith({ paneId: "w1:p3", label: "API の調査" });
+});
+
+test("starts the caller's agent with its default for a role it does not know, and lists the roles", async () => {
+  const { launchAgent, panes } = setup({
+    roles: [...presetRoles(), RESEARCH_ON_PI],
+    defaults: { claude: { model: OPUS, effort: "high" } },
+  });
+
+  const outcome = await launchAgent("w1:p1", { role: "設計" });
+
+  expect(outcome).toEqual({
+    launched: true,
+    target: "w1:p3",
+    agent: "claude",
+    role: null,
+    model: OPUS,
+    effort: "high",
+    requested: "設計",
+    note: "「設計」というロールが無いので、呼び出し元と同じ Claude（エージェント画面の既定）で起動しました。使えるロール: 実装、レビュー、調査",
+  });
+  expect(panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p3",
+    kind: "claude",
+    name: "hwc-w1-p3",
+    args: ["--model", "opus", "--effort", "high"],
+  });
+  expect(panes.rename).not.toHaveBeenCalled();
+});
+
+test("refuses a role that is not a string and creates nothing", async () => {
+  const { launchAgent, panes } = setup();
+
+  const outcome = await launchAgent("w1:p1", { role: 1 });
+
+  expect(outcome).toMatchObject({ launched: false, code: "invalid_arguments" });
+  expect(panes.createTab).not.toHaveBeenCalled();
+});

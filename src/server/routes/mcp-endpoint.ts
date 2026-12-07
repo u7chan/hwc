@@ -1,6 +1,7 @@
 import { createDelegate, createDelegateReply } from "../mcp-delegate";
 import { createLaunchAgent } from "../mcp-launch";
 import { handleMcpMessage } from "../mcp-protocol";
+import { roleCatalog } from "../mcp-roles";
 import type { AppContext, PlainContext } from "./context";
 
 export function createMcpEndpointHandlers(ctx: AppContext) {
@@ -12,12 +13,15 @@ export function createMcpEndpointHandlers(ctx: AppContext) {
   const launchAgent = createLaunchAgent({
     ...deps,
     launchDefaults: ctx.launchDefaults,
+    roles: ctx.delegateRoles,
+    rolePromptFile: ctx.rolePromptFile,
     launchModels: ctx.launchModels,
     models: ctx.models,
     piDefaults: ctx.piDefaults,
     claudeSettings: ctx.claudeSettings,
     piMcp: ctx.piMcp,
   });
+  const listRoles = async () => roleCatalog(ctx.delegateRoles.get());
 
   return {
     // PIN の外にある入口（docs/adr/mcp-server.md）。スイッチの判定は要求のたびに行い、無効にした
@@ -49,6 +53,7 @@ export function createMcpEndpointHandlers(ctx: AppContext) {
         delegate,
         delegateReply,
         launchAgent,
+        listRoles,
       });
       return response === null ? c.body(null, 202) : c.json(response);
     },

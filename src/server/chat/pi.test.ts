@@ -2072,3 +2072,41 @@ test.each([
   expect(snapshot.messages[0]).toMatchObject({ id: "u1", role: "user", text: body });
   expect(snapshot.messages[0]).not.toHaveProperty("delegate");
 });
+
+test("the result of launching an agent through hwc is a row of its own", async () => {
+  const toolResult = (id: string, parentId: string, toolName: string): string =>
+    entry("message", id, parentId, {
+      message: {
+        role: "toolResult",
+        toolCallId: `call-${id}`,
+        toolName,
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({ launched: true, agent: "pi", role: null, requested: "設計" }),
+          },
+        ],
+        timestamp: 1_700_000_000_002,
+      },
+    });
+  const path = await writeSession(
+    header(),
+    user("u1", null, "別で設計して"),
+    toolResult("r1", "u1", "mcp__hwc__launch_agent"),
+    toolResult("r2", "r1", "bash"),
+  );
+
+  const snapshot = await createChatClient().snapshot(path);
+
+  expect(snapshot.messages).toMatchObject([
+    { id: "u1", role: "user" },
+    {
+      id: "r1",
+      role: "launch",
+      text: "",
+      at: 1_700_000_000_002,
+      launch: { launched: true, agent: "pi", role: null, requested: "設計" },
+    },
+  ]);
+  expect(snapshot.messages).toHaveLength(2);
+});

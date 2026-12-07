@@ -1,0 +1,184 @@
+import { useEffect, useState } from "preact/hooks";
+import type { ModelLabels } from "../../shared/agents";
+import { type DelegateRole, isPresetRole, MAX_ROLES } from "../../shared/delegate-roles";
+import type { LaunchDefaults } from "../../shared/launch-defaults";
+import type { McpSettings } from "../../shared/mcp";
+import { newRole, replaceRole, roleSummary } from "../delegate-roles";
+import { ChevronRightIcon, PlusIcon } from "../icons";
+import { useAgentInstalls } from "../launch-candidates";
+import { fetchDelegateRoles, readLaunchDefaults, saveDelegateRoles } from "../requests/settings";
+import { RoleForm } from "./RoleForm";
+
+type Editing = { kind: "new" } | { kind: "edit"; name: string };
+
+type View = { roles: DelegateRole[]; defaults: LaunchDefaults };
+
+// 一覧は BFF が正。開いたときに読み、保存の応答で丸ごと置き換える
+// （docs/adr/bff-client-transport.md）。
+export function RoleSettings(props: {
+  mcp: McpSettings | null;
+  labels: ModelLabels | null;
+  onEditingTitleChange: (title: string | null) => void;
+  onSaved: () => void;
+}) {
+  const [view, setView] = useState<View | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const installs = useAgentInstalls();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setFailed(false);
+    void Promise.all([
+      fetchDelegateRoles(controller.signal),
+      readLaunchDefaults(controller.signal),
+    ]).then(([roles, defaults]) => {
+      if (controller.signal.aborted) return;
+      // 読めないまま初期の一覧を出して保存させると、保存済みのロールを上書きする。
+      if (roles === null || defaults === null) setFailed(true);
+      else setView({ roles, defaults });
+    });
+    return () => controller.abort();
+  }, [reloadKey]);
+
+  const open = (next: Editing | null) => {
+    setEditing(next);
+    setMessage(null);
+    props.onEditingTitleChange(
+      next === null ? null : next.kind === "new" ? "ロールを追加" : "ロールを編集",
+    );
+  };
+
+  const save = async (roles: DelegateRole[]) => {
+    if (busy) return;
+    setBusy(true);
+    const result = await saveDelegateRoles(roles);
+    setBusy(false);
+    if (!result.ok) {
+      setMessage(
+        result.error === "invalid_request"
+          ? "入力が条件を満たしていません。"
+          : "保存できませんでした。",
+      );
+      return;
+    }
+    setView((current) => (current === null ? null : { ...current, roles: result.roles }));
+    open(null);
+    props.onSaved();
+  };
+
+  if (view === null) {
+    return (
+      <section>
+        {failed ? (
+          <div class="hwc-setting-failure">
+            <p class="hwc-section-note" role="alert">
+              委譲ロールを読み込めませんでした。
+            </p>
+            <button
+              type="button"
+              class="hwc-setting-button"
+              onClick={() => setReloadKey((key) => key + 1)}
+            >
+              再試行
+            </button>
+          </div>
+        ) : (
+          <p class="hwc-section-note">委譲ロールを読み込んでいます。</p>
+        )}
+      </section>
+    );
+  }
+
+  const { roles, defaults } = view;
+  const target =
+    editing === null
+      ? null
+      : editing.kind === "new"
+        ? newRole(installs)
+        : (roles.find((role) => role.name === editing.name) ?? null);
+
+  if (editing !== null && target !== null) {
+    const name = editing.kind === "new" ? null : editing.name;
+    return (
+      <section>
+        <RoleForm
+          key={name ?? ""}
+          role={target}
+          isNew={name === null}
+          roles={roles}
+          defaults={defaults}
+          labels={props.labels}
+          installs={installs}
+          busy={busy}
+          message={message}
+          onSave={(role) => void save(replaceRole(roles, name, role))}
+          onCancel={() => open(null)}
+          onDelete={() => void save(roles.filter((role) => role.name !== name))}
+        />
+      </section>
+    );
+  }
+
+  return (
+    <section>
+      <div class="hwc-setting-group">
+        {roles.map((role) => {
+          const summary = roleSummary(role, defaults, props.labels);
+          return (
+            <button
+              key={role.name}
+              type="button"
+              class="hwc-template-row"
+              onClick={() => open({ kind: "edit", name: role.name })}
+            >
+              <span class="hwc-template-row-text">
+                <span class="hwc-role-name">
+                  <span class="hwc-template-row-name">{role.name}</span>
+                  {isPresetRole(role.name) ? <span class="hwc-role-tag">初期</span> : null}
+                </span>
+                <span class="hwc-role-meta">
+                  <span class="hwc-role-meta-text">{summary.text}</span>
+                  {summary.effort === null ? null : (
+                    <span class="hwc-effort-badge">{summary.effort}</span>
+                  )}
+                  {summary.hasPrompt ? (
+                    <span class="hwc-role-meta-end">· プロンプトあり</span>
+                  ) : null}
+                </span>
+              </span>
+              <ChevronRightIcon size={16} />
+            </button>
+          );
+        })}
+      </div>
+      <div class="hwc-setting-actions">
+        <button
+          type="button"
+          class="hwc-setting-button"
+          disabled={roles.length >= MAX_ROLES}
+          onClick={() => open({ kind: "new" })}
+        >
+          <PlusIcon size={16} />
+          ロールを追加
+        </button>
+      </div>
+      {props.mcp?.hwc === false ? (
+        <p class="hwc-section-note" data-tone="attention">
+          MCP の hwc がオフなので、いまは使われません。編集はできます。
+        </p>
+      ) : (
+        <p class="hwc-section-note">
+          エージェントが launch_agent
+          でロールの名前を渡すと、その設定で起動します。名前を省いたときと、無い名前のときは、呼び出し元と同じエージェントをエージェント画面の既定で起動します。
+        </p>
+      )}
+      {roles.length >= MAX_ROLES ? (
+        <p class="hwc-section-note">ロールは {MAX_ROLES} 件までです。</p>
+      ) : null}
+    </section>
+  );
+}

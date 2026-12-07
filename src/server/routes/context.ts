@@ -28,6 +28,7 @@ import {
 } from "../restart";
 import { createTemplatesStore, type TemplatesStore } from "../templates";
 import { createLaunchDefaultsStore, type LaunchDefaultsStore } from "../launch-defaults";
+import { createDelegateRolesStore, type DelegateRolesStore } from "../delegate-roles";
 import { createUsageService, type UsageService } from "../usage/service";
 import { DEFAULT_USAGE_PROVIDERS } from "../../shared/usage-providers";
 import { createUsageProvidersStore, type UsageProvidersStore } from "../usage-providers";
@@ -112,6 +113,9 @@ export type CreateAppOptions = {
   editMarkerTimeoutMs?: number;
   templates?: TemplatesStore;
   launchDefaults?: LaunchDefaultsStore;
+  delegateRoles?: DelegateRolesStore;
+  // 省略すると、プロンプトを持つロールは起動できない。
+  rolePromptFile?: (prompt: string) => string;
   usageProviders?: UsageProvidersStore;
   mcpSettings?: McpSettingsStore;
   // 利用枠の取得。省略すると、取得元を持たない（何も取らない）。
@@ -159,6 +163,10 @@ export function createAppContext(options: CreateAppOptions) {
     editMarkerTimeoutMs = 10_000,
     templates = createTemplatesStore({ read: () => null, write: () => {} }),
     launchDefaults = createLaunchDefaultsStore({ read: () => null, write: () => {} }),
+    delegateRoles = createDelegateRolesStore({ read: () => null, write: () => {} }),
+    rolePromptFile = () => {
+      throw new Error("role prompt file is unavailable");
+    },
     usageProviders = createUsageProvidersStore({ read: () => null, write: () => {} }),
     mcpSettings = createMcpSettingsStore({ read: () => null, write: () => {} }),
     usage = createUsageService({
@@ -277,6 +285,8 @@ export function createAppContext(options: CreateAppOptions) {
     editMarkerTimeoutMs,
     templates,
     launchDefaults,
+    delegateRoles,
+    rolePromptFile,
     usageProviders,
     mcpSettings,
     usage,

@@ -1,7 +1,7 @@
 import { Fragment } from "preact";
 import type { ChatFile, ChatMessage, ChatPending, ChatSnapshot } from "../../server/chat/contract";
 import type { QuestionAnswer } from "../../shared/answer";
-import type { OpenLine } from "../chat-view";
+import { launchView, type OpenLine } from "../chat-view";
 import { shellCopyText } from "../chat";
 import {
   chatRows,
@@ -13,6 +13,7 @@ import {
 import type { AnswerResult } from "../requests/chat";
 import { executionGroups } from "../executions";
 import { CopyGlyph, PencilIcon } from "../icons";
+import { useModelLabels } from "../launch-candidates";
 import { type MessageReveal } from "../reveal";
 import { ChatEmpty } from "./empty";
 import {
@@ -23,6 +24,7 @@ import {
   ShellInput,
   ShellOutput,
   DelegateMessage,
+  LaunchRow,
   TaskNotice,
   UserMessage,
 } from "./message";
@@ -89,6 +91,13 @@ export function ChatLog(props: {
 
   // ツール実行だけのターンは会話に残らない。返答待ちの表示だけが動いていることを示す。
   const rows = chatRows(props.snapshot.messages, props.pending);
+  // Claude のモデル名は、起動結果の行が名指ししたときだけ引く。
+  const modelLabels = useModelLabels(
+    props.snapshot.messages.some(
+      ({ launch }) =>
+        launch?.launched === true && launch.agent === "claude" && launch.model !== null,
+    ),
+  );
   // 実行の塊は、直前に来るメッセージの後ろに置く。時刻ではなく並びで決めるのは、
   // CLI の時刻がメッセージの順と一致しないため（src/server/chat/codex.ts）。
   const executionGroupsByAnchor = new Map<string, ReturnType<typeof executionGroups>>();
@@ -188,6 +197,11 @@ export function ChatLog(props: {
                   <ErrorMessage message={row.message} copyButton={copyButton(row.message)} />
                 ) : row.message.role === "task" ? (
                   <TaskNotice message={row.message} />
+                ) : row.message.launch !== undefined ? (
+                  <LaunchRow
+                    at={row.message.at}
+                    view={launchView(row.message.launch, modelLabels)}
+                  />
                 ) : row.message.role === "shell" ? (
                   row.message.shellKind === "input" ? (
                     <ShellInput message={row.message} copyButton={copyButton(row.message)} />

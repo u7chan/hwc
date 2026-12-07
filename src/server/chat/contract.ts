@@ -1,4 +1,5 @@
 import type { DelegateInfo } from "../../shared/delegate-message";
+import type { LaunchNotice } from "../../shared/launch-notice";
 import type { ChatLinkKind, MessageFileKind } from "../../shared/message-files";
 import type { PaneActivity } from "../../shared/activity";
 
@@ -45,8 +46,8 @@ export type ChatMessage = {
   // error はターンが失敗した記録。本文はプロバイダや CLI が返した失敗の文言で、
   // エージェントの発話ではない。task は背景タスクの完了通知で、本文はその要約。
   // shell は `!` で打ったシェルの入力と出力。どちらも CLI が user の行として書くが、
-  // 利用者の発話ではない。
-  role: "user" | "agent" | "error" | "task" | "shell";
+  // 利用者の発話ではない。launch は hwc の MCP でエージェントを起動した結果で、text は空。
+  role: "user" | "agent" | "error" | "task" | "shell" | "launch";
   text: string;
   at: number;
   // CLI が書いた文字列のまま持つ（completed / failed / stopped など）。
@@ -62,6 +63,7 @@ export type ChatMessage = {
   // 別のペインのエージェントから hwc の MCP で届いた依頼と返却。role は user のまま（ターンの
   // 始まりとして数える）で、text は固定の注記の行を除いた本文。
   delegate?: DelegateInfo;
+  launch?: LaunchNotice;
   // ペイン配下のファイル名だけを持つ。
   attachments?: ChatAttachment[];
   // エージェントの本文が指していたファイル。ユーザーの添付とは別の一覧。

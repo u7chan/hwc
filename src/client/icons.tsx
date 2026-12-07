@@ -320,6 +320,16 @@ export function ReplyIcon({ size = 16 }: IconProps) {
   );
 }
 
+// 別のペインにエージェントを起動した。ArrowDownLeftIcon（届いた側）と向きで対にする。
+export function ArrowUpRightIcon({ size = 16 }: IconProps) {
+  return (
+    <Svg size={size}>
+      <path d="M7 17L17 7" />
+      <path d="M9 7h8v8" />
+    </Svg>
+  );
+}
+
 // 別のペインから届いた依頼。ReplyIcon（返す側）と対にする。
 export function ArrowDownLeftIcon({ size = 16 }: IconProps) {
   return (

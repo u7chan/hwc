@@ -554,6 +554,11 @@ export function createHandle(
         const args = Array.isArray(params.args)
           ? params.args.filter((arg): arg is string => typeof arg === "string")
           : [];
+        // 実 Herdr（0.9.5）は、改行やタブなどの制御文字を含む引数を断る。
+        if (args.some((arg) => /\p{Cc}/u.test(arg))) {
+          send(socket, { id, error: { code: "invalid_agent_argument", message: kind } });
+          return;
+        }
         // 起動失敗の分岐を画面で確かめるための架空モデル（docs/e2e.md）。
         // Pi は provider/id、Codex は id だけを渡す。どちらでも同じモデルとして扱う。
         if (args.some((arg) => arg.endsWith(START_FAILS_MODEL_ID))) {

@@ -14,7 +14,7 @@
 
 - PIN を通った LAN 内の端末は Herdr のペインを操作でき、配信するファイル（[ファイルの配信](file-serving.md)）と保存した設定（[Discord 通知](discord-notification.md)の Webhook URL など）にも届く。PIN は総当たりを遅らせるだけで、防ぎ切らない
 - ファイアウォール規則が任意の送信元を許可している間は、信頼できないネットワークからも到達し得る
-- スイッチを有効にした間は、LAN 内の端末が PIN なしで MCP の入口に届き、`delegate` と `delegate_reply` で別ペインのエージェントへ入力を送れ、`launch_agent` で新しいタブとエージェントを起動できる（[MCP](mcp-server.md)）
+- スイッチを有効にした間は、LAN 内の端末が PIN なしで MCP の入口に届き、`delegate` と `delegate_reply` で別ペインのエージェントへ入力を送れ、`launch_agent` で新しいタブとエージェントを起動でき、`list_roles` で委譲ロールの名前と使いどころを読める（[MCP](mcp-server.md)）
 - loopback に戻すとスマホから接続できなくなる
 - LAN の外からアクセスする場合は、必ず VPN を経由する
 - 平文 HTTP なので secure context ではない。`crypto.randomUUID()` などの secure context 限定の API は使えない

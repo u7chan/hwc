@@ -1,5 +1,4 @@
 import type { AgentModel } from "../shared/agents";
-import type { LaunchDefaults } from "../shared/launch-defaults";
 import type { AgentModelsClient } from "./agent-models";
 import {
   type ClaudeSettingsProvider,
@@ -11,14 +10,19 @@ import type { PaneClient } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
 import type { StateStore } from "./herdr/state";
 import type { LaunchDefaultsStore } from "./launch-defaults";
+import type { DelegateRolesStore } from "./delegate-roles";
 import type { createLaunchModels } from "./launch-models";
 import { locate } from "./mcp-delegate";
+import { resolveRoleLaunch } from "./mcp-roles";
 import { MAX_PANE_NAME } from "./routes/panes-request";
 
 export type LaunchDeps = {
   store: Pick<StateStore, "refresh">;
   panes: Pick<PaneClient, "createTab" | "startAgent" | "rename" | "directory">;
   launchDefaults: Pick<LaunchDefaultsStore, "get">;
+  roles: Pick<DelegateRolesStore, "get">;
+  // 本文を書き出したファイルのパスを返す。書けなければ投げる。
+  rolePromptFile: (prompt: string) => string;
   launchModels: Pick<ReturnType<typeof createLaunchModels>, "select">;
   models?: AgentModelsClient;
   piDefaults?: DefaultLaunchTracker;
@@ -40,13 +44,25 @@ export type LaunchCode =
   | "caller_unknown"
   | "unsupported_agent"
   | "state_unavailable"
+  | "prompt_unavailable"
   | "rejected"
   | "unknown_outcome"
   | "agent_start_failed"
   | "pane_rename_failed";
 
+// role は起動に使ったロールで、省いたときと無い名前のときは null。note と requested（無い名前）は
+// そのときだけ載せる。会話の起動結果の行は、この戻り値から作る（src/shared/launch-notice.ts）。
 export type LaunchOutcome =
-  | { launched: true; target: string; agent: LaunchAgentKind }
+  | {
+      launched: true;
+      target: string;
+      agent: LaunchAgentKind;
+      role: string | null;
+      model: AgentModel | null;
+      effort: string | null;
+      requested?: string;
+      note?: string;
+    }
   | { launched: false; code: LaunchCode; message: string; target?: string };
 
 const fail = (code: LaunchCode, message: string, target?: string): LaunchOutcome => ({
@@ -56,36 +72,35 @@ const fail = (code: LaunchCode, message: string, target?: string): LaunchOutcome
   ...(target === undefined ? {} : { target }),
 });
 
-// 呼び出し側には選ばせない。高価なモデルを LLM に選ばせず、人が設定画面で決めた値だけを使う。
-// 未設定なら CLI の既定で起動する（docs/adr/agent-launch.md）。
-export function resolveLaunch(
-  agent: LaunchAgentKind,
-  defaults: LaunchDefaults,
-): {
-  agent: LaunchAgentKind;
-  model: AgentModel | null;
-  effort: string | null;
-} {
-  const saved = defaults[agent];
-  return { agent, model: saved?.model ?? null, effort: saved?.effort ?? null };
+type LaunchInput = { name: string | null; role: string | null };
+
+// 空の文字列は省いたものとして扱う。
+function optionalText(value: unknown): string | null | undefined {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed === "" ? null : trimmed;
 }
 
-function parseLaunch(args: unknown): { name: string | null } | null {
-  if (args === undefined || args === null) return { name: null };
+function parseLaunch(args: unknown): LaunchInput | null {
+  if (args === undefined || args === null) return { name: null, role: null };
   if (typeof args !== "object" || Array.isArray(args)) return null;
-  const { name } = args as { name?: unknown };
-  if (name === undefined || name === null) return { name: null };
-  if (typeof name !== "string") return null;
-  const trimmed = name.trim();
-  if ([...trimmed].length > MAX_PANE_NAME) return null;
-  return { name: trimmed === "" ? null : trimmed };
+  const { name: rawName, role: rawRole } = args as { name?: unknown; role?: unknown };
+  const name = optionalText(rawName);
+  const role = optionalText(rawRole);
+  if (name === undefined || role === undefined) return null;
+  if (name !== null && [...name].length > MAX_PANE_NAME) return null;
+  return { name, role };
 }
 
 export function createLaunchAgent(deps: LaunchDeps) {
   return async (caller: string | null, args: unknown): Promise<LaunchOutcome> => {
     const input = parseLaunch(args);
     if (input === null) {
-      return fail("invalid_arguments", `name は ${MAX_PANE_NAME} 文字以内の文字列にしてください。`);
+      return fail(
+        "invalid_arguments",
+        `name は ${MAX_PANE_NAME} 文字以内の文字列、role は文字列にしてください。`,
+      );
     }
 
     // 作る先のスペースは、起動の直前に読み直した Herdr の状態で決める。
@@ -106,12 +121,31 @@ export function createLaunchAgent(deps: LaunchDeps) {
       );
     }
 
-    const { agent, model, effort } = resolveLaunch(from.pane.agent, deps.launchDefaults.get());
+    const { agent, model, effort, systemPrompt, role, note } = resolveRoleLaunch(
+      from.pane.agent,
+      input.role,
+      deps.roles.get(),
+      deps.launchDefaults.get(),
+    );
+    // タブ名を省いたときは、ロール名を付ける。子のペインがどのロールかは、タブ名でだけ見せる。
+    const name = input.name ?? role;
+    // タブを作る前に書く。書けないまま起動すると、人が決めた指示の無いエージェントが動き出す。
+    let systemPromptFile: string | null = null;
+    if (systemPrompt !== null) {
+      try {
+        systemPromptFile = deps.rolePromptFile(systemPrompt);
+      } catch {
+        return fail(
+          "prompt_unavailable",
+          "ロールのプロンプトを書き出せなかったので、起動していません。",
+        );
+      }
+    }
     try {
       const result = await createPane(
         deps.panes,
         from.workspace.id,
-        { name: input.name, agent, model, effort },
+        { name, agent, model, effort, systemPromptFile },
         deps.models,
         deps.piDefaults,
         deps.claudeSettings,
@@ -121,11 +155,22 @@ export function createLaunchAgent(deps: LaunchDeps) {
       if (result.ok || result.error === "pane_rename_failed") {
         deps.launchModels.select(result.paneId, agent, model, effort);
       }
-      if (result.ok) return { launched: true, target: result.paneId, agent };
+      if (result.ok) {
+        return {
+          launched: true,
+          target: result.paneId,
+          agent,
+          role,
+          model,
+          effort,
+          ...(role === null && input.role !== null ? { requested: input.role } : {}),
+          ...(note === null ? {} : { note }),
+        };
+      }
       return result.error === "agent_start_failed"
         ? fail(
             "agent_start_failed",
-            `タブ ${result.paneId} は作りましたが、エージェントを起動できませんでした。シェルのまま残っています。起動既定のモデルが使えない場合もここで失敗します。`,
+            `タブ ${result.paneId} は作りましたが、エージェントを起動できませんでした。シェルのまま残っています。ロールや起動既定のモデルが使えない場合もここで失敗します。`,
             result.paneId,
           )
         : fail(

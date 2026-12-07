@@ -39,7 +39,14 @@ test("POST /mcp answers initialize and tools/list while the switch is on", async
   const list = await app.request("/mcp", post({ jsonrpc: "2.0", id: 2, method: "tools/list" }));
   expect(await list.json()).toMatchObject({
     id: 2,
-    result: { tools: [{ name: "delegate" }, { name: "delegate_reply" }, { name: "launch_agent" }] },
+    result: {
+      tools: [
+        { name: "delegate" },
+        { name: "delegate_reply" },
+        { name: "launch_agent" },
+        { name: "list_roles" },
+      ],
+    },
   });
 });
 
@@ -265,10 +272,11 @@ test.each(["claude", "pi"] as const)(
     const body = (await response.json()) as { result: { content: [{ text: string }] } };
 
     expect(response.status).toBe(200);
-    expect(JSON.parse(body.result.content[0].text)).toEqual({
+    expect(JSON.parse(body.result.content[0].text)).toMatchObject({
       launched: true,
       target: "w7:p9",
       agent,
+      role: null,
     });
     expect(created).toEqual(["w7"]);
     expect(started).toEqual([{ paneId: "w7:p9", kind: agent }]);

@@ -31,8 +31,8 @@ export const SYNTHETIC_MODEL = "<synthetic>";
 // メインスレッドの要求だけが会話の応答を待つ。sdk の要求は本流の段階ではない。
 export const MAIN_THREAD_SOURCE = "repl_main_thread";
 
-// transcript の message.content を、会話と段階に使う種類だけに絞った形。tool_result の
-// 本文や画像の base64 は抱えない（大きなセッションでも射影を膨らませないため）。
+// transcript の message.content を、会話と段階に使う種類だけに絞った形。大きなセッションでも
+// 射影を膨らませないため、画像の base64 は抱えず、tool_result の本文は会話の行にする分だけ残す。
 export type TranscriptBlock = {
   type: string;
   // text / thinking
@@ -45,6 +45,8 @@ export type TranscriptBlock = {
   // tool_result
   toolUseId?: string;
   isError?: boolean;
+  // hwc の launch_agent の戻り値らしい本文だけ。
+  launchResult?: string;
 };
 
 export type TranscriptContent = string | TranscriptBlock[] | null;
@@ -414,19 +416,28 @@ function projectContent(content: unknown): TranscriptContent {
           ...(block.input === undefined ? {} : { input: block.input }),
         });
         break;
-      case "tool_result":
+      case "tool_result": {
+        const launchResult = launchResultText(block.content);
         blocks.push({
           type: "tool_result",
           ...(typeof block.tool_use_id === "string" ? { toolUseId: block.tool_use_id } : {}),
           ...(block.is_error === true ? { isError: true } : {}),
+          ...(launchResult === null ? {} : { launchResult }),
         });
         break;
+      }
       case "image":
         blocks.push({ type: "image" });
         break;
     }
   }
   return blocks;
+}
+
+// 成功した MCP の戻り値は text ブロックの配列、失敗は文字列で書かれる。
+function launchResultText(content: unknown): string | null {
+  const text = Array.isArray(content) ? asRecord(content[0])?.text : content;
+  return typeof text === "string" && text.startsWith('{"launched":') ? text : null;
 }
 
 function timestampOf(value: unknown): number {
