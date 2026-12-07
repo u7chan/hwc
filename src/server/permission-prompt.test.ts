@@ -1013,10 +1013,11 @@ test("Codex prompts with known session, permission, and continue options are rea
   ]);
   expect(parseCodexPermissionPrompt(fiveOptionPrompt)).not.toBeNull();
 
-  // セッション許可へカーソルを動かし、後続選択肢とフッターが欠けた部分描画でも記録を残す。
-  const { client, setScreen } = setup(
+  // セッション許可へカーソルを動かし、折り返しの途中や後続欠けの部分描画でも記録を残す。
+  const { client, keys, setScreen } = setup(
     {
-      sendKeys: async () => {
+      sendKeys: async (options) => {
+        keys.push([...options.keys]);
         throw new Error("unknown outcome");
       },
     },
@@ -1024,16 +1025,46 @@ test("Codex prompts with known session, permission, and continue options are rea
   );
   const prompt = await promptOf(client, codexPane);
   expect(await client.answer(codexPane, prompt.id, "approve")).toBe("send_failed");
-  setScreen(
-    codexOptionsScreen([
+  const partialMiddleScreens = [
+    [
       "  1. Yes, proceed (y)",
       "› 2. Yes, and don't ask again for",
       "     this command in this session (a)",
-    ]).replace("\n  Press enter to confirm or esc to cancel\n", "\n"),
-  );
-  expect(await client.inspect(codexPane)).toEqual({ kind: "terminal" });
+    ],
+    [
+      "  1. Yes, proceed (y)",
+      "› 2. Yes, and don't ask again for",
+      "     this command in this session",
+      "     (a)",
+    ],
+    ["  1. Yes, proceed (y)", "› 2. Yes, and don't ask again for", "     this command in"],
+    ["  1. Yes, proceed (y)", "› 2. Yes, and allow these", "     permissions for"],
+    [
+      "  1. Yes, proceed (y)",
+      "› 2. Yes, and don't ask again for",
+      "     commands that start with",
+      "     `/opt/hwc-demo/bin/check.sh",
+    ],
+    [
+      "  1. Yes, proceed (y)",
+      "  2. Yes, and don't ask again for commands that start with `/opt/hwc-demo/bin/check.sh` (p)",
+      "› 3. No, continue",
+      "     without",
+    ],
+  ];
+  for (const partialOptions of partialMiddleScreens) {
+    setScreen(
+      codexOptionsScreen(partialOptions).replace(
+        "\n  Press enter to confirm or esc to cancel\n",
+        "\n",
+      ),
+    );
+    expect(await client.inspect(codexPane)).toEqual({ kind: "terminal" });
+  }
   setScreen(sessionPrompt);
   expect(await client.inspect(codexPane)).toMatchObject({ id: prompt.id, submitted: true });
+  expect(await client.answer(codexPane, prompt.id, "approve")).toBe("changed");
+  expect(keys).toEqual([["enter"]]);
 });
 
 test("unknown middle options, numbering gaps, and injected two-option menus are rejected", () => {

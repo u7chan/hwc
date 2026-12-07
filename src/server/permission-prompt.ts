@@ -52,12 +52,8 @@ const CODEX_MIDDLE_LABELS = [
   "Yes, and allow these permissions for this session",
   "No, continue without running it",
 ] as const;
-const CODEX_MIDDLE_PREFIXES = [
-  "Yes, and don't ask again",
-  "Yes, and allow these permissions",
-  "No, continue without running it",
-] as const;
 const CODEX_SHORTCUT_SUFFIX = /^ \([a-z]\)$/;
+const CODEX_SHORTCUT_TOKEN = /^\([a-z]\)$/;
 const CODEX_FOOTER = "Press enter to confirm or esc to cancel";
 const CODEX_REASON = "Reason:";
 
@@ -225,19 +221,6 @@ function findFirstPrefixSpan(
   maxEnd = lines.length - 1,
 ): LineSpan | null {
   for (let start = minStart; start <= maxEnd; start += 1) {
-    const span = matchPrefixSpanAt(lines, start, prefix);
-    if (span !== null && span.end <= maxEnd) return span;
-  }
-  return null;
-}
-
-function findLastPrefixSpan(
-  lines: readonly string[],
-  prefix: string,
-  maxEnd = lines.length - 1,
-  minStart = 0,
-): LineSpan | null {
-  for (let start = maxEnd; start >= minStart; start -= 1) {
     const span = matchPrefixSpanAt(lines, start, prefix);
     if (span !== null && span.end <= maxEnd) return span;
   }
@@ -435,6 +418,65 @@ function optionText(line: string): string {
   return line.replace(/^(?:›|>)\s*/, "");
 }
 
+// 折り返された既知の中間選択肢（任意のショートカット付き）の完全一致スパンを読む。
+function matchCodexMiddleLabelAt(
+  lines: readonly string[],
+  start: number,
+  target: string,
+): LineSpan | null {
+  let joined = "";
+  for (let end = start; end < lines.length; end += 1) {
+    const part = oneLine(lines[end]!);
+    if (part === "") return null;
+    joined = joined === "" ? part : `${joined} ${part}`;
+    if (joined === target) {
+      if (end + 1 < lines.length && CODEX_SHORTCUT_TOKEN.test(oneLine(lines[end + 1]!))) {
+        return { start, end: end + 1 };
+      }
+      return { start, end };
+    }
+    if (joined.startsWith(target) && CODEX_SHORTCUT_SUFFIX.test(joined.slice(target.length))) {
+      return { start, end };
+    }
+    if (!target.startsWith(`${joined} `)) return null;
+  }
+  return null;
+}
+
+function findLastCodexMiddleLabel(
+  lines: readonly string[],
+  target: string,
+  maxEnd: number,
+  minStart: number,
+): LineSpan | null {
+  for (let start = maxEnd; start >= minStart; start -= 1) {
+    const span = matchCodexMiddleLabelAt(lines, start, target);
+    if (span !== null && span.end <= maxEnd) return span;
+  }
+  return null;
+}
+
+function isPartialCodexMiddle(lines: readonly string[]): boolean {
+  if (lines.length === 0) return false;
+  const joined = oneLine(lines.join(" "));
+  const maxMiddle = CODEX_OPTION_COUNTS.at(-1)! - 1;
+  for (let num = 2; num <= maxMiddle; num += 1) {
+    const prefixHead = `${num}. ${CODEX_PREFIX_RULE_HEAD}`;
+    if (
+      isPartialSpan(lines, prefixHead) ||
+      (joined.startsWith(prefixHead) && !joined.includes(CODEX_PREFIX_RULE_END))
+    ) {
+      return true;
+    }
+    for (const label of CODEX_MIDDLE_LABELS) {
+      const full = `${num}. ${label}`;
+      if (isPartialSpan(lines, full)) return true;
+      if (joined.startsWith(full) && /^ \([a-z]?$/.test(joined.slice(full.length))) return true;
+    }
+  }
+  return false;
+}
+
 // 承認のダイアログが出ているのに答えられない画面と、ダイアログが消えた画面を区別する。
 // 画面の下端にメニューが残っているものだけを対象にし、回答済みの古いメニューは含めない。
 // メニューの末尾は、選択肢の行のうち最後のもの。コマンド本文に同じ行があっても、実メニュー
@@ -494,10 +536,10 @@ function looksLikePermission(agent: PermissionAgent, text: string): boolean {
   }
   const maxMiddle = CODEX_OPTION_COUNTS.at(-1)! - 1;
   for (let num = 2; num <= maxMiddle; num += 1) {
-    for (const prefix of [...CODEX_MIDDLE_LABELS, ...CODEX_MIDDLE_PREFIXES]) {
+    for (const label of CODEX_MIDDLE_LABELS) {
       tail = Math.max(
         tail,
-        findLastPrefixSpan(options, `${num}. ${prefix}`, options.length - 1, min)?.end ?? -1,
+        findLastCodexMiddleLabel(options, `${num}. ${label}`, options.length - 1, min)?.end ?? -1,
       );
     }
   }
@@ -506,11 +548,13 @@ function looksLikePermission(agent: PermissionAgent, text: string): boolean {
   // 後ろのフッターだけを見る。
   const footer = findFirstSpan(lines, CODEX_FOOTER, tail + 1);
   if (footer !== null) return footer.end === lines.length - 1;
-  // フッターや末尾選択肢が途中で切れた部分描画は消失とみなさない。
+  // フッターや末尾・中間選択肢が途中で切れた部分描画は消失とみなさない。
+  const rest = options.slice(tail + 1);
   return (
     tail === lines.length - 1 ||
     isPartialSpan(lines.slice(tail + 1), CODEX_FOOTER) ||
-    CODEX_DENY_OPTIONS.some((denyOption) => isPartialSpan(options.slice(tail + 1), denyOption))
+    CODEX_DENY_OPTIONS.some((denyOption) => isPartialSpan(rest, denyOption)) ||
+    isPartialCodexMiddle(rest)
   );
 }
 
