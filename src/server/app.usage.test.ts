@@ -7,8 +7,10 @@ function createFakeUsage() {
   const requests: UsageRefreshMode[] = [];
   const usage: UsageService = {
     get: () => [],
-    refresh: async (mode) => {
+    refresh: (mode) => {
       requests.push(mode);
+      // 応答は取得の完了を待たない。解決しない Promise で、待っていないことを固定する。
+      return new Promise<void>(() => {});
     },
   };
   return { usage, requests };

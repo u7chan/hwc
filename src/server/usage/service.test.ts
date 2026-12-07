@@ -237,6 +237,66 @@ test("a request while a read is running joins it instead of starting another", a
   expect(t.service.get()).toHaveLength(1);
 });
 
+test("a request that joins a read waits until that read has been stored", async () => {
+  const gate = deferred<UsageWindows>();
+  let reads = 0;
+  const t = setup({
+    readers: {
+      codex: () => {
+        reads += 1;
+        return gate.promise;
+      },
+    },
+  });
+  const started = t.service.refresh("auto");
+  let joined = false;
+  const joining = t.service.refresh("manual").then(() => {
+    joined = true;
+  });
+  expect(reads).toBe(1);
+  // 取得を止めている間は、合流した回も解決しない。
+  await settle();
+  expect(joined).toBe(false);
+  gate.resolve(WINDOWS);
+  await joining;
+  // 実行中の取得が store を終えるまで待つので、追加の待ちなしに新しい値が見える。
+  expect(joined).toBe(true);
+  expect(t.service.get()).toEqual([
+    { agent: "codex", failed: false, reading: { ...WINDOWS, fetchedAt: 1_000 } },
+  ]);
+  await started;
+  expect(reads).toBe(1);
+});
+
+test("a request that reads nothing settles without waiting for the reads in flight", async () => {
+  const gate = deferred<UsageWindows>();
+  let reads = 0;
+  const t = setup({
+    readers: {
+      codex: () => {
+        reads += 1;
+        return gate.promise;
+      },
+    },
+  });
+  const started = t.service.refresh("auto");
+  expect(reads).toBe(1);
+  // オフにした回と、未導入になった回は、止まっている取得を待たずに解決する。
+  t.setEnabled({ ...DEFAULT_USAGE_PROVIDERS, codex: false });
+  await t.service.refresh("manual");
+  t.setEnabled(DEFAULT_USAGE_PROVIDERS);
+  t.setInstalled({ ...INSTALLED, codex: false });
+  await t.service.refresh("manual");
+  gate.resolve(WINDOWS);
+  await started;
+  t.setInstalled(INSTALLED);
+  // 間隔内の回も、新しく取らないので待たない。
+  const announced = t.changes();
+  await t.service.refresh("manual");
+  expect(t.changes()).toBe(announced);
+  expect(reads).toBe(1);
+});
+
 test("a provider that is off is not read, keeps its value, and shows it again when turned on", async () => {
   let reads = 0;
   const t = setup({

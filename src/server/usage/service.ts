@@ -63,7 +63,7 @@ export function createUsageService(options: {
       } catch {
         next = { agent, failed: true, reading: entries.get(agent)?.reading ?? null };
       } finally {
-        // store より前に取得中の印を外す。待つ側は store のあとに再開する。
+        // store より前に取得中の印を外す。store は同期なので、待つ側は store のあとに再開する。
         running.delete(agent);
         finish();
       }
