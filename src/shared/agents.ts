@@ -75,6 +75,15 @@ export function supportsPermission(agent: unknown): agent is PermissionAgent {
   return agent === "codex" || agent === "agy";
 }
 
+// MCP を差し込めて委譲の親にも子にもなれるエージェント（docs/adr/mcp-server.md）。
+export const DELEGATION_AGENTS = ["claude", "pi"] as const;
+
+export type DelegationAgent = (typeof DELEGATION_AGENTS)[number];
+
+export function supportsDelegation(agent: unknown): agent is DelegationAgent {
+  return agent === "claude" || agent === "pi";
+}
+
 export function isAgentModel(value: unknown): value is AgentModel {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const { provider, id } = value as Partial<AgentModel>;

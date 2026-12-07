@@ -4,6 +4,7 @@ import {
   type AgentKind,
   type AgentModel,
   modelKey,
+  supportsDelegation,
 } from "../shared/agents";
 import type { LaunchDefault } from "../shared/launch-defaults";
 import type { AgentModelsRead } from "./requests/settings";
@@ -19,6 +20,20 @@ export const NOT_INSTALLED_LABEL = "未導入";
 // 使えるはずの CLI を塞がない。
 export function isAgentInstalled(installs: AgentInstalls | null, agent: AgentKind): boolean {
   return installs?.[agent] !== false;
+}
+
+// 作成ダイアログの 2 群。AGENT_KINDS の並びを保ったまま、委譲できるエージェントを先頭へまとめる。
+export function groupAgents(kinds: readonly AgentKind[] = AGENT_KINDS): {
+  delegatable: AgentKind[];
+  others: AgentKind[];
+} {
+  const delegatable: AgentKind[] = [];
+  const others: AgentKind[] = [];
+  for (const kind of kinds) {
+    if (supportsDelegation(kind)) delegatable.push(kind);
+    else others.push(kind);
+  }
+  return { delegatable, others };
 }
 
 // 選んだエージェントが入っていなければ、入っている先頭のエージェントへ移す。1 つも入って

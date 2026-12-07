@@ -2,12 +2,14 @@ import { expect, test } from "bun:test";
 import {
   AGENT_KINDS,
   claudeModelName,
+  DELEGATION_AGENTS,
   isAgentKind,
   isClaudeAlias,
   modelLabel,
   reportsSessionOnStart,
   supportsAgentSkills,
   supportsChat,
+  supportsDelegation,
   supportsModelSelection,
 } from "./agents";
 
@@ -87,4 +89,14 @@ test("会話の在り処を起動時に報告しないのは Antigravity と Cod
 
 test("Antigravity のモデルは provider を落として id だけで表示する", () => {
   expect(modelLabel("agy", { provider: "agy", id: "gemini-4-neon" })).toBe("gemini-4-neon");
+});
+
+test("委譲に対応しているのは Claude と Pi だけ", () => {
+  expect(DELEGATION_AGENTS).toEqual(["claude", "pi"]);
+  expect(supportsDelegation("claude")).toBe(true);
+  expect(supportsDelegation("pi")).toBe(true);
+  expect(supportsDelegation("codex")).toBe(false);
+  expect(supportsDelegation("agy")).toBe(false);
+  expect(supportsDelegation("opencode")).toBe(false);
+  expect(supportsDelegation("vim")).toBe(false);
 });

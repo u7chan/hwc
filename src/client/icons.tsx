@@ -340,6 +340,18 @@ export function ArrowDownLeftIcon({ size = 16 }: IconProps) {
   );
 }
 
+// 依頼と返却の往復。作成ダイアログで委譲対応エージェント群の見出しに添える。
+export function DelegateIcon({ size = 14 }: IconProps) {
+  return (
+    <Svg size={size}>
+      <path d="M5 8.5h13.5" />
+      <path d="M15 5l3.5 3.5L15 12" />
+      <path d="M19 15.5H5.5" />
+      <path d="M9 12l-3.5 3.5L9 19" />
+    </Svg>
+  );
+}
+
 export function CopyIcon({ size = 16 }: IconProps) {
   return (
     <Svg size={size}>

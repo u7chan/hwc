@@ -486,6 +486,7 @@ export function App() {
     removing: { flow: removing, workspace: removingWorkspace },
     closingSpace: { flow: closingSpace },
     creating,
+    mcpEnabled: mcp === null ? null : mcp.hwc,
     setCreating,
     renaming,
     setRenaming,

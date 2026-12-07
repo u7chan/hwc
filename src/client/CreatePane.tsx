@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { AGENT_KINDS, AGENT_LABELS, type AgentKind } from "../shared/agents";
+import { AGENT_LABELS, type AgentKind } from "../shared/agents";
 import type { LaunchDefaults } from "../shared/launch-defaults";
 import type { CreatePaneFailure } from "./requests/panes-decode";
 import {
@@ -22,6 +22,7 @@ import {
   chooseAgent,
   chooseEffort,
   chooseModel,
+  groupAgents,
   isAgentInstalled,
   NOT_INSTALLED_LABEL,
   type Picked,
@@ -32,7 +33,7 @@ import { spaceFailureNotice } from "./space-create";
 import { worktreeFailureNotice } from "./worktree-create";
 import { ChoiceCard } from "./ChoiceCard";
 import { DialogShell } from "./Dialog";
-import { AgentGlyphIcon, AgentIcon, TerminalIcon } from "./icons";
+import { AgentGlyphIcon, AgentIcon, DelegateIcon, TerminalIcon } from "./icons";
 import { CreatePaneModel } from "./CreatePaneModel";
 import { CreatePaneEffort } from "./CreatePaneEffort";
 import { Segmented } from "./Segmented";
@@ -54,6 +55,8 @@ type CreatePaneProps = {
   // 作成・起動の対象のペイン。ワークツリーとスペースではモデル一覧の取得元。
   paneId: string;
   target: CreateTarget;
+  // hwc の MCP が有効か。未取得の間は null。
+  mcpEnabled: boolean | null;
   // エージェントの起動を頼む内容。シェルだけを作る場合は null。起動そのものは
   // ダイアログを閉じた後に App が行う。
   onCreated: (paneId: string, launch: LaunchIntent | null) => void;
@@ -136,6 +139,7 @@ export function CreatePane(props: CreatePaneProps) {
   }, []);
 
   const installs = useAgentInstalls();
+  const agentGroups = groupAgents();
   const agent = chooseAgent(installs, chosenAgent);
   const { model: chosenModel, effort: chosenEffort } = pickedFor(agent, picked);
   const agentInstalled = isAgentInstalled(installs, agent);
@@ -218,6 +222,25 @@ export function CreatePane(props: CreatePaneProps) {
     setError(view.message);
   };
 
+  const renderAgentCard = (kind: AgentKind) => (
+    <ChoiceCard
+      key={kind}
+      selected={agentInstalled && agent === kind}
+      disabled={busy || settled}
+      unavailable={isAgentInstalled(installs, kind) ? undefined : NOT_INSTALLED_LABEL}
+      onSelect={() => {
+        if (kind === agent) return;
+        setChosenAgent(kind);
+        setPicked(null);
+      }}
+      label={AGENT_LABELS[kind]}
+    >
+      <span class="hwc-choice-icon" data-agent={kind}>
+        <AgentGlyphIcon agent={kind} size={18} />
+      </span>
+    </ChoiceCard>
+  );
+
   return (
     <DialogShell
       role="dialog"
@@ -287,29 +310,33 @@ export function CreatePane(props: CreatePaneProps) {
 
       {mode === "agent" ? (
         <>
-          <div
-            class="hwc-choice-grid hwc-agent-grid"
-            role="radiogroup"
-            aria-label="起動するエージェント"
-          >
-            {AGENT_KINDS.map((kind) => (
-              <ChoiceCard
-                key={kind}
-                selected={agentInstalled && agent === kind}
-                disabled={busy || settled}
-                unavailable={isAgentInstalled(installs, kind) ? undefined : NOT_INSTALLED_LABEL}
-                onSelect={() => {
-                  if (kind === agent) return;
-                  setChosenAgent(kind);
-                  setPicked(null);
-                }}
-                label={AGENT_LABELS[kind]}
+          <div class="hwc-agent-groups" role="radiogroup" aria-label="起動するエージェント">
+            <div class="hwc-agent-group" role="group" aria-labelledby="hwc-agent-group-delegate">
+              <div
+                class="hwc-agent-group-head"
+                id="hwc-agent-group-delegate"
+                data-muted={props.mcpEnabled === false}
               >
-                <span class="hwc-choice-icon" data-agent={kind}>
-                  <AgentGlyphIcon agent={kind} size={18} />
+                <span class="hwc-agent-group-icon">
+                  <DelegateIcon size={14} />
                 </span>
-              </ChoiceCard>
-            ))}
+                <span>委譲可</span>
+                {props.mcpEnabled === false ? (
+                  <span class="hwc-agent-group-note">（MCP が無効）</span>
+                ) : null}
+              </div>
+              <div class="hwc-choice-grid hwc-agent-grid">
+                {agentGroups.delegatable.map(renderAgentCard)}
+              </div>
+            </div>
+            <div class="hwc-agent-group" role="group" aria-labelledby="hwc-agent-group-others">
+              <div class="hwc-agent-group-head" id="hwc-agent-group-others">
+                <span>その他</span>
+              </div>
+              <div class="hwc-choice-grid hwc-agent-grid">
+                {agentGroups.others.map(renderAgentCard)}
+              </div>
+            </div>
           </div>
           {agentInstalled ? (
             <>
