@@ -759,6 +759,15 @@
   height: 32px;
 }
 
+/* シェルの起動ボタンも + と同じ位置と高さにする。 */
+.hwc-split-cell[data-compact="true"] .hwc-agent-start {
+  order: -1;
+  align-self: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+}
+
 /* 入力欄と情報・送信を同じ行に置く。開閉ボタンが無いので右の余白も詰める。 */
 .hwc-split-cell[data-compact="true"] .hwc-input-frame {
   flex-direction: row;
@@ -795,6 +804,8 @@
 
 .hwc-split-cell[data-compact="true"] .hwc-input-tail {
   flex: 0 1 auto;
+  /* モデル情報の無いシェルでは送信ボタンの高さまで縮み、下に寄る。入力欄の高さに揃える。 */
+  min-height: var(--tap);
   gap: var(--space-2);
   /* 簡略時は container query を使わず、下の固定規則で narrow にする。 */
   container: normal;
@@ -822,7 +833,8 @@
 }
 
 /* + は DOM 順（入力欄の次）へ戻す。-1 のままだと + だけが入力欄の上の行に残る。 */
-.hwc-split-cell[data-compact="true"] .hwc-input[data-wrapped] .hwc-add {
+.hwc-split-cell[data-compact="true"] .hwc-input[data-wrapped] .hwc-add,
+.hwc-split-cell[data-compact="true"] .hwc-input[data-wrapped] .hwc-agent-start {
   order: 0;
 }
 
@@ -837,6 +849,17 @@
    1440px 幅で分割したセル（約 550px）はここに落ちる。 */
 @container hwc-cell (max-width: 600px) {
   .hwc-context-bar {
+    display: none;
+  }
+}
+
+/* 文字付きのままだと、コマンドを打つ幅がほとんど残らない。 */
+@container hwc-cell (max-width: 480px) {
+  .hwc-split-cell[data-compact="true"] .hwc-agent-start {
+    padding: 0;
+  }
+
+  .hwc-split-cell[data-compact="true"] .hwc-agent-start-label {
     display: none;
   }
 }
