@@ -219,6 +219,7 @@
 }
 
 .hwc-segment {
+  --segment-note-line: calc(0.6875rem * var(--line-tight));
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -263,7 +264,7 @@
 }
 
 .hwc-segment-note {
-  min-height: calc(0.6875rem * var(--line-tight));
+  min-height: var(--segment-note-line);
   font-size: 0.6875rem;
   font-weight: 400;
   color: var(--color-secondary);

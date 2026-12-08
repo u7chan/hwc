@@ -551,7 +551,7 @@ html:not([data-input-modality="pointer"])
 
 /* 補足の行があるときは、2 行の中央ではなくラベルの行にアイコンを揃える。 */
 .hwc-segment:has(.hwc-segment-note) > .hwc-role-icon {
-  margin-bottom: calc(0.6875rem * var(--line-tight));
+  margin-bottom: var(--segment-note-line);
 }
 
 .hwc-role-name {
