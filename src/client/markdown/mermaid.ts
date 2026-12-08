@@ -155,14 +155,16 @@ export function parseMermaid(source: string): MermaidParseResult {
     if (trimmed === "" || IGNORED_STATEMENT.test(trimmed)) continue;
     const parsed = parseStatement(trimmed);
     if (parsed === null) return { kind: "invalid", reason: "statement" };
+    if (parsed.groups.some((group) => group.some((ref) => subgraphIds.has(ref.id)))) {
+      return { kind: "unsupported", diagram: "subgraph の接続" };
+    }
     for (const group of parsed.groups) {
-      for (const ref of group) if (!subgraphIds.has(ref.id)) addNode(ref);
+      for (const ref of group) addNode(ref);
     }
     for (let index = 0; index < parsed.links.length; index += 1) {
       const link = parsed.links[index];
-      const fromGroup = parsed.groups[index].filter((ref) => !subgraphIds.has(ref.id));
-      const toGroup = parsed.groups[index + 1].filter((ref) => !subgraphIds.has(ref.id));
-      if (fromGroup.length === 0 || toGroup.length === 0) continue;
+      const fromGroup = parsed.groups[index];
+      const toGroup = parsed.groups[index + 1];
       for (const from of fromGroup) {
         for (const to of toGroup) {
           edges.push({
@@ -393,7 +395,8 @@ function readLink(input: string, start: number): ParsedLink | null {
   if (endEndpoint === "none" && isSpace(input[at])) {
     const block = readBlockLabel(input, at + 1, style);
     if (block !== null) {
-      label = normalizeLabel(block.label);
+      const text = normalizeLabel(block.label);
+      label = text === "" ? null : text;
       endEndpoint = block.end;
       at = block.next;
     }
@@ -403,7 +406,8 @@ function readLink(input: string, start: number): ParsedLink | null {
   if (input[pipeAt] === "|") {
     const close = input.indexOf("|", pipeAt + 1);
     if (close === -1) return null;
-    label = normalizeLabel(input.slice(pipeAt + 1, close));
+    const text = normalizeLabel(input.slice(pipeAt + 1, close));
+    label = text === "" ? null : text;
     at = close + 1;
   }
 

@@ -183,17 +183,13 @@ flowchart LR
   );
 });
 
-test("subgraph の id を指す辺はノードを作らず落とす", () => {
-  const parsed = chart(`flowchart TD
+test("subgraph の id を指す辺は未対応としてコードへ戻す", () => {
+  const parsed = parseMermaid(`flowchart TD
   subgraph group [グループ]
     A
   end
   A --> group`);
-  assert.deepEqual(
-    parsed.nodes.map((entry) => entry.id),
-    ["A"],
-  );
-  assert.equal(parsed.edges.length, 0);
+  assert.deepEqual(parsed, { kind: "unsupported", diagram: "subgraph の接続" });
 });
 
 test("フローチャート以外は未対応として図の種類を返す", () => {
