@@ -33,6 +33,7 @@ import {
   roleNameError,
   withProvider,
 } from "../delegate-roles";
+import { AgentGlyphIcon } from "../icons";
 import { useEffortCandidates, useModelCandidates } from "../launch-candidates";
 import { isAgentInstalled, sameModel } from "../launch-choice";
 import { modelOptions } from "../model-options";
@@ -179,6 +180,11 @@ export function RoleForm(props: RoleFormProps) {
               return {
                 id: provider,
                 label: AGENT_LABELS[provider],
+                icon: (
+                  <span class="hwc-role-icon" data-agent={provider}>
+                    <AgentGlyphIcon agent={provider} size={16} />
+                  </span>
+                ),
                 note: providerChoiceNote(provider, editing, installed) ?? undefined,
                 disabled: !installed,
               };

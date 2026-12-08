@@ -4,7 +4,7 @@ import { type DelegateRole, isPresetRole, MAX_ROLES } from "../../shared/delegat
 import type { LaunchDefaults } from "../../shared/launch-defaults";
 import type { McpSettings } from "../../shared/mcp";
 import { newRole, replaceRole, roleSummary } from "../delegate-roles";
-import { ChevronRightIcon, PlusIcon } from "../icons";
+import { AgentGlyphIcon, ChevronRightIcon, PlusIcon } from "../icons";
 import { useAgentInstalls } from "../launch-candidates";
 import { fetchDelegateRoles, readLaunchDefaults, saveDelegateRoles } from "../requests/settings";
 import { RoleForm } from "./RoleForm";
@@ -186,6 +186,9 @@ export function RoleSettings(props: {
               class="hwc-template-row"
               onClick={() => open({ kind: "edit", name: role.name })}
             >
+              <span class="hwc-role-icon" data-agent={role.provider}>
+                <AgentGlyphIcon agent={role.provider} size={20} />
+              </span>
               <span class="hwc-template-row-text">
                 <span class="hwc-role-name">
                   <span class="hwc-template-row-name">{role.name}</span>
