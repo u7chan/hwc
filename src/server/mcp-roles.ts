@@ -1,21 +1,22 @@
-import { AGENT_LABELS, type AgentModel } from "../shared/agents";
+import { AGENT_LABELS, type AgentModel, type DelegationAgent } from "../shared/agents";
 import { collapseRoleName, type DelegateRole } from "../shared/delegate-roles";
 import type { LaunchDefaults } from "../shared/launch-defaults";
-import type { LaunchAgentKind } from "./mcp-launch";
 
 export type RoleCatalog = { roles: { name: string; hint: string }[]; fallback: string };
 
-// list_roles の戻り値。呼ばれた時点の設定を返すので、起動済みのペインにも編集が届く。tools/list の
-// 説明文に載せる案は採らない。hwc は定義の変更を通知できず、起動済みのペインには届かない。
+export const ROLE_FALLBACK =
+  "Claude / Pi は role の省略や未知の名前で呼び出し元と同じエージェントを既定で起動する。agy は設定済みの role がないと起動しない。";
+
+// tools/list の定義にロールを載せると、起動済みのペインに設定の編集が届かない。
 export function roleCatalog(roles: DelegateRole[]): RoleCatalog {
   return {
     roles: roles.map(({ name, hint }) => ({ name, hint })),
-    fallback: "合うロールが無ければ role を省く。呼び出し元と同じエージェントを既定で起動する。",
+    fallback: ROLE_FALLBACK,
   };
 }
 
 export type ResolvedLaunch = {
-  agent: LaunchAgentKind;
+  agent: DelegationAgent;
   model: AgentModel | null;
   effort: string | null;
   // 起動時にシステムプロンプトの末尾へ足す。null なら足さない。
@@ -26,24 +27,21 @@ export type ResolvedLaunch = {
   note: string | null;
 };
 
-function defaultsLabel(agent: LaunchAgentKind, defaults: LaunchDefaults): string {
+function defaultsLabel(agent: DelegationAgent, defaults: LaunchDefaults): string {
   const source = defaults[agent] === undefined ? "CLI の既定" : "エージェント画面の既定";
   return `${AGENT_LABELS[agent]}（${source}）`;
 }
 
-// role を省いたときと、無い名前のときは、呼び出し元と同じエージェントをエージェント画面の既定で
-// 起動する。無い名前を断る案は採らない。親は list_roles の名前を写して渡すので、無い名前の多くは
-// 合うロールが無い依頼で、そのとき欲しいのは既定での起動だから。親のモデルとエフォートは引き継がない。
-// hwc は親のエフォートを確実には読めない（BFF の再起動で消え、手で起動したペインは分からない）。
 export function resolveRoleLaunch(
-  caller: LaunchAgentKind,
+  caller: DelegationAgent | "agy",
   requested: string | null,
   roles: DelegateRole[],
   defaults: LaunchDefaults,
-): ResolvedLaunch {
+): ResolvedLaunch | null {
   const name = requested === null ? null : collapseRoleName(requested);
   const role = roles.find((item) => item.name === name);
   if (role === undefined) {
+    if (caller === "agy") return null;
     const saved = defaults[caller];
     const launched = `呼び出し元と同じ ${defaultsLabel(caller, defaults)}で起動しました。`;
     const note =

@@ -101,6 +101,7 @@ function setup(
   const state = options.state ?? TWO_SPACES;
   const launchAgent = createLaunchAgent({
     store: {
+      chatSource: () => null,
       refresh: async () => {
         if (state instanceof Error) throw state;
         return state;
@@ -380,7 +381,7 @@ test("remembers a default-model Pi launch so the chat view can resolve its defau
   expect(remembered).toEqual(["remember w1:p3"]);
 });
 
-test.each([null, "codex", "opencode", "agy"] as const)(
+test.each([null, "codex", "opencode"] as const)(
   "refuses to launch when the caller pane runs an unsupported agent: %j",
   async (agent) => {
     const callerState: AppState = {
@@ -411,6 +412,24 @@ const RESEARCH_ON_PI: DelegateRole = {
   effort: null,
   prompt: "",
 };
+
+test.each([
+  [undefined, "role_required"],
+  ["missing", "role_not_found"],
+])("agy does not start a child for role %j and lists available roles", async (role, code) => {
+  const { launchAgent, panes } = setup({
+    state: { ...baseState, workspaces: [workspace("w2", [pane("w2:p1", { agent: "agy" })])] },
+    roles: [REVIEW, RESEARCH_ON_PI],
+  });
+
+  expect(await launchAgent("w2:p1", { role })).toMatchObject({
+    launched: false,
+    code,
+    availableRoles: ["レビュー", "調査"],
+  });
+  expect(panes.createTab).not.toHaveBeenCalled();
+  expect(panes.startAgent).not.toHaveBeenCalled();
+});
 
 test("starts the role's model and effort with its prompt in a file, and names the tab after the role", async () => {
   const rolePromptFile = mock((_prompt: string) => "/state/role-prompts/review.md");
@@ -504,31 +523,35 @@ test("creates nothing when it cannot write the role's prompt", async () => {
   expect(panes.createTab).not.toHaveBeenCalled();
 });
 
-test("starts the role's provider even when it differs from the caller, with that agent's saved default", async () => {
-  const { launchAgent, panes } = setup({
-    roles: [...presetRoles(), RESEARCH_ON_PI],
-    defaults: { pi: { model: PI_BEAM, effort: "low" } },
-    piMcp: async () => "/state/pi/mcp-extension.ts",
-  });
+test.each(["claude", "agy"] as const)(
+  "from %s starts the role's Pi with its saved default",
+  async (agent) => {
+    const { launchAgent, panes } = setup({
+      state: { ...baseState, workspaces: [workspace("w1", [pane("w1:p1", { agent })])] },
+      roles: [...presetRoles(), RESEARCH_ON_PI],
+      defaults: { pi: { model: PI_BEAM, effort: "low" } },
+      piMcp: async () => "/state/pi/mcp-extension.ts",
+    });
 
-  const outcome = await launchAgent("w1:p1", { role: "調査", name: "API の調査" });
+    const outcome = await launchAgent("w1:p1", { role: "調査", name: "API の調査" });
 
-  expect(outcome).toEqual({
-    launched: true,
-    target: "w1:p3",
-    agent: "pi",
-    role: "調査",
-    model: PI_BEAM,
-    effort: "low",
-  });
-  expect(panes.startAgent).toHaveBeenCalledWith({
-    paneId: "w1:p3",
-    kind: "pi",
-    name: "hwc-w1-p3",
-    args: ["-e", "/state/pi/mcp-extension.ts", "--model", "example/beam", "--thinking", "low"],
-  });
-  expect(panes.rename).toHaveBeenCalledWith({ paneId: "w1:p3", label: "API の調査" });
-});
+    expect(outcome).toEqual({
+      launched: true,
+      target: "w1:p3",
+      agent: "pi",
+      role: "調査",
+      model: PI_BEAM,
+      effort: "low",
+    });
+    expect(panes.startAgent).toHaveBeenCalledWith({
+      paneId: "w1:p3",
+      kind: "pi",
+      name: "hwc-w1-p3",
+      args: ["-e", "/state/pi/mcp-extension.ts", "--model", "example/beam", "--thinking", "low"],
+    });
+    expect(panes.rename).toHaveBeenCalledWith({ paneId: "w1:p3", label: "API の調査" });
+  },
+);
 
 test("starts the caller's agent with its default for a role it does not know, and lists the roles", async () => {
   const { launchAgent, panes } = setup({

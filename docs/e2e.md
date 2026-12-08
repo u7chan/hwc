@@ -859,7 +859,7 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 
 ## MCP の入口
 
-`POST /mcp`（Streamable HTTP）は `/api/*` の外にあり、PIN の代わりに、設定の「MCP」のスイッチで開閉する（[MCP](adr/mcp-server.md)）。架空 Herdr はエージェントを起動しないので、確かめるのは入口と、タブができるところまでで、curl で叩く。Claude / Pi への差し込みは、起動引数をユニットテストで確かめている。
+`POST /mcp`（Streamable HTTP）は `/api/*` の外にあり、PIN の代わりに、設定の「MCP」のスイッチで開閉する（[MCP](adr/mcp-server.md)）。架空 Herdr はエージェントを起動しない。curl で入口を叩き、起動引数は架空ペインの出力で確認する。
 
 1. スイッチがオフの間、`initialize` を送ると 403 `{"error":"mcp_disabled"}` が返る。`GET /mcp` は 405 で、`Allow: POST` が付く。
 2. PIN で入って設定の「MCP」をオンにすると、Cookie なしの `initialize` が 200 で返り、`serverInfo.name` は `hwc`、`protocolVersion` は要求した版（`2025-06-18`）のまま。`tools/list` は `delegate`、`delegate_reply`、`launch_agent`、`list_roles` の 4 つを返す。`id` の無い `notifications/initialized` は 202 で、本文は空。
@@ -870,15 +870,15 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 
 ## MCP の委譲と返却
 
-`tools/call` の `delegate` と `delegate_reply` は、`X-Hwc-Pane` ヘッダのペインを呼び出し元として、`target` のペインへ送る（[MCP](adr/mcp-server.md)）。架空 Herdr の `w1` は本体チェックアウト、`w2` と `w4` は linked worktree、`w3` は worktree でない。スイッチをオンにして、Cookie なしで叩く。
+`tools/call` の `delegate` と `delegate_reply` は、`X-Hwc-Pane` ヘッダのペインを呼び出し元として、`target` のペインへ送る（[MCP](adr/mcp-server.md)）。agy のヘッダなしの呼び出しは後述。架空 Herdr の `w1` は本体チェックアウト、`w2` と `w4` は linked worktree、`w3` は worktree でない。スイッチをオンにして、Cookie なしで叩く。
 
 1. 呼び出し元 `w1:p1` から `w1:p5`（同じスペース）、`w2:p2`（本体 → linked）、`w4:p1` へ送ると、`isError` なしで `{"sent":true,...}` が返る。本文の前置きは、ユニットテストで確かめている。
 2. 呼び出し元 `w2:p2`（linked）から `w1:p5`（本体）へは送れる。`w4:p1`（linked 同士）へは `edge_denied`。`w1:p1` から `w3:p2`（worktree でないスペース）も `edge_denied`。
 3. `isError: true` で `code` を返し、何も送らない場合は次のとおり。自分自身は `self_target`、存在しないペインは `pane_not_found`、エージェントのいないペインは `no_agent`、応答待ちの相手（`w2:p1`）は `target_blocked`。
-4. `X-Hwc-Pane` が無いか、存在しないペインなら `caller_unknown`。`target` か `prompt` が空なら `invalid_arguments`。
+4. `X-Hwc-Pane` と `_meta` のどちらもないか、ヘッダが存在しないペインを指せば `caller_unknown`。`target` か `prompt` が空なら `invalid_arguments`。
 5. `delegate` の `reply` は、省略・`true`・`false` のどれでも `{"sent":true,...}` が返る。`"false"`（文字列）、`null`、`0` は `invalid_arguments`。案内の有無は、ユニットテストで確かめている。
 6. `delegate_reply`（`target`・`status`・`body`）を呼び出し元 `w2:p2` から `w1:p1` へ、`status` を `completed` でも `blocked` でも送ると、`{"sent":true,...}` が返る。親が作業中（`working`）でも送れる。
-7. `delegate_reply` の辺と拒否は、`delegate` と同じ規則。`w4:p1` から `w2:p2`（linked 同士）と、`w1:p1` から `w3:p2` は `edge_denied`、自分自身は `self_target`、存在しないペインは `pane_not_found`、応答待ちの `w2:p1` は `target_blocked`、ヘッダが無ければ `caller_unknown`。`status` が `completed` と `blocked` 以外、`body` が空か空白だけ、`target` が無ければ `invalid_arguments`。
+7. `delegate_reply` の辺と拒否は、`delegate` と同じ規則。`w4:p1` から `w2:p2`（linked 同士）と、`w1:p1` から `w3:p2` は `edge_denied`、自分自身は `self_target`、存在しないペインは `pane_not_found`、応答待ちの `w2:p1` は `target_blocked`、呼び出し元を特定できなければ `caller_unknown`。`status` が `completed` と `blocked` 以外、`body` が空か空白だけ、`target` が無ければ `invalid_arguments`。
 8. スイッチをオフにすると、`tools/call` も 403 になり、何も送られない。
 9. 確認ダイアログの出ている相手には送らない。`scratch`（`w3`）の呼び出し元 `w3:p1`（シェル）から、同じスペースの `pi-trust`（`w3:p5`）と `folder-trust-saved`（`w3:p3`）へ `delegate` を呼ぶと、状態は `idle` のままだが、`isError: true` で `target_blocked` が返り、何も送られない。メッセージは「相手は確認ダイアログ（信頼確認・承認・質問）を表示している」で始まる。`delegate_reply` も同じ。`w3:p5` の「信頼して続行」で確認を消すと、同じ `delegate` が `{"sent":true,...}` で返る。確かめになるのはこの 2 つだけ。`claude-trust`（`w3:p14`）は、fixture が `blocked` のため、確認の判定の前に、状態で断られる（メッセージは「承認や質問への回答を待っている」）。別のスペースの `w1:p1` からは、辺が無く `edge_denied`。
 
@@ -892,10 +892,19 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 4. `list_roles` は、設定の「委譲ロール」の名前と使いどころを順に返し、プロンプトは含まない。画面で編集すると、次の呼び出しに反映される。
 5. `{"role":"レビュー"}` で呼ぶと、`note` なしで `"role":"レビュー"` が返り、タブ名は `レビュー` になる。呼び出し元と違うプロバイダーのロールは、そのプロバイダーが起動する。プロンプトに改行を含むロールでも起動でき、端末出力の起動引数に `--append-system-prompt-file`（Pi は `--append-system-prompt`）と `<root>/state/system-prompts/` のパスが出る。ロールの有無にかかわらず、Herdr の最小のノートを含むファイルが渡る。
 6. 設定に無い名前（`{"role":"設計"}`）でも起動し、`"role":null` と、求めた名前と使えるロールを含む `note` が返る。
-7. `isError: true` で `code` を返し、何も作らない場合は次のとおり。`X-Hwc-Pane` が無いか、存在しないペインなら `caller_unknown`。呼び出し元が差し込み未対応のエージェントやシェル（例: `w1:p2` のシェル、`w1:p3` の Codex）なら `unsupported_agent`。`name` か `role` が文字列でない、または `name` が 80 文字を超えるなら `invalid_arguments`。
+7. `isError: true` で `code` を返し、何も作らない場合は次のとおり。呼び出し元を特定できなければ `caller_unknown`。呼び出し元が差し込み未対応のエージェントやシェル（例: `w1:p2` のシェル、`w1:p3` の Codex）なら `unsupported_agent`。`name` か `role` が文字列でない、または `name` が 80 文字を超えるなら `invalid_arguments`。
 8. スイッチをオフにすると、`launch_agent` も 403 になり、タブは増えない。
 9. モデルと effort は引数に無く、ロールか起動既定を使う。Herdr に断られたときや起動に失敗したときの返し方は、ユニットテストで確かめている。
 10. ノートの出し分けは、PIN で入った状態で `POST /api/panes/w1:p1/create-tab` に `{"agent":"claude"}` を送り、返った `paneId` の `GET /api/panes/<paneId>/output` の起動引数を見る。MCP を ON にしていると `--mcp-config` と `--append-system-prompt-file` が出て、そのパスの `<root>/state/system-prompts/` のファイルに `list_roles` と `--wait` の行が入る。OFF にして同じ操作をすると `--mcp-config` が消え、ファイルから `list_roles` の行だけが消える（ハッシュが変わるのでパスも別になる）。
+
+## agy からの MCP
+
+1. MCP が OFF の状態で、PIN を通り `POST /api/panes/w3:p1/create-tab` に `{"agent":"agy","model":{"provider":"agy","id":"beam-small"},"effort":"low"}` を送る。返ったペインの `GET /api/panes/<paneId>/output` に `--model beam-small-low` だけが出て、状態ディレクトリにプラグインはできない。
+2. ON にして同じ起動をすると、モデルのほかに `--add-dir <root>/state/agy-mcp/<port>` と `--settings` の許可ルールが出る。渡したディレクトリの `.agents/plugins/hwc/` に 2 つの JSON があり、`mcp_config.json` の `tools` のキーは `tools/list` の名前と一致する。
+3. Cookie と `X-Hwc-Pane` なしで `tools/call` を送る。`params._meta` に `{"antigravity.google/conversation_id":"<AGY_CHAT_SESSION>"}` を足す。ID は `e2e/fixtures/scenario.ts` の定数（`w3:p6`）。`delegate` と `delegate_reply` を `w3:p12` に送ると `sent: true`、自分（`w3:p6`）への委譲は `self_target` になる。
+4. 同じ `_meta` で `launch_agent` に `{"role":"レビュー"}` を送ると、`w3` に Claude が起動する。ロールを省くか存在しない名前を送ると、使えるロール名が返り、タブは増えない。
+
+架空 Herdr では agy 自体は動かない。実 CLI ではプラグインの読み込みと許可、会話 ID の一致、未信頼フォルダの確認画面、`launch_agent` が応答するまでの時間を別に確認する。
 
 ## 委譲ロール
 

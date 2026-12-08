@@ -416,6 +416,7 @@ export type TestAppOptions = {
     | "opencode"
     | "codex"
     | "agy"
+    | "agyMcp"
     | "claude"
     | "claudeSwitchRoot"
     | "pullRequests"

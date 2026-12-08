@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import type { McpCaller } from "./mcp-caller";
 import type { DelegateOutcome } from "./mcp-delegate";
 import type { LaunchOutcome } from "./mcp-launch";
 import { handleMcpMessage as handle, type McpContext } from "./mcp-protocol";
@@ -24,7 +25,7 @@ const catalog = { roles: [{ name: "実装", hint: "" }], fallback: "role を省�
 // ツールの中身は mcp-delegate.test.ts と mcp-launch.test.ts が見る。ここでは、呼び出し元と引数が渡ることだけを見る。
 function handleMcpMessage(message: unknown, context: Partial<McpContext> = {}) {
   return handle(message, {
-    caller: "w1:p1",
+    paneHeader: "w1:p1",
     delegate: async () => sentOutcome,
     delegateReply: async () => sentOutcome,
     launchAgent: async () => launchedOutcome,
@@ -113,11 +114,11 @@ test("launch_agent requires nothing, and takes a role but no model or effort", a
 });
 
 test("tools/call delegate hands the caller and the arguments to the delegation", async () => {
-  const calls: Array<{ caller: string | null; args: unknown }> = [];
+  const calls: Array<{ caller: McpCaller; args: unknown }> = [];
   const response = await handleMcpMessage(
     request("tools/call", { name: "delegate", arguments: { target: "w1:p2", prompt: "do it" } }),
     {
-      caller: "w1:p1",
+      paneHeader: "w1:p1",
       delegate: async (caller, args) => {
         calls.push({ caller, args });
         return sentOutcome;
@@ -134,12 +135,12 @@ test("tools/call delegate hands the caller and the arguments to the delegation",
 });
 
 test("tools/call delegate_reply hands the caller and the arguments to the return, not to the delegation", async () => {
-  const calls: Array<{ caller: string | null; args: unknown }> = [];
+  const calls: Array<{ caller: McpCaller; args: unknown }> = [];
   const args = { target: "w1:p1", status: "completed", body: "done" };
   const response = await handleMcpMessage(
     request("tools/call", { name: "delegate_reply", arguments: args }),
     {
-      caller: "w1:p2",
+      paneHeader: "w1:p2",
       delegate: async () => {
         throw new Error("must not be called");
       },
@@ -155,11 +156,11 @@ test("tools/call delegate_reply hands the caller and the arguments to the return
 });
 
 test("tools/call launch_agent hands the caller and the arguments to the launch, not to the delegation", async () => {
-  const calls: Array<{ caller: string | null; args: unknown }> = [];
+  const calls: Array<{ caller: McpCaller; args: unknown }> = [];
   const response = await handleMcpMessage(
     request("tools/call", { name: "launch_agent", arguments: { name: "review" } }),
     {
-      caller: "w1:p1",
+      paneHeader: "w1:p1",
       delegate: async () => {
         throw new Error("must not be called");
       },

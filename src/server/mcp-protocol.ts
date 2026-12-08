@@ -1,7 +1,9 @@
+import { asRecord } from "../shared/json";
 import type { McpTools } from "../shared/mcp";
+import { parseMcpCaller, type McpCaller } from "./mcp-caller";
 import type { DelegateOutcome } from "./mcp-delegate";
 import type { LaunchOutcome } from "./mcp-launch";
-import type { RoleCatalog } from "./mcp-roles";
+import { ROLE_FALLBACK, type RoleCatalog } from "./mcp-roles";
 
 // 受け付ける版。実装する initialize・ping・tools/list はどの版でも同じなので、要求された版をそのまま返す。
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"] as const;
@@ -61,7 +63,8 @@ export const MCP_TOOLS: readonly McpTool[] = [
     name: "launch_agent",
     description: [
       "自分と同じワークスペースに新しいタブを作り、ロールの設定でエージェント（Claude または Pi）を起動する（launch a new agent in a new tab with a role）。",
-      "role には、list_roles が返したロールの名前をそのまま指定する。依頼に合うロールが無ければ role を省く。省いたときと無い名前のときは、呼び出し元と同じエージェントを設定画面の既定で起動し、戻り値の note でそう伝える。note があれば、ユーザーに伝える。",
+      "role には、list_roles が返したロールの名前をそのまま指定する。note が返ったらユーザーに伝える。",
+      ROLE_FALLBACK,
       "戻り値の target が、起動したエージェントのペイン ID。依頼は、その ID を target に指定して delegate で送る。",
       "モデルと effort は、ロールまたは設定画面の既定が使われる。指定できない。",
       "起動が終わるまで待つので、数十秒かかることがある。",
@@ -71,7 +74,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
       properties: {
         role: {
           type: "string",
-          description: "list_roles が返したロールの名前。合うロールが無ければ省略する",
+          description: "list_roles が返したロールの名前。agy からの起動では必須",
         },
         name: { type: "string", description: "タブの表示名。省略するとロール名を付ける" },
       },
@@ -93,13 +96,12 @@ export function mcpToolCatalog(): McpTools {
   return { hwc: MCP_TOOLS.map(({ name, description }) => ({ name, description })) };
 }
 
-// 呼び出し元は、対応 CLI（Claude・Pi）が起動時の差し込み設定で環境変数から展開するヘッダの値。
 export type McpContext = {
-  caller: string | null;
-  delegate: (caller: string | null, args: unknown) => Promise<DelegateOutcome>;
-  delegateReply: (caller: string | null, args: unknown) => Promise<DelegateOutcome>;
-  launchAgent: (caller: string | null, args: unknown) => Promise<LaunchOutcome>;
-  listRoles: (caller: string | null, args: unknown) => Promise<RoleCatalog>;
+  paneHeader: string | null;
+  delegate: (caller: McpCaller, args: unknown) => Promise<DelegateOutcome>;
+  delegateReply: (caller: McpCaller, args: unknown) => Promise<DelegateOutcome>;
+  launchAgent: (caller: McpCaller, args: unknown) => Promise<LaunchOutcome>;
+  listRoles: () => Promise<RoleCatalog>;
 };
 
 type ToolOutcome = DelegateOutcome | LaunchOutcome | RoleCatalog;
@@ -175,16 +177,13 @@ export async function handleMcpMessage(
     case "tools/list":
       return { jsonrpc: "2.0", id, result: { tools: MCP_TOOLS } };
     case "tools/call": {
-      const call =
-        typeof params === "object" && params !== null ? (params as Record<string, unknown>) : {};
-      const tools = new Map<string, (caller: string | null, args: unknown) => Promise<ToolOutcome>>(
-        [
-          ["delegate", context.delegate],
-          ["delegate_reply", context.delegateReply],
-          ["launch_agent", context.launchAgent],
-          ["list_roles", context.listRoles],
-        ],
-      );
+      const call = asRecord(params) ?? {};
+      const tools = new Map<string, (caller: McpCaller, args: unknown) => Promise<ToolOutcome>>([
+        ["delegate", context.delegate],
+        ["delegate_reply", context.delegateReply],
+        ["launch_agent", context.launchAgent],
+        ["list_roles", context.listRoles],
+      ]);
       const run = typeof call.name === "string" ? tools.get(call.name) : undefined;
       if (run === undefined) {
         return error(
@@ -193,7 +192,8 @@ export async function handleMcpMessage(
           `unknown tool: ${typeof call.name === "string" ? call.name : ""}`,
         );
       }
-      const outcome = await run(context.caller, call.arguments);
+      const caller = parseMcpCaller(context.paneHeader, call._meta);
+      const outcome = await run(caller, call.arguments);
       return { jsonrpc: "2.0", id, result: toolResult(outcome) };
     }
     default:

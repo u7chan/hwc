@@ -46,6 +46,8 @@ export type ClaudeSettingsProvider = () => Promise<ClaudeLaunch>;
 // hwc が所有する Pi の MCP 拡張ファイルを用意する。MCP が無効のときは null を返す。
 export type PiMcpProvider = () => Promise<string | null>;
 
+export type AgyMcpProvider = () => Promise<string[] | null>;
+
 export type SystemPromptProvider = (
   rolePromptFile: string | null,
   mcpInjected: boolean,
@@ -69,6 +71,7 @@ export async function createPane(
   claudeSettings?: ClaudeSettingsProvider,
   piMcp?: PiMcpProvider,
   systemPrompt?: SystemPromptProvider,
+  agyMcp?: AgyMcpProvider,
 ): Promise<CreatePaneResult> {
   const created = await panes.createTab({ workspaceId });
   const error = await setupPane(
@@ -81,6 +84,7 @@ export async function createPane(
     claudeSettings,
     piMcp,
     systemPrompt,
+    agyMcp,
   );
 
   return error === null
@@ -99,6 +103,7 @@ export async function startAgentInPane(
   claudeSettings?: ClaudeSettingsProvider,
   piMcp?: PiMcpProvider,
   systemPrompt?: SystemPromptProvider,
+  agyMcp?: AgyMcpProvider,
 ): Promise<{ failure: PaneSetupFailure | null; agentName: string }> {
   const agentName = restartAgentName(paneId);
   const failure = await setupPane(
@@ -117,6 +122,7 @@ export async function startAgentInPane(
     claudeSettings,
     piMcp,
     systemPrompt,
+    agyMcp,
   );
   return { failure, agentName };
 }
@@ -132,6 +138,7 @@ export async function setupPane(
   claudeSettings?: ClaudeSettingsProvider,
   piMcp?: PiMcpProvider,
   systemPrompt?: SystemPromptProvider,
+  agyMcp?: AgyMcpProvider,
 ): Promise<PaneSetupFailure | null> {
   let error: PaneSetupFailure | null = null;
 
@@ -186,6 +193,9 @@ export async function setupPane(
         // 拡張を用意できなくても、MCP なしで Pi の起動は続ける。
         const extension = await piMcp().catch(() => null);
         if (extension !== null) mcpArgs = ["-e", extension];
+      }
+      if (request.agent === "agy" && agyMcp !== undefined) {
+        mcpArgs = (await agyMcp().catch(() => null)) ?? [];
       }
       const mcpInjected = mcpArgs.length > 0;
       if (mcpInjected) args = [...mcpArgs, ...(args ?? [])];

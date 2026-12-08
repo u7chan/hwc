@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { CLAUDE_TRUST_SCREEN } from "../../e2e/fixtures/folder-trust";
-import { createTestApp, pane, state } from "./app.test-helpers";
-import type { AppState, PaneState } from "./herdr/state";
+import { createFakeStore, createTestApp, pane, state } from "./app.test-helpers";
+import type { HerdrAgentSession } from "./herdr/contract";
+import { createStateStore, type AppState, type PaneState } from "./herdr/state";
 import { createMcpSettingsStore } from "./mcp-settings";
 
 function enabledSettings() {
@@ -131,6 +132,152 @@ const CALL_DELEGATE = {
   method: "tools/call",
   params: { name: "delegate", arguments: { target: "w1:p2", prompt: "テストを直して" } },
 };
+
+const AGY_SESSION = {
+  agent: "agy",
+  source: "herdr:antigravity_cli",
+  kind: "id",
+  value: "7a24bc18-b7c3-471c-985a-d1fcc9b2472a",
+} satisfies HerdrAgentSession;
+const AGY_META = { "antigravity.google/conversation_id": AGY_SESSION.value };
+
+function agyCalls(sessions: Array<HerdrAgentSession | null> = [AGY_SESSION], agent = "agy") {
+  const sendTo = { pane_id: "w1:p2", workspace_id: "w1", tab_id: "w1:t1" };
+  const callers = sessions.map((session, index) => ({
+    ...sendTo,
+    pane_id: index === 0 ? "w1:p1" : `w1:p${index + 2}`,
+    agent_session: session,
+  }));
+  const store = createStateStore({
+    load: async () => ({
+      workspaces: [{ workspace_id: "w1" }],
+      tabs: [{ workspace_id: "w1", tab_id: "w1:t1" }],
+      panes: [sendTo, ...callers],
+      agents: [{ ...sendTo, agent: "pi" }, ...callers.map((pane) => ({ ...pane, agent }))],
+    }),
+  });
+  const sent: Array<{ paneId: string; text: string }> = [];
+  const created: string[] = [];
+  const started: string[] = [];
+  const { app } = createTestApp({
+    store: { ...createFakeStore(null), ...store },
+    mcpSettings: enabledSettings(),
+    panes: {
+      promptNow: async (input) => void sent.push(input),
+      createTab: async ({ workspaceId }) => {
+        created.push(workspaceId);
+        return { paneId: "w1:p9" };
+      },
+      startAgent: async ({ kind }) => void started.push(kind),
+    },
+  });
+  return {
+    sent,
+    created,
+    started,
+    call: async (
+      name: string,
+      args: unknown,
+      headers: Record<string, string> = {},
+      meta: unknown = AGY_META,
+    ) => {
+      const response = await app.request(
+        "/mcp",
+        post(
+          {
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: { name, arguments: args, _meta: meta },
+          },
+          headers,
+        ),
+      );
+      expect(response.status).toBe(200);
+      const { result } = (await response.json()) as {
+        result: { isError?: boolean; content: [{ text: string }] };
+      };
+      return { isError: result.isError, outcome: JSON.parse(result.content[0].text) as unknown };
+    },
+  };
+}
+
+test.each([
+  ["delegate", { target: "w1:p2", prompt: "テストを直して" }, "from=w1:p1]"],
+  [
+    "delegate_reply",
+    { target: "w1:p2", status: "completed", body: "直しました" },
+    "from=w1:p1 status=completed]",
+  ],
+])("%s resolves the agy conversation to the pane ID in the prefix", async (name, args, prefix) => {
+  const { call, sent } = agyCalls();
+  const result = await call(name, args);
+
+  expect(result.isError).toBeUndefined();
+  expect(result.outcome).toMatchObject({ sent: true, target: "w1:p2" });
+  expect(sent).toEqual([
+    { paneId: "w1:p2", text: expect.stringContaining(`[hwc:${name} ${prefix}`) },
+  ]);
+});
+
+test("an agy conversation cannot delegate to its own pane", async () => {
+  const { call, sent } = agyCalls();
+
+  expect(
+    await call("delegate", { ...CALL_DELEGATE.params.arguments, target: "w1:p1" }),
+  ).toMatchObject({
+    isError: true,
+    outcome: { sent: false, code: "self_target" },
+  });
+  expect(sent).toEqual([]);
+});
+
+test.each([
+  ["w1:p2", "self_target"],
+  ["w9:p9", "caller_unknown"],
+  ["", "caller_unknown"],
+])("the pane header %j overrides a valid agy conversation ID", async (header, code) => {
+  const { call, sent } = agyCalls();
+
+  expect(
+    await call("delegate", CALL_DELEGATE.params.arguments, { "x-hwc-pane": header }),
+  ).toMatchObject({
+    isError: true,
+    outcome: { sent: false, code },
+  });
+  expect(sent).toEqual([]);
+});
+
+test.each([
+  ["no session", [null], "agy"],
+  ["duplicate sessions", [AGY_SESSION, AGY_SESSION], "agy"],
+  ["a path instead of an id", [{ ...AGY_SESSION, kind: "path" }], "agy"],
+  ["another agent's session", [{ ...AGY_SESSION, agent: "codex" }], "agy"],
+  ["an agy session left on a different agent's pane", [AGY_SESSION], "pi"],
+] as const)("agy caller is unknown with %s", async (_case, sessions, agent) => {
+  const { call, sent } = agyCalls([...sessions], agent);
+
+  expect(await call("delegate", CALL_DELEGATE.params.arguments)).toMatchObject({
+    isError: true,
+    outcome: { sent: false, code: "caller_unknown" },
+  });
+  expect(sent).toEqual([]);
+});
+
+test("agy launch_agent uses the resolved caller's workspace and launches its Claude role", async () => {
+  const { call, created, started } = agyCalls();
+  const result = await call("launch_agent", { role: "レビュー" });
+
+  expect(result.isError).toBeUndefined();
+  expect(result.outcome).toMatchObject({
+    launched: true,
+    target: "w1:p9",
+    agent: "claude",
+    role: "レビュー",
+  });
+  expect(created).toEqual(["w1"]);
+  expect(started).toEqual(["claude"]);
+});
 
 function twoPanes(settings = enabledSettings()) {
   const sent: Array<{ paneId: string; text: string }> = [];

@@ -38,7 +38,12 @@ import { type AgentInstallReader, createAgentInstallReader } from "../agent-inst
 import type { AgentModelsClient } from "../agent-models";
 import type { ClaudeModelLabelsReader } from "../claude-model-labels";
 import { createModelSwitcher, hasLocalCommandOutputs } from "../model-switch";
-import type { ClaudeSettingsProvider, PiMcpProvider, SystemPromptProvider } from "../create-pane";
+import type {
+  AgyMcpProvider,
+  ClaudeSettingsProvider,
+  PiMcpProvider,
+  SystemPromptProvider,
+} from "../create-pane";
 import { defaultAttachmentsRoot, defaultStateRoot } from "../attachments";
 import { SESSION_COOKIE, type Auth } from "../auth";
 import { createActiveOrderStore, type ActiveOrderStore } from "../active-order";
@@ -85,6 +90,7 @@ export type CreateAppOptions = {
   claudeSettings?: ClaudeSettingsProvider;
   // Pi の起動に足す MCP 拡張ファイルを用意する。テストでは実ファイルを書かないよう渡さない。
   piMcp?: PiMcpProvider;
+  agyMcp?: AgyMcpProvider;
   // モデルの切り替えで hook と受け渡す置き場（docs/adr/claude-integration.md）。無い構成では
   // 切り替えない。
   claudeSwitchRoot?: string;
@@ -149,6 +155,7 @@ export function createAppContext(options: CreateAppOptions) {
     modelLabels,
     claudeSettings,
     piMcp,
+    agyMcp,
     claudeSwitchRoot,
     pullRequests,
     git,
@@ -274,6 +281,7 @@ export function createAppContext(options: CreateAppOptions) {
     modelLabels,
     claudeSettings,
     piMcp,
+    agyMcp,
     pullRequests,
     git,
     projects,
