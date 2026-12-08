@@ -95,7 +95,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 ### Antigravity
 
 - 起動してモデルを選び、会話を Web で読んで送れる（[Antigravity 連携](adr/antigravity-integration.md)）
-- hwc の MCP を有効にしてから起動すると、agy からも委譲・返却と、設定済みロールでの子エージェントの起動ができる。agy 自体は起動する子やロールの提供元にはならず、会話に起動結果や返却の専用表示は出ない（[MCP](adr/mcp-server.md)）
+- hwc の MCP を有効にしてから起動すると、agy からも委譲・返却と子エージェントの起動ができ、agy 自身も委譲ロールの提供元・起動される子になれる（ロールのプロンプトと Herdr のノートは `--add-dir` のプラグイン内 `rules/AGENTS.md` で渡す）。会話に起動結果や返却の専用表示は出ない（[MCP](adr/mcp-server.md)）
 - Herdr の kind は `agy`。`agy models` の id は段階を末尾に含む（`gemini-4-neon-high`）ので、hwc は model（`gemini-4-neon`）と effort（`high`）に分けて選ばせ、起動時に `--model <id>` へ組み直す。`--effort` は渡さない。段階を持たないモデル（`gemini-pro-orchestrator`）は effort なしで起動する
 - 停止は Esc で、実行中の agy を中断する。信頼していないフォルダでは、起動が `Do you trust the contents of this project?` で止まる（`agent_not_ready` は成功として扱う）。既定の `Yes, I trust this folder` だけを専用ビューで答え、パスが折り返されて読めないときなどは端末で答える
 - 会話は Herdr が報告する会話 ID から `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl` を読む。出すのは利用者の入力とモデルの応答本文だけで、ツール・thinking・system の行は出さない。会話 ID は最初のプロンプトの後に報告されるので、hwc が起動したペインは、それまでは「まだ会話はありません」の空の会話で始まり、見出しのトグルで端末出力を見られる。hwc の外で起動したペインは端末出力のまま、最初の送信の後に会話ビューへ切り替わる。hwc から `/new` を送った後は全端末に空の会話を出し、次のプロンプトで新しい会話 ID に追従する（[入力](adr/agent-input.md)）。`/clear` の後も、次のプロンプトで新しい会話 ID に追従する

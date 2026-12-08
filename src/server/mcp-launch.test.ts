@@ -3,7 +3,7 @@ import type { AgentModel } from "../shared/agents";
 import { type DelegateRole, presetRole, presetRoles } from "../shared/delegate-roles";
 import type { LaunchDefaults } from "../shared/launch-defaults";
 import { state as baseState } from "./app.test-helpers";
-import type { SystemPromptProvider } from "./create-pane";
+import type { AgyMcpProvider, SystemPromptProvider } from "./create-pane";
 import type { AgentStartOptions, CreateTabOptions, RenameOptions } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
 import type { AppState, PaneState, WorkspaceState } from "./herdr/state";
@@ -52,6 +52,7 @@ function setup(
     startAgent?: (options: AgentStartOptions) => Promise<void>;
     rename?: (options: RenameOptions) => Promise<void>;
     piMcp?: () => Promise<string | null>;
+    agyMcp?: AgyMcpProvider;
     systemPrompt?: SystemPromptProvider;
   } = {},
 ) {
@@ -90,7 +91,9 @@ function setup(
               `${model.provider}/${model.id}`,
               ...(effort == null ? [] : ["--thinking", effort]),
             ]
-          : ["--model", model.id, ...(effort == null ? [] : ["--effort", effort])],
+          : agent === "agy"
+            ? ["--model", effort == null ? model.id : `${model.id}-${effort}`]
+            : ["--model", model.id, ...(effort == null ? [] : ["--effort", effort])],
     ),
   };
   const launchModels = createLaunchModels();
@@ -115,6 +118,7 @@ function setup(
     models,
     piDefaults,
     piMcp: options.piMcp,
+    agyMcp: options.agyMcp,
     systemPrompt: options.systemPrompt,
   });
   return { launchAgent, panes, models, launchModels, calls, remembered };
@@ -417,22 +421,121 @@ const RESEARCH_ON_PI: DelegateRole = {
   prompt: "",
 };
 
-test.each([
-  [undefined, "role_required"],
-  ["missing", "role_not_found"],
-])("agy does not start a child for role %j and lists available roles", async (role, code) => {
-  const { launchAgent, panes } = setup({
+const AGY_MODEL: AgentModel = { provider: "agy", id: "gemini-4-neon" };
+
+const REVIEW_ON_AGY: DelegateRole = {
+  name: "AGYレビュー",
+  hint: "Antigravity にレビューを任せるとき。",
+  provider: "agy",
+  model: AGY_MODEL,
+  effort: "high",
+  prompt: "コードは変更せず、指摘だけを返してください。",
+};
+
+test("starts Antigravity with its saved default when called from an agy pane without a matching role", async () => {
+  const agyMcp = mock(async () => [
+    "--add-dir",
+    "/state/agy-plugins/default",
+    "--settings",
+    '{"permissions":{"allow":["mcp(hwc_hwc/*)"]}}',
+  ]);
+  const { launchAgent, panes, models, launchModels } = setup({
     state: { ...baseState, workspaces: [workspace("w2", [pane("w2:p1", { agent: "agy" })])] },
     roles: [REVIEW, RESEARCH_ON_PI],
+    defaults: { agy: { model: AGY_MODEL, effort: "medium" } },
+    agyMcp,
   });
 
-  expect(await launchAgent("w2:p1", { role })).toMatchObject({
-    launched: false,
-    code,
-    availableRoles: ["レビュー", "調査"],
+  const omitted = await launchAgent("w2:p1", {});
+  expect(omitted).toEqual({
+    launched: true,
+    target: "w1:p3",
+    agent: "agy",
+    role: null,
+    model: AGY_MODEL,
+    effort: "medium",
+    note: "role の指定が無いので、呼び出し元と同じ Antigravity（エージェント画面の既定）で起動しました。",
   });
-  expect(panes.createTab).not.toHaveBeenCalled();
-  expect(panes.startAgent).not.toHaveBeenCalled();
+  expect(models.startArgs).toHaveBeenCalledWith("agy", AGY_MODEL, "/project", "medium");
+  expect(panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p3",
+    kind: "agy",
+    name: "hwc-w1-p3",
+    args: [
+      "--add-dir",
+      "/state/agy-plugins/default",
+      "--settings",
+      '{"permissions":{"allow":["mcp(hwc_hwc/*)"]}}',
+      "--model",
+      "gemini-4-neon-medium",
+    ],
+  });
+  expect(launchModels.read("w1:p3", "agy")).toEqual({
+    model: "gemini-4-neon",
+    effort: "medium",
+    autoReview: false,
+  });
+
+  const missing = await launchAgent("w2:p1", { role: "missing" });
+  expect(missing).toEqual({
+    launched: true,
+    target: "w1:p3",
+    agent: "agy",
+    role: null,
+    model: AGY_MODEL,
+    effort: "medium",
+    requested: "missing",
+    note: "「missing」というロールが無いので、呼び出し元と同じ Antigravity（エージェント画面の既定）で起動しました。使えるロール: レビュー、調査",
+  });
+});
+
+test("starts an Antigravity role with its model, effort, plugin prompt and MCP", async () => {
+  const rolePromptFile = mock((_prompt: string) => "/state/role-prompts/agy-review.md");
+  const systemPrompt = mock(async () => "/state/system-prompts/agy.md");
+  const agyMcp = mock(async () => [
+    "--add-dir",
+    "/state/agy-plugins/review",
+    "--settings",
+    '{"permissions":{"allow":["mcp(hwc_hwc/*)"]}}',
+  ]);
+  const { launchAgent, panes, launchModels } = setup({
+    roles: [...presetRoles(), REVIEW_ON_AGY],
+    rolePromptFile,
+    systemPrompt,
+    agyMcp,
+  });
+
+  const outcome = await launchAgent("w1:p1", { role: "AGYレビュー" });
+
+  expect(outcome).toEqual({
+    launched: true,
+    target: "w1:p3",
+    agent: "agy",
+    role: "AGYレビュー",
+    model: AGY_MODEL,
+    effort: "high",
+  });
+  expect(rolePromptFile).toHaveBeenCalledWith("コードは変更せず、指摘だけを返してください。");
+  expect(agyMcp).toHaveBeenCalledWith("/state/role-prompts/agy-review.md", systemPrompt);
+  expect(panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p3",
+    kind: "agy",
+    name: "hwc-w1-p3",
+    args: [
+      "--add-dir",
+      "/state/agy-plugins/review",
+      "--settings",
+      '{"permissions":{"allow":["mcp(hwc_hwc/*)"]}}',
+      "--model",
+      "gemini-4-neon-high",
+    ],
+  });
+  expect(panes.rename).toHaveBeenCalledWith({ paneId: "w1:p3", label: "AGYレビュー" });
+  expect(launchModels.read("w1:p3", "agy")).toEqual({
+    model: "gemini-4-neon",
+    effort: "high",
+    autoReview: false,
+  });
 });
 
 test("starts the role's model and effort with its prompt in a file, and names the tab after the role", async () => {

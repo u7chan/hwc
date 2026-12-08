@@ -27,7 +27,7 @@ Herdr（0.9.5）が `blocked` と検出するのは、選択肢を 1 つ選ぶ�
 ## Decision
 
 - kind は Herdr と同じ `agy`、表示名は Antigravity。変換表を持たない
-- hwc の画面からは、`--model <id>` を指定して `agent.start` で起動する。`<id>` は選んだ model と effort から組み直した、`agy models` が返した値。提供元は固定値 `agy` を識別にだけ使う。MCP が有効なら、起動ごとのプラグインと許可設定も足す（[MCP](mcp-server.md)）
+- hwc の画面からは、`--model <id>` を指定して `agent.start` で起動する。`<id>` は選んだ model と effort から組み直した、`agy models` が返した値。提供元は固定値 `agy` を識別にだけ使う。Herdr ペインでの作法を書いたノートと委譲ロールのプロンプトは `--add-dir` で渡すプラグインの `rules/AGENTS.md` に含め、MCP が有効なら同じプラグインの `mcp_config.json` と許可設定も足す（[MCP](mcp-server.md)）
 - model と effort は分けて選ぶ。id の末尾が `-low` `-medium` `-high` `-xhigh` `-max` のものは、接尾辞を除いたものを model、接尾辞を effort として、同じ model の行を 1 つの候補にまとめる。model の並びは `agy models` が返した順。effort の並びは弱い順（`low` `medium` `high` `xhigh` `max`）に直す。`agy models` の行は段階の強さ順に並ばず（`high` `xhigh` `medium` `low`）、返した順のままでは強い段階が先頭に来るため。接尾辞が段階の語彙に無い id（`-neon` など）は分けず、effort なしの model として出す
 - 組み直した `<model>-<effort>` が `agy models` に無ければ、起動を失敗にする。段階を持つモデルは effort なしでは起動できない（接尾辞を除いた id は、CLI が知るモデルではない）。`--effort` は渡さない。段階を含む id に足したときの意味が分からず、組み直した id なら、CLI が返した値だけを渡せるため
 - 候補を読む `agy models` は、新しいペインの cwd で `HERDR_*` を外して実行し、時間に上限を置く。model の一覧・effort の一覧・起動のそれぞれで読み、起動は 1 回の出力で model と effort の両方を確かめる。読めなければ候補は出ず、起動できない（[起動](agent-launch.md)）

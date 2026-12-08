@@ -255,6 +255,19 @@
   cursor: default;
 }
 
+.hwc-segment-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: var(--line-tight);
+}
+
+.hwc-segment-note {
+  font-size: 0.6875rem;
+  font-weight: 400;
+  color: var(--color-secondary);
+}
+
 /* 操作できない間は、つまみを含めた全体を淡くする。面だけが明るいままだと、
    選び直せるように見える。一部の列だけが選べないときは、その列だけを淡くする。 */
 .hwc-segmented:not(:has(.hwc-segment:enabled)),

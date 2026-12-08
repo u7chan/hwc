@@ -1,12 +1,13 @@
 import {
   AGENT_LABELS,
   type AgentModel,
+  DELEGATION_AGENTS,
   type DelegationAgent,
-  MCP_CALLER_AGENTS,
-  supportsMcpCaller,
+  supportsDelegation,
 } from "../shared/agents";
 import type { AgentModelsClient } from "./agent-models";
 import {
+  type AgyMcpProvider,
   type ClaudeSettingsProvider,
   createPane,
   type DefaultLaunchTracker,
@@ -35,6 +36,7 @@ export type LaunchDeps = {
   piDefaults?: DefaultLaunchTracker;
   claudeSettings?: ClaudeSettingsProvider;
   piMcp?: PiMcpProvider;
+  agyMcp?: AgyMcpProvider;
   systemPrompt?: SystemPromptProvider;
 };
 
@@ -44,8 +46,6 @@ export type LaunchCode =
   | "invalid_arguments"
   | "caller_unknown"
   | "unsupported_agent"
-  | "role_required"
-  | "role_not_found"
   | "state_unavailable"
   | "prompt_unavailable"
   | "rejected"
@@ -71,7 +71,6 @@ export type LaunchOutcome =
       code: LaunchCode;
       message: string;
       target?: string;
-      availableRoles?: string[];
     };
 
 const fail = (code: LaunchCode, message: string, target?: string): LaunchOutcome => ({
@@ -81,7 +80,7 @@ const fail = (code: LaunchCode, message: string, target?: string): LaunchOutcome
   ...(target === undefined ? {} : { target }),
 });
 
-const MCP_CALLER_LABELS = MCP_CALLER_AGENTS.map((agent) => AGENT_LABELS[agent]).join(" / ");
+const DELEGATION_LABELS = DELEGATION_AGENTS.map((agent) => AGENT_LABELS[agent]).join(" / ");
 
 type LaunchInput = { name: string | null; role: string | null };
 
@@ -126,33 +125,19 @@ export function createLaunchAgent(deps: LaunchDeps) {
       return fail("caller_unknown", "呼び出し元のペインを特定できなかったので、起動していません。");
     }
     const callerAgent = from.pane.agent;
-    if (!supportsMcpCaller(callerAgent)) {
+    if (!supportsDelegation(callerAgent)) {
       return fail(
         "unsupported_agent",
-        `このエージェントからは起動できません（対応: ${MCP_CALLER_LABELS}）。`,
+        `このエージェントからは起動できません（対応: ${DELEGATION_LABELS}）。`,
       );
     }
 
-    const roles = deps.roles.get();
-    const resolved = resolveRoleLaunch(callerAgent, input.role, roles, deps.launchDefaults.get());
-    if (resolved === null) {
-      const availableRoles = roles.map(({ name }) => name);
-      const reason =
-        input.role === null
-          ? "role の指定がありません。"
-          : `「${input.role}」というロールがありません。`;
-      const hint =
-        availableRoles.length === 0
-          ? "使えるロールがありません。設定画面で委譲ロールを追加してください。"
-          : `使えるロール: ${availableRoles.join("、")}`;
-      return {
-        launched: false,
-        code: input.role === null ? "role_required" : "role_not_found",
-        message: `${reason}Antigravity から起動するには設定済みのロールを指定してください。${hint}`,
-        availableRoles,
-      };
-    }
-    const { agent, model, effort, systemPrompt, role, note } = resolved;
+    const { agent, model, effort, systemPrompt, role, note } = resolveRoleLaunch(
+      callerAgent,
+      input.role,
+      deps.roles.get(),
+      deps.launchDefaults.get(),
+    );
     // タブ名を省いたときは、ロール名を付ける。子のペインがどのロールかは、タブ名でだけ見せる。
     const name = input.name ?? role;
     // タブを作る前に書く。書けないまま起動すると、人が決めた指示の無いエージェントが動き出す。
@@ -177,6 +162,7 @@ export function createLaunchAgent(deps: LaunchDeps) {
         deps.claudeSettings,
         deps.piMcp,
         deps.systemPrompt,
+        deps.agyMcp,
       );
       // 名前の付け直しに失敗しても、エージェントは起動している。
       if (result.ok || result.error === "pane_rename_failed") {

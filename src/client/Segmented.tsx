@@ -3,6 +3,8 @@ import type { ComponentChildren } from "preact";
 export type SegmentedOption<T extends string> = {
   id: T;
   label: string;
+  // ラベルの下に小さく添える補足（初期値・未導入など）。1 行に並べると狭い幅で溢れる。
+  note?: string;
   icon?: ComponentChildren;
   disabled?: boolean;
 };
@@ -42,7 +44,14 @@ export function Segmented<T extends string>(props: {
           onClick={() => props.onChange(option.id)}
         >
           {option.icon}
-          {option.label}
+          {option.note === undefined ? (
+            option.label
+          ) : (
+            <span class="hwc-segment-text">
+              <span>{option.label}</span>
+              <span class="hwc-segment-note">{option.note}</span>
+            </span>
+          )}
         </button>
       ))}
     </div>

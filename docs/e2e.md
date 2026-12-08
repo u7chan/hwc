@@ -884,7 +884,7 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 
 ## MCP の起動
 
-`tools/call` の `launch_agent` は、`X-Hwc-Pane` ヘッダのペインと同じスペースに新しいタブを作り、委譲ロールの構成か、呼び出し元と同じエージェント（Claude または Pi）の起動既定で起動する（[MCP](adr/mcp-server.md)）。架空 Herdr は起動に応答するだけで、エージェントは動かない。スイッチをオンにして、Cookie なしで叩き、タブの増減は PIN で入った `GET /api/state` で確かめる。
+`tools/call` の `launch_agent` は、`X-Hwc-Pane` ヘッダのペインと同じスペースに新しいタブを作り、委譲ロールの構成か、呼び出し元と同じエージェント（Claude・Antigravity・Pi）の起動既定で起動する（[MCP](adr/mcp-server.md)）。架空 Herdr は起動に応答するだけで、エージェントは動かない。スイッチをオンにして、Cookie なしで叩き、タブの増減は PIN で入った `GET /api/state` で確かめる。
 
 1. 呼び出し元 `w1:p1`（Pi）で、`arguments` を `{"name":"確認"}` にして呼ぶと、`isError` なしで `{"launched":true,"target":"w1:p6","agent":"pi","role":null,"note":"role の指定が無いので、…"}` が返る（ペイン ID は、そのときの状態で変わる）。`w1` に新しいタブが 1 つ増え、`確認` という名前の Pi のペインが 1 つ入る。`arguments` を省略しても、`{}` でも起動する。
 2. 呼び出し元 `w2:p1`（Claude）なら増えるのは `w2` のタブで、`agent` は `"claude"` が返り、`w1` は変わらない。
@@ -899,10 +899,10 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 
 ## agy からの MCP
 
-1. MCP が OFF の状態で、PIN を通り `POST /api/panes/w3:p1/create-tab` に `{"agent":"agy","model":{"provider":"agy","id":"beam-small"},"effort":"low"}` を送る。返ったペインの `GET /api/panes/<paneId>/output` に `--model beam-small-low` だけが出て、状態ディレクトリにプラグインはできない。
-2. ON にして同じ起動をすると、モデルのほかに `--add-dir <root>/state/agy-mcp/<port>` と `--settings` の許可ルールが出る。渡したディレクトリの `.agents/plugins/hwc/` に 2 つの JSON があり、`mcp_config.json` の `tools` のキーは `tools/list` の名前と一致する。
+1. MCP が OFF の状態で、PIN を通り `POST /api/panes/w3:p1/create-tab` に `{"agent":"agy","model":{"provider":"agy","id":"beam-small"},"effort":"low"}` を送る。返ったペインの `GET /api/panes/<paneId>/output` に `--add-dir <root>/state/agy-plugins/<ハッシュ>` と `--model beam-small-low` が出て、`--settings` の許可ルールは付かない。渡したディレクトリの `.agents/plugins/hwc/` に `plugin.json` と `rules/AGENTS.md`（`list_roles` の無い Herdr ノート）があり、`mcp_config.json` は無い。
+2. ON にして同じ起動をすると、`--add-dir <root>/state/agy-plugins/<ハッシュ>`（別ハッシュ）と `--settings` の許可ルールが出る。渡したディレクトリの `.agents/plugins/hwc/` に `plugin.json`・`mcp_config.json`・`rules/AGENTS.md`（`list_roles` 入りの Herdr ノート）があり、`mcp_config.json` の `tools` のキーは `tools/list` の名前と一致する。
 3. Cookie と `X-Hwc-Pane` なしで `tools/call` を送る。`params._meta` に `{"antigravity.google/conversation_id":"<AGY_CHAT_SESSION>"}` を足す。ID は `e2e/fixtures/scenario.ts` の定数（`w3:p6`）。`delegate` と `delegate_reply` を `w3:p12` に送ると `sent: true`、自分（`w3:p6`）への委譲は `self_target` になる。
-4. 同じ `_meta` で `launch_agent` に `{"role":"レビュー"}` を送ると、`w3` に Claude が起動する。ロールを省くか存在しない名前を送ると、使えるロール名が返り、タブは増えない。
+4. 同じ `_meta` で `launch_agent` に `{"role":"レビュー"}` を送ると、`w3` にロールの構成で起動する。ロールを省くか存在しない名前を送ると、呼び出し元と同じ `agy` が起動既定で起動し、`note` が返る。Antigravity プロバイダーでプロンプトを持つロールを指定すると、渡したプラグインの `rules/AGENTS.md` 先頭にそのプロンプトが入る。
 
 架空 Herdr では agy 自体は動かない。実 CLI ではプラグインの読み込みと許可、会話 ID の一致、未信頼フォルダの確認画面、`launch_agent` が応答するまでの時間を別に確認する。
 
@@ -911,12 +911,12 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 設定の「委譲ロール」は、`launch_agent` が起動する構成を持つ（[MCP](adr/mcp-server.md)）。状態ディレクトリの `delegate-roles.json` にあり、E2E では起動のたびに初期の 2 つから始まる。
 
 1. 設定の一覧の「MCP」の下に「委譲ロール」があり、現在値は `2 件`。開くと「実装」「レビュー」に `初期` の札が付き、2 行目は `Claude · 既定（CLI の既定）`。MCP がオフの間は、下に `MCP の hwc がオフなので、いまは使われません。編集はできます。` が出る。
-2. 「レビュー」を開くと、バーは「ロールを編集」で、名前は入力欄でなく文字。プロバイダーは `Claude（初期値）` と `Pi` で、Pi を選んでも印は Claude に残る（追加したロールには付かない）。無変更の間は「保存」と「初期値に戻す」が押せない。モデルが既定の間は、エフォートを選べない。
+2. 「レビュー」を開くと、バーは「ロールを編集」で、名前は入力欄でなく文字。プロバイダーは `Claude`（下に `初期値`）・`Antigravity`・`Pi` で、別のプロバイダーを選んでも印は Claude に残る（追加したロールには付かない）。無変更の間は「保存」と「初期値に戻す」が押せない。モデルが既定の間は、エフォートを選べない。
 3. モデルを選ぶと、エフォートを選ぶまで保存できない。保存すると一覧の 2 行目にモデルと effort の札が出て、プロンプトを入れたロールには `· プロンプトあり` が付く。
 4. 「初期値に戻す」はフォームを戻すだけで、「キャンセル」で保存済みの値が残る。
 5. 「ロールを追加」では、名前が空の間は「名前から作る」と「保存」が押せない。既存の名前を打つと `同じ名前のロールがあります。` が出る。プロバイダーを切り替えると、モデルとエフォートは既定に戻る。
 6. 追加したロールには「削除」があり、確認ダイアログを挟む。
-7. `GET /api/agents` を差し替えて Claude を未導入にすると、プロバイダーの `Claude（未導入）` が選べない。
+7. `GET /api/agents` を差し替えて Claude を未導入にすると、プロバイダーの `Claude`（下に `未導入`）が選べない。
 8. 候補に無いモデルを `PUT /api/delegate-roles` で入れると、そのモデルを選んだまま `このモデルは、いまの候補にありません。` が出る。
 9. 一覧の「書き出す」を開くと、JSON のテキストと「ファイルに保存」「コピー」「閉じる」が出る。`ファイルに保存` で `hwc-delegate-roles.json` がダウンロードされ、中身は画面のテキストと同じ。
 10. 「取り込む」でそのファイルを選ぶと、テキスト欄に中身が入り、いまのロールとの差分が自動で出る。`roles` に `調査` を足したファイルなら `追加: 調査` が出て、「取り込む」で一覧が 3 件になり、`3 件のロールを取り込みました。` が出る。

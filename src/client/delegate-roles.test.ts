@@ -7,13 +7,13 @@ import {
   isEffortSettled,
   isSameRole,
   newRole,
+  providerChoiceNote,
   replaceRole,
   roleEffort,
   roleNameError,
   rolesWithoutCandidateModels,
   roleSummary,
   withProvider,
-  providerChoiceLabel,
 } from "./delegate-roles";
 
 const OPUS = { provider: "claude", id: "opus" };
@@ -75,8 +75,11 @@ describe("名前の指摘", () => {
 });
 
 describe("追加と切り替え", () => {
-  test("追加するロールは Claude・既定で始め、Claude が未導入なら Pi にする", () => {
+  test("追加するロールは Claude・既定で始め、未導入なら Antigravity、それも未導入なら Pi にする", () => {
     expect(newRole(null)).toMatchObject({ provider: "claude", model: null, effort: null });
+    expect(
+      newRole({ claude: false, codex: false, agy: true, opencode: false, pi: true }).provider,
+    ).toBe("agy");
     const installs = { claude: false, codex: false, agy: false, opencode: false, pi: true };
     expect(newRole(installs).provider).toBe("pi");
   });
@@ -136,14 +139,15 @@ describe("モデルを指定したときのエフォート", () => {
 });
 
 test("only a preset role marks the provider it starts out with", () => {
-  expect(providerChoiceLabel("claude", "レビュー", true)).toBe("Claude（初期値）");
-  expect(providerChoiceLabel("pi", "レビュー", true)).toBe("Pi");
-  expect(providerChoiceLabel("claude", "調査", true)).toBe("Claude");
-  expect(providerChoiceLabel("claude", null, true)).toBe("Claude");
+  expect(providerChoiceNote("claude", "レビュー", true)).toBe("初期値");
+  expect(providerChoiceNote("agy", "レビュー", true)).toBeNull();
+  expect(providerChoiceNote("pi", "レビュー", true)).toBeNull();
+  expect(providerChoiceNote("claude", "調査", true)).toBeNull();
+  expect(providerChoiceNote("claude", null, true)).toBeNull();
 });
 
 test("a provider that is not installed says so instead", () => {
-  expect(providerChoiceLabel("claude", "レビュー", false)).toBe("Claude（未導入）");
+  expect(providerChoiceNote("claude", "レビュー", false)).toBe("未導入");
 });
 
 describe("取り込みの差分", () => {

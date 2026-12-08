@@ -17,7 +17,7 @@ export type CreateTabRequest = {
   effort?: string | null;
   // Codex の承認を自動レビューに任せる。サンドボックスは外さない。
   autoReview?: boolean;
-  // システムプロンプトの末尾へ足すファイル。Claude と Pi だけが受け取る（docs/adr/mcp-server.md）。
+  // システムプロンプトの末尾へ足すファイル。Claude・Antigravity・Pi が受け取る（docs/adr/mcp-server.md）。
   systemPromptFile?: string | null;
 };
 
@@ -46,7 +46,10 @@ export type ClaudeSettingsProvider = () => Promise<ClaudeLaunch>;
 // hwc が所有する Pi の MCP 拡張ファイルを用意する。MCP が無効のときは null を返す。
 export type PiMcpProvider = () => Promise<string | null>;
 
-export type AgyMcpProvider = () => Promise<string[] | null>;
+export type AgyMcpProvider = (
+  rolePromptFile: string | null,
+  systemPrompt?: SystemPromptProvider,
+) => Promise<string[] | null>;
 
 export type SystemPromptProvider = (
   rolePromptFile: string | null,
@@ -194,8 +197,15 @@ export async function setupPane(
         const extension = await piMcp().catch(() => null);
         if (extension !== null) mcpArgs = ["-e", extension];
       }
-      if (request.agent === "agy" && agyMcp !== undefined) {
-        mcpArgs = (await agyMcp().catch(() => null)) ?? [];
+      if (request.agent === "agy") {
+        const roleFile = request.systemPromptFile ?? null;
+        if (roleFile !== null) {
+          if (agyMcp === undefined) throw new Error("Antigravity role prompt is unavailable");
+          mcpArgs = (await agyMcp(roleFile, systemPrompt)) ?? [];
+          if (mcpArgs.length === 0) throw new Error("Antigravity role prompt is unavailable");
+        } else if (agyMcp !== undefined) {
+          mcpArgs = (await agyMcp(null, systemPrompt).catch(() => null)) ?? [];
+        }
       }
       const mcpInjected = mcpArgs.length > 0;
       if (mcpInjected) args = [...mcpArgs, ...(args ?? [])];

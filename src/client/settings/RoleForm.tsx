@@ -28,7 +28,7 @@ import {
   defaultModelName,
   isEffortSettled,
   isSameRole,
-  providerChoiceLabel,
+  providerChoiceNote,
   roleEffort,
   roleNameError,
   withProvider,
@@ -178,7 +178,8 @@ export function RoleForm(props: RoleFormProps) {
               const installed = isAgentInstalled(props.installs, provider);
               return {
                 id: provider,
-                label: providerChoiceLabel(provider, editing, installed),
+                label: AGENT_LABELS[provider],
+                note: providerChoiceNote(provider, editing, installed) ?? undefined,
                 disabled: !installed,
               };
             })}
