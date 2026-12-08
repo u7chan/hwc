@@ -73,6 +73,8 @@ function MermaidDiagram({ source, layout }: { source: string; layout: MermaidLay
             data-direction={layout.direction}
           >
             <defs>
+              {/* 始点と終点で同じ定義を使う。auto-start-reverse で始点だけ向きを反転し、
+                  refX=10 で印をノードの外側へ置く。 */}
               <marker
                 id={markers.arrow}
                 viewBox="0 0 10 10"
@@ -93,7 +95,7 @@ function MermaidDiagram({ source, layout }: { source: string; layout: MermaidLay
                 markerWidth="10"
                 markerHeight="10"
                 markerUnits="userSpaceOnUse"
-                orient="auto"
+                orient="auto-start-reverse"
               >
                 <circle class="hwc-mermaid-endpoint" cx="5" cy="5" r="3.5" />
               </marker>
@@ -105,7 +107,7 @@ function MermaidDiagram({ source, layout }: { source: string; layout: MermaidLay
                 markerWidth="10"
                 markerHeight="10"
                 markerUnits="userSpaceOnUse"
-                orient="auto"
+                orient="auto-start-reverse"
               >
                 <path class="hwc-mermaid-endpoint-line" d="M 2 2 L 8 8 M 8 2 L 2 8" />
               </marker>
