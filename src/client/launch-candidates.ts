@@ -48,6 +48,24 @@ export function useModelCandidates(
   );
 }
 
+// 複数のプロバイダーの候補をまとめて読む。取り込みの確認で、候補に無いモデルを
+// 知らせるために使う。読めなくても取り込みは止めない。
+export function useModelCandidatesFor(
+  paneId: string | null,
+  agents: readonly ChatAgentKind[],
+): Candidates<Partial<Record<ChatAgentKind, AgentModel[] | null>> | undefined> {
+  const unique = [...new Set(agents)].sort();
+  return useCandidates(unique.length === 0 ? null : [paneId, ...unique], async (signal) => {
+    const entries = await Promise.all(
+      unique.map(async (agent) => {
+        const read = await readAgentModels(paneId, agent, signal);
+        return [agent, Array.isArray(read) ? read : null] as const;
+      }),
+    );
+    return Object.fromEntries(entries) as Partial<Record<ChatAgentKind, AgentModel[] | null>>;
+  });
+}
+
 // 開いたときに 1 回読む。取得中と読めなかったときは、どちらも null（全エージェントを使える
 // ものとして扱う）。
 export function useAgentInstalls(): AgentInstalls | null {

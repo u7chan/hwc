@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { type DelegateRole, presetRole, presetRoles } from "../shared/delegate-roles";
+import {
+  type DelegateRole,
+  MAX_ROLE_PROMPT_LENGTH,
+  presetRole,
+  presetRoles,
+} from "../shared/delegate-roles";
 import { createTestApp } from "./app.test-helpers";
 import { createDelegateRolesStore } from "./delegate-roles";
 
@@ -60,6 +65,22 @@ test("PUT /api/delegate-roles refuses a list without a preset role, since preset
   const response = await app.request(
     "/api/delegate-roles",
     putJson({ roles: [presetRole("実装"), RESEARCH] }),
+  );
+
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({ error: "invalid_request" });
+  expect(delegateRoles.get()).toEqual(presetRoles());
+});
+
+test("PUT /api/delegate-roles refuses an oversized prompt and keeps the old list", async () => {
+  const delegateRoles = createFakeRoles();
+  const { app } = createTestApp({ delegateRoles });
+
+  const response = await app.request(
+    "/api/delegate-roles",
+    putJson({
+      roles: [...presetRoles(), { ...RESEARCH, prompt: "x".repeat(MAX_ROLE_PROMPT_LENGTH + 1) }],
+    }),
   );
 
   expect(response.status).toBe(400);

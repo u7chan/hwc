@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { type DelegateRole, presetRole, presetRoles } from "../shared/delegate-roles";
 import {
   defaultEffortName,
+  diffRoles,
   isDuplicateRoleName,
   isEffortSettled,
   isSameRole,
@@ -9,6 +10,7 @@ import {
   replaceRole,
   roleEffort,
   roleNameError,
+  rolesWithoutCandidateModels,
   roleSummary,
   withProvider,
   providerChoiceLabel,
@@ -142,4 +144,57 @@ test("only a preset role marks the provider it starts out with", () => {
 
 test("a provider that is not installed says so instead", () => {
   expect(providerChoiceLabel("claude", "レビュー", false)).toBe("Claude（未導入）");
+});
+
+describe("取り込みの差分", () => {
+  const current = [
+    presetRole("実装"),
+    presetRole("レビュー"),
+    { ...presetRole("実装"), name: "調査" },
+  ];
+  const updated = { ...presetRole("レビュー"), prompt: "指摘だけを返してください。" };
+  const added = { ...presetRole("実装"), name: "設計" };
+
+  test("追加・上書き・削除を名前で分ける", () => {
+    const next = [presetRole("実装"), updated, added];
+    const diff = diffRoles(current, next);
+    expect(diff.added.map((role) => role.name)).toEqual(["設計"]);
+    expect(diff.updated.map((change) => change.after.name)).toEqual(["レビュー"]);
+    expect(diff.removed.map((role) => role.name)).toEqual(["調査"]);
+    expect(diff.reordered).toBe(false);
+  });
+
+  test("同じ中身のロールは、差分に含めない", () => {
+    expect(diffRoles(current, current)).toEqual({
+      added: [],
+      updated: [],
+      removed: [],
+      reordered: false,
+    });
+  });
+
+  test("並び順だけが違うときは reordered を立てる", () => {
+    const design = { ...presetRole("実装"), name: "設計" };
+    const research = { ...presetRole("実装"), name: "調査" };
+    const before = [presetRole("実装"), presetRole("レビュー"), design, research];
+    const after = [presetRole("実装"), presetRole("レビュー"), research, design];
+    expect(diffRoles(before, after)).toEqual({
+      added: [],
+      updated: [],
+      removed: [],
+      reordered: true,
+    });
+  });
+});
+
+describe("取り込み先のモデル候補", () => {
+  test("候補に無いモデルだけを返す", () => {
+    expect(rolesWithoutCandidateModels([REVIEW], { claude: [OPUS] })).toEqual([]);
+    expect(rolesWithoutCandidateModels([REVIEW], { claude: [SONNET] })).toEqual([REVIEW]);
+  });
+
+  test("候補を読めていないプロバイダーは、判定しない", () => {
+    expect(rolesWithoutCandidateModels([REVIEW], { claude: null })).toEqual([]);
+    expect(rolesWithoutCandidateModels([REVIEW], {})).toEqual([]);
+  });
 });
