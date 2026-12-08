@@ -4,9 +4,10 @@ import { type DelegateRole, isPresetRole, MAX_ROLES } from "../../shared/delegat
 import type { LaunchDefaults } from "../../shared/launch-defaults";
 import type { McpSettings } from "../../shared/mcp";
 import { newRole, replaceRole, roleSummary } from "../delegate-roles";
-import { AgentGlyphIcon, ChevronRightIcon, PlusIcon } from "../icons";
+import { AgentGlyphIcon, PlusIcon } from "../icons";
 import { useAgentInstalls } from "../launch-candidates";
 import { fetchDelegateRoles, readLaunchDefaults, saveDelegateRoles } from "../requests/settings";
+import { OrderList } from "./OrderList";
 import { RoleForm } from "./RoleForm";
 import { RoleExport, RoleImport } from "./RoleTransfer";
 
@@ -104,6 +105,21 @@ export function RoleSettings(props: {
     props.onSaved();
   };
 
+  const reorder = async (roles: DelegateRole[]) => {
+    setMessage(null);
+    setNotice(null);
+    setBusy(true);
+    const result = await saveDelegateRoles(roles);
+    setBusy(false);
+    if (!result.ok) {
+      setMessage("保存できませんでした。");
+      return false;
+    }
+    setView((current) => (current === null ? null : { ...current, roles: result.roles }));
+    props.onSaved();
+    return true;
+  };
+
   if (view === null) {
     return (
       <section>
@@ -176,16 +192,17 @@ export function RoleSettings(props: {
 
   return (
     <section>
-      <div class="hwc-setting-group">
-        {roles.map((role) => {
+      <OrderList
+        items={roles}
+        keyOf={(role) => role.name}
+        labelOf={(role) => role.name}
+        busy={busy}
+        onOpen={(role) => open({ kind: "edit", name: role.name })}
+        onReorder={reorder}
+        renderRow={(role) => {
           const summary = roleSummary(role, defaults, props.labels);
           return (
-            <button
-              key={role.name}
-              type="button"
-              class="hwc-template-row"
-              onClick={() => open({ kind: "edit", name: role.name })}
-            >
+            <>
               <span class="hwc-role-icon" data-agent={role.provider}>
                 <AgentGlyphIcon agent={role.provider} size={20} />
               </span>
@@ -204,16 +221,15 @@ export function RoleSettings(props: {
                   ) : null}
                 </span>
               </span>
-              <ChevronRightIcon size={16} />
-            </button>
+            </>
           );
-        })}
-      </div>
+        }}
+      />
       <div class="hwc-setting-actions">
         <button
           type="button"
           class="hwc-setting-button"
-          disabled={roles.length >= MAX_ROLES}
+          disabled={busy || roles.length >= MAX_ROLES}
           onClick={() => open({ kind: "new" })}
         >
           <PlusIcon size={16} />
@@ -256,9 +272,10 @@ export function RoleSettings(props: {
           でロールの名前を渡すと、その設定で起動します。名前を省いたときと、無い名前のときは、呼び出し元と同じエージェントをエージェント画面の既定で起動します。
         </p>
       )}
-      {roles.length >= MAX_ROLES ? (
-        <p class="hwc-section-note">ロールは {MAX_ROLES} 件までです。</p>
-      ) : null}
+      <p class="hwc-section-note">
+        長押しまたはドラッグで並び替えられます。
+        {roles.length >= MAX_ROLES ? ` ロールは ${MAX_ROLES} 件までです。` : ""}
+      </p>
     </section>
   );
 }

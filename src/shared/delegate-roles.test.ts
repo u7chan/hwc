@@ -71,9 +71,9 @@ describe("初期のロール", () => {
 });
 
 describe("画面からの保存", () => {
-  test("初期のロールを先頭にして、追加したロールは受け取った順に並べる", () => {
+  test("初期のロールも含めて、受け取った順に並べる", () => {
     const parsed = parseRoles([RESEARCH, REVIEW_OPUS, presetRole("実装")]);
-    expect(parsed?.map((role) => role.name)).toEqual(["実装", "レビュー", "調査"]);
+    expect(parsed?.map((role) => role.name)).toEqual(["調査", "レビュー", "実装"]);
   });
 
   test("初期のロールが欠けた一覧は、削除として断る", () => {
@@ -129,9 +129,20 @@ describe("保存済みファイルの読み込み", () => {
     expect(parseStoredRoles({ roles: [] })).toEqual(presetRoles());
   });
 
-  test("欠けた初期のロールは初期値で補い、読めない行だけを捨てる", () => {
-    const stored = parseStoredRoles([REVIEW_OPUS, { name: "" }, RESEARCH]);
-    expect(stored).toEqual([presetRole("実装"), REVIEW_OPUS, RESEARCH]);
+  test("保存した並び順のまま読む", () => {
+    const roles = [RESEARCH, REVIEW_OPUS, presetRole("実装")];
+    expect(parseStoredRoles(roles)).toEqual(roles);
+  });
+
+  test("欠けた初期のロールは初期値で先頭に補い、読めない行だけを捨てる", () => {
+    const stored = parseStoredRoles([RESEARCH, { name: "" }, REVIEW_OPUS]);
+    expect(stored).toEqual([presetRole("実装"), RESEARCH, REVIEW_OPUS]);
+  });
+
+  test("上限を超えた分は、後ろにある初期のロールを残して捨てる", () => {
+    const extra = Array.from({ length: MAX_ROLES }, (_, i) => ({ ...RESEARCH, name: `r${i}` }));
+    const stored = parseStoredRoles([...extra, ...presetRoles()]);
+    expect(stored).toEqual([...extra.slice(0, MAX_ROLES - 2), ...presetRoles()]);
   });
 });
 
