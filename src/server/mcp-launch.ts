@@ -1,4 +1,10 @@
-import { supportsDelegation, type AgentModel, type DelegationAgent } from "../shared/agents";
+import {
+  AGENT_LABELS,
+  type AgentModel,
+  type DelegationAgent,
+  MCP_CALLER_AGENTS,
+  supportsMcpCaller,
+} from "../shared/agents";
 import type { AgentModelsClient } from "./agent-models";
 import {
   type ClaudeSettingsProvider,
@@ -75,6 +81,8 @@ const fail = (code: LaunchCode, message: string, target?: string): LaunchOutcome
   ...(target === undefined ? {} : { target }),
 });
 
+const MCP_CALLER_LABELS = MCP_CALLER_AGENTS.map((agent) => AGENT_LABELS[agent]).join(" / ");
+
 type LaunchInput = { name: string | null; role: string | null };
 
 // 空の文字列は省いたものとして扱う。
@@ -118,10 +126,10 @@ export function createLaunchAgent(deps: LaunchDeps) {
       return fail("caller_unknown", "呼び出し元のペインを特定できなかったので、起動していません。");
     }
     const callerAgent = from.pane.agent;
-    if (callerAgent !== "agy" && !supportsDelegation(callerAgent)) {
+    if (!supportsMcpCaller(callerAgent)) {
       return fail(
         "unsupported_agent",
-        "このエージェントからは起動できません（対応: Claude / Pi / Antigravity）。",
+        `このエージェントからは起動できません（対応: ${MCP_CALLER_LABELS}）。`,
       );
     }
 

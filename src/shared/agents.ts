@@ -84,6 +84,16 @@ export function supportsDelegation(agent: unknown): agent is DelegationAgent {
   return agent === "claude" || agent === "pi";
 }
 
+// hwc の MCP から委譲を呼び出せるエージェント。ロールの提供元や launch_agent の子になれる
+// エージェント（DELEGATION_AGENTS）とは別で、agy は呼び出し元にだけなれる（docs/adr/mcp-server.md）。
+export const MCP_CALLER_AGENTS = ["claude", "agy", "pi"] as const;
+
+export type McpCallerAgent = (typeof MCP_CALLER_AGENTS)[number];
+
+export function supportsMcpCaller(agent: unknown): agent is McpCallerAgent {
+  return typeof agent === "string" && (MCP_CALLER_AGENTS as readonly string[]).includes(agent);
+}
+
 export function isAgentModel(value: unknown): value is AgentModel {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const { provider, id } = value as Partial<AgentModel>;

@@ -392,7 +392,11 @@ test.each([null, "codex", "opencode"] as const)(
 
     const outcome = await launchAgent("w1:p1", {});
 
-    expect(outcome).toMatchObject({ launched: false, code: "unsupported_agent" });
+    expect(outcome).toMatchObject({
+      launched: false,
+      code: "unsupported_agent",
+      message: "このエージェントからは起動できません（対応: Claude / Antigravity / Pi）。",
+    });
     expect(panes.createTab).not.toHaveBeenCalled();
   },
 );
