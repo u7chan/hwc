@@ -274,6 +274,10 @@ export function PaneComposer(props: PaneComposerProps) {
             // 2 行ぶんの高さを初期値にすると、1 行のとき文字の下だけ空いて上に寄る。
             // 高さは fit() が入力量に合わせて伸ばす。
             rows={1}
+            // 小文字の綴りにしない。Preact がプロパティへ代入し、boolean の autocorrect は
+            // "off" でも有効になる。
+            autoCapitalize={view.shell ? "none" : undefined}
+            autoCorrect={view.shell ? "off" : undefined}
             disabled={composer.edit?.sending === true}
             value={composer.inputText}
             // ツリーの行を掴むと入力欄からフォーカスが外れる。落としたときに使う
