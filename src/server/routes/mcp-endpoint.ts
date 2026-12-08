@@ -54,6 +54,7 @@ export function createMcpEndpointHandlers(ctx: AppContext) {
         delegateReply,
         launchAgent,
         listRoles,
+        calls: ctx.mcpCalls,
       });
       return response === null ? c.body(null, 202) : c.json(response);
     },

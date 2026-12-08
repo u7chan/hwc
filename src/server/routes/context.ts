@@ -1,4 +1,5 @@
 import { homedir } from "node:os";
+import { join } from "node:path";
 import type { Context, Env } from "hono";
 import { getCookie } from "hono/cookie";
 import type { SessionChatClient } from "../chat/contract";
@@ -33,6 +34,7 @@ import { createUsageService, type UsageService } from "../usage/service";
 import { DEFAULT_USAGE_PROVIDERS } from "../../shared/usage-providers";
 import { createUsageProvidersStore, type UsageProvidersStore } from "../usage-providers";
 import { createMcpSettingsStore, type McpSettingsStore } from "../mcp-settings";
+import { createMcpCallLog, type McpCallLog } from "../mcp-calls";
 import { defaultPreviewRoots } from "../message-files";
 import { type AgentInstallReader, createAgentInstallReader } from "../agent-installs";
 import type { AgentModelsClient } from "../agent-models";
@@ -127,6 +129,8 @@ export type CreateAppOptions = {
   systemPrompt?: SystemPromptProvider;
   usageProviders?: UsageProvidersStore;
   mcpSettings?: McpSettingsStore;
+  // MCP の呼び出しの記録。呼び出しは hwc しか目撃できず、CLI の履歴からは作れない。
+  mcpCalls?: McpCallLog;
   // 利用枠の取得。省略すると、取得元を持たない（何も取らない）。
   usage?: UsageService;
   // アクティブ一覧の並び。全端末で共有するので BFF が状態ディレクトリに持つ。
@@ -180,6 +184,7 @@ export function createAppContext(options: CreateAppOptions) {
     systemPrompt = async () => null,
     usageProviders = createUsageProvidersStore({ read: () => null, write: () => {} }),
     mcpSettings = createMcpSettingsStore({ read: () => null, write: () => {} }),
+    mcpCalls = createMcpCallLog(join(stateRoot, "mcp", "calls.jsonl")),
     usage = createUsageService({
       readers: {},
       enabled: () => DEFAULT_USAGE_PROVIDERS,
@@ -302,6 +307,7 @@ export function createAppContext(options: CreateAppOptions) {
     systemPrompt,
     usageProviders,
     mcpSettings,
+    mcpCalls,
     usage,
     activeOrder,
     homeDirectory,
