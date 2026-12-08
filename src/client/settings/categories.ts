@@ -105,31 +105,44 @@ export function settingsCategoryDisabled(
   return agent !== null && !isAgentInstalled(values.installs, agent);
 }
 
+// オンかオフしかない行は、一覧では記号で出す。「オン」「オフ」は 1 文字違いで見分けにくい。
+export function settingsCategoryToggle(
+  id: SettingsCategoryId,
+  values: SettingsCategoryValues,
+): boolean | null {
+  switch (id) {
+    case "split":
+      return values.split;
+    case "notifications":
+      return values.notifications;
+    case "mcp":
+      return values.mcp?.[HWC_MCP_SERVER] ?? null;
+    default:
+      return null;
+  }
+}
+
 // 一覧の行に出す現在値。読めていない値は null にして、行には何も出さない。
 // 詳細を開かなくても「いまどうなっているか」だけが分かればよく、内容は繰り返さない。
 export function settingsCategoryValue(
   id: SettingsCategoryId,
   values: SettingsCategoryValues,
 ): string | null {
+  const toggle = settingsCategoryToggle(id, values);
+  if (toggle !== null) return toggle ? "オン" : "オフ";
   switch (id) {
     case "display":
       return themeLabel(values.theme);
-    case "split":
-      return values.split === null ? null : values.split ? "オン" : "オフ";
     case "live":
       return liveUpdateLabel(values.liveUpdate);
     case "templates":
       return values.templates === null ? null : `${values.templates} 件`;
-    case "notifications":
-      return values.notifications === null ? null : values.notifications ? "オン" : "オフ";
     case "usage":
       return values.usage === null
         ? null
         : `${USAGE_AGENTS.filter((agent) => values.usage?.[agent]).length} / ${USAGE_AGENTS.length}`;
     case "restart":
       return values.restart === null ? null : values.restart ? "設定済み" : "未設定";
-    case "mcp":
-      return values.mcp === null ? null : values.mcp[HWC_MCP_SERVER] ? "オン" : "オフ";
     case "roles":
       return values.delegateRoles === null ? null : `${values.delegateRoles} 件`;
     case "connection":

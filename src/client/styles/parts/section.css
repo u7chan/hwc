@@ -140,6 +140,16 @@
   white-space: nowrap;
 }
 
+.hwc-settings-nav-toggle {
+  display: flex;
+  flex: none;
+  color: var(--color-secondary);
+}
+
+.hwc-settings-nav-toggle[data-on="true"] {
+  color: var(--color-success);
+}
+
 /* 接続のように、値そのものが状態の行だけ色を付ける。 */
 .hwc-settings-nav-value[data-status="live"] {
   color: var(--color-success);

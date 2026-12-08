@@ -369,6 +369,14 @@ export function CheckIcon({ size = 16 }: IconProps) {
   );
 }
 
+export function MinusIcon({ size = 16 }: IconProps) {
+  return (
+    <Svg size={size}>
+      <path d="M6 12h12" />
+    </Svg>
+  );
+}
+
 // コピーの結果を記号で返す。入れ替わりが分かるように重ねておく。
 export function CopyGlyph({ copied, size = 16 }: IconProps & { copied: boolean }) {
   return (
