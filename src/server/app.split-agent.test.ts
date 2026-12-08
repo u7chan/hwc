@@ -469,6 +469,33 @@ test("POST /api/panes/:id/agent starts in the existing shell pane without splitt
   expect(store.refreshCount()).toBe(0);
 });
 
+test("POST /api/panes/:id/agent gives the started agent the prepared system prompt file", async () => {
+  const seen: unknown[] = [];
+  const { app } = createTestApp({
+    panes: {
+      createTab: async () => {
+        throw new Error("Must not create tab");
+      },
+      startAgent: async (options) => {
+        seen.push(options);
+      },
+    },
+    systemPrompt: async () => "/state/system-prompts/abc.md",
+  });
+
+  const response = await postAgent(app, "w1:p1", { agent: "claude" });
+
+  expect(response.status).toBe(200);
+  expect(seen).toEqual([
+    {
+      paneId: "w1:p1",
+      kind: "claude",
+      name: expect.stringMatching(/^hwc-w1-p1-[0-9a-z]{4}$/),
+      waitForShell: false,
+      args: ["--append-system-prompt-file", "/state/system-prompts/abc.md"],
+    },
+  ]);
+});
 test("POST /api/panes/:id/agent can wait for a freshly split shell", async () => {
   const seen: unknown[] = [];
   const { app } = createTestApp({
