@@ -156,8 +156,8 @@ describe("the model and effort picked by the user", () => {
 describe("grouping agents by delegation support", () => {
   test("splits delegatable agents from the rest while keeping their order", () => {
     expect(groupAgents()).toEqual({
-      delegatable: ["claude", "pi"],
-      others: ["codex", "agy", "opencode"],
+      delegatable: ["claude", "agy", "pi"],
+      others: ["codex", "opencode"],
     });
   });
 });

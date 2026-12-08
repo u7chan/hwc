@@ -5,11 +5,13 @@ import {
   DELEGATION_AGENTS,
   isAgentKind,
   isClaudeAlias,
+  MCP_CALLER_AGENTS,
   modelLabel,
   reportsSessionOnStart,
   supportsAgentSkills,
   supportsChat,
   supportsDelegation,
+  supportsMcpCaller,
   supportsModelSelection,
 } from "./agents";
 
@@ -91,7 +93,7 @@ test("Antigravity のモデルは provider を落として id だけで表示す
   expect(modelLabel("agy", { provider: "agy", id: "gemini-4-neon" })).toBe("gemini-4-neon");
 });
 
-test("委譲に対応しているのは Claude と Pi だけ", () => {
+test("委譲ロールの提供元や子になれるのは Claude と Pi だけ", () => {
   expect(DELEGATION_AGENTS).toEqual(["claude", "pi"]);
   expect(supportsDelegation("claude")).toBe(true);
   expect(supportsDelegation("pi")).toBe(true);
@@ -99,4 +101,14 @@ test("委譲に対応しているのは Claude と Pi だけ", () => {
   expect(supportsDelegation("agy")).toBe(false);
   expect(supportsDelegation("opencode")).toBe(false);
   expect(supportsDelegation("vim")).toBe(false);
+});
+
+test("MCP の委譲元になれるのは Claude・Antigravity・Pi", () => {
+  expect(MCP_CALLER_AGENTS).toEqual(["claude", "agy", "pi"]);
+  expect(supportsMcpCaller("claude")).toBe(true);
+  expect(supportsMcpCaller("agy")).toBe(true);
+  expect(supportsMcpCaller("pi")).toBe(true);
+  expect(supportsMcpCaller("codex")).toBe(false);
+  expect(supportsMcpCaller("opencode")).toBe(false);
+  expect(supportsMcpCaller(null)).toBe(false);
 });

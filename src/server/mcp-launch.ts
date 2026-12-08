@@ -1,4 +1,4 @@
-import { supportsDelegation, type AgentModel, type DelegationAgent } from "../shared/agents";
+import { type AgentModel, type DelegationAgent, supportsMcpCaller } from "../shared/agents";
 import type { AgentModelsClient } from "./agent-models";
 import {
   type ClaudeSettingsProvider,
@@ -118,7 +118,7 @@ export function createLaunchAgent(deps: LaunchDeps) {
       return fail("caller_unknown", "呼び出し元のペインを特定できなかったので、起動していません。");
     }
     const callerAgent = from.pane.agent;
-    if (callerAgent !== "agy" && !supportsDelegation(callerAgent)) {
+    if (!supportsMcpCaller(callerAgent)) {
       return fail(
         "unsupported_agent",
         "このエージェントからは起動できません（対応: Claude / Pi / Antigravity）。",

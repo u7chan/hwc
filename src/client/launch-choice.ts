@@ -4,7 +4,7 @@ import {
   type AgentKind,
   type AgentModel,
   modelKey,
-  supportsDelegation,
+  supportsMcpCaller,
 } from "../shared/agents";
 import type { LaunchDefault } from "../shared/launch-defaults";
 import type { AgentModelsRead } from "./requests/settings";
@@ -22,7 +22,8 @@ export function isAgentInstalled(installs: AgentInstalls | null, agent: AgentKin
   return installs?.[agent] !== false;
 }
 
-// 作成ダイアログの 2 群。AGENT_KINDS の並びを保ったまま、委譲できるエージェントを先頭へまとめる。
+// 作成ダイアログの 2 群。AGENT_KINDS の並びを保ったまま、MCP の委譲元になれるエージェントを
+// 先頭へまとめる。
 export function groupAgents(kinds: readonly AgentKind[] = AGENT_KINDS): {
   delegatable: AgentKind[];
   others: AgentKind[];
@@ -30,7 +31,7 @@ export function groupAgents(kinds: readonly AgentKind[] = AGENT_KINDS): {
   const delegatable: AgentKind[] = [];
   const others: AgentKind[] = [];
   for (const kind of kinds) {
-    if (supportsDelegation(kind)) delegatable.push(kind);
+    if (supportsMcpCaller(kind)) delegatable.push(kind);
     else others.push(kind);
   }
   return { delegatable, others };
