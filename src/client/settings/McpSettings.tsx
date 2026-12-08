@@ -1,13 +1,15 @@
 import { useEffect, useState } from "preact/hooks";
 import {
   MCP_SERVERS,
+  type McpCallEntry,
   type McpServer,
   type McpSettings as McpSettingsView,
   type McpToolInfo,
   type McpTools,
 } from "../../shared/mcp";
 import { ChevronRightIcon } from "../icons";
-import { readMcpTools, saveMcpSetting } from "../requests/settings";
+import { callDetail, callHead, callResultLabel, callTimeLabel, callTitle } from "../mcp-calls";
+import { readMcpCalls, readMcpTools, saveMcpSetting } from "../requests/settings";
 import { DescribedRow } from "./DescribedRow";
 
 // 提供元の注記は hwc にだけ付ける。ほかの MCP を足すときは、必要なものだけが持つ。
@@ -152,6 +154,7 @@ export function McpSettings(props: { settings: McpSettingsView | null; live: boo
           onToggle={() => void toggle(server)}
         />
       ))}
+      <McpCallHistory />
       {settings === null ? (
         <p class="hwc-section-note" role="alert">
           設定を読み込めていません。
@@ -166,5 +169,112 @@ export function McpSettings(props: { settings: McpSettingsView | null; live: boo
         </p>
       ) : null}
     </>
+  );
+}
+
+type CallsRead =
+  | { status: "loading" }
+  | { status: "failed" }
+  | { status: "ready"; calls: McpCallEntry[] };
+
+function callsSummary(read: CallsRead): string {
+  if (read.status === "failed") return "読み込めません";
+  if (read.status === "loading") return "読み込み中";
+  return read.calls.length === 0 ? "記録なし" : `${read.calls.length} 件`;
+}
+
+function CallRow(props: { entry: McpCallEntry; now: number }) {
+  const { entry } = props;
+  const detail = callDetail(entry);
+  const head = callHead(entry);
+  return (
+    <li class="hwc-mcp-call">
+      <div class="hwc-mcp-call-head">
+        <span class="hwc-mcp-call-time">{callTimeLabel(entry.at, props.now)}</span>
+        <span class="hwc-mcp-call-tool">{callTitle(entry)}</span>
+        <span class="hwc-mcp-call-result" data-ok={entry.ok}>
+          {callResultLabel(entry)}
+        </span>
+      </div>
+      <div class="hwc-mcp-call-meta">
+        <span class="hwc-mcp-call-caller">{entry.pane ?? "呼び出し元不明"}</span>
+        {detail === null ? null : <span>{detail}</span>}
+      </div>
+      {head === null ? null : <p class="hwc-mcp-call-text">{head}</p>}
+    </li>
+  );
+}
+
+// 呼び出しの記録は hwc だけが持つ（docs/adr/mcp-server.md）。読み取り専用で、開いたときと
+// 更新を押したときに読む。状態ではないので SSE には載せない。
+function McpCallHistory() {
+  const [read, setRead] = useState<CallsRead>({ status: "loading" });
+  const [open, setOpen] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void readMcpCalls(controller.signal).then((calls) => {
+      if (controller.signal.aborted) return;
+      setRead(calls === null ? { status: "failed" } : { status: "ready", calls });
+    });
+    return () => controller.abort();
+  }, [reloadKey]);
+
+  const calls = read.status === "ready" ? read.calls : null;
+  const now = Date.now();
+
+  return (
+    <section>
+      <div class="hwc-setting-group">
+        <div class="hwc-setting-row hwc-mcp-row">
+          <button
+            type="button"
+            class="hwc-mcp-head"
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+          >
+            <span class="hwc-skill-chevron" data-open={open}>
+              <ChevronRightIcon size={16} />
+            </span>
+            <span class="hwc-mcp-text">
+              <span class="hwc-setting-label">呼び出し履歴</span>
+              <span class="hwc-mcp-count">{callsSummary(read)}</span>
+            </span>
+          </button>
+        </div>
+        {open ? (
+          <div class="hwc-skill-group hwc-mcp-calls">
+            {calls === null ? (
+              <p class="hwc-section-note hwc-mcp-call-empty">
+                {read.status === "failed" ? "呼び出し履歴を読み込めませんでした。" : "読み込み中"}
+              </p>
+            ) : calls.length === 0 ? (
+              <p class="hwc-section-note hwc-mcp-call-empty">まだ呼び出しはありません。</p>
+            ) : (
+              <ul class="hwc-mcp-call-rows">
+                {calls.map((entry, index) => (
+                  <CallRow key={`${entry.at}:${index}`} entry={entry} now={now} />
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : null}
+      </div>
+      {open ? (
+        <div class="hwc-setting-actions">
+          <button
+            type="button"
+            class="hwc-setting-button"
+            onClick={() => {
+              setRead({ status: "loading" });
+              setReloadKey((key) => key + 1);
+            }}
+          >
+            更新
+          </button>
+        </div>
+      ) : null}
+    </section>
   );
 }

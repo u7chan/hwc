@@ -20,7 +20,7 @@ import {
   type NotificationView,
   parseNotificationView,
 } from "../../shared/notifications";
-import type { McpServer, McpTools } from "../../shared/mcp";
+import type { McpCallEntry, McpServer, McpTools } from "../../shared/mcp";
 import { parseRestartSettings, type RestartSettings } from "../../shared/restart";
 import { parseTemplates, type Template } from "../../shared/templates";
 import type { UsageRefreshMode } from "../../shared/usage";
@@ -341,6 +341,21 @@ export async function readMcpTools(signal: AbortSignal): Promise<McpTools | null
     );
     if (!response.ok) return null;
     return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+// 呼び出しの記録も、開いたときに読む（docs/adr/mcp-server.md）。
+export async function readMcpCalls(signal: AbortSignal): Promise<McpCallEntry[] | null> {
+  try {
+    const response = await client.api.mcp.calls.$get(
+      {},
+      { init: { signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) } },
+    );
+    if (!response.ok) return null;
+    const body = (await response.json()) as { calls?: unknown };
+    return Array.isArray(body.calls) ? (body.calls as McpCallEntry[]) : null;
   } catch {
     return null;
   }
