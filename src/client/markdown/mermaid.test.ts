@@ -8,7 +8,7 @@ import {
   parseMermaid,
   type MermaidFlowchart,
 } from "./mermaid";
-import { layoutFlowchart, type MermaidLayout } from "./mermaid-layout";
+import { layoutFlowchart, MERMAID_EDGE_LINE_HEIGHT, type MermaidLayout } from "./mermaid-layout";
 
 function chart(source: string): MermaidFlowchart {
   const parsed = parseMermaid(source);
@@ -103,6 +103,45 @@ test("鎖・& のノード列・後から定義した形状を扱う", () => {
   );
   assert.equal(parsed.nodes.find((entry) => entry.id === "A")?.label, "開始");
   assert.equal(parsed.nodes.find((entry) => entry.id === "D")?.label, "D");
+});
+
+test("開リンクの鎖をラベル付き辺にしない", () => {
+  const parsed = chart(`flowchart LR
+  A --- B --- C
+  D === E === F
+  G -.- H -.- I`);
+  assert.deepEqual(
+    parsed.edges.map((edge) => [edge.from, edge.to, edge.style, edge.label]),
+    [
+      ["A", "B", "solid", null],
+      ["B", "C", "solid", null],
+      ["D", "E", "thick", null],
+      ["E", "F", "thick", null],
+      ["G", "H", "dotted", null],
+      ["H", "I", "dotted", null],
+    ],
+  );
+});
+
+test("閉じ記号の直後にノードが続くラベルも読む", () => {
+  const parsed = chart(`flowchart LR
+  A-- text -->B
+  C-. dotted .->D
+  E== thick ==>F`);
+  assert.deepEqual(
+    parsed.edges.map((edge) => [edge.from, edge.to, edge.style, edge.label]),
+    [
+      ["A", "B", "solid", "text"],
+      ["C", "D", "dotted", "dotted"],
+      ["E", "F", "thick", "thick"],
+    ],
+  );
+});
+
+test("& の掛け算で上限を超える辺は too-large になる", () => {
+  const left = Array.from({ length: 16 }, (_, index) => `L${index}`).join(" & ");
+  const right = Array.from({ length: 16 }, (_, index) => `R${index}`).join(" & ");
+  assert.equal(parseMermaid(`flowchart TD\n ${left} --> ${right}`).kind, "too-large");
 });
 
 test("線種・両端の印・3 種類のラベル記法を読む", () => {
@@ -278,4 +317,15 @@ test("長いラベルは折り返し、ノードの高さに反映される", ()
   const a = node(value, "A");
   assert.ok(a.lines.length > 1);
   assert.ok(a.height > 36);
+});
+
+test("縦向きの自己ループのラベルはノードの上に置く", () => {
+  const value = layout("flowchart TD\n A --> B\n A --> C\n C -->|retry| C");
+  const loop = value.edges.find((edge) => edge.from === "C" && edge.to === "C");
+  const b = node(value, "B");
+  const c = node(value, "C");
+  assert.ok(loop, "自己ループが見つからない");
+  assert.ok(loop.labelY < c.y);
+  assert.ok(loop.labelX >= c.x && loop.labelX <= c.x + c.width);
+  assert.ok(loop.labelY + (loop.labelLines.length * MERMAID_EDGE_LINE_HEIGHT) / 2 <= b.y);
 });

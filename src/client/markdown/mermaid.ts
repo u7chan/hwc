@@ -161,10 +161,14 @@ export function parseMermaid(source: string): MermaidParseResult {
     for (const group of parsed.groups) {
       for (const ref of group) addNode(ref);
     }
+    if (order.length > MERMAID_MAX_NODES) return { kind: "too-large" };
     for (let index = 0; index < parsed.links.length; index += 1) {
       const link = parsed.links[index];
       const fromGroup = parsed.groups[index];
       const toGroup = parsed.groups[index + 1];
+      if (edges.length + fromGroup.length * toGroup.length > MERMAID_MAX_EDGES) {
+        return { kind: "too-large" };
+      }
       for (const from of fromGroup) {
         for (const to of toGroup) {
           edges.push({
@@ -360,13 +364,26 @@ function readLink(input: string, start: number): ParsedLink | null {
   }
 
   let style: MermaidLineStyle;
+  // 開始側が開リンク（--- / === / -.-）のときは、後ろの同じ記号を閉じラベルと誤認しない。
+  // 鎖 A --- B --- C を A -> C のラベル付き辺にしないための区別。
+  let labelStart = false;
   if (input.startsWith("-.", at)) {
     style = "dotted";
     at += 2;
-    while (input[at] === "-") at += 1;
+    let extra = 0;
+    while (input[at] === "-") {
+      extra += 1;
+      at += 1;
+    }
+    labelStart = extra === 0;
   } else if (input.startsWith("==", at)) {
     style = "thick";
-    while (input[at] === "=") at += 1;
+    let equals = 0;
+    while (input[at] === "=") {
+      equals += 1;
+      at += 1;
+    }
+    labelStart = equals === 2;
   } else if (input[at] === "-") {
     style = "solid";
     let dashes = 0;
@@ -375,6 +392,7 @@ function readLink(input: string, start: number): ParsedLink | null {
       at += 1;
     }
     if (dashes < 2) return null;
+    labelStart = dashes === 2;
   } else {
     return null;
   }
@@ -392,13 +410,16 @@ function readLink(input: string, start: number): ParsedLink | null {
   }
 
   let label: string | null = null;
-  if (endEndpoint === "none" && isSpace(input[at])) {
-    const block = readBlockLabel(input, at + 1, style);
-    if (block !== null) {
-      const text = normalizeLabel(block.label);
-      label = text === "" ? null : text;
-      endEndpoint = block.end;
-      at = block.next;
+  if (endEndpoint === "none" && startEndpoint === "none" && labelStart) {
+    const pipeAt = skipSpaces(input, at);
+    if (input[pipeAt] !== "|") {
+      const block = readBlockLabel(input, at, style);
+      if (block !== null) {
+        const text = normalizeLabel(block.label);
+        label = text === "" ? null : text;
+        endEndpoint = block.end;
+        at = block.next;
+      }
     }
   }
 
@@ -421,10 +442,10 @@ function readBlockLabel(
 ): { label: string; end: MermaidEndpoint; next: number } | null {
   const pattern =
     style === "dotted"
-      ? /\.-+(?:>|o|x)?(?=\s|$)/g
+      ? /\.-+(?:>|o|x)?/g
       : style === "thick"
-        ? /={2,}(?:>|o|x)?(?=\s|$)/g
-        : /-{2,}(?:>|o|x)?(?=\s|$)/g;
+        ? /={2,}(?:>|o|x)?/g
+        : /-{2,}(?:>|o|x)?/g;
   pattern.lastIndex = start;
   const close = pattern.exec(input);
   if (close === null) return null;

@@ -563,6 +563,16 @@ function routeEdge(
 
   if (edge.from === edge.to) {
     const points = selfLoop(source, options.loopIndex);
+    if (options.vertical) {
+      const labelHeight = labelLines.length * EDGE_LINE_HEIGHT;
+      return {
+        ...base,
+        points,
+        cubic: true,
+        labelAt: { x: source.x + source.width / 2, y: source.y - 12 - labelHeight / 2 },
+        labelAnchor: "middle",
+      };
+    }
     return {
       ...base,
       points,

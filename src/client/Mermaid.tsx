@@ -56,7 +56,7 @@ function MermaidDiagram({ source, layout }: { source: string; layout: MermaidLay
     cross: `hwc-mermaid-cross-${uid}`,
   };
   return (
-    <div class="hwc-md-figure hwc-md-mermaid-figure">
+    <div class="hwc-md-figure hwc-md-mermaid-figure" data-md-source={source}>
       <div class="hwc-md-figure-head">
         <span class="hwc-md-lang">mermaid</span>
         <span class="hwc-md-mermaid-kind">フローチャート</span>
@@ -74,7 +74,7 @@ function MermaidDiagram({ source, layout }: { source: string; layout: MermaidLay
           >
             <defs>
               {/* 始点と終点で同じ定義を使う。auto-start-reverse で始点だけ向きを反転し、
-                  refX=10 で印をノードの外側へ置く。 */}
+                  refX を外側の端に置いて、印がノードの内側に隠れないようにする。 */}
               <marker
                 id={markers.arrow}
                 viewBox="0 0 10 10"
