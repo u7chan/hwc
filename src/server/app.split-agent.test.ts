@@ -98,7 +98,7 @@ test.each(["claude", "pi"] as const)(
   "POST /api/panes/:id/create-tab gives %s the prepared system prompt file",
   async (kind) => {
     const seen: unknown[] = [];
-    const asked: (string | null)[] = [];
+    const asked: [string | null, boolean][] = [];
     const { app } = createTestApp({
       panes: {
         createTab: async () => ({ paneId: "w1:p2" }),
@@ -106,8 +106,8 @@ test.each(["claude", "pi"] as const)(
           seen.push(options);
         },
       },
-      systemPrompt: async (rolePromptFile) => {
-        asked.push(rolePromptFile);
+      systemPrompt: async (rolePromptFile, mcpInjected) => {
+        asked.push([rolePromptFile, mcpInjected]);
         return "/state/system-prompts/abc.md";
       },
     });
@@ -115,7 +115,7 @@ test.each(["claude", "pi"] as const)(
     const response = await postSplit(app, "w1:p1", { agent: kind });
 
     expect(response.status).toBe(200);
-    expect(asked).toEqual([null]);
+    expect(asked).toEqual([[null, false]]);
     expect(seen).toEqual([
       {
         paneId: "w1:p2",

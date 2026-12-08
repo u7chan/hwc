@@ -1,7 +1,13 @@
 import { expect, mock, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ensureClaudeSettings } from "./claude-settings";
 import { createPane, startAgentInPane } from "./create-pane";
+import { ensureSystemPromptFile } from "./herdr-note";
 import type { AgentStartOptions, CreateTabOptions, RenameOptions } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
+import { ensurePiMcpExtension } from "./pi-mcp";
 
 function createFakePanes() {
   const calls: string[] = [];
@@ -410,6 +416,7 @@ test("a Claude launch passes the hwc-owned settings next to the selected model",
     pluginDir: "/state/hwc/claude-mod",
     mcpConfig: null,
   }));
+  const systemPrompt = mock(async () => null);
 
   await createPane(
     panes,
@@ -418,8 +425,11 @@ test("a Claude launch passes the hwc-owned settings next to the selected model",
     models,
     undefined,
     claudeSettings,
+    undefined,
+    systemPrompt,
   );
 
+  expect(systemPrompt).toHaveBeenCalledWith(null, false);
   expect(panes.startAgent).toHaveBeenCalledWith({
     paneId: "w1:p3",
     kind: "claude",
@@ -459,6 +469,7 @@ test("a Claude launch in an existing shell passes the settings too", async () =>
 test("a Claude launch carries the MCP config before the settings flag, so the variadic value ends there", async () => {
   const { panes } = createFakePanes();
   const mcpConfig = '{"mcpServers":{"hwc":{"type":"http","url":"http://127.0.0.1:30000/mcp"}}}';
+  const systemPrompt = mock(async () => null);
 
   await startAgentInPane(
     panes,
@@ -467,36 +478,17 @@ test("a Claude launch carries the MCP config before the settings flag, so the va
     undefined,
     undefined,
     async () => ({ settings: "/state/claude/settings.json", pluginDir: null, mcpConfig }),
+    undefined,
+    systemPrompt,
   );
 
+  expect(systemPrompt).toHaveBeenCalledWith(null, true);
   expect(panes.startAgent).toHaveBeenCalledWith({
     paneId: "w1:p2",
     kind: "claude",
     name: expect.any(String),
     waitForShell: false,
     args: ["--mcp-config", mcpConfig, "--settings", "/state/claude/settings.json"],
-  });
-});
-
-test("a Claude launch continues without hooks when the settings file cannot be written", async () => {
-  const { panes } = createFakePanes();
-
-  const result = await createPane(
-    panes,
-    "w1:p1",
-    { name: null, agent: "claude" },
-    undefined,
-    undefined,
-    async () => {
-      throw new Error("read-only state directory");
-    },
-  );
-
-  expect(result).toEqual({ ok: true, paneId: "w1:p3" });
-  expect(panes.startAgent).toHaveBeenCalledWith({
-    paneId: "w1:p3",
-    kind: "claude",
-    name: "hwc-w1-p3",
   });
 });
 
@@ -524,6 +516,7 @@ test("a Pi launch passes the MCP extension before model args when enabled", asyn
     startArgs: mock(async () => ["--model", "example/beam", "--thinking", "high"]),
   };
   const piMcp = mock(async () => "/state/pi/mcp-extension.ts");
+  const systemPrompt = mock(async () => null);
 
   await createPane(
     panes,
@@ -533,8 +526,10 @@ test("a Pi launch passes the MCP extension before model args when enabled", asyn
     undefined,
     undefined,
     piMcp,
+    systemPrompt,
   );
 
+  expect(systemPrompt).toHaveBeenCalledWith(null, true);
   expect(panes.startAgent).toHaveBeenCalledWith({
     paneId: "w1:p3",
     kind: "pi",
@@ -563,6 +558,7 @@ test("a Pi launch in an existing shell passes the MCP extension and omits it whe
   });
 
   const disabled = createFakePanes();
+  const systemPrompt = mock(async () => null);
   await startAgentInPane(
     disabled.panes,
     "w1:p2",
@@ -571,7 +567,9 @@ test("a Pi launch in an existing shell passes the MCP extension and omits it whe
     undefined,
     undefined,
     async () => null,
+    systemPrompt,
   );
+  expect(systemPrompt).toHaveBeenCalledWith(null, false);
   expect(disabled.panes.startAgent).toHaveBeenCalledWith({
     paneId: "w1:p2",
     kind: "pi",
@@ -580,28 +578,40 @@ test("a Pi launch in an existing shell passes the MCP extension and omits it whe
   });
 });
 
-test("a Pi launch continues without MCP when the extension file cannot be written", async () => {
-  const { panes } = createFakePanes();
+test.each([
+  ["claude", "--append-system-prompt-file"],
+  ["pi", "--append-system-prompt"],
+] as const)(
+  "%s starts with waiting guidance but no delegation guidance when MCP preparation fails",
+  async (agent, flag) => {
+    const { panes } = createFakePanes();
+    const root = mkdtempSync(join(tmpdir(), "hwc-launch-"));
+    try {
+      writeFileSync(join(root, agent), "not a directory");
+      const mcp = { url: "http://example.com/mcp" };
 
-  const result = await createPane(
-    panes,
-    "w1:p1",
-    { name: null, agent: "pi" },
-    undefined,
-    undefined,
-    undefined,
-    async () => {
-      throw new Error("read-only state directory");
-    },
-  );
+      const result = await createPane(
+        panes,
+        "w1:p1",
+        { name: null, agent },
+        undefined,
+        undefined,
+        () => ensureClaudeSettings(root, mcp),
+        () => ensurePiMcpExtension(root, mcp),
+        (role, mcpInjected) => ensureSystemPromptFile(root, role, mcpInjected),
+      );
 
-  expect(result).toEqual({ ok: true, paneId: "w1:p3" });
-  expect(panes.startAgent).toHaveBeenCalledWith({
-    paneId: "w1:p3",
-    kind: "pi",
-    name: "hwc-w1-p3",
-  });
-});
+      expect(result).toEqual({ ok: true, paneId: "w1:p3" });
+      const args = panes.startAgent.mock.calls[0]?.[0].args ?? [];
+      expect(args).toEqual([flag, expect.any(String)]);
+      const note = readFileSync(args[1], "utf8");
+      expect(note).toContain("Omit `--wait` from `herdr agent prompt`");
+      expect(note).not.toContain("`list_roles`");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
 
 test.each(["claude", "codex", "opencode"] as const)(
   "%s never takes Pi's MCP extension",
@@ -676,7 +686,7 @@ test("passes the prepared system prompt file to Claude and Pi", async () => {
       provider,
     );
 
-    expect(provider).toHaveBeenCalledWith(null);
+    expect(provider).toHaveBeenCalledWith(null, false);
     expect(panes.startAgent).toHaveBeenCalledWith({
       paneId: "w1:p3",
       kind: agent,
@@ -703,7 +713,7 @@ test("hands the role prompt file to the provider and keeps it when preparation f
     provider,
   );
 
-  expect(provider).toHaveBeenCalledWith("/state/role-prompts/review.md");
+  expect(provider).toHaveBeenCalledWith("/state/role-prompts/review.md", false);
   expect(panes.startAgent).toHaveBeenCalledWith({
     paneId: "w1:p3",
     kind: "claude",

@@ -895,6 +895,7 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 7. `isError: true` で `code` を返し、何も作らない場合は次のとおり。`X-Hwc-Pane` が無いか、存在しないペインなら `caller_unknown`。呼び出し元が差し込み未対応のエージェントやシェル（例: `w1:p2` のシェル、`w1:p3` の Codex）なら `unsupported_agent`。`name` か `role` が文字列でない、または `name` が 80 文字を超えるなら `invalid_arguments`。
 8. スイッチをオフにすると、`launch_agent` も 403 になり、タブは増えない。
 9. モデルと effort は引数に無く、ロールか起動既定を使う。Herdr に断られたときや起動に失敗したときの返し方は、ユニットテストで確かめている。
+10. ノートの出し分けは、PIN で入った状態で `POST /api/panes/w1:p1/create-tab` に `{"agent":"claude"}` を送り、返った `paneId` の `GET /api/panes/<paneId>/output` の起動引数を見る。MCP を ON にしていると `--mcp-config` と `--append-system-prompt-file` が出て、そのパスの `<root>/state/system-prompts/` のファイルに `list_roles` と `--wait` の行が入る。OFF にして同じ操作をすると `--mcp-config` が消え、ファイルから `list_roles` の行だけが消える（ハッシュが変わるのでパスも別になる）。
 
 ## 委譲ロール
 

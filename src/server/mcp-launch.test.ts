@@ -3,6 +3,7 @@ import type { AgentModel } from "../shared/agents";
 import { type DelegateRole, presetRole, presetRoles } from "../shared/delegate-roles";
 import type { LaunchDefaults } from "../shared/launch-defaults";
 import { state as baseState } from "./app.test-helpers";
+import type { SystemPromptProvider } from "./create-pane";
 import type { AgentStartOptions, CreateTabOptions, RenameOptions } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
 import type { AppState, PaneState, WorkspaceState } from "./herdr/state";
@@ -51,7 +52,7 @@ function setup(
     startAgent?: (options: AgentStartOptions) => Promise<void>;
     rename?: (options: RenameOptions) => Promise<void>;
     piMcp?: () => Promise<string | null>;
-    systemPrompt?: (rolePromptFile: string | null) => Promise<string | null>;
+    systemPrompt?: SystemPromptProvider;
   } = {},
 ) {
   const calls: string[] = [];
@@ -448,7 +449,7 @@ test("adds the Herdr note through the provider, with the role prompt when there 
 
   await launchAgent("w1:p1", { role: "レビュー" });
 
-  expect(systemPrompt).toHaveBeenCalledWith("/state/role-prompts/review.md");
+  expect(systemPrompt).toHaveBeenCalledWith("/state/role-prompts/review.md", false);
   expect(panes.startAgent).toHaveBeenCalledWith({
     paneId: "w1:p3",
     kind: "claude",
@@ -470,7 +471,7 @@ test("asks for the note without a role prompt when the role is omitted", async (
 
   await launchAgent("w1:p1", {});
 
-  expect(systemPrompt).toHaveBeenCalledWith(null);
+  expect(systemPrompt).toHaveBeenCalledWith(null, false);
 });
 
 test("hands Pi the prompt file through its text flag, since Pi reads a path that exists", async () => {

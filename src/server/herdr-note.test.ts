@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { ensureSystemPromptFile, HERDR_NOTE } from "./herdr-note";
+import { basename, dirname, join } from "node:path";
+import { ensureSystemPromptFile } from "./herdr-note";
 
 let root = "";
+
+const mcpCases = [
+  ["off", false],
+  ["on", true],
+] as const;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "hwc-herdr-note-"));
@@ -14,32 +20,58 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-test("writes the note into the state directory when there is no role prompt", async () => {
-  const path = await ensureSystemPromptFile(root, null);
+test.each(mcpCases)(
+  "writes a private note with waiting guidance and optional delegation guidance when MCP is %s",
+  async (_mode, mcpInjected) => {
+    const path = await ensureSystemPromptFile(root, null, mcpInjected);
+    const note = readFileSync(path, "utf8");
 
-  expect(dirname(path)).toBe(join(root, "system-prompts"));
-  expect(readFileSync(path, "utf8")).toBe(HERDR_NOTE);
-  expect(statSync(path).mode & 0o777).toBe(0o600);
-});
+    expect(dirname(path)).toBe(join(root, "system-prompts"));
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(note).toStartWith("You are running inside a Herdr pane.");
+    expect(note).toContain("Omit `--wait` from `herdr agent prompt`");
+    expect(note).toContain("including by polling");
+    expect(note).toContain("`herdr agent get` or `herdr pane read`");
+    if (mcpInjected) {
+      expect(note).toMatch(/`list_roles`.*`role`.*`launch_agent`.*`delegate`/);
+    } else {
+      expect(note).not.toContain("`list_roles`");
+    }
+  },
+);
 
-test("keeps the role prompt first and the note last", async () => {
+test("keeps the role before the note and reuses its file when MCP switches on, off, then on", async () => {
   const role = join(root, "role.md");
-  writeFileSync(role, "- 指摘だけを返す");
+  const roleText = "- コードは変更しない\n- 指摘だけを返す";
+  writeFileSync(role, roleText);
 
-  const path = await ensureSystemPromptFile(root, role);
+  const on = await ensureSystemPromptFile(root, role, true);
+  const inode = statSync(on).ino;
+  const off = await ensureSystemPromptFile(root, role, false);
+  expect(off).not.toBe(on);
+  expect(statSync(on).ino).toBe(inode);
 
-  expect(readFileSync(path, "utf8")).toBe("- 指摘だけを返す\n\n" + HERDR_NOTE);
+  const onAgain = await ensureSystemPromptFile(root, role, true);
+  expect(onAgain).toBe(on);
+  expect(statSync(onAgain).ino).toBe(inode);
+
+  for (const [mcpInjected, path] of [
+    [true, on],
+    [false, off],
+  ] as const) {
+    const note = readFileSync(await ensureSystemPromptFile(root, null, mcpInjected), "utf8");
+    const text = readFileSync(path, "utf8");
+    expect(text).toBe(`${roleText}\n\n${note}`);
+    const hash = createHash("sha256").update(text).digest("hex").slice(0, 32);
+    expect(basename(path)).toBe(`${hash}.md`);
+  }
 });
 
-test("keeps the note when the role prompt cannot be read", async () => {
-  const path = await ensureSystemPromptFile(root, join(root, "missing.md"));
+test.each(mcpCases)(
+  "keeps the note when the role prompt cannot be read and MCP is %s",
+  async (_mode, mcpInjected) => {
+    const path = await ensureSystemPromptFile(root, join(root, "missing.md"), mcpInjected);
 
-  expect(readFileSync(path, "utf8")).toBe(HERDR_NOTE);
-});
-
-test("points the same content at the same file", async () => {
-  const role = join(root, "role.md");
-  writeFileSync(role, "同じ指示");
-
-  expect(await ensureSystemPromptFile(root, role)).toBe(await ensureSystemPromptFile(root, role));
-});
+    expect(path).toBe(await ensureSystemPromptFile(root, null, mcpInjected));
+  },
+);
