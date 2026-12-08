@@ -46,10 +46,8 @@ export type McpCallEntry = {
   ok: boolean;
   // 失敗の理由（DelegateCode / LaunchCode）。
   code?: string;
-  // launch_agent が作ったペイン。
+  // launch_agent が作ったペイン。起動に失敗してシェルが残ったときも入る。
   launched?: string;
   // 引数の要約。本文は先頭だけで、全体の長さを別に持つ。
   args: Record<string, string | number | boolean | null>;
 };
-
-export type McpCalls = { calls: McpCallEntry[] };

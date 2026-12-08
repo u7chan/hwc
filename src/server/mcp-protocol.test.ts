@@ -318,6 +318,35 @@ test("a launch records the pane it created", async () => {
   expect(entries[0]).toMatchObject({ launched: "w1:p3", ok: true });
 });
 
+test("a launch that left a shell behind still records the pane", async () => {
+  const { entries, calls } = recorded();
+
+  await handleMcpMessage(request("tools/call", { name: "launch_agent", arguments: {} }), {
+    calls,
+    launchAgent: async () => ({
+      outcome: { launched: false, code: "agent_start_failed", message: "no", target: "w1:p9" },
+      pane: "w1:p1",
+    }),
+  });
+
+  expect(entries[0]).toMatchObject({ ok: false, code: "agent_start_failed", launched: "w1:p9" });
+});
+
+test("an agy conversation that resolved is recorded with the pane, not the conversation id", async () => {
+  const { entries, calls } = recorded();
+
+  await handleMcpMessage(
+    request("tools/call", {
+      name: "delegate",
+      _meta: { "antigravity.google/conversation_id": "conv-1" },
+      arguments: { target: "w3:p12", prompt: "x" },
+    }),
+    { calls, paneHeader: null, delegate: async () => ({ outcome: sentOutcome, pane: "w3:p6" }) },
+  );
+
+  expect(entries[0]).toMatchObject({ pane: "w3:p6", via: "conversation" });
+});
+
 test("an unresolved caller is recorded with how it named itself", async () => {
   const { entries, calls } = recorded();
 

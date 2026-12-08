@@ -208,7 +208,10 @@ export async function handleMcpMessage(
         ms: Date.now() - startedAt,
         ok: !failed(outcome),
         ...("code" in outcome ? { code: outcome.code } : {}),
-        ...("launched" in outcome && outcome.launched ? { launched: outcome.target } : {}),
+        // 起動に失敗してもタブは残る。どのタブがシェルのまま残ったかを追えるようにする。
+        ...("launched" in outcome && outcome.target !== undefined
+          ? { launched: outcome.target }
+          : {}),
         args: summarizeArgs(name, call.arguments),
       });
       return { jsonrpc: "2.0", id, result: toolResult(outcome) };

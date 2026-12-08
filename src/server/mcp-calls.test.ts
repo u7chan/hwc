@@ -48,6 +48,15 @@ test("reads back what was appended, newest first", () => {
   expect(log.read().map((item) => item.at)).toEqual([2, 1]);
 });
 
+test("orders by the time the call started, even when a slow call finished after a later one", () => {
+  const log = createMcpCallLog(tempPath());
+
+  log.append(entry(200));
+  log.append(entry(100));
+
+  expect(log.read().map((item) => item.at)).toEqual([200, 100]);
+});
+
 test("a log that was never written is empty, and unreadable files do not throw", () => {
   expect(createMcpCallLog(tempPath()).read()).toEqual([]);
 

@@ -74,13 +74,18 @@ export function createMcpCallLog(path: string): McpCallLog {
     },
     read: () => {
       try {
-        return lines()
-          .slice(-MCP_CALL_LIMIT)
-          .flatMap((line) => {
-            const entry = parseEntry(line);
-            return entry === null ? [] : [entry];
-          })
-          .reverse();
+        return (
+          lines()
+            .slice(-MCP_CALL_LIMIT)
+            .flatMap((line) => {
+              const entry = parseEntry(line);
+              return entry === null ? [] : [entry];
+            })
+            // 並びは開始時刻。長い起動の途中に別の呼び出しが届いても、一覧と「新しい順」がずれない。
+            // 同時刻は後に追記したものを上にする（sort は安定なので、反転してから並べ替える）。
+            .reverse()
+            .sort((a, b) => b.at - a.at)
+        );
       } catch {
         return [];
       }
