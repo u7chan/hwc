@@ -23,6 +23,8 @@ export function Segmented<T extends string>(props: {
     props.options.findIndex((option) => option.id === props.value),
     0,
   );
+  // 1 列でも補足を持つときは全列を 2 行枠に揃え、ラベルの縦位置を揃える。
+  const hasNotes = props.options.some((option) => option.note !== undefined);
 
   return (
     <div
@@ -44,12 +46,14 @@ export function Segmented<T extends string>(props: {
           onClick={() => props.onChange(option.id)}
         >
           {option.icon}
-          {option.note === undefined ? (
+          {!hasNotes ? (
             option.label
           ) : (
             <span class="hwc-segment-text">
               <span>{option.label}</span>
-              <span class="hwc-segment-note">{option.note}</span>
+              <span class="hwc-segment-note" aria-hidden={option.note === undefined || undefined}>
+                {option.note ?? ""}
+              </span>
             </span>
           )}
         </button>

@@ -263,6 +263,7 @@
 }
 
 .hwc-segment-note {
+  min-height: calc(0.6875rem * var(--line-tight));
   font-size: 0.6875rem;
   font-weight: 400;
   color: var(--color-secondary);
