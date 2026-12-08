@@ -1,6 +1,7 @@
 import { createContext, Fragment, type ComponentChildren } from "preact";
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ChatFile } from "../server/chat/contract";
+import { CodeBlock } from "./CodeBlock";
 import {
   linkLineLabel,
   linkOpensNewTab,
@@ -8,8 +9,7 @@ import {
   type MessageLinkSource,
   type OpenLine,
 } from "./chat-view";
-import { useCopy } from "./copy";
-import { CopyGlyph } from "./icons";
+import { MermaidBlock } from "./Mermaid";
 import { imageOnlyNodes, inlineText, parseInline } from "./markdown/inline";
 import { MARKDOWN_MAX_LENGTH, parseMarkdown } from "./markdown/parse";
 import type { MdBlock, MdImage, MdInline, MdLink, MdListItem } from "./markdown/types";
@@ -174,7 +174,11 @@ function Block({
         </blockquote>
       );
     case "code":
-      return <CodeBlock lang={block.lang} text={block.text} />;
+      return block.lang?.toLowerCase() === "mermaid" && block.closed ? (
+        <MermaidBlock source={block.text} />
+      ) : (
+        <CodeBlock lang={block.lang} text={block.text} />
+      );
     case "table":
       return <Table block={block} />;
     case "hr":
@@ -352,31 +356,6 @@ function TaskCheckbox({ checked, label }: { checked: boolean; label: string }) {
         ) : null}
       </span>
     </button>
-  );
-}
-
-function CodeBlock({ lang, text }: { lang: string | null; text: string }) {
-  const { copiedId, copy } = useCopy();
-  const copied = copiedId === "code";
-  return (
-    <div class="hwc-md-figure">
-      {lang === null ? null : <span class="hwc-md-lang">{lang}</span>}
-      <div class="hwc-md-code">
-        <pre class="hwc-md-pre">
-          <code>{text}</code>
-        </pre>
-        <button
-          type="button"
-          class="hwc-md-copy"
-          data-copied={copied}
-          aria-label={copied ? "コピーしました" : "コードをコピー"}
-          title={copied ? "コピーしました" : "コピー"}
-          onClick={() => copy("code", text)}
-        >
-          <CopyGlyph copied={copied} size={14} />
-        </button>
-      </div>
-    </div>
   );
 }
 

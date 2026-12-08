@@ -11,6 +11,7 @@ const CONTENT_ROOT_SELECTOR =
 const SKIP_SELECTOR = [
   ".hwc-md-copy",
   ".hwc-md-lang",
+  ".hwc-md-mermaid-kind",
   ".hwc-md-marker",
   ".hwc-md-task",
   ".hwc-msg-more",
@@ -175,6 +176,13 @@ function serializeLink(node: Element, range: Range, depth: number, mode: Mode): 
 }
 
 function serializeFigure(node: Element, range: Range, depth: number, mode: Mode): string {
+  const source = node.getAttribute("data-md-source");
+  if (source !== null) {
+    if (mode === "quote") return `${trimNewlines(source)}\n\n`;
+    const lang = node.querySelector(".hwc-md-lang")?.textContent?.trim() ?? "";
+    const fence = fenceFor(source);
+    return `${fence}${lang}\n${source.replace(/\n$/, "")}\n${fence}\n\n`;
+  }
   const pre = node.querySelector("pre");
   return pre === null
     ? serializeChildren(node, range, depth, mode)

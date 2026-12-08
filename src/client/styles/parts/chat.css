@@ -1134,10 +1134,131 @@ p.hwc-compaction,
   min-width: 0;
 }
 
+.hwc-md-figure-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
 .hwc-md-lang {
   color: var(--color-secondary);
   font-family: var(--font-mono);
   font-size: var(--text-secondary);
+}
+
+/* フローチャート以外の Mermaid はコードのまま出し、対応範囲を右端のラベルで示す。 */
+.hwc-md-note {
+  flex: none;
+  max-width: 60%;
+  margin-inline-start: auto;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-raised);
+  color: var(--color-secondary);
+  font-size: var(--text-secondary);
+  line-height: 1.6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hwc-md-note[data-tone="error"] {
+  border-color: var(--color-attention);
+  color: var(--color-attention);
+}
+
+.hwc-md-mermaid {
+  position: relative;
+  min-width: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-raised);
+}
+
+.hwc-md-mermaid-scroll {
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.hwc-md-mermaid-kind {
+  color: var(--color-secondary);
+  font-size: var(--text-secondary);
+}
+
+.hwc-mermaid-svg {
+  display: block;
+  max-width: none;
+  margin: 0 auto;
+  color: var(--color-text);
+  font-family: var(--font-ui);
+}
+
+.hwc-mermaid-shape {
+  fill: var(--color-surface);
+  stroke: var(--color-control-line);
+  stroke-width: 1;
+}
+
+.hwc-mermaid-shape-line {
+  fill: none;
+  stroke: var(--color-control-line);
+  stroke-width: 1;
+}
+
+.hwc-mermaid-node-label {
+  fill: var(--color-text);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.hwc-mermaid-edge-path {
+  fill: none;
+  stroke: var(--color-secondary);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hwc-mermaid-edge[data-style="dotted"] .hwc-mermaid-edge-path {
+  stroke-dasharray: 4 4;
+}
+
+.hwc-mermaid-edge[data-style="thick"] .hwc-mermaid-edge-path {
+  stroke-width: 2.4;
+}
+
+/* 線の上に文字を置く。地の色で縁取り、下の線が文字を横切らないようにする。 */
+.hwc-mermaid-edge-label {
+  fill: var(--color-secondary);
+  stroke: var(--color-raised);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-size: 11px;
+  font-weight: 500;
+  pointer-events: none;
+}
+
+.hwc-mermaid-arrow {
+  fill: var(--color-secondary);
+}
+
+.hwc-mermaid-endpoint {
+  fill: var(--color-raised);
+  stroke: var(--color-secondary);
+  stroke-width: 1.4;
+}
+
+.hwc-mermaid-endpoint-line {
+  fill: none;
+  stroke: var(--color-secondary);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.hwc-md-mermaid-copy {
+  z-index: 1;
 }
 
 /* コードは折り返さず、ブロックの中だけ横スクロールさせる。 */
@@ -1200,6 +1321,7 @@ p.hwc-compaction,
   }
 
   .hwc-md-code:hover .hwc-md-copy,
+  .hwc-md-mermaid:hover .hwc-md-copy,
   .hwc-md-copy:focus-visible {
     opacity: 1;
   }
