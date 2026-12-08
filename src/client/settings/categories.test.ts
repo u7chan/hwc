@@ -43,8 +43,8 @@ test("each row shows the current value without opening the screen", () => {
   expect(settingsCategoryValue("usage", { ...loaded, usage: null })).toBeNull();
   expect(settingsCategoryValue("restart", loaded)).toBe("設定済み");
   expect(settingsCategoryValue("restart", { ...loaded, restart: false })).toBe("未設定");
-  expect(settingsCategoryValue("mcp", loaded)).toBe("0 / 1");
-  expect(settingsCategoryValue("mcp", { ...loaded, mcp: { hwc: true } })).toBe("1 / 1");
+  expect(settingsCategoryValue("mcp", loaded)).toBe("オフ");
+  expect(settingsCategoryValue("mcp", { ...loaded, mcp: { hwc: true } })).toBe("オン");
   expect(settingsCategoryValue("roles", loaded)).toBe("3 件");
   expect(settingsCategoryValue("connection", loaded)).toBe("接続済み");
   expect(settingsCategoryValue("connection", { ...loaded, connection: "unavailable" })).toBe(
@@ -123,7 +123,7 @@ test("an agent row opens that agent's screen", () => {
 test("the screen title uses the row label", () => {
   expect(settingsCategoryLabel("split")).toBe("ペイン分割");
   expect(settingsCategoryLabel("live")).toBe("ライブ更新");
-  expect(settingsCategoryLabel("mcp")).toBe("MCP");
+  expect(settingsCategoryLabel("mcp")).toBe("HWC MCP");
   expect(settingsCategoryLabel("templates")).toBe("定型文");
   expect(settingsCategoryLabel("build")).toBe("バージョン");
   expect(settingsCategoryLabel("agent-opencode")).toBe("OpenCode");
