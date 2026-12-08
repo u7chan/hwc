@@ -14,7 +14,7 @@
     "e2e:serve": "bun e2e/serve.ts"
   },
   "dependencies": {
-    "hono": "^4.13.23",
+    "hono": "^5.0.0",
     "preact": "^11.3.0"
   },
   "devDependencies": {
