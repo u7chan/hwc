@@ -11,7 +11,7 @@ export const HERDR_NOTE = [
   '- Before any control command, check that you are inside Herdr: test "${HERDR_ENV:-}" = 1',
   "- The installed binary is the authority for syntax. Start with `herdr --help`, then print the group you need (`herdr agent`, `herdr pane`, `herdr tab`) with no subcommand",
   "- Never run bare `herdr`: it launches or attaches the TUI",
-  "- Target your own pane with `--current`. Read IDs from the responses instead of predicting them",
+  "- Your own pane ID is in $HERDR_PANE_ID; a few pane commands also accept `--current`. Read other IDs from the responses instead of predicting them",
   "- Agent states: `idle` and `done` accept input, `blocked` waits for an approval or a question, `unknown` cannot be classified",
   "- Use Herdr only when the user mentions it or asks for it. Do not create panes, tabs, or workspaces merely to parallelize work",
   "",
