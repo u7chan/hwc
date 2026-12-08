@@ -26,7 +26,8 @@ pi は会話を v3 の JSONL で保存する。`user` / `assistant` のメッセ
 ### 起動
 
 - モデル候補は、そのペインの cwd で `pi --offline --list-models` を実行して読む。effort 候補は `pi --offline --mode rpc --no-session --model provider/id` の `get_available_thinking_levels` を読み、対応段階の規則を hwc にコピーしない。どちらも `HERDR_*` を外し、時間と出力量に上限を置いて必ず回収する
-- 起動引数は `--model provider/id` と、effort を選んだときだけ `--thinking value`（[起動](agent-launch.md)）。MCP スイッチが有効なときは、状態ディレクトリに生成した拡張ファイル（`<state root>/pi/mcp-extension.ts`）を `-e` で足し、ユーザーの `~/.pi` は書き換えない（[MCP](mcp-server.md)）。システムプロンプトの末尾へは、Herdr の最小の使い方を書いたファイルを `--append-system-prompt <path>` で足す。委譲ロールで起動するときは、ロールのプロンプトの後ろに同じノートを連結した 1 つのファイルを渡す。ファイル用のフラグは無く、値が実在するパスなら中身を読む。`/reload` でも読み直し、ファイルが無いとパスの文字列がそのまま足されるので、書いたファイルは消さない（Pi 1.8.0 で確認）
+- 起動引数は `--model provider/id` と、effort を選んだときだけ `--thinking value`（[起動](agent-launch.md)）。MCP スイッチが有効なときは、状態ディレクトリに生成した拡張ファイル（`<state root>/pi/mcp-extension.ts`）を `-e` で足し、ユーザーの `~/.pi` は書き換えない（[MCP](mcp-server.md)）
+- システムプロンプトの末尾へは、Herdr ペインでの作法を書いたノートを `--append-system-prompt <path>` で足す。その起動で hwc の MCP 拡張を `-e` で差し込むときだけ、委譲の案内をノートに含める。委譲ロールで起動するときは、ロールのプロンプトの後ろにノートを連結した 1 つのファイルを渡す。ファイル用のフラグは無く、値が実在するパスなら中身を読む。`/reload` でも読み直し、ファイルが無いとパスの文字列がそのまま足されるので、書いたファイルは消さない（Pi 1.8.0 で確認）
 
 ### 実行中の様子（sidecar）
 

@@ -46,9 +46,10 @@ export type ClaudeSettingsProvider = () => Promise<ClaudeLaunch>;
 // hwc が所有する Pi の MCP 拡張ファイルを用意する。MCP が無効のときは null を返す。
 export type PiMcpProvider = () => Promise<string | null>;
 
-// hwc が用意するシステムプロンプトのファイル。ロールのプロンプトのパス（無ければ null）を受け、
-// Herdr の最小を連結したファイルのパスを返す。用意できなければ null を返す。
-export type SystemPromptProvider = (rolePromptFile: string | null) => Promise<string | null>;
+export type SystemPromptProvider = (
+  rolePromptFile: string | null,
+  mcpInjected: boolean,
+) => Promise<string | null>;
 
 export type PaneSetupFailure = "agent_start_failed" | "pane_rename_failed";
 
@@ -165,14 +166,15 @@ export async function setupPane(
           ...(args ?? []),
         ];
       }
+      let mcpArgs: string[] = [];
       if (request.agent === "claude" && claudeSettings !== undefined) {
         // 応答待ちを読むための hook と、生成中の速度・使用量を書く mod。足せなくても起動は続け、
         // カードと速度が出ず端末出力のままになる。
         const launch = await claudeSettings().catch(() => null);
         if (launch !== null) {
+          // 値は可変長の引数なので、次のフラグで閉じられるよう --settings の前に置く。
+          if (launch.mcpConfig !== null) mcpArgs = ["--mcp-config", launch.mcpConfig];
           args = [
-            // 値は可変長の引数なので、次のフラグで閉じられるよう --settings の前に置く。
-            ...(launch.mcpConfig === null ? [] : ["--mcp-config", launch.mcpConfig]),
             "--settings",
             launch.settings,
             ...(launch.pluginDir === null ? [] : ["--plugin-dir", launch.pluginDir]),
@@ -183,13 +185,15 @@ export async function setupPane(
       if (request.agent === "pi" && piMcp !== undefined) {
         // 拡張を用意できなくても、MCP なしで Pi の起動は続ける。
         const extension = await piMcp().catch(() => null);
-        if (extension !== null) {
-          args = ["-e", extension, ...(args ?? [])];
-        }
+        if (extension !== null) mcpArgs = ["-e", extension];
       }
+      const mcpInjected = mcpArgs.length > 0;
+      if (mcpInjected) args = [...mcpArgs, ...(args ?? [])];
       if (request.agent === "claude" || request.agent === "pi") {
-        // ロールのプロンプトに Herdr の最小を連結したファイル。用意できなければロールだけを渡す。
-        const prepared = await systemPrompt?.(request.systemPromptFile ?? null).catch(() => null);
+        // スイッチを読み直すと、実際の起動引数と委譲の案内が食い違う。
+        const prepared = await systemPrompt?.(request.systemPromptFile ?? null, mcpInjected).catch(
+          () => null,
+        );
         const file = prepared ?? request.systemPromptFile ?? null;
         if (file !== null) {
           // Pi にはファイル用のフラグが無く、値が実在するパスなら中身を読む。

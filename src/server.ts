@@ -162,7 +162,8 @@ const app = createApp({
   launchDefaults,
   delegateRoles,
   rolePromptFile: (prompt) => ensureRolePromptFile(stateRoot, prompt),
-  systemPrompt: (rolePromptFile) => ensureSystemPromptFile(stateRoot, rolePromptFile),
+  systemPrompt: (rolePromptFile, mcpInjected) =>
+    ensureSystemPromptFile(stateRoot, rolePromptFile, mcpInjected),
   usageProviders,
   mcpSettings,
   usage,
