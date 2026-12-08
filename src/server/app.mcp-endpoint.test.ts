@@ -161,9 +161,11 @@ function agyCalls(sessions: Array<HerdrAgentSession | null> = [AGY_SESSION], age
   const sent: Array<{ paneId: string; text: string }> = [];
   const created: string[] = [];
   const started: string[] = [];
+  const { entries, log } = callLog();
   const { app } = createTestApp({
     store: { ...createFakeStore(null), ...store },
     mcpSettings: enabledSettings(),
+    mcpCalls: log,
     panes: {
       promptNow: async (input) => void sent.push(input),
       createTab: async ({ workspaceId }) => {
@@ -177,6 +179,7 @@ function agyCalls(sessions: Array<HerdrAgentSession | null> = [AGY_SESSION], age
     sent,
     created,
     started,
+    entries,
     call: async (
       name: string,
       args: unknown,
@@ -232,6 +235,19 @@ test("an agy conversation cannot delegate to its own pane", async () => {
     outcome: { sent: false, code: "self_target" },
   });
   expect(sent).toEqual([]);
+});
+
+test("the log records the pane an agy conversation resolved to, not the conversation id", async () => {
+  const { call, entries } = agyCalls();
+
+  await call("delegate", CALL_DELEGATE.params.arguments);
+
+  expect(entries[0]).toMatchObject({
+    tool: "delegate",
+    pane: "w1:p1",
+    via: "conversation",
+    ok: true,
+  });
 });
 
 test.each([
