@@ -1,11 +1,12 @@
 import { delegateReplyText, delegateText, type ReplyStatus } from "../shared/delegate-message";
 import { exceedsTextLimit, type PaneClient } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
-import type { PaneState, StateStore, WorkspaceState } from "./herdr/state";
+import type { StateStore, WorkspaceState } from "./herdr/state";
+import { locate, resolveMcpCaller, type McpCaller } from "./mcp-caller";
 import type { PaneDialogs } from "./pane-dialog";
 
 export type DelegateDeps = {
-  store: Pick<StateStore, "refresh">;
+  store: Pick<StateStore, "refresh" | "chatSource">;
   panes: Pick<PaneClient, "promptNow">;
   dialogs: Pick<PaneDialogs, "shown">;
 };
@@ -41,19 +42,6 @@ function allowedEdge(from: WorkspaceState, to: WorkspaceState): boolean {
   const b = to.worktree;
   if (a === null || b === null || a.repoRoot === null) return false;
   return a.repoRoot === b.repoRoot && a.isLinkedWorktree !== b.isLinkedWorktree;
-}
-
-export function locate(
-  workspaces: readonly WorkspaceState[],
-  paneId: string,
-): { pane: PaneState; workspace: WorkspaceState } | null {
-  for (const workspace of workspaces) {
-    for (const tab of workspace.tabs) {
-      const pane = tab.panes.find((item) => item.id === paneId);
-      if (pane !== undefined) return { pane, workspace };
-    }
-  }
-  return null;
 }
 
 const record = (args: unknown): Record<string, unknown> | null =>
@@ -95,7 +83,7 @@ type Kind = { verb: string; body: string };
 async function deliver(
   { store, panes, dialogs }: DelegateDeps,
   kind: Kind,
-  caller: string | null,
+  caller: McpCaller,
   target: string,
   textFor: (from: string) => string,
 ): Promise<DelegateOutcome> {
@@ -107,11 +95,11 @@ async function deliver(
     return fail("state_unavailable", "Herdr の状態を取得できなかったので、送っていません。");
   }
 
-  const from = caller === null ? null : locate(state.workspaces, caller);
-  if (caller === null || from === null) {
+  const from = resolveMcpCaller(state.workspaces, caller, store.chatSource);
+  if (from === null) {
     return fail("caller_unknown", "呼び出し元のペインを特定できなかったので、送っていません。");
   }
-  if (target === caller) {
+  if (target === from.pane.id) {
     return fail("self_target", `自分自身のペインには${kind.verb}できません。`);
   }
   const to = locate(state.workspaces, target);
@@ -132,7 +120,7 @@ async function deliver(
     return fail("target_blocked", "相手は承認や質問への回答を待っているので、送っていません。");
   }
 
-  const text = textFor(caller);
+  const text = textFor(from.pane.id);
   if (exceedsTextLimit(text)) {
     return fail(
       "too_long",
@@ -175,7 +163,7 @@ async function deliver(
 }
 
 export function createDelegate(deps: DelegateDeps) {
-  return async (caller: string | null, args: unknown): Promise<DelegateOutcome> => {
+  return async (caller: McpCaller, args: unknown): Promise<DelegateOutcome> => {
     const input = parseDelegate(args);
     if (input === null) {
       return fail(
@@ -190,7 +178,7 @@ export function createDelegate(deps: DelegateDeps) {
 }
 
 export function createDelegateReply(deps: DelegateDeps) {
-  return async (caller: string | null, args: unknown): Promise<DelegateOutcome> => {
+  return async (caller: McpCaller, args: unknown): Promise<DelegateOutcome> => {
     const input = parseDelegateReply(args);
     if (input === null) {
       return fail(

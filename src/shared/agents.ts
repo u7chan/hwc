@@ -75,7 +75,7 @@ export function supportsPermission(agent: unknown): agent is PermissionAgent {
   return agent === "codex" || agent === "agy";
 }
 
-// MCP を差し込めて委譲の親にも子にもなれるエージェント（docs/adr/mcp-server.md）。
+// 委譲ロールの提供元や launch_agent の子になれるエージェント（docs/adr/mcp-server.md）。
 export const DELEGATION_AGENTS = ["claude", "pi"] as const;
 
 export type DelegationAgent = (typeof DELEGATION_AGENTS)[number];

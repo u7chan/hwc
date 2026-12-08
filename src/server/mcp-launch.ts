@@ -1,4 +1,4 @@
-import type { AgentModel } from "../shared/agents";
+import { supportsDelegation, type AgentModel, type DelegationAgent } from "../shared/agents";
 import type { AgentModelsClient } from "./agent-models";
 import {
   type ClaudeSettingsProvider,
@@ -13,12 +13,12 @@ import type { StateStore } from "./herdr/state";
 import type { LaunchDefaultsStore } from "./launch-defaults";
 import type { DelegateRolesStore } from "./delegate-roles";
 import type { createLaunchModels } from "./launch-models";
-import { locate } from "./mcp-delegate";
+import { resolveMcpCaller, type McpCaller } from "./mcp-caller";
 import { resolveRoleLaunch } from "./mcp-roles";
 import { MAX_PANE_NAME } from "./routes/panes-request";
 
 export type LaunchDeps = {
-  store: Pick<StateStore, "refresh">;
+  store: Pick<StateStore, "refresh" | "chatSource">;
   panes: Pick<PaneClient, "createTab" | "startAgent" | "rename" | "directory">;
   launchDefaults: Pick<LaunchDefaultsStore, "get">;
   roles: Pick<DelegateRolesStore, "get">;
@@ -32,19 +32,14 @@ export type LaunchDeps = {
   systemPrompt?: SystemPromptProvider;
 };
 
-// MCP の差し込みに対応しており、起動した子が delegate_reply を返せるエージェントだけ。
-export type LaunchAgentKind = "claude" | "pi";
-
-function isLaunchableAgent(agent: string | null): agent is LaunchAgentKind {
-  return agent === "claude" || agent === "pi";
-}
-
 // rejected は Herdr が断った（作っていない）。unknown_outcome は、作れたか分からない。
 // agent_start_failed と pane_rename_failed は、タブが残っている（target にペイン ID を添える）。
 export type LaunchCode =
   | "invalid_arguments"
   | "caller_unknown"
   | "unsupported_agent"
+  | "role_required"
+  | "role_not_found"
   | "state_unavailable"
   | "prompt_unavailable"
   | "rejected"
@@ -58,14 +53,20 @@ export type LaunchOutcome =
   | {
       launched: true;
       target: string;
-      agent: LaunchAgentKind;
+      agent: DelegationAgent;
       role: string | null;
       model: AgentModel | null;
       effort: string | null;
       requested?: string;
       note?: string;
     }
-  | { launched: false; code: LaunchCode; message: string; target?: string };
+  | {
+      launched: false;
+      code: LaunchCode;
+      message: string;
+      target?: string;
+      availableRoles?: string[];
+    };
 
 const fail = (code: LaunchCode, message: string, target?: string): LaunchOutcome => ({
   launched: false,
@@ -96,7 +97,7 @@ function parseLaunch(args: unknown): LaunchInput | null {
 }
 
 export function createLaunchAgent(deps: LaunchDeps) {
-  return async (caller: string | null, args: unknown): Promise<LaunchOutcome> => {
+  return async (caller: McpCaller, args: unknown): Promise<LaunchOutcome> => {
     const input = parseLaunch(args);
     if (input === null) {
       return fail(
@@ -112,23 +113,38 @@ export function createLaunchAgent(deps: LaunchDeps) {
     } catch {
       return fail("state_unavailable", "Herdr の状態を取得できなかったので、起動していません。");
     }
-    const from = caller === null ? null : locate(state.workspaces, caller);
+    const from = resolveMcpCaller(state.workspaces, caller, deps.store.chatSource);
     if (from === null) {
       return fail("caller_unknown", "呼び出し元のペインを特定できなかったので、起動していません。");
     }
-    if (!isLaunchableAgent(from.pane.agent)) {
+    const callerAgent = from.pane.agent;
+    if (callerAgent !== "agy" && !supportsDelegation(callerAgent)) {
       return fail(
         "unsupported_agent",
-        "このエージェントからは起動できません（対応: Claude / Pi）。",
+        "このエージェントからは起動できません（対応: Claude / Pi / Antigravity）。",
       );
     }
 
-    const { agent, model, effort, systemPrompt, role, note } = resolveRoleLaunch(
-      from.pane.agent,
-      input.role,
-      deps.roles.get(),
-      deps.launchDefaults.get(),
-    );
+    const roles = deps.roles.get();
+    const resolved = resolveRoleLaunch(callerAgent, input.role, roles, deps.launchDefaults.get());
+    if (resolved === null) {
+      const availableRoles = roles.map(({ name }) => name);
+      const reason =
+        input.role === null
+          ? "role の指定がありません。"
+          : `「${input.role}」というロールがありません。`;
+      const hint =
+        availableRoles.length === 0
+          ? "使えるロールがありません。設定画面で委譲ロールを追加してください。"
+          : `使えるロール: ${availableRoles.join("、")}`;
+      return {
+        launched: false,
+        code: input.role === null ? "role_required" : "role_not_found",
+        message: `${reason}Antigravity から起動するには設定済みのロールを指定してください。${hint}`,
+        availableRoles,
+      };
+    }
+    const { agent, model, effort, systemPrompt, role, note } = resolved;
     // タブ名を省いたときは、ロール名を付ける。子のペインがどのロールかは、タブ名でだけ見せる。
     const name = input.name ?? role;
     // タブを作る前に書く。書けないまま起動すると、人が決めた指示の無いエージェントが動き出す。

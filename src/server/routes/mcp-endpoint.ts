@@ -47,10 +47,8 @@ export function createMcpEndpointHandlers(ctx: AppContext) {
           400,
         );
       }
-      // 呼び出し元は自己申告のヘッダ。偽装できるが、受容している（docs/adr/mcp-server.md）。
-      const caller = c.req.header("x-hwc-pane") ?? null;
       const response = await handleMcpMessage(body, {
-        caller,
+        paneHeader: c.req.header("x-hwc-pane") ?? null,
         delegate,
         delegateReply,
         launchAgent,

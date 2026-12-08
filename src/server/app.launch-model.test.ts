@@ -37,6 +37,44 @@ function launchModelApp(options: { state?: AppState } = {}) {
   });
 }
 
+const AGY_MCP_ARGS = [
+  "--add-dir",
+  "/state/agy-mcp/31000",
+  "--settings",
+  '{"permissions":{"allow":["mcp(hwc_hwc/*)"]}}',
+];
+
+test.each([
+  ["create-tab", "enabled"],
+  ["agent", "enabled"],
+  ["create-tab", "disabled"],
+  ["agent", "unwritable"],
+] as const)("agy %s keeps the selected model with MCP %s", async (route, mcp) => {
+  const starts: Array<string[] | undefined> = [];
+  const { app } = createTestApp({
+    models: {
+      list: async () => [],
+      efforts: async () => [],
+      startArgs: async (_agent, model, _directory, effort) => ["--model", `${model.id}-${effort}`],
+    },
+    agyMcp: async () => {
+      if (mcp === "unwritable") throw new Error("MCP config is not writable");
+      return mcp === "enabled" ? AGY_MCP_ARGS : null;
+    },
+    panes: { startAgent: async ({ args }) => void starts.push(args) },
+  });
+  const response = await post(app, `/api/panes/w1:p1/${route}`, {
+    agent: "agy",
+    model: { provider: "agy", id: "beam-small" },
+    effort: "low",
+  });
+
+  expect(response.status).toBe(200);
+  expect(starts).toEqual([
+    [...(mcp === "enabled" ? AGY_MCP_ARGS : []), "--model", "beam-small-low"],
+  ]);
+});
+
 test("a model chosen at launch is readable after the chat is not available", async () => {
   const { app } = launchModelApp();
   expect(

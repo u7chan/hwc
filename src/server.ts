@@ -9,6 +9,7 @@ import { createClaudeChatClient } from "./server/chat/claude";
 import { sidecarRoot } from "./server/chat/claude-sidecar";
 import { claudeLiveRoot } from "./server/chat/claude-live";
 import { switchRoot } from "./server/chat/claude-switch";
+import { ensureAgyMcpArgs } from "./server/agy-mcp";
 import { ensureClaudeSettings, mcpEntranceUrl } from "./server/claude-settings";
 import { ensurePiMcpExtension } from "./server/pi-mcp";
 import { createPaneClient } from "./server/herdr/panes";
@@ -122,7 +123,8 @@ background.start(store);
 // 開発中はどの版かを画面で確かめられるように、起動時のコミットを出す。
 const revision = readRevision();
 
-let mcpUrl: string | null = null;
+let mcpEntrance: { url: string; port: number } | null = null;
+const enabledMcp = () => (mcpSettings.get().hwc ? mcpEntrance : null);
 
 const app = createApp({
   auth,
@@ -141,16 +143,9 @@ const app = createApp({
   }),
   models: createAgentModelsClient({ servicePath: process.env.HWC_OPENCODE_SERVICE }),
   modelLabels: createClaudeModelLabels(),
-  claudeSettings: () =>
-    ensureClaudeSettings(
-      stateRoot,
-      mcpSettings.get().hwc && mcpUrl !== null ? { url: mcpUrl } : null,
-    ),
-  piMcp: () =>
-    ensurePiMcpExtension(
-      stateRoot,
-      mcpSettings.get().hwc && mcpUrl !== null ? { url: mcpUrl } : null,
-    ),
+  claudeSettings: () => ensureClaudeSettings(stateRoot, enabledMcp()),
+  piMcp: () => ensurePiMcpExtension(stateRoot, enabledMcp()),
+  agyMcp: async () => ensureAgyMcpArgs(stateRoot, enabledMcp()),
   claudeSwitchRoot: switchRoot(stateRoot),
   pullRequests,
   git,
@@ -191,7 +186,7 @@ const server = Bun.serve({
 
 const port = server.port ?? Number(process.env.PORT ?? 30000);
 // PORT=0 では待ち受けるまでポートが決まらない。決まるまでは差し込まない。
-mcpUrl = mcpEntranceUrl(server.hostname ?? "127.0.0.1", port);
+mcpEntrance = { url: mcpEntranceUrl(server.hostname ?? "127.0.0.1", port), port };
 const localHost =
   server.hostname === "0.0.0.0" || server.hostname === "::" ? "localhost" : server.hostname;
 const localUrl = `http://${localHost}:${port}`;

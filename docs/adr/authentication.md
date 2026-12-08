@@ -25,7 +25,7 @@ hwc は LAN に公開しており（[LAN 公開](lan-access.md)）、認証を�
 - 試行が続いている間は、正規の端末も PIN を入れ直せない。Cookie を持つ端末は影響を受けない
 - PIN と Cookie は平文 HTTP で流れる。LAN での盗聴は防げない。LAN の外からは VPN を使う
 - プレビューの配信は PIN の外にある。HTML は sandbox で不透明なオリジンになり、相対参照の要求には `SameSite` の Cookie が付かず、`SameSite=None` には HTTPS が要る。ペイン ID とパスを知っていれば、根の中の allowlist の形式のファイル（ソース・Markdown・画像・HTML）が PIN なしで読める。状態ディレクトリの配下は、根と重なっていても配らない。操作の API と一覧は PIN で守られる（[ファイルの配信](file-serving.md)）
-- スイッチを有効にした間、MCP の入口は PIN なしで届き、同じ LAN の端末が `delegate` と `delegate_reply` で、別ペインのエージェントへ入力を送れ、`launch_agent` で、新しいタブとエージェントを起動でき、`list_roles` で委譲ロールの名前と使いどころを読める。呼び出し元は自己申告のヘッダで、偽装できる（[MCP](mcp-server.md)）
+- スイッチを有効にした間、MCP の入口は PIN なしで届き、同じ LAN の端末が `delegate` と `delegate_reply` で、別ペインのエージェントへ入力を送れ、`launch_agent` で、新しいタブとエージェントを起動でき、`list_roles` で委譲ロールの名前と使いどころを読める。呼び出し元は自己申告で、偽装できる（[MCP](mcp-server.md)）
 - Cookie なので、`EventSource` と URL 直参照（画像・プレビュー）にも追加の仕組みなしで届く
 - 接続中の SSE は、Cookie の期限が来たところで配信を終える。ブラウザの自動再接続は 401 で失敗し、開いたままのページは再読み込みするまで PIN 画面に戻らない
 - `auth.json` の `pin` を 6 桁の数字に書き換えて再起動しても変えられる。形しか検査しない

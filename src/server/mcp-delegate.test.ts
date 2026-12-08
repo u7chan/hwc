@@ -61,6 +61,7 @@ function setup(
   let refreshes = 0;
   const deps = {
     store: {
+      chatSource: () => null,
       refresh: async () => {
         refreshes += 1;
         return state;
@@ -258,6 +259,7 @@ test("does not send when the state cannot be read", async () => {
   const sent: string[] = [];
   const delegate = createDelegate({
     store: {
+      chatSource: () => null,
       refresh: async () => {
         throw new Error("herdr is down");
       },
