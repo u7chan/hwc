@@ -8,7 +8,7 @@ import {
   supportsModelSelection,
 } from "../../shared/agents";
 import type { LaunchDefaults } from "../../shared/launch-defaults";
-import { MCP_SERVERS, type McpSettings } from "../../shared/mcp";
+import { HWC_MCP_SERVER, type McpSettings } from "../../shared/mcp";
 import { USAGE_AGENTS, type UsageProviders } from "../../shared/usage-providers";
 import { connectionLabel, type ConnectionStatus } from "../connection";
 import { isAgentInstalled, NOT_INSTALLED_LABEL } from "../launch-choice";
@@ -55,7 +55,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   { id: "notifications", label: "通知", group: "settings" },
   { id: "usage", label: "利用枠", group: "settings" },
   { id: "restart", label: "再起動", group: "settings" },
-  { id: "mcp", label: "MCP", group: "settings" },
+  { id: "mcp", label: "HWC MCP", group: "settings" },
   { id: "roles", label: "委譲ロール", group: "settings" },
   ...AGENT_KINDS.filter(supportsModelSelection).map((agent): SettingsCategory => ({
     id: `agent-${agent}`,
@@ -129,9 +129,7 @@ export function settingsCategoryValue(
     case "restart":
       return values.restart === null ? null : values.restart ? "設定済み" : "未設定";
     case "mcp":
-      return values.mcp === null
-        ? null
-        : `${MCP_SERVERS.filter((server) => values.mcp?.[server]).length} / ${MCP_SERVERS.length}`;
+      return values.mcp === null ? null : values.mcp[HWC_MCP_SERVER] ? "オン" : "オフ";
     case "roles":
       return values.delegateRoles === null ? null : `${values.delegateRoles} 件`;
     case "connection":
