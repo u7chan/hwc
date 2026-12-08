@@ -23,6 +23,26 @@ test("ロールで起動した結果を、構成つきで読む", () => {
   });
 });
 
+test("Antigravity のロール起動結果も構成つきで読む", () => {
+  expect(
+    parse({
+      launched: true,
+      target: "w1:p7",
+      agent: "agy",
+      role: "レビュー",
+      model: { provider: "agy", id: "gemini-4-neon" },
+      effort: "high",
+    }),
+  ).toEqual({
+    launched: true,
+    agent: "agy",
+    role: "レビュー",
+    requested: null,
+    model: { provider: "agy", id: "gemini-4-neon" },
+    effort: "high",
+  });
+});
+
 test("ロールを使わない起動は、求めた名前を残す", () => {
   expect(
     parse({

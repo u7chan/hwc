@@ -9,7 +9,7 @@ import { createClaudeChatClient } from "./server/chat/claude";
 import { sidecarRoot } from "./server/chat/claude-sidecar";
 import { claudeLiveRoot } from "./server/chat/claude-live";
 import { switchRoot } from "./server/chat/claude-switch";
-import { ensureAgyMcpArgs } from "./server/agy-mcp";
+import { ensureAgyLaunchArgs } from "./server/agy-mcp";
 import { ensureClaudeSettings, mcpEntranceUrl } from "./server/claude-settings";
 import { ensurePiMcpExtension } from "./server/pi-mcp";
 import { createPaneClient } from "./server/herdr/panes";
@@ -145,7 +145,8 @@ const app = createApp({
   modelLabels: createClaudeModelLabels(),
   claudeSettings: () => ensureClaudeSettings(stateRoot, enabledMcp()),
   piMcp: () => ensurePiMcpExtension(stateRoot, enabledMcp()),
-  agyMcp: async () => ensureAgyMcpArgs(stateRoot, enabledMcp()),
+  agyMcp: (rolePromptFile, systemPrompt) =>
+    ensureAgyLaunchArgs(stateRoot, enabledMcp(), rolePromptFile, systemPrompt),
   claudeSwitchRoot: switchRoot(stateRoot),
   pullRequests,
   git,

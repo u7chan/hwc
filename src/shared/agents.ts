@@ -75,23 +75,14 @@ export function supportsPermission(agent: unknown): agent is PermissionAgent {
   return agent === "codex" || agent === "agy";
 }
 
-// 委譲ロールの提供元や launch_agent の子になれるエージェント（docs/adr/mcp-server.md）。
-export const DELEGATION_AGENTS = ["claude", "pi"] as const;
+// hwc の MCP で委譲でき、委譲ロールの提供元と launch_agent の子になれるエージェント
+// （docs/adr/mcp-server.md）。
+export const DELEGATION_AGENTS = ["claude", "agy", "pi"] as const;
 
 export type DelegationAgent = (typeof DELEGATION_AGENTS)[number];
 
 export function supportsDelegation(agent: unknown): agent is DelegationAgent {
-  return agent === "claude" || agent === "pi";
-}
-
-// hwc の MCP から委譲を呼び出せるエージェント。ロールの提供元や launch_agent の子になれる
-// エージェント（DELEGATION_AGENTS）とは別で、agy は呼び出し元にだけなれる（docs/adr/mcp-server.md）。
-export const MCP_CALLER_AGENTS = ["claude", "agy", "pi"] as const;
-
-export type McpCallerAgent = (typeof MCP_CALLER_AGENTS)[number];
-
-export function supportsMcpCaller(agent: unknown): agent is McpCallerAgent {
-  return typeof agent === "string" && (MCP_CALLER_AGENTS as readonly string[]).includes(agent);
+  return typeof agent === "string" && (DELEGATION_AGENTS as readonly string[]).includes(agent);
 }
 
 export function isAgentModel(value: unknown): value is AgentModel {

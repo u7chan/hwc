@@ -88,8 +88,23 @@ describe("画面からの保存", () => {
     expect(parseRoles([...presetRoles(), { ...RESEARCH, effort: "high" }])).toBeNull();
   });
 
-  test("Claude と Pi 以外のプロバイダーは断る", () => {
+  test("Antigravity のロールも保存・書き出し・取り込みできる", () => {
+    const agyReview: DelegateRole = {
+      name: "AGYレビュー",
+      hint: "Antigravity にレビューを任せるとき。",
+      provider: "agy",
+      model: { provider: "agy", id: "gemini-4-neon" },
+      effort: "high",
+      prompt: "コードは変更せず、指摘だけを返してください。",
+    };
+    const roles = [...presetRoles(), agyReview];
+    expect(parseRoles(roles)).toEqual(roles);
+    expect(parseRoleExport(exportRoles(roles))).toEqual({ ok: true, roles });
+  });
+
+  test("Claude・Antigravity・Pi 以外のプロバイダーは断る", () => {
     expect(parseRoles([...presetRoles(), { ...RESEARCH, provider: "codex" }])).toBeNull();
+    expect(parseRoles([...presetRoles(), { ...RESEARCH, provider: "opencode" }])).toBeNull();
   });
 
   test("名前の前後の空白を落とし、連続する空白を 1 つに畳む", () => {

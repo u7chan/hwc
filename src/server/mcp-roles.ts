@@ -1,16 +1,11 @@
-import {
-  AGENT_LABELS,
-  type AgentModel,
-  type DelegationAgent,
-  type McpCallerAgent,
-} from "../shared/agents";
+import { AGENT_LABELS, type AgentModel, type DelegationAgent } from "../shared/agents";
 import { collapseRoleName, type DelegateRole } from "../shared/delegate-roles";
 import type { LaunchDefaults } from "../shared/launch-defaults";
 
 export type RoleCatalog = { roles: { name: string; hint: string }[]; fallback: string };
 
 export const ROLE_FALLBACK =
-  "Claude / Pi は role の省略や未知の名前で呼び出し元と同じエージェントを既定で起動する。agy は設定済みの role がないと起動しない。";
+  "role を省略するか、設定に無い名前を渡したときは、呼び出し元と同じエージェントを起動既定で起動する。";
 
 // tools/list の定義にロールを載せると、起動済みのペインに設定の編集が届かない。
 export function roleCatalog(roles: DelegateRole[]): RoleCatalog {
@@ -38,15 +33,14 @@ function defaultsLabel(agent: DelegationAgent, defaults: LaunchDefaults): string
 }
 
 export function resolveRoleLaunch(
-  caller: McpCallerAgent,
+  caller: DelegationAgent,
   requested: string | null,
   roles: DelegateRole[],
   defaults: LaunchDefaults,
-): ResolvedLaunch | null {
+): ResolvedLaunch {
   const name = requested === null ? null : collapseRoleName(requested);
   const role = roles.find((item) => item.name === name);
   if (role === undefined) {
-    if (caller === "agy") return null;
     const saved = defaults[caller];
     const launched = `呼び出し元と同じ ${defaultsLabel(caller, defaults)}で起動しました。`;
     const note =

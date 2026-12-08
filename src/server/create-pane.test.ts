@@ -722,6 +722,65 @@ test("hands the role prompt file to the provider and keeps it when preparation f
   });
 });
 
+test("passes the prepared system prompt to Antigravity through its plugin provider", async () => {
+  const { panes } = createFakePanes();
+  const systemPrompt = mock(async (_role: string | null) => "/state/system-prompts/abc.md");
+  const agyMcp = mock(async () => [
+    "--add-dir",
+    "/state/agy-plugins/abc",
+    "--settings",
+    '{"permissions":{"allow":["mcp(hwc_hwc/*)"]}}',
+  ]);
+
+  const result = await createPane(
+    panes,
+    "w1",
+    { name: null, agent: "agy", systemPromptFile: "/state/role-prompts/review.md" },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    systemPrompt,
+    agyMcp,
+  );
+
+  expect(result).toEqual({ ok: true, paneId: "w1:p3" });
+  expect(agyMcp).toHaveBeenCalledWith("/state/role-prompts/review.md", systemPrompt);
+  expect(panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p3",
+    kind: "agy",
+    name: expect.any(String),
+    args: [
+      "--add-dir",
+      "/state/agy-plugins/abc",
+      "--settings",
+      '{"permissions":{"allow":["mcp(hwc_hwc/*)"]}}',
+    ],
+  });
+});
+
+test("fails the Antigravity launch instead of dropping a role prompt when the plugin cannot be prepared", async () => {
+  const { panes } = createFakePanes();
+  const agyMcp = mock(async () => {
+    throw new Error("disk full");
+  });
+
+  const result = await createPane(
+    panes,
+    "w1",
+    { name: null, agent: "agy", systemPromptFile: "/state/role-prompts/review.md" },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    agyMcp,
+  );
+
+  expect(result).toEqual({ ok: false, error: "agent_start_failed", paneId: "w1:p3" });
+  expect(panes.startAgent).not.toHaveBeenCalled();
+});
+
 test("does not pass a system prompt to agents that cannot take one", async () => {
   const { panes } = createFakePanes();
   const provider = mock(async (_role: string | null) => "/state/system-prompts/abc.md");

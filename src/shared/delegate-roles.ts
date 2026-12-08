@@ -1,4 +1,5 @@
 import {
+  AGENT_LABELS,
   type AgentModel,
   DELEGATION_AGENTS,
   type DelegationAgent,
@@ -118,7 +119,8 @@ function readRole(value: unknown): RoleRead {
     };
   }
   if (!isRoleProvider(raw.provider)) {
-    return { error: "プロバイダーが Claude か Pi ではありません。" };
+    const names = ROLE_PROVIDERS.map((provider) => AGENT_LABELS[provider]).join("・");
+    return { error: `プロバイダーが ${names} のいずれかではありません。` };
   }
   if (raw.model === null) {
     if (raw.effort !== null) {

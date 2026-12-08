@@ -264,6 +264,21 @@ test.each([
   expect(sent).toEqual([]);
 });
 
+test("agy launch_agent without a role launches an agy pane in the caller's workspace", async () => {
+  const { call, created, started } = agyCalls();
+  const result = await call("launch_agent", {});
+
+  expect(result.isError).toBeUndefined();
+  expect(result.outcome).toMatchObject({
+    launched: true,
+    target: "w1:p9",
+    agent: "agy",
+    role: null,
+  });
+  expect(created).toEqual(["w1"]);
+  expect(started).toEqual(["agy"]);
+});
+
 test("agy launch_agent uses the resolved caller's workspace and launches its Claude role", async () => {
   const { call, created, started } = agyCalls();
   const result = await call("launch_agent", { role: "レビュー" });
@@ -392,7 +407,7 @@ function launchState(agent: PaneState["agent"], workspaceId = "w7"): AppState {
   };
 }
 
-test.each(["claude", "pi"] as const)(
+test.each(["claude", "agy", "pi"] as const)(
   "tools/call launch_agent makes a tab in the caller's workspace and starts %s there, with no PIN",
   async (agent) => {
     const created: string[] = [];

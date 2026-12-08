@@ -86,15 +86,15 @@ export function newRole(installs: AgentInstalls | null): DelegateRole {
 
 // 初期のロールは、初期値のプロバイダーに印を付ける。切り替えた後も元がどちらか分かるように。
 // 「既定」とは書かない。モデル欄の「既定」はエージェント画面の設定に合わせる意味になる。
-export function providerChoiceLabel(
+export function providerChoiceNote(
   provider: RoleProvider,
   savedName: string | null,
   installed: boolean,
-): string {
-  if (!installed) return `${AGENT_LABELS[provider]}（${NOT_INSTALLED_LABEL}）`;
+): string | null {
+  if (!installed) return NOT_INSTALLED_LABEL;
   const preset = PRESET_ROLE_NAMES.find((name) => name === savedName);
   const initial = preset !== undefined && presetRole(preset).provider === provider;
-  return initial ? `${AGENT_LABELS[provider]}（初期値）` : AGENT_LABELS[provider];
+  return initial ? "初期値" : null;
 }
 
 // モデルとエフォートはプロバイダーごとのものなので、切り替えたら既定に戻す。
