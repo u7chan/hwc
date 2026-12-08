@@ -138,6 +138,40 @@ test("閉じ記号の直後にノードが続くラベルも読む", () => {
   );
 });
 
+test("開始端点付きのラベルも読み、鎖とは区別する", () => {
+  const parsed = chart(`flowchart LR
+  A <-- text -->B
+  C o-- circle -->D
+  E x-- cross -->F
+  G <-- mid -->H`);
+  assert.deepEqual(
+    parsed.edges.map((edge) => [edge.from, edge.to, edge.start, edge.end, edge.label]),
+    [
+      ["A", "B", "arrow", "arrow", "text"],
+      ["C", "D", "circle", "arrow", "circle"],
+      ["E", "F", "cross", "arrow", "cross"],
+      ["G", "H", "arrow", "arrow", "mid"],
+    ],
+  );
+  assert.deepEqual(
+    parsed.nodes.map((node) => node.id),
+    ["A", "B", "C", "D", "E", "F", "G", "H"],
+  );
+
+  const chain = chart("flowchart LR\n A <--- B --> C");
+  assert.deepEqual(
+    chain.nodes.map((node) => node.id),
+    ["A", "B", "C"],
+  );
+  assert.deepEqual(
+    chain.edges.map((edge) => [edge.from, edge.to, edge.start, edge.end, edge.label]),
+    [
+      ["A", "B", "arrow", "none", null],
+      ["B", "C", "none", "arrow", null],
+    ],
+  );
+});
+
 test("& の掛け算で上限を超える辺は too-large になる", () => {
   const left = Array.from({ length: 16 }, (_, index) => `L${index}`).join(" & ");
   const right = Array.from({ length: 16 }, (_, index) => `R${index}`).join(" & ");
@@ -328,4 +362,27 @@ test("縦向きの自己ループのラベルはノードの上に置く", () =>
   assert.ok(loop.labelY < c.y);
   assert.ok(loop.labelX >= c.x && loop.labelX <= c.x + c.width);
   assert.ok(loop.labelY + (loop.labelLines.length * MERMAID_EDGE_LINE_HEIGHT) / 2 <= b.y);
+});
+
+test("自己ループのラベルは上のノードにも重ならない", () => {
+  const long = Array.from({ length: 36 }, () => "再").join("");
+  const cases = [
+    layout(`flowchart TD\n A --> C\n C -->|${long}| C`),
+    layout(`flowchart LR\n A --> B\n A --> C\n C -->|${long}| C`),
+  ];
+  for (const value of cases) {
+    const loop = value.edges.find((edge) => edge.from === "C" && edge.to === "C");
+    assert.ok(loop, "自己ループが見つからない");
+    assert.equal(loop.labelLines.length, 3);
+    const current = node(value, "C");
+    const top = loop.labelY - (loop.labelLines.length * MERMAID_EDGE_LINE_HEIGHT) / 2;
+    const labelLeft = loop.labelX - 70;
+    const labelRight = loop.labelX + 70;
+    assert.ok(loop.labelY < current.y);
+    for (const other of value.nodes) {
+      if (other.id === "C" || other.y + other.height > current.y) continue;
+      if (other.x + other.width <= labelLeft || other.x >= labelRight) continue;
+      assert.ok(top >= other.y + other.height, `${other.id} と重なる`);
+    }
+  }
 });

@@ -77,7 +77,8 @@ const LINE_HEIGHT = MERMAID_NODE_LINE_HEIGHT;
 const EDGE_FONT_SIZE = MERMAID_EDGE_FONT_SIZE;
 const EDGE_LINE_HEIGHT = MERMAID_EDGE_LINE_HEIGHT;
 // 自己ループはノードの左へ 30px 出る。同じ層の隣と重ならない幅を空ける。
-const NODE_GAP = 40;
+// 横向きの図では、自己ループのラベルをノードの上に置くため、縦の間隔も広げる。
+const NODE_GAP = 60;
 const RANK_GAP = 52;
 const PADDING = 16;
 const LABEL_MAX_WIDTH = 180;
@@ -563,22 +564,14 @@ function routeEdge(
 
   if (edge.from === edge.to) {
     const points = selfLoop(source, options.loopIndex);
-    if (options.vertical) {
-      const labelHeight = labelLines.length * EDGE_LINE_HEIGHT;
-      return {
-        ...base,
-        points,
-        cubic: true,
-        labelAt: { x: source.x + source.width / 2, y: source.y - 12 - labelHeight / 2 },
-        labelAnchor: "middle",
-      };
-    }
+    const labelHeight = labelLines.length * EDGE_LINE_HEIGHT;
+    const gap = options.vertical ? Math.max(4, RANK_GAP - labelHeight - 2) : 12;
     return {
       ...base,
       points,
       cubic: true,
-      labelAt: { x: source.x - 30 - options.loopIndex * 10, y: source.y + source.height / 2 },
-      labelAnchor: "end",
+      labelAt: { x: source.x + source.width / 2, y: source.y - gap - labelHeight / 2 },
+      labelAnchor: "middle",
     };
   }
 

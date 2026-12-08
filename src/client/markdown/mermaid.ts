@@ -410,7 +410,7 @@ function readLink(input: string, start: number): ParsedLink | null {
   }
 
   let label: string | null = null;
-  if (endEndpoint === "none" && startEndpoint === "none" && labelStart) {
+  if (endEndpoint === "none" && labelStart) {
     const pipeAt = skipSpaces(input, at);
     if (input[pipeAt] !== "|") {
       const block = readBlockLabel(input, at, style);
