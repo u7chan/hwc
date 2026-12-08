@@ -5,6 +5,7 @@ import {
   settingsCategoryBadge,
   settingsCategoryDisabled,
   settingsCategoryLabel,
+  settingsCategoryToggle,
   settingsCategoryValue,
 } from "./categories";
 
@@ -51,6 +52,16 @@ test("each row shows the current value without opening the screen", () => {
     "Herdr 未接続",
   );
   expect(settingsCategoryValue("build", loaded)).toBe("abc1234");
+});
+
+test("only the rows that are either on or off are drawn as a mark", () => {
+  const toggles = SETTINGS_CATEGORIES.filter(
+    ({ id }) => settingsCategoryToggle(id, loaded) !== null,
+  );
+  expect(toggles.map(({ id }) => id)).toEqual(["split", "notifications", "mcp"]);
+  expect(settingsCategoryToggle("mcp", loaded)).toBe(false);
+  expect(settingsCategoryToggle("notifications", loaded)).toBe(true);
+  expect(settingsCategoryToggle("notifications", { ...loaded, notifications: null })).toBeNull();
 });
 
 test("each agent row shows its default model, with the effort as a separate badge", () => {

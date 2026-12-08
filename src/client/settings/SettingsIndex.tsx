@@ -6,10 +6,12 @@ import {
   AgentGlyphIcon,
   AgentIcon,
   BellIcon,
+  CheckIcon,
   ChevronRightIcon,
   ClockIcon,
   CommitIcon,
   LinkIcon,
+  MinusIcon,
   PlugIcon,
   SplitIcon,
   ReloadIcon,
@@ -25,6 +27,7 @@ import {
   SETTINGS_GROUP_LABELS,
   settingsCategoryBadge,
   settingsCategoryDisabled,
+  settingsCategoryToggle,
   settingsCategoryValue,
   type SettingsCategory,
   type SettingsCategoryId,
@@ -81,6 +84,7 @@ function CategoryRow(props: {
   category: SettingsCategory;
   value: string | null;
   badge: string | null;
+  toggle: boolean | null;
   status: string | null;
   current: boolean;
   disabled: boolean;
@@ -100,7 +104,12 @@ function CategoryRow(props: {
         <CategoryIcon id={props.category.id} />
       </span>
       <span class="hwc-settings-nav-label">{props.category.label}</span>
-      {props.value === null ? null : (
+      {props.value === null ? null : props.toggle !== null ? (
+        <span class="hwc-settings-nav-toggle" data-on={props.toggle}>
+          {props.toggle ? <CheckIcon size={20} /> : <MinusIcon size={20} />}
+          <span class="hwc-visually-hidden">{props.value}</span>
+        </span>
+      ) : (
         <span class="hwc-settings-nav-end">
           <span class="hwc-settings-nav-value" data-status={props.status ?? undefined}>
             {props.value}
@@ -144,6 +153,7 @@ export function SettingsIndex(props: SettingsIndexProps) {
         category={category}
         value={settingsCategoryValue(category.id, values)}
         badge={settingsCategoryBadge(category.id, values)}
+        toggle={settingsCategoryToggle(category.id, values)}
         status={props.variant === "page" && category.id === "connection" ? props.connection : null}
         current={props.current === category.id}
         disabled={settingsCategoryDisabled(category.id, values)}
