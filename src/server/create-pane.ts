@@ -46,6 +46,10 @@ export type ClaudeSettingsProvider = () => Promise<ClaudeLaunch>;
 // hwc が所有する Pi の MCP 拡張ファイルを用意する。MCP が無効のときは null を返す。
 export type PiMcpProvider = () => Promise<string | null>;
 
+// hwc が用意するシステムプロンプトのファイル。ロールのプロンプトのパス（無ければ null）を受け、
+// Herdr の最小を連結したファイルのパスを返す。用意できなければ null を返す。
+export type SystemPromptProvider = (rolePromptFile: string | null) => Promise<string | null>;
+
 export type PaneSetupFailure = "agent_start_failed" | "pane_rename_failed";
 
 // エージェント名と、シェルの準備待ちを見るか。作成直後か、既存のシェルかで変わる。
@@ -63,6 +67,7 @@ export async function createPane(
   piDefaults?: DefaultLaunchTracker,
   claudeSettings?: ClaudeSettingsProvider,
   piMcp?: PiMcpProvider,
+  systemPrompt?: SystemPromptProvider,
 ): Promise<CreatePaneResult> {
   const created = await panes.createTab({ workspaceId });
   const error = await setupPane(
@@ -74,6 +79,7 @@ export async function createPane(
     undefined,
     claudeSettings,
     piMcp,
+    systemPrompt,
   );
 
   return error === null
@@ -91,6 +97,7 @@ export async function startAgentInPane(
   piDefaults?: DefaultLaunchTracker,
   claudeSettings?: ClaudeSettingsProvider,
   piMcp?: PiMcpProvider,
+  systemPrompt?: SystemPromptProvider,
 ): Promise<{ failure: PaneSetupFailure | null; agentName: string }> {
   const agentName = restartAgentName(paneId);
   const failure = await setupPane(
@@ -108,6 +115,7 @@ export async function startAgentInPane(
     { agentName, waitForShell: request.waitForShell },
     claudeSettings,
     piMcp,
+    systemPrompt,
   );
   return { failure, agentName };
 }
@@ -122,6 +130,7 @@ export async function setupPane(
   options: SetupOptions = { agentName: agentNameForPane(paneId), waitForShell: true },
   claudeSettings?: ClaudeSettingsProvider,
   piMcp?: PiMcpProvider,
+  systemPrompt?: SystemPromptProvider,
 ): Promise<PaneSetupFailure | null> {
   let error: PaneSetupFailure | null = null;
 
@@ -178,14 +187,16 @@ export async function setupPane(
           args = ["-e", extension, ...(args ?? [])];
         }
       }
-      if (
-        request.systemPromptFile != null &&
-        (request.agent === "claude" || request.agent === "pi")
-      ) {
-        // Pi にはファイル用のフラグが無く、値が実在するパスなら中身を読む。
-        const flag =
-          request.agent === "claude" ? "--append-system-prompt-file" : "--append-system-prompt";
-        args = [...(args ?? []), flag, request.systemPromptFile];
+      if (request.agent === "claude" || request.agent === "pi") {
+        // ロールのプロンプトに Herdr の最小を連結したファイル。用意できなければロールだけを渡す。
+        const prepared = await systemPrompt?.(request.systemPromptFile ?? null).catch(() => null);
+        const file = prepared ?? request.systemPromptFile ?? null;
+        if (file !== null) {
+          // Pi にはファイル用のフラグが無く、値が実在するパスなら中身を読む。
+          const flag =
+            request.agent === "claude" ? "--append-system-prompt-file" : "--append-system-prompt";
+          args = [...(args ?? []), flag, file];
+        }
       }
       await panes.startAgent({
         paneId,

@@ -656,3 +656,82 @@ test("auto review is not added to other agents", async () => {
     waitForShell: false,
   });
 });
+
+test("passes the prepared system prompt file to Claude and Pi", async () => {
+  for (const [agent, flag] of [
+    ["claude", "--append-system-prompt-file"],
+    ["pi", "--append-system-prompt"],
+  ] as const) {
+    const { panes } = createFakePanes();
+    const provider = mock(async (_role: string | null) => "/state/system-prompts/abc.md");
+
+    await createPane(
+      panes,
+      "w1",
+      { name: null, agent },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      provider,
+    );
+
+    expect(provider).toHaveBeenCalledWith(null);
+    expect(panes.startAgent).toHaveBeenCalledWith({
+      paneId: "w1:p3",
+      kind: agent,
+      name: expect.any(String),
+      args: [flag, "/state/system-prompts/abc.md"],
+    });
+  }
+});
+
+test("hands the role prompt file to the provider and keeps it when preparation fails", async () => {
+  const { panes } = createFakePanes();
+  const provider = mock(async (_role: string | null) => {
+    throw new Error("unavailable");
+  });
+
+  await createPane(
+    panes,
+    "w1",
+    { name: null, agent: "claude", systemPromptFile: "/state/role-prompts/review.md" },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    provider,
+  );
+
+  expect(provider).toHaveBeenCalledWith("/state/role-prompts/review.md");
+  expect(panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p3",
+    kind: "claude",
+    name: expect.any(String),
+    args: ["--append-system-prompt-file", "/state/role-prompts/review.md"],
+  });
+});
+
+test("does not pass a system prompt to agents that cannot take one", async () => {
+  const { panes } = createFakePanes();
+  const provider = mock(async (_role: string | null) => "/state/system-prompts/abc.md");
+
+  await createPane(
+    panes,
+    "w1",
+    { name: null, agent: "codex" },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    provider,
+  );
+
+  expect(provider).not.toHaveBeenCalled();
+  expect(panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p3",
+    kind: "codex",
+    name: expect.any(String),
+    args: expect.any(Array),
+  });
+});

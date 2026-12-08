@@ -433,6 +433,7 @@ export type TestAppOptions = {
     | "launchDefaults"
     | "delegateRoles"
     | "rolePromptFile"
+    | "systemPrompt"
     | "usageProviders"
     | "mcpSettings"
     | "usage"

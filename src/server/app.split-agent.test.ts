@@ -94,6 +94,42 @@ test.each(["pi", "claude", "codex", "opencode"] as const)(
   },
 );
 
+test.each(["claude", "pi"] as const)(
+  "POST /api/panes/:id/create-tab gives %s the prepared system prompt file",
+  async (kind) => {
+    const seen: unknown[] = [];
+    const asked: (string | null)[] = [];
+    const { app } = createTestApp({
+      panes: {
+        createTab: async () => ({ paneId: "w1:p2" }),
+        startAgent: async (options) => {
+          seen.push(options);
+        },
+      },
+      systemPrompt: async (rolePromptFile) => {
+        asked.push(rolePromptFile);
+        return "/state/system-prompts/abc.md";
+      },
+    });
+
+    const response = await postSplit(app, "w1:p1", { agent: kind });
+
+    expect(response.status).toBe(200);
+    expect(asked).toEqual([null]);
+    expect(seen).toEqual([
+      {
+        paneId: "w1:p2",
+        kind,
+        name: "hwc-w1-p2",
+        args: [
+          kind === "claude" ? "--append-system-prompt-file" : "--append-system-prompt",
+          "/state/system-prompts/abc.md",
+        ],
+      },
+    ]);
+  },
+);
+
 test("POST /api/panes/:id/create-tab rejects effort without a model before creating anything", async () => {
   const { app } = createTestApp({
     panes: {
@@ -433,6 +469,33 @@ test("POST /api/panes/:id/agent starts in the existing shell pane without splitt
   expect(store.refreshCount()).toBe(0);
 });
 
+test("POST /api/panes/:id/agent gives the started agent the prepared system prompt file", async () => {
+  const seen: unknown[] = [];
+  const { app } = createTestApp({
+    panes: {
+      createTab: async () => {
+        throw new Error("Must not create tab");
+      },
+      startAgent: async (options) => {
+        seen.push(options);
+      },
+    },
+    systemPrompt: async () => "/state/system-prompts/abc.md",
+  });
+
+  const response = await postAgent(app, "w1:p1", { agent: "claude" });
+
+  expect(response.status).toBe(200);
+  expect(seen).toEqual([
+    {
+      paneId: "w1:p1",
+      kind: "claude",
+      name: expect.stringMatching(/^hwc-w1-p1-[0-9a-z]{4}$/),
+      waitForShell: false,
+      args: ["--append-system-prompt-file", "/state/system-prompts/abc.md"],
+    },
+  ]);
+});
 test("POST /api/panes/:id/agent can wait for a freshly split shell", async () => {
   const seen: unknown[] = [];
   const { app } = createTestApp({

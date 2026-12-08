@@ -5,6 +5,7 @@ import {
   createPane,
   type DefaultLaunchTracker,
   type PiMcpProvider,
+  type SystemPromptProvider,
 } from "./create-pane";
 import type { PaneClient } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
@@ -28,6 +29,7 @@ export type LaunchDeps = {
   piDefaults?: DefaultLaunchTracker;
   claudeSettings?: ClaudeSettingsProvider;
   piMcp?: PiMcpProvider;
+  systemPrompt?: SystemPromptProvider;
 };
 
 // MCP の差し込みに対応しており、起動した子が delegate_reply を返せるエージェントだけ。
@@ -150,6 +152,7 @@ export function createLaunchAgent(deps: LaunchDeps) {
         deps.piDefaults,
         deps.claudeSettings,
         deps.piMcp,
+        deps.systemPrompt,
       );
       // 名前の付け直しに失敗しても、エージェントは起動している。
       if (result.ok || result.error === "pane_rename_failed") {
