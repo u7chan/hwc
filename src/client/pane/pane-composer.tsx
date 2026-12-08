@@ -420,6 +420,8 @@ export function PaneComposer(props: PaneComposerProps) {
               }
               aria-busy={view.launching || undefined}
               disabled={sendButton.disabled}
+              // シェルは押しても入力欄のフォーカスを外さない。
+              onMouseDown={view.shell ? (event) => event.preventDefault() : undefined}
               onClick={sendButton.stopButton ? actions.stopWorking : undefined}
             >
               {view.busy || view.launching ? <Spinner /> : view.stop ? <StopIcon /> : <SendIcon />}

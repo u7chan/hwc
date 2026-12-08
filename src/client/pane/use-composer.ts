@@ -483,7 +483,8 @@ export function useComposer(options: ComposerOptions): Composer {
 
   const beginSend = () => {
     setNotice(null);
-    input.field.current?.blur();
+    // 会話は返答を読むためにキーボードを閉じる。シェルは続けて打つので閉じない。
+    if (!shell) input.field.current?.blur();
   };
 
   return {
