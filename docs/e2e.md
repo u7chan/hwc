@@ -908,14 +908,14 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 
 ## MCP の呼び出し履歴
 
-設定の「MCP」の下に、hwc が受けた `tools/call` を新しい順に並べる（[MCP](adr/mcp-server.md)）。記録は状態ディレクトリの `state/mcp/calls.jsonl` にあり、500 件を超えると古いものから消える。状態ではないので、SSE ではなく、開いたときと「更新」を押したときに `GET /api/mcp/calls` を読む。
+設定の「MCP」の下に、hwc が受けた `tools/call` を新しい順に並べる（[MCP](adr/mcp-server.md)）。記録は `<root>/state/mcp/calls.jsonl` にあり、500 件を超えると古いものから消える。状態ではないので、SSE ではなく、開いたときと見出しの行の「更新」を押したときに `GET /api/mcp/calls` を読む。
 
 1. スイッチをオンにして、Cookie なしで `delegate` を呼び出し元 `w1:p1` から `w1:p5` へ送り、続けて呼び出し元 `w2:p2`（linked worktree）から `w4:p1`（別の linked worktree）へ送る。設定の「MCP」の下の「呼び出し履歴」が `2 件` になる。開くと新しい順に `delegate → w4:p1` が `失敗（edge_denied）` で呼び出し元 `w2:p2`、`delegate → w1:p5` が `成功` で呼び出し元 `w1:p1`、それぞれ時刻と送った本文の文字数が出る。
-2. 本文の先頭が出る。120 文字で切り、改行は空白に畳み、2 行までで畳む。`delegate_reply` なら `blocked` などの `status` が、`launch_agent` なら `role` と `name`（省いたときは `ロールなし`）が出る。
+2. 本文の先頭が出る。120 文字で切り、改行は空白に畳み、2 行までで畳む。`delegate_reply` なら `blocked` などの `status` が、`launch_agent` なら `role` と `name` が出る（`role` を省いたときは `ロールなし / <name>`、`name` を省いたときは `role` だけ）。
 3. 「更新」を押すと、その間に増えた記録が出る。開いたまま別の `tools/call` を送っても、押すまで件数は変わらない。読み込み中は `読み込み中`、押した直後も同じで、済むと件数に戻る。
 4. `initialize`、`tools/list`、未知のツール名（`echo`）、スイッチをオフにしたあとの `tools/call` では件数が増えない。
 5. `_meta` の agy の会話 ID（`w3:p6`）で `delegate` を送ると、呼び出し元は解決後のペイン ID `w3:p6` で出る。どのペインにも解決できない会話 ID なら `呼び出し元不明` になる。
-6. `state/mcp/calls.jsonl` に 501 行を書いて開き直すと、`500 件` で、いちばん古い 1 行は出ない。行の `at` を昨日にすると、時刻が `M/D HH:MM` になる。
+6. `<root>/state/mcp/calls.jsonl` に 501 行を書いて開き直すと、`500 件` で、いちばん古い 1 行は出ない。行の `at` を昨日にすると、時刻が `M/D HH:MM` になる。
 7. `GET /api/mcp/calls` を 500 に差し替えて開き直すと `呼び出し履歴を読み込めませんでした。` が出て、「更新」を押すと戻る。
 8. 幅 390px と 1280px、ライトとダークで、時刻・ツール名・結果が 1 行に収まり、横スクロールしない。長い `role` やペイン ID は折り返す。
 

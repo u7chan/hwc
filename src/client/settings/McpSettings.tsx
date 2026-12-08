@@ -242,6 +242,18 @@ function McpCallHistory() {
               <span class="hwc-mcp-count">{callsSummary(read)}</span>
             </span>
           </button>
+          {open ? (
+            <button
+              type="button"
+              class="hwc-setting-button"
+              onClick={() => {
+                setRead({ status: "loading" });
+                setReloadKey((key) => key + 1);
+              }}
+            >
+              更新
+            </button>
+          ) : null}
         </div>
         {open ? (
           <div class="hwc-skill-group hwc-mcp-calls">
@@ -261,20 +273,6 @@ function McpCallHistory() {
           </div>
         ) : null}
       </div>
-      {open ? (
-        <div class="hwc-setting-actions">
-          <button
-            type="button"
-            class="hwc-setting-button"
-            onClick={() => {
-              setRead({ status: "loading" });
-              setReloadKey((key) => key + 1);
-            }}
-          >
-            更新
-          </button>
-        </div>
-      ) : null}
     </section>
   );
 }
