@@ -99,7 +99,8 @@ export function RoleImport(props: {
   const missing = preview === null ? [] : rolesWithoutCandidateModels(preview, lists);
   const diff = preview === null ? null : diffRoles(props.current, preview);
   const changed =
-    diff !== null && (diff.added.length > 0 || diff.updated.length > 0 || diff.removed.length > 0);
+    diff !== null &&
+    (diff.added.length > 0 || diff.updated.length > 0 || diff.removed.length > 0 || diff.reordered);
   const checking =
     preview !== null &&
     preview.some((role) => role.model !== null) &&
@@ -228,6 +229,11 @@ export function RoleImport(props: {
           {diff.removed.length > 0 ? (
             <p class="hwc-role-note" data-tone="danger">
               削除: {roleNames(diff.removed)}
+            </p>
+          ) : null}
+          {diff.reordered ? (
+            <p class="hwc-role-note" data-tone="attention">
+              並び順が変わります。
             </p>
           ) : null}
           {changed ? null : <p class="hwc-role-note">いまのロールと同じです。</p>}

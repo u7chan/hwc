@@ -161,10 +161,29 @@ describe("取り込みの差分", () => {
     expect(diff.added.map((role) => role.name)).toEqual(["設計"]);
     expect(diff.updated.map((change) => change.after.name)).toEqual(["レビュー"]);
     expect(diff.removed.map((role) => role.name)).toEqual(["調査"]);
+    expect(diff.reordered).toBe(false);
   });
 
   test("同じ中身のロールは、差分に含めない", () => {
-    expect(diffRoles(current, current)).toEqual({ added: [], updated: [], removed: [] });
+    expect(diffRoles(current, current)).toEqual({
+      added: [],
+      updated: [],
+      removed: [],
+      reordered: false,
+    });
+  });
+
+  test("並び順だけが違うときは reordered を立てる", () => {
+    const design = { ...presetRole("実装"), name: "設計" };
+    const research = { ...presetRole("実装"), name: "調査" };
+    const before = [presetRole("実装"), presetRole("レビュー"), design, research];
+    const after = [presetRole("実装"), presetRole("レビュー"), research, design];
+    expect(diffRoles(before, after)).toEqual({
+      added: [],
+      updated: [],
+      removed: [],
+      reordered: true,
+    });
   });
 });
 
