@@ -96,7 +96,7 @@ test("sends the prompt once to another pane in the same workspace, after the fix
     stateOf(workspace("w1", [pane("w1:p1"), pane("w1:p2", { agent: "pi" })])),
   );
 
-  const outcome = await delegate("w1:p1", call);
+  const { outcome } = await delegate("w1:p1", call);
 
   expect(outcome).toEqual({ sent: true, target: "w1:p2", agent: "pi", status: "idle" });
   expect(sent).toEqual([{ paneId: "w1:p2", text: delegateText("w1:p1", "テストを直して", true) }]);
@@ -148,7 +148,7 @@ test("sends to an agent that is working, and reports that status", async () => {
     stateOf(workspace("w1", [pane("w1:p1"), pane("w1:p2", { agentStatus: "working" })])),
   );
 
-  expect(await delegate("w1:p1", call)).toMatchObject({ sent: true, status: "working" });
+  expect((await delegate("w1:p1", call)).outcome).toMatchObject({ sent: true, status: "working" });
   expect(sent).toHaveLength(1);
 });
 
@@ -171,7 +171,7 @@ test.each([
     ),
   );
 
-  expect(await delegate("w1:p1", { target: "w2:p1", prompt: "go" })).toMatchObject({
+  expect((await delegate("w1:p1", { target: "w2:p1", prompt: "go" })).outcome).toMatchObject({
     sent: true,
     agent: "codex",
   });
@@ -193,7 +193,7 @@ test.each([
     stateOf(workspace("w1", [pane("w1:p1")], from), workspace("w2", [pane("w2:p1")], to)),
   );
 
-  expect(await delegate("w1:p1", { target: "w2:p1", prompt: "go" })).toMatchObject({
+  expect((await delegate("w1:p1", { target: "w2:p1", prompt: "go" })).outcome).toMatchObject({
     sent: false,
     code: "edge_denied",
   });
@@ -206,7 +206,10 @@ test.each([
 ])("does not send for %s", async (_name, caller) => {
   const { delegate, sent } = setup(stateOf(workspace("w1", [pane("w1:p1"), pane("w1:p2")])));
 
-  expect(await delegate(caller, call)).toMatchObject({ sent: false, code: "caller_unknown" });
+  expect((await delegate(caller, call)).outcome).toMatchObject({
+    sent: false,
+    code: "caller_unknown",
+  });
   expect(sent).toEqual([]);
 });
 
@@ -226,7 +229,7 @@ test.each([
     ),
   );
 
-  expect(await delegate("w1:p1", args)).toMatchObject({ sent: false, code });
+  expect((await delegate("w1:p1", args)).outcome).toMatchObject({ sent: false, code });
   expect(sent).toEqual([]);
 });
 
@@ -242,14 +245,20 @@ test.each([
 ])("does not send with %s", async (_name, args) => {
   const { delegate, sent } = setup(stateOf(workspace("w1", [pane("w1:p1"), pane("w1:p2")])));
 
-  expect(await delegate("w1:p1", args)).toMatchObject({ sent: false, code: "invalid_arguments" });
+  expect((await delegate("w1:p1", args)).outcome).toMatchObject({
+    sent: false,
+    code: "invalid_arguments",
+  });
   expect(sent).toEqual([]);
 });
 
 test("does not send a prompt that is over the size limit once the note is added", async () => {
   const { delegate, sent } = setup(stateOf(workspace("w1", [pane("w1:p1"), pane("w1:p2")])));
 
-  const outcome = await delegate("w1:p1", { target: "w1:p2", prompt: "a".repeat(MAX_TEXT_BYTES) });
+  const { outcome } = await delegate("w1:p1", {
+    target: "w1:p2",
+    prompt: "a".repeat(MAX_TEXT_BYTES),
+  });
 
   expect(outcome).toMatchObject({ sent: false, code: "too_long" });
   expect(sent).toEqual([]);
@@ -268,7 +277,10 @@ test("does not send when the state cannot be read", async () => {
     dialogs: { shown: async () => false },
   });
 
-  expect(await delegate("w1:p1", call)).toMatchObject({ sent: false, code: "state_unavailable" });
+  expect((await delegate("w1:p1", call)).outcome).toMatchObject({
+    sent: false,
+    code: "state_unavailable",
+  });
   expect(sent).toEqual([]);
 });
 
@@ -280,14 +292,17 @@ test("a refusal from Herdr is reported as not sent, and a blocked agent as block
       throw new HerdrError("agent_not_ready", "starting");
     },
   });
-  expect(await refused.delegate("w1:p1", call)).toMatchObject({ sent: false, code: "rejected" });
+  expect((await refused.delegate("w1:p1", call)).outcome).toMatchObject({
+    sent: false,
+    code: "rejected",
+  });
 
   const blocked = setup(state, {
     send: async () => {
       throw new HerdrError("agent_blocked", "waiting");
     },
   });
-  expect(await blocked.delegate("w1:p1", call)).toMatchObject({
+  expect((await blocked.delegate("w1:p1", call)).outcome).toMatchObject({
     sent: false,
     code: "target_blocked",
   });
@@ -300,7 +315,7 @@ test("a failure that is not Herdr's answer is reported as unknown, with a warnin
     },
   });
 
-  const outcome = await delegate("w1:p1", call);
+  const { outcome } = await delegate("w1:p1", call);
 
   expect(outcome).toMatchObject({ sent: false, code: "unknown_outcome" });
   expect(JSON.stringify(outcome)).toContain("再送しないでください");
@@ -314,7 +329,7 @@ test("returns a result to the pane that delegated, after the fixed note", async 
     stateOf(workspace("w1", [pane("w1:p1"), pane("w1:p2", { agent: "pi" })])),
   );
 
-  const outcome = await delegateReply("w1:p2", back);
+  const { outcome } = await delegateReply("w1:p2", back);
 
   expect(outcome).toEqual({ sent: true, target: "w1:p1", agent: "claude", status: "idle" });
   expect(sent).toEqual([
@@ -349,7 +364,10 @@ test("returns to a parent that is working, and does not remember who delegated",
     stateOf(workspace("w1", [pane("w1:p1", { agentStatus: "working" }), pane("w1:p2")])),
   );
 
-  expect(await delegateReply("w1:p2", back)).toMatchObject({ sent: true, status: "working" });
+  expect((await delegateReply("w1:p2", back)).outcome).toMatchObject({
+    sent: true,
+    status: "working",
+  });
   expect(sent).toHaveLength(1);
   expect(refreshes()).toBe(1);
 });
@@ -365,7 +383,7 @@ test.each([
     stateOf(workspace("w1", [pane("w1:p1")], child), workspace("w2", [pane("w2:p1")], parent)),
   );
 
-  const outcome = await delegateReply("w1:p1", { ...back, target: "w2:p1" });
+  const { outcome } = await delegateReply("w1:p1", { ...back, target: "w2:p1" });
 
   expect(outcome).toMatchObject(allowed ? { sent: true } : { sent: false, code: "edge_denied" });
   expect(sent).toHaveLength(allowed ? 1 : 0);
@@ -389,7 +407,7 @@ test.each([
     ),
   );
 
-  expect(await delegateReply(caller, args)).toMatchObject({ sent: false, code });
+  expect((await delegateReply(caller, args)).outcome).toMatchObject({ sent: false, code });
   expect(sent).toEqual([]);
 });
 
@@ -408,7 +426,7 @@ test.each([
 ])("does not return with %s", async (_name, args) => {
   const { delegateReply, sent } = setup(stateOf(workspace("w1", [pane("w1:p1"), pane("w1:p2")])));
 
-  expect(await delegateReply("w1:p2", args)).toMatchObject({
+  expect((await delegateReply("w1:p2", args)).outcome).toMatchObject({
     sent: false,
     code: "invalid_arguments",
   });
@@ -418,7 +436,7 @@ test.each([
 test("does not return a body that is over the size limit once the note is added", async () => {
   const { delegateReply, sent } = setup(stateOf(workspace("w1", [pane("w1:p1"), pane("w1:p2")])));
 
-  const outcome = await delegateReply("w1:p2", { ...back, body: "a".repeat(MAX_TEXT_BYTES) });
+  const { outcome } = await delegateReply("w1:p2", { ...back, body: "a".repeat(MAX_TEXT_BYTES) });
 
   expect(outcome).toMatchObject({ sent: false, code: "too_long" });
   expect(sent).toEqual([]);
@@ -432,7 +450,7 @@ test("a refusal from Herdr is not sent, and a failure that is not Herdr's answer
       throw new HerdrError("agent_not_ready", "starting");
     },
   });
-  expect(await refused.delegateReply("w1:p2", back)).toMatchObject({
+  expect((await refused.delegateReply("w1:p2", back)).outcome).toMatchObject({
     sent: false,
     code: "rejected",
   });
@@ -442,7 +460,7 @@ test("a refusal from Herdr is not sent, and a failure that is not Herdr's answer
       throw new Error("agent.prompt: timed out after 5000ms");
     },
   });
-  const outcome = await lost.delegateReply("w1:p2", back);
+  const { outcome } = await lost.delegateReply("w1:p2", back);
   expect(outcome).toMatchObject({ sent: false, code: "unknown_outcome" });
   expect(JSON.stringify(outcome)).toContain("再送しないでください");
 });
@@ -465,7 +483,7 @@ test.each(SEND_BOTH)(
       dialog: async () => true,
     });
 
-    const outcome = await send(client);
+    const { outcome } = await send(client);
 
     expect(outcome).toMatchObject({ sent: false, code: "target_blocked" });
     expect(JSON.stringify(outcome)).toContain("確認ダイアログ");
@@ -478,7 +496,7 @@ test.each(SEND_BOTH)(
   async (_name, send, target) => {
     const client = setup(stateOf(workspace("w1", [pane("w1:p1"), pane("w1:p2")])));
 
-    expect(await send(client)).toMatchObject({ sent: true, target });
+    expect((await send(client)).outcome).toMatchObject({ sent: true, target });
 
     expect(client.looked).toEqual([target]);
     expect(client.sent).toHaveLength(1);
@@ -494,7 +512,7 @@ test.each(SEND_BOTH)(
       },
     });
 
-    const outcome = await send(client);
+    const { outcome } = await send(client);
 
     expect(outcome).toMatchObject({ sent: false, code: "state_unavailable" });
     expect(JSON.stringify(outcome)).toContain("確認ダイアログの有無を確かめられなかった");

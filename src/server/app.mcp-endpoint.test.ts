@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { CLAUDE_TRUST_SCREEN } from "../../e2e/fixtures/folder-trust";
 import { createFakeStore, createTestApp, pane, state } from "./app.test-helpers";
+import type { McpCallEntry } from "../shared/mcp";
 import type { HerdrAgentSession } from "./herdr/contract";
 import { createStateStore, type AppState, type PaneState } from "./herdr/state";
+import type { McpCallLog } from "./mcp-calls";
 import { createMcpSettingsStore } from "./mcp-settings";
 
 function enabledSettings() {
@@ -159,9 +161,11 @@ function agyCalls(sessions: Array<HerdrAgentSession | null> = [AGY_SESSION], age
   const sent: Array<{ paneId: string; text: string }> = [];
   const created: string[] = [];
   const started: string[] = [];
+  const { entries, log } = callLog();
   const { app } = createTestApp({
     store: { ...createFakeStore(null), ...store },
     mcpSettings: enabledSettings(),
+    mcpCalls: log,
     panes: {
       promptNow: async (input) => void sent.push(input),
       createTab: async ({ workspaceId }) => {
@@ -175,6 +179,7 @@ function agyCalls(sessions: Array<HerdrAgentSession | null> = [AGY_SESSION], age
     sent,
     created,
     started,
+    entries,
     call: async (
       name: string,
       args: unknown,
@@ -230,6 +235,19 @@ test("an agy conversation cannot delegate to its own pane", async () => {
     outcome: { sent: false, code: "self_target" },
   });
   expect(sent).toEqual([]);
+});
+
+test("the log records the pane an agy conversation resolved to, not the conversation id", async () => {
+  const { call, entries } = agyCalls();
+
+  await call("delegate", CALL_DELEGATE.params.arguments);
+
+  expect(entries[0]).toMatchObject({
+    tool: "delegate",
+    pane: "w1:p1",
+    via: "conversation",
+    ok: true,
+  });
 });
 
 test.each([
@@ -294,7 +312,7 @@ test("agy launch_agent uses the resolved caller's workspace and launches its Cla
   expect(started).toEqual(["claude"]);
 });
 
-function twoPanes(settings = enabledSettings()) {
+function twoPanes(settings = enabledSettings(), mcpCalls?: McpCallLog) {
   const sent: Array<{ paneId: string; text: string }> = [];
   const workspace = state.workspaces[0]!;
   const tab = workspace.tabs[0]!;
@@ -304,6 +322,7 @@ function twoPanes(settings = enabledSettings()) {
   ];
   const app = createTestApp({
     mcpSettings: settings,
+    mcpCalls,
     state: { ...state, workspaces: [{ ...workspace, tabs: [{ ...tab, panes }] }] },
     panes: { promptNow: async (input) => void sent.push(input) },
   }).app;
@@ -541,4 +560,50 @@ test("tools/call delegate is refused while the switch is off, even from a known 
 
   expect(response.status).toBe(403);
   expect(sent).toEqual([]);
+});
+
+function callLog() {
+  const entries: McpCallEntry[] = [];
+  const log: McpCallLog = {
+    append: (entry) => void entries.push(entry),
+    read: () => [...entries].reverse(),
+  };
+  return { entries, log };
+}
+
+test("a delegation is recorded with its caller and readable from GET /api/mcp/calls", async () => {
+  const { entries, log } = callLog();
+  const { app } = twoPanes(enabledSettings(), log);
+
+  await app.request("/mcp", post(CALL_DELEGATE, { "x-hwc-pane": "w1:p1" }));
+
+  expect(entries).toHaveLength(1);
+  expect(entries[0]).toMatchObject({
+    tool: "delegate",
+    pane: "w1:p1",
+    via: "header",
+    ok: true,
+    args: { target: "w1:p2" },
+  });
+
+  const response = await app.request("/api/mcp/calls");
+  expect(await response.json()).toMatchObject({ calls: [{ tool: "delegate" }] });
+});
+
+test("a delegation without a caller is recorded as unresolved, not dropped", async () => {
+  const { entries, log } = callLog();
+  const { app } = twoPanes(enabledSettings(), log);
+
+  await app.request("/mcp", post(CALL_DELEGATE));
+
+  expect(entries[0]).toMatchObject({ pane: null, via: null, ok: false, code: "caller_unknown" });
+});
+
+test("nothing is recorded while the switch is off", async () => {
+  const { entries, log } = callLog();
+  const { app } = twoPanes(createMcpSettingsStore({ read: () => null, write: () => {} }), log);
+
+  await app.request("/mcp", post(CALL_DELEGATE, { "x-hwc-pane": "w1:p1" }));
+
+  expect(entries).toEqual([]);
 });

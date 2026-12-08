@@ -437,6 +437,7 @@ export type TestAppOptions = {
     | "systemPrompt"
     | "usageProviders"
     | "mcpSettings"
+    | "mcpCalls"
     | "usage"
     | "activeOrder"
     | "homeDirectory"
@@ -457,6 +458,8 @@ export function createTestApp(options: TestAppOptions = {}) {
     worktrees,
     workspaces,
     chat,
+    // 記録を確かめないテストが実ホームの状態ディレクトリへ書かないよう、既定は捨てる。
+    mcpCalls = { append: () => {}, read: () => [] },
     ...rest
   } = options;
   const fakeStore = store ?? createFakeStore(initial, storeFailure);
@@ -471,6 +474,7 @@ export function createTestApp(options: TestAppOptions = {}) {
     worktrees: createFakeWorktrees(worktrees),
     workspaces: createFakeWorkspaces(workspaces),
     chat: createFakeChat(chat),
+    mcpCalls,
     ...rest,
   });
   return { app, store: fakeStore };

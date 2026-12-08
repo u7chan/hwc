@@ -9,6 +9,8 @@ export function createMcpHandlers(ctx: AppContext) {
     // 設定画面が MCP ごとに見せるツール。設定でも Herdr の状態でもなく、変わらない定義なので、
     // スイッチの状態とは別に、開いたときに読む。
     tools: (c: PlainContext) => c.json(mcpToolCatalog()),
+    // 呼び出しの記録は状態ではないので、開いたときに読む。新しい順。
+    calls: (c: PlainContext) => c.json({ calls: ctx.mcpCalls.read() }),
     // MCP の有効無効は Herdr の状態ではなく hwc の設定。保存したら手元の状態を配り直し、全端末に
     // 同じ設定を届ける。応答は状態ではなく、新しい設定は SSE で届く（docs/adr/bff-client-transport.md）。
     put: async (c: PlainContext) => {

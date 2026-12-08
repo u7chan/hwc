@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import type { McpCallEntry } from "../shared/mcp";
 import type { McpCaller } from "./mcp-caller";
 import type { DelegateOutcome } from "./mcp-delegate";
 import type { LaunchOutcome } from "./mcp-launch";
@@ -26,10 +27,11 @@ const catalog = { roles: [{ name: "実装", hint: "" }], fallback: "role を省�
 function handleMcpMessage(message: unknown, context: Partial<McpContext> = {}) {
   return handle(message, {
     paneHeader: "w1:p1",
-    delegate: async () => sentOutcome,
-    delegateReply: async () => sentOutcome,
-    launchAgent: async () => launchedOutcome,
+    delegate: async () => ({ outcome: sentOutcome, pane: "w1:p1" }),
+    delegateReply: async () => ({ outcome: sentOutcome, pane: "w1:p1" }),
+    launchAgent: async () => ({ outcome: launchedOutcome, pane: "w1:p1" }),
     listRoles: async () => catalog,
+    calls: { append: () => {} },
     ...context,
   });
 }
@@ -121,7 +123,7 @@ test("tools/call delegate hands the caller and the arguments to the delegation",
       paneHeader: "w1:p1",
       delegate: async (caller, args) => {
         calls.push({ caller, args });
-        return sentOutcome;
+        return { outcome: sentOutcome, pane: "w1:p1" };
       },
     },
   );
@@ -146,7 +148,7 @@ test("tools/call delegate_reply hands the caller and the arguments to the return
       },
       delegateReply: async (caller, received) => {
         calls.push({ caller, args: received });
-        return sentOutcome;
+        return { outcome: sentOutcome, pane: "w1:p2" };
       },
     },
   );
@@ -166,7 +168,7 @@ test("tools/call launch_agent hands the caller and the arguments to the launch, 
       },
       launchAgent: async (caller, args) => {
         calls.push({ caller, args });
-        return launchedOutcome;
+        return { outcome: launchedOutcome, pane: "w1:p1" };
       },
     },
   );
@@ -182,7 +184,7 @@ test("tools/call launch_agent hands the caller and the arguments to the launch, 
 test("a launch that did not happen is a tool error the model can read, not a JSON-RPC error", async () => {
   const refused: LaunchOutcome = { launched: false, code: "rejected", message: "no" };
   const response = await handleMcpMessage(request("tools/call", { name: "launch_agent" }), {
-    launchAgent: async () => refused,
+    launchAgent: async () => ({ outcome: refused, pane: null }),
   });
 
   expect(response).toEqual({
@@ -196,7 +198,7 @@ test("a delegation that did not send is a tool error the model can read, not a J
   const refused: DelegateOutcome = { sent: false, code: "edge_denied", message: "no" };
   const response = await handleMcpMessage(
     request("tools/call", { name: "delegate", arguments: {} }),
-    { delegate: async () => refused },
+    { delegate: async () => ({ outcome: refused, pane: null }) },
   );
 
   expect(response).toEqual({
@@ -260,4 +262,117 @@ test("tools/call list_roles returns the roles as they are now, as a result and n
     id: 1,
     result: { content: [{ type: "text", text: JSON.stringify(catalog) }] },
   });
+});
+
+// 呼び出しの記録は、CLI の履歴では作れない（docs/adr/mcp-server.md）。
+function recorded() {
+  const entries: McpCallEntry[] = [];
+  return { entries, calls: { append: (entry: McpCallEntry) => entries.push(entry) } };
+}
+
+test("a tool call is recorded with the resolved caller, a summary of its arguments and the result", async () => {
+  const { entries, calls } = recorded();
+  const prompt = "p".repeat(300);
+
+  await handleMcpMessage(
+    request("tools/call", { name: "delegate", arguments: { target: "w1:p2", prompt } }),
+    { calls, delegate: async () => ({ outcome: sentOutcome, pane: "w1:p1" }) },
+  );
+
+  expect(entries).toHaveLength(1);
+  expect(entries[0]).toMatchObject({
+    tool: "delegate",
+    pane: "w1:p1",
+    via: "header",
+    ok: true,
+    args: { target: "w1:p2", promptLength: 300, promptHead: "p".repeat(120) },
+  });
+  expect(entries[0]!.ms).toBeGreaterThanOrEqual(0);
+});
+
+test("a call the tool refused is recorded with its code", async () => {
+  const { entries, calls } = recorded();
+
+  await handleMcpMessage(
+    request("tools/call", { name: "launch_agent", arguments: { role: "レビュー" } }),
+    {
+      calls,
+      launchAgent: async () => ({
+        outcome: { launched: false, code: "unsupported_agent", message: "no" },
+        pane: "w1:p1",
+      }),
+    },
+  );
+
+  expect(entries[0]).toMatchObject({ tool: "launch_agent", ok: false, code: "unsupported_agent" });
+});
+
+test("a launch records the pane it created", async () => {
+  const { entries, calls } = recorded();
+
+  await handleMcpMessage(request("tools/call", { name: "launch_agent", arguments: {} }), {
+    calls,
+    launchAgent: async () => ({ outcome: launchedOutcome, pane: "w1:p1" }),
+  });
+
+  expect(entries[0]).toMatchObject({ launched: "w1:p3", ok: true });
+});
+
+test("a launch that left a shell behind still records the pane", async () => {
+  const { entries, calls } = recorded();
+
+  await handleMcpMessage(request("tools/call", { name: "launch_agent", arguments: {} }), {
+    calls,
+    launchAgent: async () => ({
+      outcome: { launched: false, code: "agent_start_failed", message: "no", target: "w1:p9" },
+      pane: "w1:p1",
+    }),
+  });
+
+  expect(entries[0]).toMatchObject({ ok: false, code: "agent_start_failed", launched: "w1:p9" });
+});
+
+test("an agy conversation that resolved is recorded with the pane, not the conversation id", async () => {
+  const { entries, calls } = recorded();
+
+  await handleMcpMessage(
+    request("tools/call", {
+      name: "delegate",
+      _meta: { "antigravity.google/conversation_id": "conv-1" },
+      arguments: { target: "w3:p12", prompt: "x" },
+    }),
+    { calls, paneHeader: null, delegate: async () => ({ outcome: sentOutcome, pane: "w3:p6" }) },
+  );
+
+  expect(entries[0]).toMatchObject({ pane: "w3:p6", via: "conversation" });
+});
+
+test("an unresolved caller is recorded with how it named itself", async () => {
+  const { entries, calls } = recorded();
+
+  await handleMcpMessage(request("tools/call", { name: "list_roles" }), { calls });
+  await handleMcpMessage(
+    request("tools/call", {
+      name: "list_roles",
+      _meta: { "antigravity.google/conversation_id": "conv-1" },
+    }),
+    { calls, paneHeader: null },
+  );
+  await handleMcpMessage(request("tools/call", { name: "list_roles" }), {
+    calls,
+    paneHeader: null,
+  });
+
+  expect(entries.map((entry) => entry.via)).toEqual(["header", "conversation", null]);
+  // ヘッダの ID は、ツールが解決しなくても名乗りとして残す。会話 ID はペイン ID ではない。
+  expect(entries.map((entry) => entry.pane)).toEqual(["w1:p1", null, null]);
+});
+
+test("tools/list and an unknown tool are not recorded", async () => {
+  const { entries, calls } = recorded();
+
+  await handleMcpMessage(request("tools/list"), { calls });
+  await handleMcpMessage(request("tools/call", { name: "echo" }), { calls });
+
+  expect(entries).toEqual([]);
 });

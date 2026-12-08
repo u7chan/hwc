@@ -86,43 +86,52 @@ async function deliver(
   caller: McpCaller,
   target: string,
   textFor: (from: string) => string,
-): Promise<DelegateOutcome> {
+): Promise<{ outcome: DelegateOutcome; pane: string | null }> {
   // 辺とペインの有無は、送る直前の Herdr の状態で決める。
   let state;
   try {
     state = await store.refresh();
   } catch {
-    return fail("state_unavailable", "Herdr の状態を取得できなかったので、送っていません。");
+    return {
+      outcome: fail("state_unavailable", "Herdr の状態を取得できなかったので、送っていません。"),
+      pane: null,
+    };
   }
 
   const from = resolveMcpCaller(state.workspaces, caller, store.chatSource);
   if (from === null) {
-    return fail("caller_unknown", "呼び出し元のペインを特定できなかったので、送っていません。");
+    return {
+      outcome: fail("caller_unknown", "呼び出し元のペインを特定できなかったので、送っていません。"),
+      pane: null,
+    };
   }
+  // 呼び出し元の記録に使う。agy は会話 ID から引いた結果がここで決まる。
+  const pane = from.pane.id;
+  const stop = (code: DelegateCode, message: string) => ({ outcome: fail(code, message), pane });
   if (target === from.pane.id) {
-    return fail("self_target", `自分自身のペインには${kind.verb}できません。`);
+    return stop("self_target", `自分自身のペインには${kind.verb}できません。`);
   }
   const to = locate(state.workspaces, target);
   if (to === null) {
-    return fail("pane_not_found", `ペイン ${target} は見つかりません。`);
+    return stop("pane_not_found", `ペイン ${target} は見つかりません。`);
   }
   const agent = to.pane.agent;
   if (agent === null) {
-    return fail("no_agent", `ペイン ${target} にエージェントはいません。`);
+    return stop("no_agent", `ペイン ${target} にエージェントはいません。`);
   }
   if (!allowedEdge(from.workspace, to.workspace)) {
-    return fail(
+    return stop(
       "edge_denied",
       `${kind.verb}できるのは、同じワークスペースと、同じリポジトリの本体チェックアウトと worktree の間だけです。`,
     );
   }
   if (to.pane.agentStatus === "blocked") {
-    return fail("target_blocked", "相手は承認や質問への回答を待っているので、送っていません。");
+    return stop("target_blocked", "相手は承認や質問への回答を待っているので、送っていません。");
   }
 
   const text = textFor(from.pane.id);
   if (exceedsTextLimit(text)) {
-    return fail(
+    return stop(
       "too_long",
       `${kind.body} が長すぎます。短くして、詳細は相手が読めるファイルに置いてください。`,
     );
@@ -132,13 +141,13 @@ async function deliver(
   // ので、Web の入力と同じ判定で、画面に確認ダイアログが出ている相手にも送らない。
   try {
     if (await dialogs.shown(to.pane)) {
-      return fail(
+      return stop(
         "target_blocked",
         "相手は確認ダイアログ（信頼確認・承認・質問）を表示しているので、送っていません。",
       );
     }
   } catch {
-    return fail(
+    return stop(
       "state_unavailable",
       "相手の画面を読めず、確認ダイアログの有無を確かめられなかったので、送っていません。",
     );
@@ -146,16 +155,16 @@ async function deliver(
 
   try {
     await panes.promptNow({ paneId: target, text });
-    return { sent: true, target, agent, status: to.pane.agentStatus };
+    return { outcome: { sent: true, target, agent, status: to.pane.agentStatus }, pane };
   } catch (error) {
     // Herdr の応答で断られたと分かったものだけを「送っていない」にする。期限切れと切断は
     // 届いたか分からないので、確かめずに再送させない。
     if (error instanceof HerdrError) {
       return error.code === "agent_blocked"
-        ? fail("target_blocked", "相手は承認や質問への回答を待っているので、送っていません。")
-        : fail("rejected", `Herdr が受け付けませんでした（${error.code}）。送っていません。`);
+        ? stop("target_blocked", "相手は承認や質問への回答を待っているので、送っていません。")
+        : stop("rejected", `Herdr が受け付けませんでした（${error.code}）。送っていません。`);
     }
-    return fail(
+    return stop(
       "unknown_outcome",
       "届いたか分かりません。相手のペインの状態を確かめるまで、同じ内容を再送しないでください。",
     );
@@ -163,13 +172,16 @@ async function deliver(
 }
 
 export function createDelegate(deps: DelegateDeps) {
-  return async (caller: McpCaller, args: unknown): Promise<DelegateOutcome> => {
+  return async (caller: McpCaller, args: unknown) => {
     const input = parseDelegate(args);
     if (input === null) {
-      return fail(
-        "invalid_arguments",
-        "target（ペイン ID）と prompt は空でない文字列、reply は真偽値が必要です。",
-      );
+      return {
+        outcome: fail(
+          "invalid_arguments",
+          "target（ペイン ID）と prompt は空でない文字列、reply は真偽値が必要です。",
+        ),
+        pane: null,
+      };
     }
     return deliver(deps, { verb: "委譲", body: "prompt" }, caller, input.target, (from) =>
       delegateText(from, input.prompt, input.reply),
@@ -178,13 +190,16 @@ export function createDelegate(deps: DelegateDeps) {
 }
 
 export function createDelegateReply(deps: DelegateDeps) {
-  return async (caller: McpCaller, args: unknown): Promise<DelegateOutcome> => {
+  return async (caller: McpCaller, args: unknown) => {
     const input = parseDelegateReply(args);
     if (input === null) {
-      return fail(
-        "invalid_arguments",
-        "target（ペイン ID）と body は空でない文字列、status は completed か blocked が必要です。",
-      );
+      return {
+        outcome: fail(
+          "invalid_arguments",
+          "target（ペイン ID）と body は空でない文字列、status は completed か blocked が必要です。",
+        ),
+        pane: null,
+      };
     }
     return deliver(deps, { verb: "返却", body: "body" }, caller, input.target, (from) =>
       delegateReplyText(from, input.status, input.body),

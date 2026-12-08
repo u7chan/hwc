@@ -1,6 +1,7 @@
 import { asRecord } from "../shared/json";
 import type { McpTools } from "../shared/mcp";
 import { parseMcpCaller, type McpCaller } from "./mcp-caller";
+import { summarizeArgs, type McpCallLog } from "./mcp-calls";
 import type { DelegateOutcome } from "./mcp-delegate";
 import type { LaunchOutcome } from "./mcp-launch";
 import { ROLE_FALLBACK, type RoleCatalog } from "./mcp-roles";
@@ -96,15 +97,19 @@ export function mcpToolCatalog(): McpTools {
   return { hwc: MCP_TOOLS.map(({ name, description }) => ({ name, description })) };
 }
 
+type ToolOutcome = DelegateOutcome | LaunchOutcome | RoleCatalog;
+
+// ツールの結果と、ツールが解決した呼び出し元ペイン。記録は解決後の ID で残す。
+export type McpToolRun = { outcome: ToolOutcome; pane: string | null };
+
 export type McpContext = {
   paneHeader: string | null;
-  delegate: (caller: McpCaller, args: unknown) => Promise<DelegateOutcome>;
-  delegateReply: (caller: McpCaller, args: unknown) => Promise<DelegateOutcome>;
-  launchAgent: (caller: McpCaller, args: unknown) => Promise<LaunchOutcome>;
+  delegate: (caller: McpCaller, args: unknown) => Promise<McpToolRun>;
+  delegateReply: (caller: McpCaller, args: unknown) => Promise<McpToolRun>;
+  launchAgent: (caller: McpCaller, args: unknown) => Promise<McpToolRun>;
   listRoles: () => Promise<RoleCatalog>;
+  calls: Pick<McpCallLog, "append">;
 };
-
-type ToolOutcome = DelegateOutcome | LaunchOutcome | RoleCatalog;
 
 const failed = (outcome: ToolOutcome): boolean => {
   if ("sent" in outcome) return !outcome.sent;
@@ -178,22 +183,37 @@ export async function handleMcpMessage(
       return { jsonrpc: "2.0", id, result: { tools: MCP_TOOLS } };
     case "tools/call": {
       const call = asRecord(params) ?? {};
-      const tools = new Map<string, (caller: McpCaller, args: unknown) => Promise<ToolOutcome>>([
+      const tools = new Map<string, (caller: McpCaller, args: unknown) => Promise<McpToolRun>>([
         ["delegate", context.delegate],
         ["delegate_reply", context.delegateReply],
         ["launch_agent", context.launchAgent],
-        ["list_roles", context.listRoles],
+        ["list_roles", async () => ({ outcome: await context.listRoles(), pane: null })],
       ]);
-      const run = typeof call.name === "string" ? tools.get(call.name) : undefined;
-      if (run === undefined) {
-        return error(
-          id,
-          INVALID_PARAMS,
-          `unknown tool: ${typeof call.name === "string" ? call.name : ""}`,
-        );
+      const name = typeof call.name === "string" ? call.name : null;
+      const run = name === null ? undefined : tools.get(name);
+      if (name === null || run === undefined) {
+        return error(id, INVALID_PARAMS, `unknown tool: ${name ?? ""}`);
       }
       const caller = parseMcpCaller(context.paneHeader, call._meta);
-      const outcome = await run(caller, call.arguments);
+      // 解決できなくても、名乗ったペイン ID は残す。誰が呼んだかを追うのが目的で、
+      // 名乗りは自己申告だと via で分かる。agy の会話 ID はペイン ID ではないので残さない。
+      const declared = typeof caller === "string" ? caller : null;
+      const startedAt = Date.now();
+      const { outcome, pane } = await run(caller, call.arguments);
+      context.calls.append({
+        at: startedAt,
+        tool: name,
+        pane: pane ?? declared,
+        via: caller === null ? null : typeof caller === "string" ? "header" : "conversation",
+        ms: Date.now() - startedAt,
+        ok: !failed(outcome),
+        ...("code" in outcome ? { code: outcome.code } : {}),
+        // 起動に失敗してもタブは残る。どのタブがシェルのまま残ったかを追えるようにする。
+        ...("launched" in outcome && outcome.target !== undefined
+          ? { launched: outcome.target }
+          : {}),
+        args: summarizeArgs(name, call.arguments),
+      });
       return { jsonrpc: "2.0", id, result: toolResult(outcome) };
     }
     default:

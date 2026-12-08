@@ -104,13 +104,16 @@ function parseLaunch(args: unknown): LaunchInput | null {
 }
 
 export function createLaunchAgent(deps: LaunchDeps) {
-  return async (caller: McpCaller, args: unknown): Promise<LaunchOutcome> => {
+  return async (caller: McpCaller, args: unknown) => {
     const input = parseLaunch(args);
     if (input === null) {
-      return fail(
-        "invalid_arguments",
-        `name は ${MAX_PANE_NAME} 文字以内の文字列、role は文字列にしてください。`,
-      );
+      return {
+        outcome: fail(
+          "invalid_arguments",
+          `name は ${MAX_PANE_NAME} 文字以内の文字列、role は文字列にしてください。`,
+        ),
+        pane: null,
+      };
     }
 
     // 作る先のスペースは、起動の直前に読み直した Herdr の状態で決める。
@@ -118,15 +121,33 @@ export function createLaunchAgent(deps: LaunchDeps) {
     try {
       state = await deps.store.refresh();
     } catch {
-      return fail("state_unavailable", "Herdr の状態を取得できなかったので、起動していません。");
+      return {
+        outcome: fail(
+          "state_unavailable",
+          "Herdr の状態を取得できなかったので、起動していません。",
+        ),
+        pane: null,
+      };
     }
     const from = resolveMcpCaller(state.workspaces, caller, deps.store.chatSource);
     if (from === null) {
-      return fail("caller_unknown", "呼び出し元のペインを特定できなかったので、起動していません。");
+      return {
+        outcome: fail(
+          "caller_unknown",
+          "呼び出し元のペインを特定できなかったので、起動していません。",
+        ),
+        pane: null,
+      };
     }
+    // 呼び出し元の記録に使う。agy は会話 ID から引いた結果がここで決まる。
+    const pane = from.pane.id;
+    const stop = (code: LaunchCode, message: string, target?: string) => ({
+      outcome: fail(code, message, target),
+      pane,
+    });
     const callerAgent = from.pane.agent;
     if (!supportsDelegation(callerAgent)) {
-      return fail(
+      return stop(
         "unsupported_agent",
         `このエージェントからは起動できません（対応: ${DELEGATION_LABELS}）。`,
       );
@@ -146,7 +167,7 @@ export function createLaunchAgent(deps: LaunchDeps) {
       try {
         systemPromptFile = deps.rolePromptFile(systemPrompt);
       } catch {
-        return fail(
+        return stop(
           "prompt_unavailable",
           "ロールのプロンプトを書き出せなかったので、起動していません。",
         );
@@ -169,7 +190,7 @@ export function createLaunchAgent(deps: LaunchDeps) {
         deps.launchModels.select(result.paneId, agent, model, effort);
       }
       if (result.ok) {
-        return {
+        const outcome: LaunchOutcome = {
           launched: true,
           target: result.paneId,
           agent,
@@ -179,14 +200,18 @@ export function createLaunchAgent(deps: LaunchDeps) {
           ...(role === null && input.role !== null ? { requested: input.role } : {}),
           ...(note === null ? {} : { note }),
         };
+        return {
+          outcome,
+          pane,
+        };
       }
       return result.error === "agent_start_failed"
-        ? fail(
+        ? stop(
             "agent_start_failed",
             `タブ ${result.paneId} は作りましたが、エージェントを起動できませんでした。シェルのまま残っています。ロールや起動既定のモデルが使えない場合もここで失敗します。`,
             result.paneId,
           )
-        : fail(
+        : stop(
             "pane_rename_failed",
             `${result.paneId} でエージェントは起動しましたが、名前を付けられませんでした。`,
             result.paneId,
@@ -195,9 +220,9 @@ export function createLaunchAgent(deps: LaunchDeps) {
       // 例外になるのは、タブの作成だけ。Herdr の応答で断られたと分かったものだけを「作っていない」
       // にし、期限切れと切断は、作れたか分からないので、確かめずに繰り返させない。
       if (error instanceof HerdrError) {
-        return fail("rejected", `Herdr が受け付けませんでした（${error.code}）。作っていません。`);
+        return stop("rejected", `Herdr が受け付けませんでした（${error.code}）。作っていません。`);
       }
-      return fail(
+      return stop(
         "unknown_outcome",
         "タブができたか分かりません。`herdr pane list` で確かめるまで、同じ操作を繰り返さないでください。",
       );

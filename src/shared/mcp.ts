@@ -32,3 +32,22 @@ export function parseMcpSettings(value: unknown): McpSettings {
       : {};
   return { hwc: raw.hwc === true };
 }
+
+// hwc の MCP が受けた tools/call 1 件。承認で止まった試行は届かないので載らない
+// （docs/adr/mcp-server.md）。CLI の履歴に頼らず、hwc だけが見た事実を残す。
+export type McpCallEntry = {
+  at: number;
+  tool: string;
+  // 解決後の呼び出し元ペイン。特定できなければ null。
+  pane: string | null;
+  // ペインをどこから得たか。conversation は agy の _meta の会話 ID。
+  via: "header" | "conversation" | null;
+  ms: number;
+  ok: boolean;
+  // 失敗の理由（DelegateCode / LaunchCode）。
+  code?: string;
+  // launch_agent が作ったペイン。起動に失敗してシェルが残ったときも入る。
+  launched?: string;
+  // 引数の要約。本文は先頭だけで、全体の長さを別に持つ。
+  args: Record<string, string | number | boolean | null>;
+};

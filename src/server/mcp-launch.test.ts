@@ -127,9 +127,9 @@ function setup(
 test("makes a tab in the caller's own workspace, starts Claude in it and returns its pane id", async () => {
   const { launchAgent, panes, calls } = setup();
 
-  const outcome = await launchAgent("w2:p1", {});
+  const { outcome: omitted } = await launchAgent("w2:p1", {});
 
-  expect(outcome).toEqual({
+  expect(omitted).toEqual({
     launched: true,
     target: "w1:p3",
     agent: "claude",
@@ -182,7 +182,7 @@ test("ignores what is saved for the other agents", async () => {
 test("with nothing saved it starts with the CLI's own default", async () => {
   const { launchAgent, panes, models } = setup();
 
-  const outcome = await launchAgent("w1:p1", {});
+  const { outcome } = await launchAgent("w1:p1", {});
 
   expect(outcome).toMatchObject({ launched: true });
   expect(models.startArgs).not.toHaveBeenCalled();
@@ -196,7 +196,7 @@ test("with nothing saved it starts with the CLI's own default", async () => {
 test.each([undefined, null, {}])("takes no arguments: %j", async (args) => {
   const { launchAgent } = setup();
 
-  expect(await launchAgent("w1:p1", args)).toMatchObject({ launched: true });
+  expect((await launchAgent("w1:p1", args)).outcome).toMatchObject({ launched: true });
 });
 
 test("names the tab when asked, and leaves it unnamed when the name is blank", async () => {
@@ -214,7 +214,7 @@ test.each([[{ name: 3 }], [{ name: "あ".repeat(81) }], ["name"], [["name"]]])(
   async (args) => {
     const { launchAgent, panes } = setup();
 
-    const outcome = await launchAgent("w1:p1", args);
+    const { outcome } = await launchAgent("w1:p1", args);
 
     expect(outcome).toMatchObject({ launched: false, code: "invalid_arguments" });
     expect(panes.createTab).not.toHaveBeenCalled();
@@ -224,7 +224,7 @@ test.each([[{ name: 3 }], [{ name: "あ".repeat(81) }], ["name"], [["name"]]])(
 test.each([null, "w9:p9"])("does not know the caller %j, so it creates nothing", async (caller) => {
   const { launchAgent, panes } = setup();
 
-  const outcome = await launchAgent(caller, {});
+  const { outcome } = await launchAgent(caller, {});
 
   expect(outcome).toMatchObject({ launched: false, code: "caller_unknown" });
   expect(panes.createTab).not.toHaveBeenCalled();
@@ -233,7 +233,7 @@ test.each([null, "w9:p9"])("does not know the caller %j, so it creates nothing",
 test("creates nothing when it cannot read the state of Herdr", async () => {
   const { launchAgent, panes } = setup({ state: new Error("down") });
 
-  const outcome = await launchAgent("w1:p1", {});
+  const { outcome } = await launchAgent("w1:p1", {});
 
   expect(outcome).toMatchObject({ launched: false, code: "state_unavailable" });
   expect(panes.createTab).not.toHaveBeenCalled();
@@ -246,7 +246,7 @@ test("a tab that Herdr refused is reported as not created, and no agent is start
     },
   });
 
-  const outcome = await launchAgent("w1:p1", {});
+  const { outcome } = await launchAgent("w1:p1", {});
 
   expect(outcome).toMatchObject({ launched: false, code: "rejected" });
   expect(outcome).not.toHaveProperty("target");
@@ -260,7 +260,7 @@ test("a timeout or a dropped connection is reported as unknown, so the model doe
     },
   });
 
-  const outcome = await launchAgent("w1:p1", {});
+  const { outcome } = await launchAgent("w1:p1", {});
 
   expect(outcome).toMatchObject({ launched: false, code: "unknown_outcome" });
   expect(panes.startAgent).not.toHaveBeenCalled();
@@ -274,7 +274,7 @@ test("a failed start leaves the shell tab, and says which one", async () => {
     },
   });
 
-  const outcome = await launchAgent("w1:p1", {});
+  const { outcome } = await launchAgent("w1:p1", {});
 
   expect(outcome).toMatchObject({ launched: false, code: "agent_start_failed", target: "w1:p3" });
   expect(launchModels.read("w1:p3", "claude")).toBeNull();
@@ -286,7 +286,7 @@ test("a saved model that is no longer available fails the start instead of falli
   });
   models.startArgs.mockRejectedValueOnce(new Error("The selected model is not available"));
 
-  const outcome = await launchAgent("w1:p1", {});
+  const { outcome } = await launchAgent("w1:p1", {});
 
   expect(outcome).toMatchObject({ launched: false, code: "agent_start_failed", target: "w1:p3" });
   expect(panes.startAgent).not.toHaveBeenCalled();
@@ -300,7 +300,7 @@ test("a failed rename is reported with the pane id, because the agent is already
     },
   });
 
-  const outcome = await launchAgent("w1:p1", { name: "レビュー" });
+  const { outcome } = await launchAgent("w1:p1", { name: "レビュー" });
 
   expect(outcome).toMatchObject({
     launched: false,
@@ -328,7 +328,7 @@ test("starts Pi with its saved default and MCP extension when called from a Pi p
     piMcp: async () => "/state/pi/mcp-extension.ts",
   });
 
-  const outcome = await launchAgent("w1:p1", { name: "調査" });
+  const { outcome } = await launchAgent("w1:p1", { name: "調査" });
 
   expect(outcome).toEqual({
     launched: true,
@@ -365,7 +365,7 @@ test("remembers a default-model Pi launch so the chat view can resolve its defau
     piMcp: async () => "/state/pi/mcp-extension.ts",
   });
 
-  const outcome = await launchAgent("w1:p1", {});
+  const { outcome } = await launchAgent("w1:p1", {});
 
   expect(outcome).toEqual({
     launched: true,
@@ -394,7 +394,7 @@ test.each([null, "codex", "opencode"] as const)(
     };
     const { launchAgent, panes } = setup({ state: callerState });
 
-    const outcome = await launchAgent("w1:p1", {});
+    const { outcome } = await launchAgent("w1:p1", {});
 
     expect(outcome).toMatchObject({
       launched: false,
@@ -446,7 +446,7 @@ test("starts Antigravity with its saved default when called from an agy pane wit
     agyMcp,
   });
 
-  const omitted = await launchAgent("w2:p1", {});
+  const { outcome: omitted } = await launchAgent("w2:p1", {});
   expect(omitted).toEqual({
     launched: true,
     target: "w1:p3",
@@ -476,7 +476,7 @@ test("starts Antigravity with its saved default when called from an agy pane wit
     autoReview: false,
   });
 
-  const missing = await launchAgent("w2:p1", { role: "missing" });
+  const { outcome: missing } = await launchAgent("w2:p1", { role: "missing" });
   expect(missing).toEqual({
     launched: true,
     target: "w1:p3",
@@ -505,7 +505,7 @@ test("starts an Antigravity role with its model, effort, plugin prompt and MCP",
     agyMcp,
   });
 
-  const outcome = await launchAgent("w1:p1", { role: "AGYレビュー" });
+  const { outcome } = await launchAgent("w1:p1", { role: "AGYレビュー" });
 
   expect(outcome).toEqual({
     launched: true,
@@ -542,7 +542,7 @@ test("starts the role's model and effort with its prompt in a file, and names th
   const rolePromptFile = mock((_prompt: string) => "/state/role-prompts/review.md");
   const { launchAgent, panes } = setup({ roles: [presetRole("実装"), REVIEW], rolePromptFile });
 
-  const outcome = await launchAgent("w1:p1", { role: "レビュー" });
+  const { outcome } = await launchAgent("w1:p1", { role: "レビュー" });
 
   expect(outcome).toEqual({
     launched: true,
@@ -624,7 +624,7 @@ test("creates nothing when it cannot write the role's prompt", async () => {
     },
   });
 
-  const outcome = await launchAgent("w1:p1", { role: "レビュー" });
+  const { outcome } = await launchAgent("w1:p1", { role: "レビュー" });
 
   expect(outcome).toMatchObject({ launched: false, code: "prompt_unavailable" });
   expect(panes.createTab).not.toHaveBeenCalled();
@@ -640,7 +640,7 @@ test.each(["claude", "agy"] as const)(
       piMcp: async () => "/state/pi/mcp-extension.ts",
     });
 
-    const outcome = await launchAgent("w1:p1", { role: "調査", name: "API の調査" });
+    const { outcome } = await launchAgent("w1:p1", { role: "調査", name: "API の調査" });
 
     expect(outcome).toEqual({
       launched: true,
@@ -666,7 +666,7 @@ test("starts the caller's agent with its default for a role it does not know, an
     defaults: { claude: { model: OPUS, effort: "high" } },
   });
 
-  const outcome = await launchAgent("w1:p1", { role: "設計" });
+  const { outcome } = await launchAgent("w1:p1", { role: "設計" });
 
   expect(outcome).toEqual({
     launched: true,
@@ -690,7 +690,7 @@ test("starts the caller's agent with its default for a role it does not know, an
 test("refuses a role that is not a string and creates nothing", async () => {
   const { launchAgent, panes } = setup();
 
-  const outcome = await launchAgent("w1:p1", { role: 1 });
+  const { outcome } = await launchAgent("w1:p1", { role: 1 });
 
   expect(outcome).toMatchObject({ launched: false, code: "invalid_arguments" });
   expect(panes.createTab).not.toHaveBeenCalled();

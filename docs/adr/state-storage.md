@@ -16,7 +16,8 @@ hwc 自身が覚える必要のあるものは少ない。ワークスペース�
 - 内容を丸ごと置き換えるファイル（ペイン時刻、通知・再起動・定型文・起動の既定・委譲ロールの設定、アクティブ一覧の並び、Claude の応答待ちの sidecar）は、同じディレクトリの tmp に書いてから rename で置き換える。利用者が画面から保存する設定は、並行した書き込みや前回の残骸とぶつからないよう一意な tmp 名を使う。読めない・壊れた値は項目ごとに既定へ落とし、起動を止めない
 - 資格情報を含むファイル（Discord の Webhook URL、PIN と Cookie の署名鍵を持つ `auth.json`）と、起動時に渡す設定・拡張ファイル（Claude の `--settings` と応答待ちの sidecar、Pi の `-e` MCP 拡張、agy のプラグイン、委譲ロールのプロンプト、Herdr の最小を連結したシステムプロンプト）は 0600 で書く
 - 全端末で共有する設定は BFF が状態ディレクトリに持つ。端末ごとの見え方の好みは client の `localStorage` に置き、BFF には送らない
-- 例外は pi の `ask_user` への回答 `<session path>.ask.answer.json` だけ。pi 拡張への一時的な受け渡しで、パスはセッション path からしか導けず、hwc が保持する状態ではない。BFF がペイン id から path を導き、クライアントからは受け取らない。この 1 ファイル以外に例外を広げない。pending（`<session path>.ask.json`）は mypi が書くので、この ADR の対象外（[pi 連携](pi-integration.md)）
+- 例外は pi の `ask_user` への回答 `<session path>.ask.answer.json`。pi 拡張への一時的な受け渡しで、パスはセッション path からしか導けず、hwc が保持する状態ではない。BFF がペイン id から path を導き、クライアントからは受け取らない。pending（`<session path>.ask.json`）は mypi が書くので、この ADR の対象外（[pi 連携](pi-integration.md)）
+- もう 1 つの例外が、MCP の呼び出しの記録（`mcp/calls.jsonl`）。呼び出しの事実は hwc しか目撃できず、ほかに正が無いので、写しではなく記録になる。追記専用で 1 行 1 件、0600、500 件を超えたら古い行から捨てる（[MCP](mcp-server.md)）。この 2 つ以外に例外を広げない
 - SQLite などの二次ストアは持たない。会話とペインの状態はその都度、正の持ち主から読む
 
 ## Consequences
@@ -24,6 +25,7 @@ hwc 自身が覚える必要のあるものは少ない。ワークスペース�
 - マシンを作り直したら設定は入れ直す（[docs/deploy.md](../deploy.md)）
 - 添付ファイルは自動では消えない（[添付](attachments.md)）
 - 委譲ロールのプロンプトのファイル（`role-prompts/`）、Herdr の最小を連結したシステムプロンプトのファイル（`system-prompts/`）、agy のプラグイン（`agy-plugins/`）は、内容ごとに 1 つ増え、自動では消えない（[pi 連携](pi-integration.md)、[MCP](mcp-server.md)）
+- MCP の呼び出しの記録は 500 件までしか残らない。古いものから消える。残す量を増やすときは上限と、頻度に見合うかを先に見直す
 - 端末の好みはブラウザごとに別で、同期しない
 - アクティブ一覧の帯の並びは全端末で揃い、端末ごとには変えられない
 - pi の answer は状態ディレクトリのバックアップには含まれない。pi が読むか、mypi が次の質問の開始前に消すまでの短命なファイルで、hwc が復元するものではない
