@@ -26,7 +26,7 @@ export type DelegateRole = {
   prompt: string;
 };
 
-// 消せず、名前も変えられない。並びは常にこの順で先頭に置く。
+// 消せず、名前も変えられない。並び順はほかのロールと同じく利用者が決める。
 export const PRESET_ROLE_NAMES = ["実装", "レビュー"] as const;
 
 export const MAX_ROLES = 20;
@@ -146,14 +146,6 @@ function roleError(value: unknown): string | null {
   return "error" in read ? read.error : null;
 }
 
-// 初期のロールを先頭に、残りを受け取った順に並べる。
-function orderRoles(roles: DelegateRole[]): DelegateRole[] {
-  const presets = PRESET_ROLE_NAMES.map(
-    (name) => roles.find((role) => role.name === name) ?? presetRole(name),
-  );
-  return [...presets, ...roles.filter((role) => !isPresetRole(role.name))];
-}
-
 // 画面からの保存。1 件でも壊れていたら全体を拒む。初期のロールが欠けた一覧は、削除の要求として断る。
 export function parseRoles(value: unknown): DelegateRole[] | null {
   if (!Array.isArray(value) || value.length > MAX_ROLES) return null;
@@ -166,7 +158,7 @@ export function parseRoles(value: unknown): DelegateRole[] | null {
     roles.push(role);
   }
   if (!PRESET_ROLE_NAMES.every((name) => names.has(name))) return null;
-  return orderRoles(roles);
+  return roles;
 }
 
 // 目印を付ける。roles を持つだけの別の JSON を、書き出しと取り違えない。
@@ -227,7 +219,7 @@ export function parseRoleExport(text: string): RoleImportResult {
 }
 
 // 状態ディレクトリのファイルは手で書き換えられ得る。読めない行だけを捨て、欠けた初期のロールは
-// 初期値で補う。
+// 初期値で先頭に補う。上限を超えた分は、初期のロールを残して後ろから捨てる。
 export function parseStoredRoles(value: unknown): DelegateRole[] {
   if (!Array.isArray(value)) return presetRoles();
   const roles: DelegateRole[] = [];
@@ -238,7 +230,11 @@ export function parseStoredRoles(value: unknown): DelegateRole[] {
     names.add(role.name);
     roles.push(role);
   }
-  return orderRoles(roles).slice(0, MAX_ROLES);
+  const missing = PRESET_ROLE_NAMES.filter((name) => !names.has(name)).map(presetRole);
+  const all = [...missing, ...roles];
+  const added = all.filter((role) => !isPresetRole(role.name));
+  const overflow = new Set(added.slice(MAX_ROLES - PRESET_ROLE_NAMES.length));
+  return all.filter((role) => !overflow.has(role));
 }
 
 // 中身が初期値と同じ間は「初期値に戻す」を押せない。

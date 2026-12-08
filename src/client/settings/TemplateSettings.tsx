@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import {
   characterCount,
   MAX_TEMPLATES,
@@ -8,11 +8,9 @@ import {
 } from "../../shared/templates";
 import { fetchTemplates, saveTemplates, type TemplateSaveResult } from "../requests/settings";
 import { Confirm } from "../Confirm";
-import { ChevronRightIcon, PlusIcon, TemplateIcon } from "../icons";
+import { PlusIcon, TemplateIcon } from "../icons";
 import { newTemplateId, templatePreview } from "../templates";
-import { DragGhost } from "../DragGhost";
-import { useOrderDrag, useOrderDropGuide } from "../order-drag";
-import { adjacentBeforeKey, isOrderChange, reorderKeys } from "../order";
+import { OrderList } from "./OrderList";
 
 type LoadState = "loading" | "ready" | "failed";
 
@@ -37,42 +35,6 @@ export function TemplateSettings(props: {
   const [body, setBody] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [announcement, setAnnouncement] = useState("");
-  const listRef = useRef<HTMLDivElement>(null);
-  const units = (view ?? []).map((template) => ({ key: template.id }));
-
-  const reorder = async (key: string, beforeKey: string | null) => {
-    if (busy || view === null || !isOrderChange(units, key, beforeKey)) return;
-    const byId = new Map(view.map((template) => [template.id, template]));
-    const next = reorderKeys(
-      view.map((template) => template.id),
-      key,
-      beforeKey,
-    ).map((id) => byId.get(id)!);
-    setMessage(null);
-    setBusy(true);
-    const result = await saveTemplates(next);
-    if (applySave(result)) {
-      const moved = result.ok
-        ? result.templates.find((template) => template.id === key)
-        : undefined;
-      setAnnouncement(
-        `${moved?.title ?? "定型文"} を ${next.findIndex((template) => template.id === key) + 1} 番目に移動しました`,
-      );
-    }
-    setBusy(false);
-  };
-  const orderDrag = useOrderDrag({
-    units,
-    scrollSelector: ".hwc-settings-scroll",
-    onDrop: ({ key, beforeKey }) => void reorder(key, beforeKey),
-  });
-  const guide = useOrderDropGuide({
-    units,
-    drag: orderDrag.drag,
-    orderKey: units.map((unit) => unit.key).join("\n"),
-    root: listRef,
-  });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -108,6 +70,14 @@ export function TemplateSettings(props: {
     return false;
   };
 
+  const reorder = async (next: Template[]) => {
+    setMessage(null);
+    setBusy(true);
+    const saved = applySave(await saveTemplates(next));
+    setBusy(false);
+    return saved;
+  };
+
   const startNew = () => {
     if (busy || view === null || view.length >= MAX_TEMPLATES) return;
     setEditing({ kind: "new" });
@@ -118,7 +88,6 @@ export function TemplateSettings(props: {
   };
 
   const startEdit = (template: Template) => {
-    if (busy) return;
     setEditing({ kind: "edit", id: template.id });
     props.onEditingTitleChange("定型文を編集");
     setTitle(template.title);
@@ -217,62 +186,20 @@ export function TemplateSettings(props: {
               </button>
             </div>
           ) : (
-            <div class="hwc-setting-group hwc-template-list" ref={listRef}>
-              {view.map((template) => (
-                <button
-                  key={template.id}
-                  type="button"
-                  class="hwc-template-row"
-                  data-order-key={template.id}
-                  data-dragging={orderDrag.drag?.key === template.id ? "true" : undefined}
-                  aria-disabled={busy}
-                  onClick={() => startEdit(template)}
-                  onPointerDown={(event) => {
-                    if (!busy) orderDrag.begin(template.id, template.title)(event);
-                  }}
-                  onPointerMove={orderDrag.move}
-                  onPointerUp={orderDrag.up}
-                  onPointerCancel={orderDrag.cancel}
-                  onLostPointerCapture={orderDrag.lostCapture}
-                  onClickCapture={orderDrag.clickCapture}
-                  onContextMenu={orderDrag.contextMenu}
-                  aria-keyshortcuts="ArrowUp ArrowDown"
-                  onKeyDown={(event) => {
-                    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-                    event.preventDefault();
-                    const before = adjacentBeforeKey(
-                      units,
-                      template.id,
-                      event.key === "ArrowUp" ? -1 : 1,
-                    );
-                    if (before !== undefined) void reorder(template.id, before);
-                  }}
-                >
-                  <span class="hwc-template-row-text">
-                    <span class="hwc-template-row-name">{template.title}</span>
-                    <span class="hwc-template-row-preview">{templatePreview(template.body)}</span>
-                  </span>
-                  <ChevronRightIcon size={16} />
-                </button>
-              ))}
-              {guide === null ? null : (
-                <>
-                  <div
-                    class="hwc-order-drop"
-                    style={{ top: `${guide.top}px` }}
-                    aria-hidden="true"
-                  />
-                  <span
-                    class="hwc-order-drop-label"
-                    style={{ top: `${guide.top}px` }}
-                    aria-hidden="true"
-                  >
-                    ここに移動
-                  </span>
-                </>
+            <OrderList
+              items={view}
+              keyOf={(template) => template.id}
+              labelOf={(template) => template.title}
+              busy={busy}
+              onOpen={startEdit}
+              onReorder={reorder}
+              renderRow={(template) => (
+                <span class="hwc-template-row-text">
+                  <span class="hwc-template-row-name">{template.title}</span>
+                  <span class="hwc-template-row-preview">{templatePreview(template.body)}</span>
+                </span>
               )}
-              {orderDrag.drag === null ? null : <DragGhost label={orderDrag.drag.label} />}
-            </div>
+            />
           )}
 
           {view.length === 0 ? null : (
@@ -300,9 +227,6 @@ export function TemplateSettings(props: {
               {message}
             </p>
           )}
-          <span class="hwc-visually-hidden" aria-live="polite">
-            {announcement}
-          </span>
         </>
       ) : (
         <div class="hwc-setting-group">
