@@ -46,7 +46,7 @@ transcript だけでは足りないものがある。
 
 ### 起動
 
-- モデル候補は CLI のエイリアス（`fable` / `opus` / `sonnet` / `haiku`）に固定し、effort は `--effort` が受ける 5 段階に固定する。候補の取得では CLI を起動しない。起動引数は `--model <alias>` と、effort を選んだときだけ `--effort <level>`。委譲ロールで起動するときだけ、ロールのプロンプトのファイルを `--append-system-prompt-file` で足す（2.1.336 の対話モードで確認。[MCP](mcp-server.md)）
+- モデル候補は CLI のエイリアス（`fable` / `opus` / `sonnet` / `haiku`）に固定し、effort は `--effort` が受ける 5 段階に固定する。候補の取得では CLI を起動しない。起動引数は `--model <alias>` と、effort を選んだときだけ `--effort <level>`。システムプロンプトの末尾へは、Herdr の最小の使い方を書いたファイルを `--append-system-prompt-file` で足す。委譲ロールで起動するときは、ロールのプロンプトの後ろに同じノートを連結した 1 つのファイルを渡す（2.1.336 の対話モードで確認。[MCP](mcp-server.md)）
 - 候補の表示名だけは、CLI の control protocol の `list_models` から読む（`--safe-mode --print --verbose --input-format stream-json --output-format stream-json --no-session-persistence` の一時プロセス。推論リクエストは送らず、transcript も残らない。cwd はホームで、`HERDR_*` は継がない）。BFF のメモリに短く持ち、CLI の realpath / mtime / size が変わったら捨てる。読めなくても候補と起動は止めない
 - hwc から起動するときは、状態ディレクトリの `claude/settings.json`（hwc 所有）を `--settings` で、同梱の `claude-mod/` を `--plugin-dir` で渡す。ユーザーの `~/.claude` の設定は書き換えない。どちらも用意できなければ、渡さずに起動を続ける
 

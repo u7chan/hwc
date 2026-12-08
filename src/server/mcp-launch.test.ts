@@ -51,6 +51,7 @@ function setup(
     startAgent?: (options: AgentStartOptions) => Promise<void>;
     rename?: (options: RenameOptions) => Promise<void>;
     piMcp?: () => Promise<string | null>;
+    systemPrompt?: (rolePromptFile: string | null) => Promise<string | null>;
   } = {},
 ) {
   const calls: string[] = [];
@@ -112,6 +113,7 @@ function setup(
     models,
     piDefaults,
     piMcp: options.piMcp,
+    systemPrompt: options.systemPrompt,
   });
   return { launchAgent, panes, models, launchModels, calls, remembered };
 }
@@ -438,6 +440,37 @@ test("starts the role's model and effort with its prompt in a file, and names th
   });
   expect(rolePromptFile).toHaveBeenCalledWith("コードは変更せず、指摘だけを返してください。");
   expect(panes.rename).toHaveBeenCalledWith({ paneId: "w1:p3", label: "レビュー" });
+});
+
+test("adds the Herdr note through the provider, with the role prompt when there is one", async () => {
+  const systemPrompt = mock(async (_role: string | null) => "/state/system-prompts/abc.md");
+  const { launchAgent, panes } = setup({ roles: [presetRole("実装"), REVIEW], systemPrompt });
+
+  await launchAgent("w1:p1", { role: "レビュー" });
+
+  expect(systemPrompt).toHaveBeenCalledWith("/state/role-prompts/review.md");
+  expect(panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p3",
+    kind: "claude",
+    name: "hwc-w1-p3",
+    args: [
+      "--model",
+      "opus",
+      "--effort",
+      "high",
+      "--append-system-prompt-file",
+      "/state/system-prompts/abc.md",
+    ],
+  });
+});
+
+test("asks for the note without a role prompt when the role is omitted", async () => {
+  const systemPrompt = mock(async (_role: string | null) => "/state/system-prompts/abc.md");
+  const { launchAgent } = setup({ systemPrompt });
+
+  await launchAgent("w1:p1", {});
+
+  expect(systemPrompt).toHaveBeenCalledWith(null);
 });
 
 test("hands Pi the prompt file through its text flag, since Pi reads a path that exists", async () => {

@@ -38,7 +38,7 @@ import { type AgentInstallReader, createAgentInstallReader } from "../agent-inst
 import type { AgentModelsClient } from "../agent-models";
 import type { ClaudeModelLabelsReader } from "../claude-model-labels";
 import { createModelSwitcher, hasLocalCommandOutputs } from "../model-switch";
-import type { ClaudeSettingsProvider, PiMcpProvider } from "../create-pane";
+import type { ClaudeSettingsProvider, PiMcpProvider, SystemPromptProvider } from "../create-pane";
 import { defaultAttachmentsRoot, defaultStateRoot } from "../attachments";
 import { SESSION_COOKIE, type Auth } from "../auth";
 import { createActiveOrderStore, type ActiveOrderStore } from "../active-order";
@@ -116,6 +116,9 @@ export type CreateAppOptions = {
   delegateRoles?: DelegateRolesStore;
   // 省略すると、プロンプトを持つロールは起動できない。
   rolePromptFile?: (prompt: string) => string;
+  // システムプロンプトのファイル。ロールのプロンプトのパス（無ければ null）を受け、Herdr の
+  // 最小を連結したファイルのパスを返す。省略すると、Herdr の最小は渡さない。
+  systemPrompt?: SystemPromptProvider;
   usageProviders?: UsageProvidersStore;
   mcpSettings?: McpSettingsStore;
   // 利用枠の取得。省略すると、取得元を持たない（何も取らない）。
@@ -167,6 +170,7 @@ export function createAppContext(options: CreateAppOptions) {
     rolePromptFile = () => {
       throw new Error("role prompt file is unavailable");
     },
+    systemPrompt = async () => null,
     usageProviders = createUsageProvidersStore({ read: () => null, write: () => {} }),
     mcpSettings = createMcpSettingsStore({ read: () => null, write: () => {} }),
     usage = createUsageService({
@@ -287,6 +291,7 @@ export function createAppContext(options: CreateAppOptions) {
     launchDefaults,
     delegateRoles,
     rolePromptFile,
+    systemPrompt,
     usageProviders,
     mcpSettings,
     usage,

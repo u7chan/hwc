@@ -890,7 +890,7 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 2. 呼び出し元 `w2:p1`（Claude）なら増えるのは `w2` のタブで、`agent` は `"claude"` が返り、`w1` は変わらない。
 3. 返ったペイン ID を `target` にして、`delegate` を呼び出し元 `w1:p1` から送ると、`{"sent":true,...}` が返る。
 4. `list_roles` は、設定の「委譲ロール」の名前と使いどころを順に返し、プロンプトは含まない。画面で編集すると、次の呼び出しに反映される。
-5. `{"role":"レビュー"}` で呼ぶと、`note` なしで `"role":"レビュー"` が返り、タブ名は `レビュー` になる。呼び出し元と違うプロバイダーのロールは、そのプロバイダーが起動する。プロンプトに改行を含むロールでも起動でき、端末出力の起動引数に `--append-system-prompt-file`（Pi は `--append-system-prompt`）と `<root>/state/role-prompts/` のパスが出る。
+5. `{"role":"レビュー"}` で呼ぶと、`note` なしで `"role":"レビュー"` が返り、タブ名は `レビュー` になる。呼び出し元と違うプロバイダーのロールは、そのプロバイダーが起動する。プロンプトに改行を含むロールでも起動でき、端末出力の起動引数に `--append-system-prompt-file`（Pi は `--append-system-prompt`）と `<root>/state/system-prompts/` のパスが出る。ロールの有無にかかわらず、Herdr の最小のノートを含むファイルが渡る。
 6. 設定に無い名前（`{"role":"設計"}`）でも起動し、`"role":null` と、求めた名前と使えるロールを含む `note` が返る。
 7. `isError: true` で `code` を返し、何も作らない場合は次のとおり。`X-Hwc-Pane` が無いか、存在しないペインなら `caller_unknown`。呼び出し元が差し込み未対応のエージェントやシェル（例: `w1:p2` のシェル、`w1:p3` の Codex）なら `unsupported_agent`。`name` か `role` が文字列でない、または `name` が 80 文字を超えるなら `invalid_arguments`。
 8. スイッチをオフにすると、`launch_agent` も 403 になり、タブは増えない。

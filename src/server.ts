@@ -36,6 +36,7 @@ import { createTemplatesFile, createTemplatesStore } from "./server/templates";
 import { createLaunchDefaultsFile, createLaunchDefaultsStore } from "./server/launch-defaults";
 import { createDelegateRolesFile, createDelegateRolesStore } from "./server/delegate-roles";
 import { ensureRolePromptFile } from "./server/role-prompt-file";
+import { ensureSystemPromptFile } from "./server/herdr-note";
 import { createUsageProvidersFile, createUsageProvidersStore } from "./server/usage-providers";
 import { createMcpSettingsFile, createMcpSettingsStore } from "./server/mcp-settings";
 import { createAgentInstallReader } from "./server/agent-installs";
@@ -161,6 +162,7 @@ const app = createApp({
   launchDefaults,
   delegateRoles,
   rolePromptFile: (prompt) => ensureRolePromptFile(stateRoot, prompt),
+  systemPrompt: (rolePromptFile) => ensureSystemPromptFile(stateRoot, rolePromptFile),
   usageProviders,
   mcpSettings,
   usage,
