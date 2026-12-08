@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import { type AgentModel, type ModelLabels, modelLabel } from "../../shared/agents";
 import {
   type DelegateRole,
@@ -14,6 +14,19 @@ import { useModelCandidatesFor } from "../launch-candidates";
 export function RoleExport(props: { roles: DelegateRole[]; onClose: () => void }) {
   const text = exportRoles(props.roles);
   const { copiedId, copy } = useCopy();
+
+  // HTTP では File System Access API を使えないので、Blob と a[download] で保存する。
+  const saveFile = () => {
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "hwc-delegate-roles.json";
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
 
   return (
     <section>
@@ -33,6 +46,9 @@ export function RoleExport(props: { roles: DelegateRole[]; onClose: () => void }
         </div>
       </div>
       <div class="hwc-setting-actions">
+        <button type="button" class="hwc-setting-button hwc-setting-primary" onClick={saveFile}>
+          ファイルに保存
+        </button>
         <button type="button" class="hwc-setting-button" onClick={() => copy("roles", text)}>
           <CopyGlyph copied={copiedId === "roles"} size={16} />
           {copiedId === "roles" ? "コピーしました" : "コピー"}
@@ -42,8 +58,8 @@ export function RoleExport(props: { roles: DelegateRole[]; onClose: () => void }
         </button>
       </div>
       <p class="hwc-section-note">
-        このテキストを控えておくと、別の hwc
-        の「委譲ロール」から取り込めます。モデルとエフォートも含みます。
+        ファイルに保存すると、控えや別の PC
+        への移行に使えます。テキストをコピーして貼り付けることもできます。モデルとエフォートも含みます。
       </p>
     </section>
   );
@@ -76,6 +92,7 @@ export function RoleImport(props: {
   const [text, setText] = useState("");
   const [preview, setPreview] = useState<DelegateRole[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const providers = preview === null ? [] : [...new Set(preview.map((role) => role.provider))];
   const candidates = useModelCandidatesFor(null, providers);
   const lists = modelLists(candidates.read);
@@ -91,8 +108,8 @@ export function RoleImport(props: {
     preview !== null &&
     preview.some((role) => role.model !== null && lists[role.provider] === null);
 
-  const confirm = () => {
-    const result = parseRoleExport(text);
+  const showPreview = (value: string) => {
+    const result = parseRoleExport(value);
     if (!result.ok) {
       setPreview(null);
       setError(result.error);
@@ -100,6 +117,19 @@ export function RoleImport(props: {
     }
     setError(null);
     setPreview(result.roles);
+  };
+
+  const readFile = async (file: File) => {
+    try {
+      const content = await file.text();
+      setText(content);
+      props.onDraftChange();
+      // ファイルは選んだ時点で中身が確定する。貼り付けと違い、そのまま差分まで出す。
+      showPreview(content);
+    } catch {
+      setPreview(null);
+      setError("ファイルを読み込めませんでした。");
+    }
   };
 
   return (
@@ -126,12 +156,20 @@ export function RoleImport(props: {
         </div>
       </div>
       <div class="hwc-setting-actions">
+        <button
+          type="button"
+          class="hwc-setting-button"
+          disabled={props.busy}
+          onClick={() => fileInput.current?.click()}
+        >
+          ファイルを選ぶ
+        </button>
         {preview === null ? (
           <button
             type="button"
             class="hwc-setting-button hwc-setting-primary"
             disabled={props.busy || text.trim() === ""}
-            onClick={confirm}
+            onClick={() => showPreview(text)}
           >
             確認
           </button>
@@ -154,6 +192,19 @@ export function RoleImport(props: {
           キャンセル
         </button>
       </div>
+      <input
+        ref={fileInput}
+        class="hwc-visually-hidden"
+        type="file"
+        accept=".json,application/json"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (file !== undefined) void readFile(file);
+        }}
+      />
       {error === null && props.failure === null ? null : (
         <p class="hwc-setting-result" data-ok={false} role="alert">
           {error ?? props.failure}
@@ -161,7 +212,7 @@ export function RoleImport(props: {
       )}
       {preview === null ? (
         <p class="hwc-section-note">
-          「確認」を押すと、いまのロールとの違いが出ます。取り込むと一覧は丸ごと置き換わります。
+          ファイルを選ぶと、いまのロールとの違いが出ます。貼り付けたときは「確認」を押してください。取り込むと一覧は丸ごと置き換わります。
         </p>
       ) : diff === null ? null : (
         <div class="hwc-role-transfer-notes">
