@@ -624,41 +624,47 @@ test("starts an Antigravity role with its model, effort, plugin prompt and MCP",
   });
 });
 
-test("a role in a managed worktree trusts its folder for Antigravity", async () => {
-  const folders: (string | null | undefined)[] = [];
-  const agyMcp = mock(
-    async (_role: string | null, _systemPrompt: unknown, folder?: string | null) => {
-      folders.push(folder);
-      return ["--add-dir", "/state/agy-plugins/review"];
-    },
-  );
-  const managed: AppState = {
-    ...TWO_SPACES,
-    workspaces: TWO_SPACES.workspaces.map((space) =>
-      space.id === "w1"
-        ? {
-            ...space,
-            worktree: {
-              repoName: "hwc",
-              repoRoot: "/project",
-              checkoutPath: "/project",
-              isLinkedWorktree: true,
-              managed: true,
-            },
-          }
-        : space,
-    ),
-  };
-  const { launchAgent } = setup({
-    state: managed,
-    roles: [...presetRoles(), REVIEW_ON_AGY],
-    agyMcp,
-  });
+test.each([
+  ["a managed linked worktree", true, "/project"],
+  ["the host checkout", false, null],
+] as const)(
+  "a role in %s trusts the folder for Antigravity accordingly",
+  async (_label, linked, expected) => {
+    const folders: (string | null | undefined)[] = [];
+    const agyMcp = mock(
+      async (_role: string | null, _systemPrompt: unknown, folder?: string | null) => {
+        folders.push(folder);
+        return ["--add-dir", "/state/agy-plugins/review"];
+      },
+    );
+    const managed: AppState = {
+      ...TWO_SPACES,
+      workspaces: TWO_SPACES.workspaces.map((space) =>
+        space.id === "w1"
+          ? {
+              ...space,
+              worktree: {
+                repoName: "hwc",
+                repoRoot: "/project",
+                checkoutPath: "/project",
+                isLinkedWorktree: linked,
+                managed: true,
+              },
+            }
+          : space,
+      ),
+    };
+    const { launchAgent } = setup({
+      state: managed,
+      roles: [...presetRoles(), REVIEW_ON_AGY],
+      agyMcp,
+    });
 
-  await launchAgent("w1:p1", { role: "AGYレビュー" });
+    await launchAgent("w1:p1", { role: "AGYレビュー" });
 
-  expect(folders).toEqual(["/project"]);
-});
+    expect(folders).toEqual([expected]);
+  },
+);
 
 test("starts the role's model and effort with its prompt in a file, and names the tab after the role", async () => {
   const rolePromptFile = mock((_prompt: string) => "/state/role-prompts/review.md");

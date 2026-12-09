@@ -10,6 +10,7 @@ import { type AgentKind, type AgentModel, supportsModelSelection } from "../shar
 import type { AgentModelsClient } from "./agent-models";
 import type { ClaudeLaunch } from "./claude-settings";
 import { agentLineBytes, codexArgs, MAX_AGENT_LINE_BYTES } from "./codex-launch";
+import { isInsideCheckout } from "./folder-trust";
 import { herdrNoteText } from "./herdr-note";
 import type { PiDefaultsStore } from "./pi-defaults";
 import type { ReplyRoutes } from "./reply-route";
@@ -22,9 +23,9 @@ export type CreateTabRequest = {
   // 画面はタブの作成を先に返し、起動は後続の /agent に任せる。その予定のモデルを
   // 作成前に検査するためだけの印で、真のときは起動しない（docs/adr/agent-launch.md）。
   deferStart?: boolean;
-  // 起動する cwd を信頼済みにして、フォルダ信頼確認を出させない。Herdr が管理する worktree
-  // での起動だけ真にする（docs/adr/antigravity-integration.md）。
-  trustFolder?: boolean;
+  // 起動する cwd がこのチェックアウトの中なら、フォルダ信頼確認を出さずに信頼済みで起動する。
+  // 入れるのは、Herdr が管理する linked worktree のパスだけ（docs/adr/antigravity-integration.md）。
+  trustedCheckout?: string | null;
   // Codex の承認を自動レビューに任せる。サンドボックスは外さない。
   autoReview?: boolean;
   // システムプロンプトの末尾へ足すファイル。Claude・Antigravity・Pi が受け取る（docs/adr/mcp-server.md）。
@@ -40,8 +41,8 @@ export type StartRequest = {
   model: AgentModel | null;
   effort: string | null;
   autoReview?: boolean;
-  // 起動する cwd を信頼済みにして、フォルダ信頼確認を出させない。CreateTabRequest の同名の項目と同じ。
-  trustFolder?: boolean;
+  // 起動する cwd を信頼済みにしてよいチェックアウト。CreateTabRequest の同名の項目と同じ。
+  trustedCheckout?: string | null;
   // 利用者が選んだシステムプロンプトの渡し方。CreateTabRequest の同名の項目と同じ。
   systemPromptFile?: string | null;
   rolePrompt?: string | null;
@@ -146,7 +147,7 @@ export async function startAgentInPane(
       model: request.model,
       effort: request.effort,
       autoReview: request.autoReview,
-      trustFolder: request.trustFolder,
+      trustedCheckout: request.trustedCheckout,
       systemPromptFile: request.systemPromptFile,
       rolePrompt: request.rolePrompt,
     },
@@ -260,9 +261,14 @@ export async function setupPane(
       }
       if (request.agent === "agy") {
         const roleFile = request.systemPromptFile ?? null;
-        // cwd を読めないときは信頼済みにしない。確認画面が出る、従来どおりの起動に倒す。
+        // cwd がチェックアウトの外なら信頼済みにしない。確認画面が出る、従来どおりの起動に倒す。
+        const checkout = request.trustedCheckout ?? null;
         const trusted =
-          request.trustFolder === true ? await paneDirectory().catch(() => null) : null;
+          checkout === null
+            ? null
+            : await paneDirectory()
+                .then((directory) => (isInsideCheckout(directory, checkout) ? directory : null))
+                .catch(() => null);
         if (roleFile !== null) {
           if (agyMcp === undefined) throw new Error("Antigravity role prompt is unavailable");
           mcpArgs = (await agyMcp(roleFile, systemPrompt, trusted)) ?? [];

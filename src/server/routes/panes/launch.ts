@@ -9,7 +9,7 @@ import {
 } from "../../codex-launch";
 import { createPane, startAgentInPane, type StartRequest } from "../../create-pane";
 import { findLaunchPrompt } from "../../../shared/system-prompts";
-import { trustsFolderOnLaunch } from "../../folder-trust";
+import { trustedCheckoutOnLaunch } from "../../folder-trust";
 import type { AppState, WorkspaceState } from "../../herdr/state";
 import { HerdrError } from "../../herdr/socket";
 import type { HandoffBaseline } from "../../handoff";
@@ -106,7 +106,7 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
           // 済ませ、起動はしない（docs/adr/agent-launch.md）。
           deferStart === true
             ? { ...launch, agent: null, model: null, effort: null }
-            : { ...launch, trustFolder: trustsFolderOnLaunch(workspace) },
+            : { ...launch, trustedCheckout: trustedCheckoutOnLaunch(workspace) },
           models,
           piDefaults,
           claudeSettings,
@@ -174,7 +174,7 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
           {
             ...start,
             ...delivery,
-            trustFolder: workspace !== null && trustsFolderOnLaunch(workspace),
+            trustedCheckout: workspace === null ? null : trustedCheckoutOnLaunch(workspace),
           },
           models,
           piDefaults,

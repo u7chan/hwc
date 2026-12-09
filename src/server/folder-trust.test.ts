@@ -6,7 +6,12 @@ import {
   FOLDER_TRUST_SCREEN,
   PI_TRUST_SCREEN,
 } from "../../e2e/fixtures/folder-trust";
-import { createFolderTrust, parseFolderTrust } from "./folder-trust";
+import {
+  createFolderTrust,
+  isInsideCheckout,
+  parseFolderTrust,
+  trustedCheckoutOnLaunch,
+} from "./folder-trust";
 import type { PaneClient } from "./herdr/panes";
 import type { PaneState } from "./herdr/state";
 
@@ -22,6 +27,34 @@ const pane: PaneState = {
 
 const piPane: PaneState = { ...pane, agent: "pi" };
 const agyPane: PaneState = { ...pane, agent: "agy" };
+
+const linkedWorktree = {
+  repoName: "hwc",
+  repoRoot: "/project",
+  checkoutPath: "/project-worktree",
+  isLinkedWorktree: true,
+  managed: true,
+};
+
+test("only a linked worktree Herdr manages is trusted at launch", () => {
+  expect(trustedCheckoutOnLaunch({ worktree: linkedWorktree })).toBe("/project-worktree");
+  // 本体のチェックアウトも Herdr の worktree として managed になる。linked でなければ尋ねる。
+  expect(
+    trustedCheckoutOnLaunch({ worktree: { ...linkedWorktree, isLinkedWorktree: false } }),
+  ).toBe(null);
+  // git で補っただけの worktree（managed: false）と、worktree を持たないスペースも尋ねる。
+  expect(trustedCheckoutOnLaunch({ worktree: { ...linkedWorktree, managed: false } })).toBe(null);
+  expect(trustedCheckoutOnLaunch({ worktree: null })).toBe(null);
+});
+
+test("a launch is trusted only inside the checkout, not next to it", () => {
+  expect(isInsideCheckout("/project-worktree", "/project-worktree")).toBe(true);
+  expect(isInsideCheckout("/project-worktree/src", "/project-worktree")).toBe(true);
+  expect(isInsideCheckout("/project-worktree/", "/project-worktree")).toBe(true);
+  expect(isInsideCheckout("/project-worktree-other", "/project-worktree")).toBe(false);
+  expect(isInsideCheckout("/unregistered-project", "/project-worktree")).toBe(false);
+  expect(isInsideCheckout("/project-worktree/../elsewhere", "/project-worktree")).toBe(false);
+});
 
 test("the complete Codex folder disclosure identifies the directory being trusted", () => {
   expect(parseFolderTrust("codex", FOLDER_TRUST_SCREEN)).toEqual({

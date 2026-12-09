@@ -1123,7 +1123,7 @@ test("passes the prepared system prompt to Antigravity through its plugin provid
   });
 });
 
-test("trusts the pane's folder for Antigravity only when the launch asks for it", async () => {
+test("trusts the pane's folder for Antigravity only inside the checkout the launch names", async () => {
   const folders: (string | null)[] = [];
   const agyMcp = mock(
     async (_role: string | null, _systemPrompt: unknown, folder?: string | null) => {
@@ -1136,7 +1136,7 @@ test("trusts the pane's folder for Antigravity only when the launch asks for it"
   await createPane(
     panes,
     "w1",
-    { name: null, agent: "agy", trustFolder: true },
+    { name: null, agent: "agy", trustedCheckout: "/project" },
     undefined,
     undefined,
     undefined,
@@ -1144,7 +1144,19 @@ test("trusts the pane's folder for Antigravity only when the launch asks for it"
     undefined,
     agyMcp,
   );
-  // worktree でない場所では、従来どおり信頼確認の画面に任せる。
+  // チェックアウトの外へ cd したペインでは、従来どおり信頼確認の画面に任せる。
+  await createPane(
+    panes,
+    "w1",
+    { name: null, agent: "agy", trustedCheckout: "/project-worktree" },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    agyMcp,
+  );
+  // 信頼するチェックアウトを指定しない起動も、従来どおり確認の画面に任せる。
   await createPane(
     panes,
     "w1",
@@ -1157,7 +1169,7 @@ test("trusts the pane's folder for Antigravity only when the launch asks for it"
     agyMcp,
   );
 
-  expect(folders).toEqual(["/project", null]);
+  expect(folders).toEqual(["/project", null, null]);
 });
 
 test("keeps Antigravity untrusted when the pane's folder cannot be read", async () => {
@@ -1176,7 +1188,7 @@ test("keeps Antigravity untrusted when the pane's folder cannot be read", async 
   const result = await createPane(
     panes,
     "w1",
-    { name: null, agent: "agy", trustFolder: true },
+    { name: null, agent: "agy", trustedCheckout: "/project" },
     undefined,
     undefined,
     undefined,

@@ -17,7 +17,7 @@ import {
   type SystemPromptProvider,
 } from "./create-pane";
 import { agentLineBytes, codexArgs, codexModelArgs, MAX_AGENT_LINE_BYTES } from "./codex-launch";
-import { trustsFolderOnLaunch } from "./folder-trust";
+import { trustedCheckoutOnLaunch } from "./folder-trust";
 import type { PaneClient } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
 import type { StateStore } from "./herdr/state";
@@ -226,7 +226,7 @@ export function createLaunchAgent(deps: LaunchDeps) {
           effort,
           systemPromptFile,
           rolePrompt,
-          trustFolder: trustsFolderOnLaunch(from.workspace),
+          trustedCheckout: trustedCheckoutOnLaunch(from.workspace),
         },
         deps.models,
         deps.piDefaults,

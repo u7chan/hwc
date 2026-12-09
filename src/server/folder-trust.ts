@@ -1,16 +1,29 @@
 import { randomUUID } from "node:crypto";
-import { isAbsolute } from "node:path";
+import { isAbsolute, resolve, sep } from "node:path";
 import { supportsFolderTrust, type FolderTrustAgent } from "../shared/agents";
 import type { PaneInteraction } from "../shared/confirmation";
 import { type DetectionScreen, detectionScreen } from "./detection-screen";
 import type { PaneClient } from "./herdr/panes";
 import type { PaneState, WorkspaceState } from "./herdr/state";
 
-// Herdr が管理する worktree は、hwc が切って同じリポジトリで作業を続けるチェックアウト。起動の
-// たびに尋ねず、cwd を信頼済みにして起動する（docs/adr/antigravity-integration.md）。worktree と
-// して登録していない場所では、従来どおり人に尋ねる。
-export function trustsFolderOnLaunch(workspace: Pick<WorkspaceState, "worktree">): boolean {
-  return workspace.worktree?.managed === true;
+// Herdr が管理する linked worktree は、hwc が切って同じリポジトリで作業を続けるチェックアウト。
+// 中の cwd で起動するときだけ、フォルダ信頼確認を出さずに信頼済みで起動する
+// （docs/adr/antigravity-integration.md）。本体のチェックアウトも `managed` になるが、linked
+// worktree ではないので対象外。どのチェックアウトを信頼してよいかを返す。
+export function trustedCheckoutOnLaunch(
+  workspace: Pick<WorkspaceState, "worktree">,
+): string | null {
+  const worktree = workspace.worktree;
+  if (worktree?.managed !== true || worktree.isLinkedWorktree !== true) return null;
+  return worktree.checkoutPath ?? null;
+}
+
+// 起動する cwd が信頼してよいチェックアウトの中か。`/repo-other` を `/repo` の中と読まない
+// よう、区切りまで比べる。解決できないパスでも、外なら信頼しない側に倒す。
+export function isInsideCheckout(directory: string, checkout: string): boolean {
+  const root = resolve(checkout);
+  const target = resolve(directory);
+  return target === root || target.startsWith(root.endsWith(sep) ? root : `${root}${sep}`);
 }
 
 const CODEX_DISCLOSURE =
