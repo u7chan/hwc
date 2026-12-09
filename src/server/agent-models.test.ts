@@ -322,6 +322,42 @@ test("an unavailable Pi model is rejected instead of relying on CLI fuzzy matchi
   await expect(client.startArgs("pi", { ...model, id: "bea" }, "/project")).rejects.toThrow();
 });
 
+test("the allowlist filters the candidates but keeps the raw catalog for the settings screen", async () => {
+  const client = createAgentModelsClient({
+    piModels: async () => table,
+    allowlist: () => ({ pi: ["example/beam"] }),
+  });
+
+  expect(await client.catalog!("pi", "/project")).toEqual([
+    model,
+    { provider: "other", id: "beam" },
+  ]);
+  expect(await client.list("pi", "/project")).toEqual([model]);
+  // 項目の無いエージェントは絞らない。
+  expect(await client.list("claude", "/project")).toEqual(
+    await client.catalog!("claude", "/project"),
+  );
+});
+
+test("a model taken off the list is not started even when the CLI still returns it", async () => {
+  const client = createAgentModelsClient({
+    piModels: async () => table,
+    allowlist: () => ({ pi: ["example/beam"] }),
+  });
+
+  await expect(
+    client.startArgs("pi", { provider: "other", id: "beam" }, "/project"),
+  ).rejects.toThrow("not available");
+});
+
+test("an empty allowlist object leaves the candidates untouched", async () => {
+  const client = createAgentModelsClient({
+    piModels: async () => table,
+    allowlist: () => ({}),
+  });
+  expect(await client.list("pi", "/project")).toEqual(await client.catalog!("pi", "/project"));
+});
+
 test.each([model, namespacedModel])(
   "OpenCode starts %j on a new session without changing shared config",
   async (selected) => {

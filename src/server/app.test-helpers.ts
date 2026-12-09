@@ -434,6 +434,7 @@ export type TestAppOptions = {
     | "restartSettings"
     | "restart"
     | "launchDefaults"
+    | "modelAllowlist"
     | "delegateRoles"
     | "rolePromptFile"
     | "systemPrompt"

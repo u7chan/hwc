@@ -29,6 +29,7 @@ import {
 } from "../restart";
 import { createTemplatesStore, type TemplatesStore } from "../templates";
 import { createLaunchDefaultsStore, type LaunchDefaultsStore } from "../launch-defaults";
+import { createModelAllowlistStore, type ModelAllowlistStore } from "../model-allowlist";
 import { createDelegateRolesStore, type DelegateRolesStore } from "../delegate-roles";
 import { createUsageService, type UsageService } from "../usage/service";
 import { DEFAULT_USAGE_PROVIDERS } from "../../shared/usage-providers";
@@ -126,6 +127,8 @@ export type CreateAppOptions = {
   editMarkerTimeoutMs?: number;
   templates?: TemplatesStore;
   launchDefaults?: LaunchDefaultsStore;
+  // エージェントごとに、一覧へ出すモデル。省略すると絞らない。
+  modelAllowlist?: ModelAllowlistStore;
   delegateRoles?: DelegateRolesStore;
   // 省略すると、プロンプトを持つロールは起動できない。
   rolePromptFile?: (prompt: string) => string;
@@ -184,6 +187,7 @@ export function createAppContext(options: CreateAppOptions) {
     editMarkerTimeoutMs = 10_000,
     templates = createTemplatesStore({ read: () => null, write: () => {} }),
     launchDefaults = createLaunchDefaultsStore({ read: () => null, write: () => {} }),
+    modelAllowlist = createModelAllowlistStore({ read: () => null, write: () => {} }),
     delegateRoles = createDelegateRolesStore({ read: () => null, write: () => {} }),
     rolePromptFile = () => {
       throw new Error("role prompt file is unavailable");
@@ -311,6 +315,7 @@ export function createAppContext(options: CreateAppOptions) {
     editMarkerTimeoutMs,
     templates,
     launchDefaults,
+    modelAllowlist,
     delegateRoles,
     rolePromptFile,
     systemPrompt,

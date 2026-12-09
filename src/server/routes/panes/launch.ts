@@ -1,3 +1,5 @@
+import type { AgentKind } from "../../../shared/agents";
+import { isModelAllowed } from "../../../shared/model-allowlist";
 import { createPane, startAgentInPane } from "../../create-pane";
 import type { AppState } from "../../herdr/state";
 import { HerdrError } from "../../herdr/socket";
@@ -16,12 +18,21 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
     agyMcp,
     codexReply,
     launchModels,
+    modelAllowlist,
     piDefaults,
     resolveState,
     resolvePane,
     paneFailure,
   } = ctx;
   const { handoff, forgetClaudeMissing } = deps;
+
+  // 一覧から外したモデルは、画面に出さないだけでなく起動もしない。タブを作る前に断り、
+  // シェルだけのタブを残さない（docs/adr/agent-launch.md）。
+  const modelNotAllowed = (
+    agent: AgentKind | null,
+    model: { provider: string; id: string } | null | undefined,
+  ): boolean =>
+    agent !== null && model != null && !isModelAllowed(modelAllowlist.allowed(agent), model);
 
   const findPaneWorkspace = (state: AppState, paneId: string): string | null => {
     for (const workspace of state.workspaces) {
@@ -44,6 +55,8 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
       const paneId = c.req.param("id");
       const workspaceId = findPaneWorkspace(resolved.state, paneId);
       if (workspaceId === null) return c.json({ error: "pane_not_found" }, 404);
+      if (modelNotAllowed(request.value.agent, request.value.model))
+        return c.json({ error: "model_not_allowed" }, 400);
 
       try {
         const result = await createPane(
@@ -90,6 +103,8 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
       const { paneId, pane } = resolved;
       // 画面が古い・TUI から先に起動された場合の取りこぼしを、Herdr を呼ぶ前に止める。
       if (pane.agent !== null) return c.json({ error: "pane_not_shell" }, 409);
+      if (modelNotAllowed(request.value.agent, request.value.model))
+        return c.json({ error: "model_not_allowed" }, 400);
 
       // 引継ぎ元は起動の前に読む。起動を待つ間の変化を、送信の直前に見つけるため。
       const { handoffFrom } = request.value;

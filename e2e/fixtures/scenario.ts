@@ -707,6 +707,13 @@ export const STARTUP_MODELS = [
   },
 ];
 
+// Pi の候補だけに足す別プロバイダー。設定の「一覧に出すモデル」を、プロバイダー 2 群で
+// 確かめるために置く。ほかのエージェントの候補は増やさない（docs/e2e.md）。
+export const PI_EXTRA_MODELS = [
+  { provider: "workshop", id: "drafter", efforts: ["low", "high"] },
+  { provider: "workshop", id: "draft-large", efforts: [] },
+];
+
 // モデルを指定せずに pi を起動したときの既定。架空 Herdr の agent.start と、
 // 既定モデルを遅延して読む架空 pi の get_state で同じ値を使う。
 export const DEFAULT_PI_MODEL = STARTUP_MODELS[0]!;

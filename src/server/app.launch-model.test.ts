@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { AppState } from "./herdr/state";
 import { createFakeStore, createTestApp, state, twoChatPanesState } from "./app.test-helpers";
+import { createModelAllowlistStore } from "./model-allowlist";
 
 const claudePanesState: AppState = {
   ...twoChatPanesState,
@@ -36,6 +37,74 @@ function launchModelApp(options: { state?: AppState } = {}) {
     },
   });
 }
+
+test.each(["create-tab", "agent"] as const)(
+  "%s refuses a model taken off the list before touching Herdr",
+  async (route) => {
+    const created: unknown[] = [];
+    const started: unknown[] = [];
+    const { app } = createTestApp({
+      modelAllowlist: createModelAllowlistStore({
+        read: () => JSON.stringify({ pi: ["example/beam"] }),
+        write: () => {},
+      }),
+      panes: {
+        createTab: async (options) => {
+          created.push(options);
+          return { paneId: "w1:p2" };
+        },
+        startAgent: async (options) => {
+          started.push(options);
+        },
+      },
+      models: {
+        list: async () => [],
+        efforts: async () => [],
+        startArgs: async () => [],
+      },
+    });
+
+    const response = await post(app, `/api/panes/w1:p1/${route}`, {
+      agent: "pi",
+      model: { provider: "other", id: "beam" },
+      effort: null,
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "model_not_allowed" });
+    expect(created).toEqual([]);
+    expect(started).toEqual([]);
+  },
+);
+
+test("a model on the list still starts", async () => {
+  const started: unknown[] = [];
+  const { app } = createTestApp({
+    modelAllowlist: createModelAllowlistStore({
+      read: () => JSON.stringify({ pi: ["example/beam"] }),
+      write: () => {},
+    }),
+    panes: {
+      startAgent: async (options) => {
+        started.push(options);
+      },
+    },
+    models: {
+      list: async () => [{ provider: "example", id: "beam" }],
+      efforts: async () => [],
+      startArgs: async (_agent, model) => ["--model", `${model.provider}/${model.id}`],
+    },
+  });
+
+  const response = await post(app, "/api/panes/w1:p1/agent", {
+    agent: "pi",
+    model: { provider: "example", id: "beam" },
+    effort: null,
+  });
+
+  expect(response.status).toBe(200);
+  expect(started).toHaveLength(1);
+});
 
 const AGY_MCP_ARGS = [
   "--add-dir",

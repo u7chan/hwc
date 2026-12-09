@@ -28,6 +28,7 @@ import { SplitSettings } from "./SplitSettings";
 import { agentOfCategory, settingsCategoryLabel, type SettingsCategoryId } from "./categories";
 import { AgentSettings } from "./AgentSettings";
 import { AgentSkills } from "./AgentSkills";
+import { ModelAllowlistSettings } from "./ModelAllowlist";
 import { TemplateSettings } from "./TemplateSettings";
 import { UsageSettings } from "./UsageSettings";
 
@@ -63,7 +64,15 @@ type SettingsProps = {
 function section(
   id: SettingsCategoryId,
   props: SettingsProps,
-  callbacks: { onEditingTitleChange: (title: string | null) => void; onSaved: () => void },
+  callbacks: {
+    onEditingTitleChange: (title: string | null) => void;
+    onSaved: () => void;
+    // 既定と一覧の候補は互いに影響する。片方の保存で、もう片方の候補を読み直す。
+    allowlistVersion: number;
+    defaultsVersion: number;
+    onDefaultsSaved: () => void;
+    onAllowlistSaved: () => void;
+  },
   labels: ModelLabels | null,
 ) {
   switch (id) {
@@ -129,7 +138,23 @@ function section(
       const agent = agentOfCategory(id);
       return agent === null ? null : (
         <>
-          <AgentSettings agent={agent} labels={labels} onSaved={callbacks.onSaved} />
+          <AgentSettings
+            key={`agent-defaults-${agent}-${callbacks.allowlistVersion}`}
+            agent={agent}
+            labels={labels}
+            onSaved={() => {
+              callbacks.onSaved();
+              callbacks.onDefaultsSaved();
+            }}
+          />
+          <ModelAllowlistSettings
+            key={`agent-models-${agent}-${callbacks.defaultsVersion}`}
+            agent={agent}
+            onSaved={() => {
+              callbacks.onSaved();
+              callbacks.onAllowlistSaved();
+            }}
+          />
           {/* エージェントを移ったら、開いていた一覧も閉じた状態に戻す。 */}
           {supportsAgentSkills(agent) ? <AgentSkills key={agent} agent={agent} /> : null}
         </>
@@ -143,6 +168,8 @@ export function Settings(props: SettingsProps) {
   const [editingTitle, setEditingTitle] = useState<string | null>(null);
   // 保存で一覧の現在値が変わる。詳細を開いたままでも引き直せるよう、番号を進める。
   const [summaryKey, setSummaryKey] = useState(0);
+  const [allowlistVersion, setAllowlistVersion] = useState(0);
+  const [defaultsVersion, setDefaultsVersion] = useState(0);
   const refreshSummary = () => setSummaryKey((key) => key + 1);
   const labels = useModelLabels(true);
 
@@ -289,6 +316,10 @@ export function Settings(props: SettingsProps) {
                 {
                   onEditingTitleChange: setEditingTitle,
                   onSaved: refreshSummary,
+                  allowlistVersion,
+                  defaultsVersion,
+                  onDefaultsSaved: () => setDefaultsVersion((version) => version + 1),
+                  onAllowlistSaved: () => setAllowlistVersion((version) => version + 1),
                 },
                 labels,
               )}
