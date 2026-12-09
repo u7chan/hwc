@@ -577,6 +577,10 @@ button.hwc-tree-row {
   opacity: 0.72;
 }
 
+.hwc-file-preview-mode[data-active="true"] {
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+}
+
 /* プレビュー中に届いた返答。ボタンの端に小さく出し、会話へ戻る入口を見失わせない。 */
 .hwc-file-preview-new {
   position: absolute;

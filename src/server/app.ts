@@ -125,6 +125,8 @@ export function createApp(options: CreateAppOptions) {
       // ワークスペースのチェックアウトを 1 階層ずつ返す。ツリーの子は開いたときに
       // だけ取りに来る。根の外を指す symlink は名前だけ返す。
       .get("/api/panes/:id/tree", filesHandlers.tree)
+      // チェックアウトの 1 ファイルの、最後のコミットとの差分。
+      .get("/api/panes/:id/diff", filesHandlers.diff)
       // エージェントが書いた HTML と、そこから相対参照されるファイル。パス形式にして、
       // `<link href="./app.css">` のような参照をそのまま解決させる。先頭の番号は根の番号で、
       // 相対参照でも保たれる（同名ファイルが別の根にあっても取り違えない）。

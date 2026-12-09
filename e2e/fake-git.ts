@@ -1,10 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-// 実リポジトリ・実リモートには触れない。BFF が読む `remote -v` / `for-each-ref` /
-// `symbolic-ref`、引継ぎ文の `status --short` / `diff --stat HEAD`、ツリーの変更の印の
-// `status --porcelain=v1` と、メニューから呼ぶ `fetch` / `pull --ff-only` / `switch`、
-// プロジェクト候補の `ls-files` だけを、fixture の状態に対して返す。
+// 実リポジトリ・実リモートには触れない。BFF が読むコマンドだけを、fixture の状態に対して
+// 返す。対応するコマンドと挙動は docs/e2e.md が持つ。
 type Entry = {
   upstream: string | null;
   ahead: number;
@@ -17,6 +15,9 @@ type Entry = {
   // ツリーに出す変更。`git status --short` の 1 行（`XY path`）。パスは cwd からの相対で、
   // 末尾が `/` なら未追跡のフォルダ。名前変更の元のパスは持たない。
   changes?: string[];
+  // 変更したファイルの diff の hunk（`@@` の行から）。パスは cwd からの相対。追加と未追跡の
+  // ファイルは実ファイルから全行追加を作るので持たない。
+  diffs?: Record<string, string>;
   // true なら、HEAD のコミットをどのブランチも含まない。detached からの切り替えの拒否を試す。
   orphanHead?: boolean;
 };
@@ -55,6 +56,17 @@ const projectFiles: Record<string, string[]> = {
     "apps/desktop/Cargo.toml",
   ],
 };
+
+function diffHeader(path: string, from: string): string {
+  return `diff --git a/${path} b/${path}\nindex 1111111..2222222 100644\n--- ${from}\n+++ b/${path}\n`;
+}
+
+// 追加・未追跡のファイルの差分は、実ファイルの全行を追加として返す。
+function addedDiff(path: string): string {
+  const lines = readFileSync(join(cwd, path), "utf8").replace(/\n$/, "").split("\n");
+  const body = lines.map((line) => `+${line}\n`).join("");
+  return `${diffHeader(path, "/dev/null")}@@ -0,0 +1,${lines.length} @@\n${body}`;
+}
 
 switch (args[0]) {
   case "rev-parse":
@@ -145,13 +157,40 @@ switch (args[0]) {
     if (entry === undefined) process.exit(2);
     process.stdout.write("0123456789abcdef0123456789abcdef01234567\n");
     process.exit(0);
-  case "diff":
-    if (entry === undefined || args[1] !== "--stat" || args[2] !== "HEAD") process.exit(2);
-    process.stdout.write(
-      " src/App.tsx | 4 ++--\n 1 file changed, 2 insertions(+), 2 deletions(-)\n",
-    );
+  case "diff": {
+    if (entry === undefined) process.exit(2);
+    if (args[1] === "--stat" && args[2] === "HEAD") {
+      process.stdout.write(
+        " src/App.tsx | 4 ++--\n 1 file changed, 2 insertions(+), 2 deletions(-)\n",
+      );
+      process.exit(0);
+    }
+    const path = args.at(-1) ?? "";
+    // 未追跡は --no-index で、差があると 1 で終わる。
+    if (args[1] === "--no-index") {
+      process.stdout.write(addedDiff(path));
+      process.exit(1);
+    }
+    if (args[1] !== "HEAD") process.exit(2);
+    const change = (entry.changes ?? []).find((line) => line.slice(3) === path);
+    if (change?.startsWith("A ")) process.stdout.write(addedDiff(path));
+    else if (entry.diffs?.[path] !== undefined) {
+      process.stdout.write(`${diffHeader(path, `a/${path}`)}${entry.diffs[path]}`);
+    }
     process.exit(0);
+  }
   case "ls-files":
+    // プレビューの差分が、未追跡かどうかを先に尋ねる。実物と同じく、フォルダごとの
+    // 未追跡（末尾が `/`）の配下も未追跡になる。
+    if (args.includes("--others")) {
+      const path = args.at(-1) ?? "";
+      const untracked = (entry?.changes ?? []).some((line) => {
+        const item = line.slice(3);
+        return line.startsWith("?? ") && (path === item || path.startsWith(item));
+      });
+      if (untracked) process.stdout.write(`${path}\0`);
+      process.exit(0);
+    }
     process.stdout.write((projectFiles[cwd] ?? []).join("\0"));
     process.exit(0);
   case "check-ignore": {

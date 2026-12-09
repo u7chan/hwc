@@ -747,6 +747,19 @@ export function CodeIcon({ size = 16 }: IconProps) {
   );
 }
 
+// ファイルの差分。左右の欄ではなく、上に足す（＋）と下で引く（－）を縦に並べた 1 本の流れで表す。
+export function DiffIcon({ size = 16 }: IconProps) {
+  return (
+    <Svg size={size}>
+      <path d="M12 3.5v7" />
+      <path d="M8.5 7h7" />
+      <path d="M8.5 17h7" />
+      <rect x="3.5" y="3.5" width="17" height="17" rx="2.5" />
+      <path d="M3.5 12h17" />
+    </Svg>
+  );
+}
+
 // プレビューのタブ。
 export function EyeIcon({ size = 16 }: IconProps) {
   return (

@@ -8,6 +8,7 @@ import {
   sanitizeAttachmentName,
 } from "../../shared/attachments";
 import { readAttachment, saveAttachment } from "../attachments";
+import { readFileDiff } from "../git-diff";
 import {
   listDirectory,
   messageFileContentType,
@@ -162,6 +163,26 @@ export function createFilesHandlers(ctx: AppContext) {
 
       c.header("cache-control", "no-store");
       return c.json(listing);
+    },
+    // チェックアウトの 1 ファイルの差分。配信と同じ解決を通ったファイルにだけ返す。
+    // 配らないファイル（`.env` など）の中身が、差分から読めてはいけない。
+    diff: async (c: IdContext) => {
+      const resolved = await resolvePane(c);
+      if (!resolved.ok) return resolved.response;
+      const { paneId } = resolved;
+
+      const root = store.workspaceRoot(paneId);
+      if (root === null) return c.json({ error: "no_checkout" }, 404);
+
+      const file = await resolvePreviewFile({
+        root,
+        path: c.req.query("path") ?? "",
+        excluded: stateRoot,
+      });
+      if (file === null) return c.json({ error: "not_found" }, 404);
+
+      c.header("cache-control", "no-store");
+      return c.json(await readFileDiff(root, file.name));
     },
     preview: async (c: PreviewContext) => {
       const resolved = await resolvePane(c);
