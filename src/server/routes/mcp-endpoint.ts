@@ -11,8 +11,8 @@ export function createMcpEndpointHandlers(ctx: AppContext) {
   const sendDeps = { ...deps, dialogs: ctx.paneDialogs };
   const delegate = createDelegate({
     ...sendDeps,
-    replyGuide: (agent, paneId) =>
-      replyGuideFor(agent, paneId, { routes: ctx.replyRoutes, shellCommand: ctx.replyShell }),
+    replyGuide: (pane) =>
+      replyGuideFor(pane, { routes: ctx.replyRoutes, shellCommand: ctx.replyShell }),
   });
   const delegateReply = createDelegateReply(sendDeps);
   const launchAgent = createLaunchAgent({

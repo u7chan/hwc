@@ -59,7 +59,7 @@ function setup(
   options: {
     send?: (paneId: string, text: string) => Promise<void>;
     dialog?: (pane: PaneState) => Promise<boolean>;
-    guide?: (agent: string, paneId: string) => Promise<ReplyGuide | null>;
+    guide?: (pane: PaneState) => Promise<ReplyGuide | null>;
   } = {},
 ) {
   const sent: Array<{ paneId: string; text: string }> = [];
@@ -149,8 +149,8 @@ test("with reply false it is a one-way note that asks for nothing back", async (
 test("with reply false it neither looks up the return route nor reports a reply state", async () => {
   const asked: string[] = [];
   const { delegate } = setup(stateOf(workspace("w1", [pane("w1:p1"), pane("w1:p2")])), {
-    guide: async (agent) => {
-      asked.push(agent);
+    guide: async (target) => {
+      asked.push(target.id);
       return null;
     },
   });
@@ -162,13 +162,13 @@ test("with reply false it neither looks up the return route nor reports a reply 
 });
 
 test("asks the target's agent and pane for its return route, and words the note for that route", async () => {
-  const asked: Array<[string, string]> = [];
+  const asked: Array<[string | null, string]> = [];
   const shell: ReplyGuide = { kind: "shell", command: "bun /state/reply.mjs w1:p2" };
   const { delegate, sent } = setup(
     stateOf(workspace("w1", [pane("w1:p1"), pane("w1:p2", { agent: "opencode" })])),
     {
-      guide: async (agent, paneId) => {
-        asked.push([agent, paneId]);
+      guide: async (target) => {
+        asked.push([target.agent, target.id]);
         return shell;
       },
     },

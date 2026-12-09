@@ -7,7 +7,7 @@ import {
 } from "../shared/delegate-message";
 import { exceedsTextLimit, type PaneClient } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
-import type { StateStore, WorkspaceState } from "./herdr/state";
+import type { PaneState, StateStore, WorkspaceState } from "./herdr/state";
 import { locate, resolveMcpCaller, type McpCaller } from "./mcp-caller";
 import type { PaneDialogs } from "./pane-dialog";
 
@@ -19,7 +19,7 @@ export type SendDeps = {
 
 export type DelegateDeps = SendDeps & {
   // 相手の返却経路に合わせた案内。経路が無いときは null。
-  replyGuide: (agent: string, paneId: string) => Promise<ReplyGuide | null>;
+  replyGuide: (pane: PaneState) => Promise<ReplyGuide | null>;
 };
 
 // rejected は Herdr が断った（送っていない）。unknown_outcome は、届いたか分からない。
@@ -37,8 +37,9 @@ export type DelegateCode =
   | "rejected"
   | "unknown_outcome";
 
-// reply は、返却を頼んだ送信の結果。asked は相手に返却の案内を付けた。unavailable は相手に返却の
-// 経路が無く、付けていない（note で伝える）。返却を頼まなかった送信には付けない。
+// reply は、返却を頼んだ送信の結果。asked は相手に返却の案内を付けた（返ることの保証ではない。
+// Claude・Pi・agy は、MCP を差し込んだ起動かを見ない）。unavailable は相手に返却の経路が無く、
+// 付けていない（note で伝える）。返却を頼まなかった送信には付けない。
 export type DelegateOutcome =
   | {
       sent: true;
@@ -112,7 +113,7 @@ async function deliver(
   kind: Kind,
   caller: McpCaller,
   target: string,
-  compose: (from: string, to: { agent: string; paneId: string }) => Promise<Composed>,
+  compose: (from: string, to: PaneState) => Promise<Composed>,
 ): Promise<{ outcome: DelegateOutcome; pane: string | null }> {
   // 辺とペインの有無は、送る直前の Herdr の状態で決める。
   let state;
@@ -162,7 +163,7 @@ async function deliver(
     return stop("target_blocked", "相手は承認や質問への回答を待っているので、送っていません。");
   }
 
-  const { text, reply } = await compose(from.pane.id, { agent, paneId: target });
+  const { text, reply } = await compose(from.pane.id, to.pane);
   if (exceedsTextLimit(text)) {
     return stop(
       "too_long",
@@ -226,7 +227,7 @@ export function createDelegate(deps: DelegateDeps) {
       input.target,
       async (from, to) => {
         if (!input.reply) return { text: delegateText(from, input.prompt, null) };
-        const guide = await deps.replyGuide(to.agent, to.paneId);
+        const guide = await deps.replyGuide(to);
         return guide === null
           ? {
               text: delegateText(from, input.prompt, null),

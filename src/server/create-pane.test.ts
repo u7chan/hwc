@@ -204,6 +204,41 @@ test("a Codex launch that fails to start leaves no deposit", async () => {
   expect(deposits.size).toBe(0);
 });
 
+test("a Codex launch that stops at its first screen still keeps its deposit, since the arguments are in effect", async () => {
+  const { panes } = createFakePanes();
+  panes.startAgent.mockImplementation(async () => {
+    throw new HerdrError("agent_not_ready", "trust prompt");
+  });
+  const { launch, deposits } = createFakeReplyLaunch(REPLY_ARGS);
+
+  const result = await createPane(
+    panes,
+    "w1",
+    { name: null, agent: "codex", model: null },
+    ...NO_PROVIDERS,
+    launch,
+  );
+
+  expect(result).toEqual({ ok: true, paneId: "w1:p3" });
+  expect(deposits).toEqual(new Map([["w1:p3", "codex"]]));
+});
+
+test("relaunching a pane as another agent drops the Codex deposit it had", async () => {
+  const { panes } = createFakePanes();
+  const { launch, deposits } = createFakeReplyLaunch(REPLY_ARGS);
+  deposits.set("w1:p3", "codex");
+
+  await startAgentInPane(
+    panes,
+    "w1:p3",
+    { agent: "claude", model: null, effort: null, waitForShell: false },
+    ...NO_PROVIDERS,
+    launch,
+  );
+
+  expect(deposits.size).toBe(0);
+});
+
 test.each(["claude", "pi", "opencode"] as const)(
   "a %s launch is neither given the Codex MCP nor deposited",
   async (agent) => {

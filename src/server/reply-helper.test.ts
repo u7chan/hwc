@@ -99,6 +99,45 @@ test("returns the body from standard input as it is, with no JSON escaping left 
   ]);
 });
 
+test("runs as the model would type it: through the shell, with the here-document, in a state path that needs quoting", async () => {
+  const entrance = fakeEntrance(() => toolResult({ sent: true }));
+  const root = mkdtempSync(join(tmpdir(), "hwc reply helper "));
+  cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+  const command = ensureReplyCommand(root, { url: entrance.url }, "w1:p2") ?? "";
+
+  const child = Bun.spawn(
+    [
+      "bash",
+      "-c",
+      `${command} w1:p1 blocked <<'HWC_REPLY'\n判断が要ります: "A" か 'B' か\nHWC_REPLY`,
+    ],
+    { stdout: "pipe" },
+  );
+  const [stdout, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+
+  expect(code).toBe(0);
+  expect(JSON.parse(stdout)).toEqual({ sent: true });
+  expect(entrance.seen[0]).toMatchObject({
+    pane: "w1:p2",
+    body: {
+      params: {
+        arguments: {
+          target: "w1:p1",
+          status: "blocked",
+          body: "判断が要ります: \"A\" か 'B' か\n",
+        },
+      },
+    },
+  });
+});
+
+test.each(["w1:p2\nx", "w1:p2\u0007"])(
+  "has no command for a pane id with a control character (%j)",
+  (id) => {
+    expect(ensureReplyCommand(stateRoot(), { url: "http://127.0.0.1:1/mcp" }, id)).toBeNull();
+  },
+);
+
 test("prints hwc's refusal as it is and exits non-zero, so the model can read the reason", async () => {
   const refusal = {
     sent: false,

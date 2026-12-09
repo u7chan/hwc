@@ -163,6 +163,8 @@ export async function setupPane(
     // 起動後に置くと、名前の付け直しを待つ間の最初の取得が預かりより先に届く。
     const defaultLaunch = request.agent === "pi" && request.model == null;
     if (defaultLaunch) piDefaults?.remember(paneId);
+    // Codex の分岐は、起動のたびに置くか捨てる。Codex 以外への入れ替えでも前の預かりを残さない。
+    if (request.agent !== "codex") codexReply?.routes.forget(paneId);
     try {
       let args: string[] | undefined;
       if (request.model != null) {
@@ -181,7 +183,6 @@ export async function setupPane(
         if (directory !== null) args = await models.openCodeSession?.(directory);
       }
       if (request.agent === "codex") {
-        // 返却の経路は起動で決まる。差し込まなかった起動は、同じペインの前回の預かりを捨てる。
         const replyArgs = codexReply?.args() ?? [];
         if (replyArgs.length > 0) codexReply?.routes.remember(paneId, request.agent);
         else codexReply?.routes.forget(paneId);

@@ -8,10 +8,10 @@ import { createStateFileOnce } from "./state-file";
 function helperSource(url: string): string {
   return `const [pane, target, status] = process.argv.slice(2);
 const body = await Bun.stdin.text();
-const unknown = { sent: false, message: "届いたか分かりません。確かめるまで再送しないでください。" };
-let response;
+let text = JSON.stringify({ sent: false, message: "届いたか分かりません。確かめるまで再送しないでください。" });
+let ok = false;
 try {
-  response = await fetch(${JSON.stringify(url)}, {
+  const response = await fetch(${JSON.stringify(url)}, {
     method: "POST",
     headers: { "content-type": "application/json", "x-hwc-pane": pane ?? "" },
     body: JSON.stringify({
@@ -22,14 +22,15 @@ try {
     }),
     signal: AbortSignal.timeout(30_000),
   });
-} catch {
-  console.log(JSON.stringify(unknown));
-  process.exit(1);
-}
-const result = (await response.json().catch(() => null))?.result;
-const text = result?.content?.[0]?.text;
-console.log(text ?? JSON.stringify({ sent: false, message: "hwc の入口が受け付けませんでした（" + response.status + "）。" }));
-process.exit(result !== undefined && !result.isError ? 0 : 1);
+  const result = (await response.json().catch(() => null))?.result;
+  text =
+    result?.content?.[0]?.text ??
+    JSON.stringify({ sent: false, message: "hwc の入口が受け付けませんでした（" + response.status + "）。" });
+  ok = result !== undefined && !result.isError;
+} catch {}
+// process.exit は、パイプへの書き込みが終わる前に打ち切ることがある。自然に終わらせる。
+console.log(text);
+process.exitCode = ok ? 0 : 1;
 `;
 }
 
@@ -49,6 +50,8 @@ export function ensureReplyCommand(
   runtime: string = process.execPath,
 ): string | null {
   if (entrance === null) return null;
+  // 案内は 1 行に収める。改行などの制御文字を含む値は、引用しても使わない。
+  if ([runtime, paneId].some((word) => /\p{Cc}/u.test(word))) return null;
   const source = helperSource(entrance.url);
   const name = createHash("sha256").update(source).digest("hex").slice(0, 32);
   const path = join(stateRoot, "mcp-reply", `${name}.mjs`);

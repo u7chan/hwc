@@ -7,7 +7,8 @@ import { createMcpSettingsStore } from "./mcp-settings";
 
 const RETURN_MCP = ["--config", 'mcp_servers.hwc.url="http://127.0.0.1:3000/mcp"'];
 
-function setup(options: { codexMcp?: () => string[]; target?: string } = {}) {
+// byHwc は、Herdr が報告するエージェント名が hwc の付けたものか。手で起動し直した Codex は false。
+function setup(options: { codexMcp?: () => string[]; target?: string; byHwc?: boolean } = {}) {
   const settings = createMcpSettingsStore({ read: () => null, write: () => {} });
   settings.set("hwc", true);
   const sent: Array<{ paneId: string; text: string }> = [];
@@ -16,7 +17,13 @@ function setup(options: { codexMcp?: () => string[]; target?: string } = {}) {
   const tab = workspace.tabs[0]!;
   const panes = [
     { ...pane, id: "w1:p1", agent: "claude" },
-    { ...pane, id: "w1:p3", agent: options.target ?? "codex", chat: true },
+    {
+      ...pane,
+      id: "w1:p3",
+      agent: options.target ?? "codex",
+      chat: true,
+      ...(options.byHwc === false ? {} : { launchedByHwc: true as const }),
+    },
   ];
   const { app } = createTestApp({
     mcpSettings: settings,
@@ -83,6 +90,15 @@ test("a Codex pane launched while the switch was off stays one-way after the swi
 
   expect(JSON.stringify(started[0]?.args)).not.toContain("mcp_servers");
   expect(outcome).toMatchObject({ sent: true, reply: "unavailable" });
+});
+
+test("a Codex that was started by hand in a pane hwc launched one in is not promised a reply", async () => {
+  const { launch, delegate } = setup({ codexMcp: () => RETURN_MCP, byHwc: false });
+
+  await launch();
+  const outcome = await delegate();
+
+  expect(outcome).toMatchObject({ sent: true, agent: "codex", reply: "unavailable" });
 });
 
 test("an OpenCode pane is asked to return with the shell command that names it", async () => {
