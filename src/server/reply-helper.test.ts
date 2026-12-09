@@ -131,6 +131,12 @@ test("runs as the model would type it: through the shell, with the here-document
   });
 });
 
+test("has no command when the state path has a control character", () => {
+  const root = stateRoot();
+
+  expect(ensureReplyCommand(`${root}\nx`, { url: "http://127.0.0.1:1/mcp" }, "w1:p2")).toBeNull();
+});
+
 test.each(["w1:p2\nx", "w1:p2\u0007"])(
   "has no command for a pane id with a control character (%j)",
   (id) => {

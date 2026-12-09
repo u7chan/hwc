@@ -50,11 +50,11 @@ export function ensureReplyCommand(
   runtime: string = process.execPath,
 ): string | null {
   if (entrance === null) return null;
-  // 案内は 1 行に収める。改行などの制御文字を含む値は、引用しても使わない。
-  if ([runtime, paneId].some((word) => /\p{Cc}/u.test(word))) return null;
   const source = helperSource(entrance.url);
   const name = createHash("sha256").update(source).digest("hex").slice(0, 32);
   const path = join(stateRoot, "mcp-reply", `${name}.mjs`);
+  // 案内は 1 行に収める。改行などの制御文字を含む値は、引用しても使わない。
+  if ([runtime, path, paneId].some((word) => /\p{Cc}/u.test(word))) return null;
   createStateFileOnce(path, source, 0o600);
   return [runtime, path, paneId].map(shellWord).join(" ");
 }
