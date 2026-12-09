@@ -39,7 +39,7 @@ hwc から起動するエージェントには、Herdr ペインでの作法を�
 - 一覧を丸ごと置き換えるので、別の端末の変更は、開き直すまで届かず、後勝ちになる（[BFF と client の通信](bff-client-transport.md)の例外）
 - OpenCode は `/new` のあとの会話に付かない。Codex は、利用者の `config.toml` の `developer_instructions` がその起動の間だけ置き換わる。いずれもノートと同じ（[Codex 連携](codex-integration.md)、[OpenCode 連携](opencode-integration.md)）
 - ログは journald の保持に従う。古い起動は追えなくなる
-- 組み込みの本文はモデルに渡す文面なので英語で書く。画面に出す名前と説明は日本語
+- 組み込みの本文は設定画面にも表示して流用するため、名前・説明と同じく日本語で書く（画面に出ない Herdr ノートは英語のまま）
 
 ## Alternatives
 
