@@ -82,7 +82,7 @@ Accepted ADR とタスクが衝突する場合は、迂回実装で無理に両�
 - `<type>` はブランチ名・コミットメッセージ共通で `feat` / `fix` / `chore` / `docs` / `refactor` / `test`。
 - マージは squash のみ（main 上で 1 PR = 1 コミット。PR 内のコミット数は問わない）。PR タイトルがそのまま subject にならないよう、`gh pr merge <PR> --squash -t "<type>(<scope>): <summary>" -b "<Why>"` で明示する。マージ後は `git fetch origin && git log -1 --format=%s origin/main` で subject が `<type>(<scope>): <summary>` になっているか確認する。
 - PR 本文には `## Issues` / `## Why` / `## Summary` / `## Changes` / `## Verification` を含める。`## Issues` は `- close: #123` 形式で書く（`- #123` だけでは自動クローズされない）。
-- UI の変更を含む PR には、本文に `## UI Evidence` を設け、変更箇所が分かるスクリーンショットなどを載せる。撮るのは Test Policy の架空 Herdr の画面だけ。
+- UI の変更を含む PR には、本文に `## UI Evidence` を設け、変更箇所が分かるスクリーンショットなどを載せる。撮り方は Test Policy の E2E に従う（[docs/e2e.md](docs/e2e.md)）。
 - レビュー指摘には必ず返信する。インラインでない指摘には `Re: ` 付きの全体コメントで返信する。
 
 ## Language
