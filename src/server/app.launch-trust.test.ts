@@ -1,13 +1,9 @@
-import { expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { AppState } from "./herdr/state";
-import {
-  createTestApp,
-  hostWorktreeState,
-  state,
-  unmanagedLinkedState,
-  unmanagedHostState,
-  worktreeState,
-} from "./app.test-helpers";
+import { createTestApp, state } from "./app.test-helpers";
 
 function post(app: ReturnType<typeof createTestApp>["app"], path: string, body: unknown) {
   return app.request(path, {
@@ -18,6 +14,42 @@ function post(app: ReturnType<typeof createTestApp>["app"], path: string, body: 
 }
 
 const AGY_MCP_ARGS = ["--add-dir", "/state/agy-plugins/wt"];
+
+let root = "";
+let checkout = "";
+let outside = "";
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "hwc-launch-trust-"));
+  checkout = join(root, "worktree");
+  outside = join(root, "outside");
+  mkdirSync(checkout);
+  mkdirSync(outside);
+});
+
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+// Herdr が報告する worktree。managed は本体のチェックアウトにも付くので、linked かどうかを分ける。
+function worktreeState(
+  path: string,
+  options: { linked?: boolean; managed?: boolean } = {},
+): AppState {
+  return {
+    ...state,
+    workspaces: state.workspaces.map((workspace) => ({
+      ...workspace,
+      worktree: {
+        repoName: "hwc",
+        repoRoot: path,
+        checkoutPath: path,
+        isLinkedWorktree: options.linked ?? true,
+        managed: options.managed ?? true,
+      },
+    })),
+  };
+}
 
 // ペインの cwd を固定し、agy のプラグイン provider に渡った信頼先を記録する。
 function trustApp(options: { state: AppState; directory: string }) {
@@ -36,24 +68,28 @@ function trustApp(options: { state: AppState; directory: string }) {
   return { app, folders };
 }
 
-// agy は起動時に cwd を信頼済みにするかを --settings で受け取る。信頼してよいのは、Herdr が
-// 管理する linked worktree の中で、起動するペインの cwd がそのチェックアウトの中にあるときだけ。
 test.each(["create-tab", "agent"] as const)(
   "agy %s inside a managed linked worktree trusts its folder",
   async (route) => {
-    const { app, folders } = trustApp({ state: worktreeState, directory: "/project-worktree" });
+    const { app, folders } = trustApp({
+      state: worktreeState(checkout),
+      directory: checkout,
+    });
 
     const response = await post(app, `/api/panes/w1:p1/${route}`, { agent: "agy" });
 
     expect(response.status).toBe(200);
-    expect(folders).toEqual(["/project-worktree"]);
+    expect(folders).toEqual([checkout]);
   },
 );
 
 test.each(["create-tab", "agent"] as const)(
   "agy %s in the host checkout keeps the trust screen",
   async (route) => {
-    const { app, folders } = trustApp({ state: hostWorktreeState, directory: "/project" });
+    const { app, folders } = trustApp({
+      state: worktreeState(checkout, { linked: false }),
+      directory: checkout,
+    });
 
     const response = await post(app, `/api/panes/w1:p1/${route}`, { agent: "agy" });
 
@@ -65,9 +101,21 @@ test.each(["create-tab", "agent"] as const)(
 test.each(["create-tab", "agent"] as const)(
   "agy %s outside the linked worktree keeps the trust screen",
   async (route) => {
+    const { app, folders } = trustApp({ state: worktreeState(checkout), directory: outside });
+
+    const response = await post(app, `/api/panes/w1:p1/${route}`, { agent: "agy" });
+
+    expect(response.status).toBe(200);
+    expect(folders).toEqual([null]);
+  },
+);
+
+test.each(["create-tab", "agent"] as const)(
+  "agy %s in a worktree Herdr does not manage keeps the trust screen",
+  async (route) => {
     const { app, folders } = trustApp({
-      state: worktreeState,
-      directory: "/unregistered-project",
+      state: worktreeState(checkout, { managed: false }),
+      directory: checkout,
     });
 
     const response = await post(app, `/api/panes/w1:p1/${route}`, { agent: "agy" });
@@ -77,15 +125,14 @@ test.each(["create-tab", "agent"] as const)(
   },
 );
 
-test.each([
-  ["a space without Herdr's worktree", state],
-  ["a worktree git found but Herdr does not manage", unmanagedLinkedState],
-  ["the host checkout git found but Herdr does not manage", unmanagedHostState],
-] as const)("agy create-tab in %s keeps the trust screen", async (_label, current) => {
-  const { app, folders } = trustApp({ state: current, directory: "/project" });
+test.each(["create-tab", "agent"] as const)(
+  "agy %s in a space without Herdr's worktree keeps the trust screen",
+  async (route) => {
+    const { app, folders } = trustApp({ state, directory: checkout });
 
-  const response = await post(app, "/api/panes/w1:p1/create-tab", { agent: "agy" });
+    const response = await post(app, `/api/panes/w1:p1/${route}`, { agent: "agy" });
 
-  expect(response.status).toBe(200);
-  expect(folders).toEqual([null]);
-});
+    expect(response.status).toBe(200);
+    expect(folders).toEqual([null]);
+  },
+);

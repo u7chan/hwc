@@ -1,5 +1,5 @@
 import { expect, mock, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ensureClaudeSettings } from "./claude-settings";
@@ -1124,6 +1124,11 @@ test("passes the prepared system prompt to Antigravity through its plugin provid
 });
 
 test("trusts the pane's folder for Antigravity only inside the checkout the launch names", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hwc-create-pane-trust-"));
+  const checkout = join(root, "checkout");
+  const outside = join(root, "outside");
+  mkdirSync(checkout);
+  mkdirSync(outside);
   const folders: (string | null)[] = [];
   const agyMcp = mock(
     async (_role: string | null, _systemPrompt: unknown, folder?: string | null) => {
@@ -1132,44 +1137,49 @@ test("trusts the pane's folder for Antigravity only inside the checkout the laun
     },
   );
   const { panes } = createFakePanes();
+  panes.directory.mockImplementation(async () => checkout);
 
-  await createPane(
-    panes,
-    "w1",
-    { name: null, agent: "agy", trustedCheckout: "/project" },
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    agyMcp,
-  );
-  // チェックアウトの外へ cd したペインでは、従来どおり信頼確認の画面に任せる。
-  await createPane(
-    panes,
-    "w1",
-    { name: null, agent: "agy", trustedCheckout: "/project-worktree" },
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    agyMcp,
-  );
-  // 信頼するチェックアウトを指定しない起動も、従来どおり確認の画面に任せる。
-  await createPane(
-    panes,
-    "w1",
-    { name: null, agent: "agy" },
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    agyMcp,
-  );
+  try {
+    await createPane(
+      panes,
+      "w1",
+      { name: null, agent: "agy", trustedCheckout: checkout },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      agyMcp,
+    );
+    // チェックアウトの外へ cd したペインでは、従来どおり信頼確認の画面に任せる。
+    await createPane(
+      panes,
+      "w1",
+      { name: null, agent: "agy", trustedCheckout: outside },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      agyMcp,
+    );
+    // 信頼するチェックアウトを指定しない起動も、従来どおり確認の画面に任せる。
+    await createPane(
+      panes,
+      "w1",
+      { name: null, agent: "agy" },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      agyMcp,
+    );
 
-  expect(folders).toEqual(["/project", null, null]);
+    expect(folders).toEqual([checkout, null, null]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("keeps Antigravity untrusted when the pane's folder cannot be read", async () => {

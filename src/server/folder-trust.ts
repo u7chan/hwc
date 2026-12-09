@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { isAbsolute, resolve, sep } from "node:path";
 import { supportsFolderTrust, type FolderTrustAgent } from "../shared/agents";
 import type { PaneInteraction } from "../shared/confirmation";
@@ -18,11 +19,18 @@ export function trustedCheckoutOnLaunch(
   return worktree.checkoutPath ?? null;
 }
 
-// 起動する cwd が信頼してよいチェックアウトの中か。`/repo-other` を `/repo` の中と読まない
-// よう、区切りまで比べる。解決できないパスでも、外なら信頼しない側に倒す。
+// 起動する cwd が信頼してよいチェックアウトの中か。リンクのまま字句で比べると、チェックアウトの
+// 中に見える外へのリンクを信頼してしまうので、両方を実体へ解決してから比べる。区切りまで見て
+// `/repo-other` を `/repo` の中と読まない。どちらかが解決できなければ信頼しない側に倒す。
 export function isInsideCheckout(directory: string, checkout: string): boolean {
-  const root = resolve(checkout);
-  const target = resolve(directory);
+  let root: string;
+  let target: string;
+  try {
+    root = realpathSync(resolve(checkout));
+    target = realpathSync(resolve(directory));
+  } catch {
+    return false;
+  }
   return target === root || target.startsWith(root.endsWith(sep) ? root : `${root}${sep}`);
 }
 

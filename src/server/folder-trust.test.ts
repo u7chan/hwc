@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   AGY_TRUST_SCREEN,
   CLAUDE_TRUST_FOCUSED_SCREEN,
@@ -47,13 +50,31 @@ test("only a linked worktree Herdr manages is trusted at launch", () => {
   expect(trustedCheckoutOnLaunch({ worktree: null })).toBe(null);
 });
 
-test("a launch is trusted only inside the checkout, not next to it", () => {
-  expect(isInsideCheckout("/project-worktree", "/project-worktree")).toBe(true);
-  expect(isInsideCheckout("/project-worktree/src", "/project-worktree")).toBe(true);
-  expect(isInsideCheckout("/project-worktree/", "/project-worktree")).toBe(true);
-  expect(isInsideCheckout("/project-worktree-other", "/project-worktree")).toBe(false);
-  expect(isInsideCheckout("/unregistered-project", "/project-worktree")).toBe(false);
-  expect(isInsideCheckout("/project-worktree/../elsewhere", "/project-worktree")).toBe(false);
+test("a launch is trusted only inside the checkout, by its real path", () => {
+  const root = mkdtempSync(join(tmpdir(), "hwc-trust-checkout-"));
+  const checkout = join(root, "checkout");
+  const sibling = join(root, "checkout-other");
+  const outside = join(root, "outside");
+  mkdirSync(join(checkout, "src"), { recursive: true });
+  mkdirSync(sibling);
+  mkdirSync(outside);
+  // チェックアウトの中に見えるが、実体は外を指すリンク。
+  symlinkSync(outside, join(checkout, "escape"));
+  // 同じチェックアウトを指す別名。
+  symlinkSync(checkout, join(root, "alias"));
+  try {
+    expect(isInsideCheckout(checkout, checkout)).toBe(true);
+    expect(isInsideCheckout(join(checkout, "src"), checkout)).toBe(true);
+    expect(isInsideCheckout(`${checkout}/`, checkout)).toBe(true);
+    expect(isInsideCheckout(checkout, join(root, "alias"))).toBe(true);
+    expect(isInsideCheckout(join(checkout, "escape"), checkout)).toBe(false);
+    expect(isInsideCheckout(sibling, checkout)).toBe(false);
+    expect(isInsideCheckout(outside, checkout)).toBe(false);
+    expect(isInsideCheckout(join(root, "missing"), checkout)).toBe(false);
+    expect(isInsideCheckout(`${checkout}/../outside`, checkout)).toBe(false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("the complete Codex folder disclosure identifies the directory being trusted", () => {

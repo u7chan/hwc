@@ -1,4 +1,7 @@
 import { expect, mock, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { AgentModel } from "../shared/agents";
 import { type DelegateRole, presetRole, presetRoles } from "../shared/delegate-roles";
 import type { LaunchDefaults } from "../shared/launch-defaults";
@@ -61,12 +64,13 @@ function setup(
     codexReply?: CodexReplyLaunch;
     openCodeSession?: (directory: string, instructions?: string) => Promise<string[]>;
     allowlist?: Pick<ModelAllowlistStore, "allowed">;
+    directory?: string;
   } = {},
 ) {
   const calls: string[] = [];
   const remembered: string[] = [];
   const panes = {
-    directory: mock(async (_options: { paneId: string }) => "/project"),
+    directory: mock(async (_options: { paneId: string }) => options.directory ?? "/project"),
     createTab: mock(
       options.createTab ??
         (async (_options: CreateTabOptions) => {
@@ -625,11 +629,14 @@ test("starts an Antigravity role with its model, effort, plugin prompt and MCP",
 });
 
 test.each([
-  ["a managed linked worktree", true, "/project"],
-  ["the host checkout", false, null],
+  ["a managed linked worktree", true],
+  ["the host checkout", false],
 ] as const)(
   "a role in %s trusts the folder for Antigravity accordingly",
-  async (_label, linked, expected) => {
+  async (_label, linked) => {
+    const root = mkdtempSync(join(tmpdir(), "hwc-mcp-launch-trust-"));
+    const checkout = join(root, "worktree");
+    mkdirSync(checkout);
     const folders: (string | null | undefined)[] = [];
     const agyMcp = mock(
       async (_role: string | null, _systemPrompt: unknown, folder?: string | null) => {
@@ -645,8 +652,8 @@ test.each([
               ...space,
               worktree: {
                 repoName: "hwc",
-                repoRoot: "/project",
-                checkoutPath: "/project",
+                repoRoot: checkout,
+                checkoutPath: checkout,
                 isLinkedWorktree: linked,
                 managed: true,
               },
@@ -658,11 +665,16 @@ test.each([
       state: managed,
       roles: [...presetRoles(), REVIEW_ON_AGY],
       agyMcp,
+      directory: checkout,
     });
 
-    await launchAgent("w1:p1", { role: "AGYレビュー" });
+    try {
+      await launchAgent("w1:p1", { role: "AGYレビュー" });
 
-    expect(folders).toEqual([expected]);
+      expect(folders).toEqual([linked ? checkout : null]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   },
 );
 
