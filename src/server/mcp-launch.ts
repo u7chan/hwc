@@ -17,6 +17,7 @@ import {
   type SystemPromptProvider,
 } from "./create-pane";
 import { agentLineBytes, codexArgs, codexModelArgs, MAX_AGENT_LINE_BYTES } from "./codex-launch";
+import { trustsFolderOnLaunch } from "./folder-trust";
 import type { PaneClient } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
 import type { StateStore } from "./herdr/state";
@@ -218,7 +219,15 @@ export function createLaunchAgent(deps: LaunchDeps) {
       const result = await createPane(
         deps.panes,
         from.workspace.id,
-        { name, agent, model, effort, systemPromptFile, rolePrompt },
+        {
+          name,
+          agent,
+          model,
+          effort,
+          systemPromptFile,
+          rolePrompt,
+          trustFolder: trustsFolderOnLaunch(from.workspace),
+        },
         deps.models,
         deps.piDefaults,
         deps.claudeSettings,

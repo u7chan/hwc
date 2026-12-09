@@ -1109,7 +1109,7 @@ test("passes the prepared system prompt to Antigravity through its plugin provid
   );
 
   expect(result).toEqual({ ok: true, paneId: "w1:p3" });
-  expect(agyMcp).toHaveBeenCalledWith("/state/role-prompts/review.md", systemPrompt);
+  expect(agyMcp).toHaveBeenCalledWith("/state/role-prompts/review.md", systemPrompt, null);
   expect(panes.startAgent).toHaveBeenCalledWith({
     paneId: "w1:p3",
     kind: "agy",
@@ -1121,6 +1121,72 @@ test("passes the prepared system prompt to Antigravity through its plugin provid
       '{"permissions":{"allow":["mcp(hwc_hwc/*)"]}}',
     ],
   });
+});
+
+test("trusts the pane's folder for Antigravity only when the launch asks for it", async () => {
+  const folders: (string | null)[] = [];
+  const agyMcp = mock(
+    async (_role: string | null, _systemPrompt: unknown, folder?: string | null) => {
+      folders.push(folder ?? null);
+      return ["--add-dir", "/state/agy-plugins/abc"];
+    },
+  );
+  const { panes } = createFakePanes();
+
+  await createPane(
+    panes,
+    "w1",
+    { name: null, agent: "agy", trustFolder: true },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    agyMcp,
+  );
+  // worktree でない場所では、従来どおり信頼確認の画面に任せる。
+  await createPane(
+    panes,
+    "w1",
+    { name: null, agent: "agy" },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    agyMcp,
+  );
+
+  expect(folders).toEqual(["/project", null]);
+});
+
+test("keeps Antigravity untrusted when the pane's folder cannot be read", async () => {
+  const folders: (string | null)[] = [];
+  const agyMcp = mock(
+    async (_role: string | null, _systemPrompt: unknown, folder?: string | null) => {
+      folders.push(folder ?? null);
+      return ["--add-dir", "/state/agy-plugins/abc"];
+    },
+  );
+  const { panes } = createFakePanes();
+  panes.directory.mockImplementation(async () => {
+    throw new Error("pane is gone");
+  });
+
+  const result = await createPane(
+    panes,
+    "w1",
+    { name: null, agent: "agy", trustFolder: true },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    agyMcp,
+  );
+
+  expect(result).toEqual({ ok: true, paneId: "w1:p3" });
+  expect(folders).toEqual([null]);
 });
 
 test("fails the Antigravity launch instead of dropping a role prompt when the plugin cannot be prepared", async () => {

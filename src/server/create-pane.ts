@@ -22,6 +22,9 @@ export type CreateTabRequest = {
   // 画面はタブの作成を先に返し、起動は後続の /agent に任せる。その予定のモデルを
   // 作成前に検査するためだけの印で、真のときは起動しない（docs/adr/agent-launch.md）。
   deferStart?: boolean;
+  // 起動する cwd を信頼済みにして、フォルダ信頼確認を出させない。Herdr が管理する worktree
+  // での起動だけ真にする（docs/adr/antigravity-integration.md）。
+  trustFolder?: boolean;
   // Codex の承認を自動レビューに任せる。サンドボックスは外さない。
   autoReview?: boolean;
   // システムプロンプトの末尾へ足すファイル。Claude・Antigravity・Pi が受け取る（docs/adr/mcp-server.md）。
@@ -37,6 +40,8 @@ export type StartRequest = {
   model: AgentModel | null;
   effort: string | null;
   autoReview?: boolean;
+  // 起動する cwd を信頼済みにして、フォルダ信頼確認を出させない。CreateTabRequest の同名の項目と同じ。
+  trustFolder?: boolean;
   // 利用者が選んだシステムプロンプトの渡し方。CreateTabRequest の同名の項目と同じ。
   systemPromptFile?: string | null;
   rolePrompt?: string | null;
@@ -68,6 +73,7 @@ export type PiMcpProvider = () => Promise<string | null>;
 export type AgyMcpProvider = (
   rolePromptFile: string | null,
   systemPrompt?: SystemPromptProvider,
+  trustedWorkspace?: string | null,
 ) => Promise<string[] | null>;
 
 export type SystemPromptProvider = (
@@ -140,6 +146,7 @@ export async function startAgentInPane(
       model: request.model,
       effort: request.effort,
       autoReview: request.autoReview,
+      trustFolder: request.trustFolder,
       systemPromptFile: request.systemPromptFile,
       rolePrompt: request.rolePrompt,
     },
@@ -180,6 +187,9 @@ export async function setupPane(
     if (request.agent !== "codex") codexReply?.routes.forget(paneId);
     try {
       let args: string[] | undefined;
+      // agy はフォルダ信頼にも cwd を使う。同じペインの cwd を 2 回引かない。
+      let pendingDirectory: Promise<string> | null = null;
+      const paneDirectory = () => (pendingDirectory ??= panes.directory({ paneId }));
       // Codex は codexArgs が組み立てる。OpenCode には、モデルの指定によらず同じ本文を渡す。
       const roleInstructions =
         request.agent === "opencode" && request.rolePrompt != null
@@ -188,7 +198,7 @@ export async function setupPane(
       if (request.model != null) {
         if (!models || !supportsModelSelection(request.agent))
           throw new Error("Model selection is unavailable");
-        const directory = await panes.directory({ paneId });
+        const directory = await paneDirectory();
         const effort = request.effort ?? null;
         args =
           roleInstructions === undefined
@@ -250,12 +260,15 @@ export async function setupPane(
       }
       if (request.agent === "agy") {
         const roleFile = request.systemPromptFile ?? null;
+        // cwd を読めないときは信頼済みにしない。確認画面が出る、従来どおりの起動に倒す。
+        const trusted =
+          request.trustFolder === true ? await paneDirectory().catch(() => null) : null;
         if (roleFile !== null) {
           if (agyMcp === undefined) throw new Error("Antigravity role prompt is unavailable");
-          mcpArgs = (await agyMcp(roleFile, systemPrompt)) ?? [];
+          mcpArgs = (await agyMcp(roleFile, systemPrompt, trusted)) ?? [];
           if (mcpArgs.length === 0) throw new Error("Antigravity role prompt is unavailable");
         } else if (agyMcp !== undefined) {
-          mcpArgs = (await agyMcp(null, systemPrompt).catch(() => null)) ?? [];
+          mcpArgs = (await agyMcp(null, systemPrompt, trusted).catch(() => null)) ?? [];
         }
       }
       const mcpInjected = mcpArgs.length > 0;

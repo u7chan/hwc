@@ -155,8 +155,8 @@ const app = createApp({
   modelLabels: createClaudeModelLabels(),
   claudeSettings: () => ensureClaudeSettings(stateRoot, enabledMcp()),
   piMcp: () => ensurePiMcpExtension(stateRoot, enabledMcp()),
-  agyMcp: (rolePromptFile, systemPrompt) =>
-    ensureAgyLaunchArgs(stateRoot, enabledMcp(), rolePromptFile, systemPrompt),
+  agyMcp: (rolePromptFile, systemPrompt, trustedWorkspace) =>
+    ensureAgyLaunchArgs(stateRoot, enabledMcp(), rolePromptFile, systemPrompt, trustedWorkspace),
   codexMcp: () => codexReplyArgs(enabledMcp()),
   replyShell: async (paneId) => ensureReplyCommand(stateRoot, enabledMcp(), paneId),
   claudeSwitchRoot: switchRoot(stateRoot),

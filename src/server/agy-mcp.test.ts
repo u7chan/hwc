@@ -147,3 +147,24 @@ test("ensureAgyLaunchArgs throws when the role prompt file cannot be read", asyn
     ensureAgyLaunchArgs(stateRoot, ENTRANCE, join(stateRoot, "missing.md")),
   ).rejects.toThrow();
 });
+
+test("carries the trusted workspace in the same --settings as the MCP permission", () => {
+  const args = ensureAgyPluginArgs(stateRoot, ENTRANCE, null, "/state/worktrees/wt");
+  expect(args).toEqual([
+    "--add-dir",
+    expect.stringMatching(new RegExp(`^${stateRoot}/agy-plugins/[0-9a-f]{32}$`)),
+    "--settings",
+    '{"permissions":{"allow":["mcp(hwc_hwc/*)"]},"trustedWorkspaces":["/state/worktrees/wt"]}',
+  ]);
+});
+
+test("trusts the workspace even when MCP and rules are off", async () => {
+  const args = ensureAgyPluginArgs(stateRoot, null, null, "/state/worktrees/wt");
+  expect(args).toEqual([
+    "--add-dir",
+    expect.stringMatching(new RegExp(`^${stateRoot}/agy-plugins/[0-9a-f]{32}$`)),
+    "--settings",
+    '{"trustedWorkspaces":["/state/worktrees/wt"]}',
+  ]);
+  expect(await readdir(pluginRoot(args))).toEqual(["plugin.json"]);
+});

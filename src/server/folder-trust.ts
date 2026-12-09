@@ -4,7 +4,14 @@ import { supportsFolderTrust, type FolderTrustAgent } from "../shared/agents";
 import type { PaneInteraction } from "../shared/confirmation";
 import { type DetectionScreen, detectionScreen } from "./detection-screen";
 import type { PaneClient } from "./herdr/panes";
-import type { PaneState } from "./herdr/state";
+import type { PaneState, WorkspaceState } from "./herdr/state";
+
+// Herdr が管理する worktree は、hwc が切って同じリポジトリで作業を続けるチェックアウト。起動の
+// たびに尋ねず、cwd を信頼済みにして起動する（docs/adr/antigravity-integration.md）。worktree と
+// して登録していない場所では、従来どおり人に尋ねる。
+export function trustsFolderOnLaunch(workspace: Pick<WorkspaceState, "worktree">): boolean {
+  return workspace.worktree?.managed === true;
+}
 
 const CODEX_DISCLOSURE =
   "Trust this folder? Codex can read, edit, and run files here, subject to your permission settings. " +

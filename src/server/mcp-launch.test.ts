@@ -602,7 +602,7 @@ test("starts an Antigravity role with its model, effort, plugin prompt and MCP",
     effort: "high",
   });
   expect(rolePromptFile).toHaveBeenCalledWith("コードは変更せず、指摘だけを返してください。");
-  expect(agyMcp).toHaveBeenCalledWith("/state/role-prompts/agy-review.md", systemPrompt);
+  expect(agyMcp).toHaveBeenCalledWith("/state/role-prompts/agy-review.md", systemPrompt, null);
   expect(panes.startAgent).toHaveBeenCalledWith({
     paneId: "w1:p3",
     kind: "agy",
@@ -622,6 +622,42 @@ test("starts an Antigravity role with its model, effort, plugin prompt and MCP",
     effort: "high",
     autoReview: false,
   });
+});
+
+test("a role in a managed worktree trusts its folder for Antigravity", async () => {
+  const folders: (string | null | undefined)[] = [];
+  const agyMcp = mock(
+    async (_role: string | null, _systemPrompt: unknown, folder?: string | null) => {
+      folders.push(folder);
+      return ["--add-dir", "/state/agy-plugins/review"];
+    },
+  );
+  const managed: AppState = {
+    ...TWO_SPACES,
+    workspaces: TWO_SPACES.workspaces.map((space) =>
+      space.id === "w1"
+        ? {
+            ...space,
+            worktree: {
+              repoName: "hwc",
+              repoRoot: "/project",
+              checkoutPath: "/project",
+              isLinkedWorktree: true,
+              managed: true,
+            },
+          }
+        : space,
+    ),
+  };
+  const { launchAgent } = setup({
+    state: managed,
+    roles: [...presetRoles(), REVIEW_ON_AGY],
+    agyMcp,
+  });
+
+  await launchAgent("w1:p1", { role: "AGYレビュー" });
+
+  expect(folders).toEqual(["/project"]);
 });
 
 test("starts the role's model and effort with its prompt in a file, and names the tab after the role", async () => {

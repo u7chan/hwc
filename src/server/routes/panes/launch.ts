@@ -9,7 +9,8 @@ import {
 } from "../../codex-launch";
 import { createPane, startAgentInPane, type StartRequest } from "../../create-pane";
 import { findLaunchPrompt } from "../../../shared/system-prompts";
-import type { AppState } from "../../herdr/state";
+import { trustsFolderOnLaunch } from "../../folder-trust";
+import type { AppState, WorkspaceState } from "../../herdr/state";
 import { HerdrError } from "../../herdr/socket";
 import type { HandoffBaseline } from "../../handoff";
 import type { AppContext, IdContext } from "../context";
@@ -72,10 +73,10 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
     }
   };
 
-  const findPaneWorkspace = (state: AppState, paneId: string): string | null => {
+  const findPaneWorkspace = (state: AppState, paneId: string): WorkspaceState | null => {
     for (const workspace of state.workspaces) {
       for (const tab of workspace.tabs) {
-        if (tab.panes.some((pane) => pane.id === paneId)) return workspace.id;
+        if (tab.panes.some((pane) => pane.id === paneId)) return workspace;
       }
     }
     return null;
@@ -91,8 +92,8 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
       const resolved = await resolveState(c);
       if (!resolved.ok) return resolved.response;
       const paneId = c.req.param("id");
-      const workspaceId = findPaneWorkspace(resolved.state, paneId);
-      if (workspaceId === null) return c.json({ error: "pane_not_found" }, 404);
+      const workspace = findPaneWorkspace(resolved.state, paneId);
+      if (workspace === null) return c.json({ error: "pane_not_found" }, 404);
       if (modelNotAllowed(request.value.agent, request.value.model))
         return c.json({ error: "model_not_allowed" }, 400);
 
@@ -100,10 +101,12 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
         const { deferStart, ...launch } = request.value;
         const result = await createPane(
           panes,
-          workspaceId,
+          workspace.id,
           // 画面はタブを先に作り、起動は /agent に任せる。ここでは選んだモデルの検査だけを
           // 済ませ、起動はしない（docs/adr/agent-launch.md）。
-          deferStart === true ? { ...launch, agent: null, model: null, effort: null } : launch,
+          deferStart === true
+            ? { ...launch, agent: null, model: null, effort: null }
+            : { ...launch, trustFolder: trustsFolderOnLaunch(workspace) },
           models,
           piDefaults,
           claudeSettings,
@@ -141,7 +144,8 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
 
       const resolved = await resolvePane(c);
       if (!resolved.ok) return resolved.response;
-      const { paneId, pane } = resolved;
+      const { paneId, pane, state } = resolved;
+      const workspace = findPaneWorkspace(state, paneId);
       // 画面が古い・TUI から先に起動された場合の取りこぼしを、Herdr を呼ぶ前に止める。
       if (pane.agent !== null) return c.json({ error: "pane_not_shell" }, 409);
       if (modelNotAllowed(request.value.agent, request.value.model))
@@ -167,7 +171,11 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
         const started = await startAgentInPane(
           panes,
           paneId,
-          { ...start, ...delivery },
+          {
+            ...start,
+            ...delivery,
+            trustFolder: workspace !== null && trustsFolderOnLaunch(workspace),
+          },
           models,
           piDefaults,
           claudeSettings,
