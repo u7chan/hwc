@@ -76,6 +76,13 @@ test("everything under an untracked folder is untracked", () => {
   expect(status.forFile("notes-old/a.md")).toBeUndefined();
 });
 
+test("a root that is itself an untracked folder makes everything in it untracked", () => {
+  const status = treeStatus(parseStatus(nul("?? sub/"), "sub/"));
+
+  expect(status.forFile("a.txt")).toEqual({ unstaged: "U" });
+  expect(status.forDir("src")).toBe(true);
+});
+
 const roots: string[] = [];
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
@@ -134,6 +141,18 @@ test("a tree rooted in a subfolder of the repository still finds its changes", a
   const status = await readTreeStatus(join(root, "sub"), "");
 
   expect(status.forFile("inner.txt")).toEqual({ unstaged: "M" });
+});
+
+test("a tree rooted in an untracked folder still marks its first level", async () => {
+  const root = await repo();
+  await mkdir(join(root, "new", "app", "src"), { recursive: true });
+  await writeFile(join(root, "new", "app", "b.txt"), "x\n");
+  await writeFile(join(root, "new", "app", "src", "a.txt"), "x\n");
+
+  const status = await readTreeStatus(join(root, "new", "app"), "");
+
+  expect(status.forFile("b.txt")).toEqual({ unstaged: "U" });
+  expect(status.forDir("src")).toBe(true);
 });
 
 test("a name with glob characters is matched literally", async () => {

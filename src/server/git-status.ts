@@ -34,12 +34,13 @@ export function parseStatus(output: string, prefix: string): StatusEntry[] {
     if (x === "R" || x === "C" || y === "R" || y === "C") index += 1;
     if (x === "!" && y === "!") continue;
 
-    let path = field.slice(3);
-    if (!path.startsWith(prefix)) continue;
-    path = path.slice(prefix.length);
-    const untrackedDir = path.endsWith("/");
-    if (untrackedDir) path = path.slice(0, -1);
-    if (path === "") continue;
+    const raw = field.slice(3);
+    if (!raw.startsWith(prefix)) continue;
+    // 根そのものが未追跡のフォルダだと、根全体が `prefix/` の 1 行で返る。末尾の `/` は
+    // prefix と一緒に消えるので、外す前に見る。
+    const untrackedDir = raw.endsWith("/");
+    const path = raw.slice(prefix.length, untrackedDir ? -1 : undefined);
+    if (path === "" && !untrackedDir) continue;
 
     let git: FileTreeGit;
     if (x === "?" && y === "?") git = { unstaged: "U" };
@@ -83,7 +84,8 @@ export function treeStatus(entries: readonly StatusEntry[]): TreeStatus {
     }
   }
   // 未追跡のフォルダは畳まれたままで返る（中を指定しても同じ）ので、子はそこから継承する。
-  const inUntrackedDir = (path: string) => untrackedDirs.some((dir) => path.startsWith(`${dir}/`));
+  const inUntrackedDir = (path: string) =>
+    untrackedDirs.some((dir) => dir === "" || path.startsWith(`${dir}/`));
 
   return {
     forFile: (path) => exact.get(path) ?? (inUntrackedDir(path) ? { unstaged: "U" } : undefined),
