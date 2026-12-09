@@ -1,8 +1,8 @@
 import type { DiffView } from "./diff-text";
 
 // 差分は左右に分けず、上から 1 本の流れで読む。スマホの幅では左右 2 欄にすると 1 行ずつが
-// 切れて読めない。行番号と本文は、プレビューのコード表示と同じく、同じ文字寸法の 2 つの
-// pre を並べる（行ごとに要素を作ると、数千行でスクロールが重くなる）。
+// 切れて読めない。行番号は本文と別の pre に置き、横スクロールでも左端に固定する。
+// 行の色帯のため、行ごとに span は作る。数千行を超える差分は BFF が 256KB で切る。
 export function FileDiffView(props: { view: DiffView; truncated: boolean }) {
   const { rows, additions, deletions } = props.view;
   return (

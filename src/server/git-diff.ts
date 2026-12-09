@@ -6,15 +6,18 @@ export const FILE_DIFF_MAX_BYTES = 256 * 1024;
 
 // index とステージの区別は付けず、最後のコミットとの差を 1 つにして返す。ツリーの印は
 // ステージ済みと未ステージを分けるが、レビューで知りたいのは「このファイルで何が変わったか」。
-// 読み取りで index を書き戻さない。パスは名前どおりに扱い、外部の diff / textconv は動かさない。
+// パスは名前どおりに扱い、外部の diff / textconv は動かさない。
 const READ_ENV = { GIT_OPTIONAL_LOCKS: "0", GIT_LITERAL_PATHSPECS: "1" };
 const DIFF_ARGS = ["--no-color", "--no-ext-diff", "--no-textconv", "-U3"];
+// 読み取りで index を書き戻さない。git diff は GIT_OPTIONAL_LOCKS を見ずに、時刻だけ古い
+// ファイルの stat を index へ書き戻すので、設定で止める（利用者の git と競合する）。
+const NO_REFRESH = ["-c", "diff.autoRefreshIndex=false"];
 
 type GitRun = { output: string; code: number; truncated: boolean };
 
 async function run(args: string[], cwd: string, limit: number): Promise<GitRun | null> {
   try {
-    const child = Bun.spawn(["git", ...args], {
+    const child = Bun.spawn(["git", ...NO_REFRESH, ...args], {
       cwd,
       env: { ...gitEnv(), ...READ_ENV },
       stdin: "ignore",
@@ -63,10 +66,12 @@ const NO_DIFF: FileDiff = { diff: "", truncated: false };
 // リポジトリでない・時間切れでは、差分なしと同じ空を返す（ツリーの印と同じ扱い）。
 // HEAD が無いリポジトリ（最初のコミット前）は、比べる相手が無いので空のまま。
 export async function readFileDiff(root: string, path: string): Promise<FileDiff> {
+  // 出力は `<path>\0` の 1 件だけ。上限を超えると行の境（改行）で切るので、NUL 区切りの
+  // この出力は空になり、長いパスの未追跡が追跡済みに見える。パスの長さに合わせる。
   const untracked = await run(
     ["ls-files", "--others", "--exclude-standard", "-z", "--", path],
     root,
-    1024,
+    new TextEncoder().encode(path).length + 1,
   );
   if (untracked === null || untracked.code !== 0) return NO_DIFF;
 

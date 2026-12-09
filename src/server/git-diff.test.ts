@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { FILE_DIFF_MAX_BYTES, readFileDiff } from "./git-diff";
 
 const roots: string[] = [];
@@ -116,4 +116,29 @@ test("a repository before its first commit has nothing to compare with", async (
   await git(root, "add", "a.txt");
 
   expect(await readFileDiff(root, "a.txt")).toEqual({ diff: "", truncated: false });
+});
+
+test("reading a diff leaves the index alone even when a file's timestamp is stale", async () => {
+  const root = await repo();
+  // 内容は同じで更新時刻だけ新しいファイル。git diff は index の stat を取り直して書き戻したがる。
+  const later = new Date(Date.now() + 60_000);
+  await utimes(join(root, "tracked.txt"), later, later);
+  const before = await readFile(join(root, ".git", "index"));
+
+  await readFileDiff(root, "tracked.txt");
+
+  expect(Buffer.compare(await readFile(join(root, ".git", "index")), before)).toBe(0);
+});
+
+test("an untracked file with a very long path is still read as untracked", async () => {
+  const root = await repo();
+  const deep = join(root, ...Array.from({ length: 6 }, (_, index) => `${index}`.repeat(200)));
+  await mkdir(deep, { recursive: true });
+  await writeFile(join(deep, "fresh.txt"), "x\n");
+  const path = relative(root, join(deep, "fresh.txt"));
+  expect(path.length).toBeGreaterThan(1024);
+
+  const { diff } = await readFileDiff(root, path);
+
+  expect(diff).toContain("+x\n");
 });
