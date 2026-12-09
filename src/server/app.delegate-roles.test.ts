@@ -58,6 +58,23 @@ test("PUT /api/delegate-roles replaces the whole list and returns it", async () 
   expect(delegateRoles.get()).toEqual([...presetRoles(), RESEARCH]);
 });
 
+test.each(["codex", "opencode"] as const)(
+  "PUT /api/delegate-roles accepts a role on %s",
+  async (provider) => {
+    const delegateRoles = createFakeRoles();
+    const { app } = createTestApp({ delegateRoles });
+    const role = { ...RESEARCH, provider, prompt: "根拠を返す。" };
+
+    const response = await app.request(
+      "/api/delegate-roles",
+      putJson({ roles: [...presetRoles(), role] }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(delegateRoles.get()).toEqual([...presetRoles(), role]);
+  },
+);
+
 test("PUT /api/delegate-roles refuses a list without a preset role, since presets cannot be deleted", async () => {
   const delegateRoles = createFakeRoles();
   const { app } = createTestApp({ delegateRoles });

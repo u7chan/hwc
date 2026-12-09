@@ -8,6 +8,7 @@ import {
 import { type AgentKind, type AgentModel, supportsModelSelection } from "../shared/agents";
 import type { AgentModelsClient } from "./agent-models";
 import type { ClaudeLaunch } from "./claude-settings";
+import { agentLineBytes, codexArgs, MAX_AGENT_LINE_BYTES } from "./codex-launch";
 import { herdrNoteText } from "./herdr-note";
 import type { PiDefaultsStore } from "./pi-defaults";
 import type { ReplyRoutes } from "./reply-route";
@@ -21,6 +22,9 @@ export type CreateTabRequest = {
   autoReview?: boolean;
   // システムプロンプトの末尾へ足すファイル。Claude・Antigravity・Pi が受け取る（docs/adr/mcp-server.md）。
   systemPromptFile?: string | null;
+  // 委譲ロールの指示の本文。Codex・OpenCode が受け取る。ファイルで渡す口が無いので本文のまま持ち、
+  // 渡せないときは起動を失敗にする（指示の無いまま起動させない）。
+  rolePrompt?: string | null;
 };
 
 // 既存のシェルペインで起動する要求。ペインは作らず名前も変えない。
@@ -167,42 +171,52 @@ export async function setupPane(
     if (request.agent !== "codex") codexReply?.routes.forget(paneId);
     try {
       let args: string[] | undefined;
+      // Codex は codexArgs が組み立てる。OpenCode には、モデルの指定によらず同じ本文を渡す。
+      const roleInstructions =
+        request.agent === "opencode" && request.rolePrompt != null
+          ? herdrNoteText(request.rolePrompt, false)
+          : undefined;
       if (request.model != null) {
         if (!models || !supportsModelSelection(request.agent))
           throw new Error("Model selection is unavailable");
         const directory = await panes.directory({ paneId });
-        args = await models.startArgs(
-          request.agent,
-          request.model,
-          directory,
-          request.effort ?? null,
-        );
-      } else if (request.agent === "opencode" && models) {
-        // モデルを指定する起動と違い、守る指定が無いので、準備できなくても起動は続ける。
-        const directory = await panes.directory({ paneId }).catch(() => null);
-        if (directory !== null) args = await models.openCodeSession?.(directory);
+        const effort = request.effort ?? null;
+        args =
+          roleInstructions === undefined
+            ? await models.startArgs(request.agent, request.model, directory, effort)
+            : await models.startArgs(
+                request.agent,
+                request.model,
+                directory,
+                effort,
+                roleInstructions,
+              );
+      } else if (request.agent === "opencode" && (models || roleInstructions !== undefined)) {
+        if (roleInstructions === undefined) {
+          // モデルを指定する起動と違い、守る指定が無いので、準備できなくても起動は続ける。
+          const directory = await panes.directory({ paneId }).catch(() => null);
+          if (directory !== null) args = await models?.openCodeSession?.(directory);
+        } else {
+          // ロールの指示が無いまま、人が決めた役のエージェントを動かさない。
+          if (!models?.openCodeSession)
+            throw new Error("OpenCode role instructions are unavailable");
+          args = await models.openCodeSession(await panes.directory({ paneId }), roleInstructions);
+        }
       }
       if (request.agent === "codex") {
         const replyArgs = codexReply?.args() ?? [];
         if (replyArgs.length > 0) codexReply?.routes.remember(paneId, request.agent);
         else codexReply?.routes.forget(paneId);
-        // 共有デーモンのフックは別ペインの環境を引き継ぎ、会話 ID を誤ったペインに報告する。
-        // 更新の確認は起動を止めたままになり、hwc の端末出力からは答えられない。
-        args = [
-          "--no-daemon",
-          "--config",
-          "check_for_update_on_startup=false",
-          // ファイルで渡す `model_instructions_file` は Codex の既定の指示を置き換える。固定のノートは
-          // JSON の文字列がそのまま TOML の基本文字列になる。利用者が書くロールの指示を載せるときは、
-          // DEL と孤立サロゲートは JSON と TOML で扱いが違うので見直す（docs/adr/mcp-server.md）。
-          "--config",
-          `developer_instructions=${JSON.stringify(herdrNoteText(null, false))}`,
-          ...replyArgs,
-          // 承認要求を別のレビュアーが判定する。作業ディレクトリの外やネットワークは
-          // 引き続き制限され、危険なものは拒否される（docs/adr/codex-integration.md）。
-          ...(request.autoReview === true ? ["--approve-for-me"] : []),
-          ...(args ?? []),
-        ];
+        args = codexArgs({
+          reply: replyArgs,
+          autoReview: request.autoReview === true,
+          extra: args ?? [],
+          role: request.rolePrompt ?? null,
+        });
+        // 切れた引数で起動すると、ロールの指示が欠けたまま動き出す。
+        if (agentLineBytes("codex", args) > MAX_AGENT_LINE_BYTES) {
+          throw new Error("Codex launch arguments exceed the command line limit");
+        }
       }
       let mcpArgs: string[] = [];
       if (request.agent === "claude" && claudeSettings !== undefined) {

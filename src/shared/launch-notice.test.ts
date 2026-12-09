@@ -64,6 +64,26 @@ test("ロールを使わない起動は、求めた名前を残す", () => {
   });
 });
 
+test.each(["codex", "opencode"])("%s のロール起動結果も構成つきで読む", (agent) => {
+  expect(
+    parse({
+      launched: true,
+      target: "w1:p8",
+      agent,
+      role: "調査",
+      model: { provider: "openai", id: "gpt-6-luna" },
+      effort: "high",
+    }),
+  ).toEqual({
+    launched: true,
+    agent,
+    role: "調査",
+    requested: null,
+    model: { provider: "openai", id: "gpt-6-luna" },
+    effort: "high",
+  });
+});
+
 test("起動しなかった結果は、code と理由を読む", () => {
   expect(parse({ launched: false, code: "rejected", message: "作っていません。" })).toEqual({
     launched: false,
@@ -74,7 +94,7 @@ test("起動しなかった結果は、code と理由を読む", () => {
 
 test("role を持たない記録と、形の違う本文は読まない", () => {
   expect(parse({ launched: true, target: "w1:p6", agent: "claude" })).toBeNull();
-  expect(parse({ launched: true, agent: "codex", role: null })).toBeNull();
+  expect(parse({ launched: true, agent: "vim", role: null })).toBeNull();
   expect(parse({ launched: true, agent: "claude", role: 1 })).toBeNull();
   expect(parse({ launched: false, code: "rejected" })).toBeNull();
   expect(parse({ sent: true })).toBeNull();

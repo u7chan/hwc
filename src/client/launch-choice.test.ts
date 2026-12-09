@@ -154,7 +154,7 @@ describe("the model and effort picked by the user", () => {
 });
 
 describe("grouping agents by delegation support", () => {
-  test("splits delegatable agents from the rest while keeping their order", () => {
+  test("puts the agents that can start a delegation first, and keeps Codex and OpenCode, which only receive and reply, in the rest", () => {
     expect(groupAgents()).toEqual({
       delegatable: ["claude", "agy", "pi"],
       others: ["codex", "opencode"],
