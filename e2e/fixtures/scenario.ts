@@ -2,7 +2,11 @@ import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HerdrSnapshot } from "../../src/server/herdr/contract";
-import { delegateReplyText, delegateText } from "../../src/shared/delegate-message";
+import {
+  delegateReplyText,
+  delegateText,
+  TOOL_REPLY_GUIDE,
+} from "../../src/shared/delegate-message";
 import { LAUNCH_AGENT_TOOL } from "../../src/shared/launch-notice";
 import { AGY_ASK_QUESTIONS, AGY_ASK_START, renderAgyAsk } from "./agy-question";
 import { AGY_PERMISSION_SCREEN, AGY_PERMISSION_SESSION } from "./agy-permission";
@@ -516,7 +520,7 @@ function claudeChatTranscript(): ClaudeEntry[] {
           "",
           "終わったら、変えた箇所を 3 行以内でまとめて返してください。",
         ].join("\n"),
-        true,
+        TOOL_REPLY_GUIDE,
       ),
     );
     user(
@@ -2033,7 +2037,11 @@ const sessionEntries = [
     timestamp: "2026-01-01T09:00:12.200Z",
     message: {
       role: "user",
-      content: delegateText("w1:p3", "空状態のテストケースに境界値を 1 件足してください。", true),
+      content: delegateText(
+        "w1:p3",
+        "空状態のテストケースに境界値を 1 件足してください。",
+        TOOL_REPLY_GUIDE,
+      ),
       timestamp: Date.parse("2026-01-01T09:00:12.200Z"),
     },
   },

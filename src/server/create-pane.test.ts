@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { ensureClaudeSettings } from "./claude-settings";
 import { createPane, startAgentInPane } from "./create-pane";
 import { CODEX_BASE_ARGS } from "./codex-args.test-helpers";
+import { codexReplyArgs } from "./codex-mcp";
 import { ensureSystemPromptFile, herdrNoteText } from "./herdr-note";
 import type { AgentStartOptions, CreateTabOptions, RenameOptions } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
@@ -91,6 +92,132 @@ test("a Codex launch carries the Herdr note as one JSON string that Codex reads 
   expect(args.join(" ").length).toBeLessThan(4_000);
   expect(note).not.toContain("`list_roles`");
 });
+
+test("a Codex launch line with the return MCP and a model still fits the argument line", async () => {
+  const { panes } = createFakePanes();
+  const { launch } = createFakeReplyLaunch(codexReplyArgs({ url: "http://[::1]:65535/mcp" }));
+  const models = {
+    list: mock(async () => []),
+    efforts: mock(async () => []),
+    startArgs: mock(async () => [
+      "--model",
+      "gpt-6.2-astra",
+      "--config",
+      'model_reasoning_effort="xhigh"',
+    ]),
+  };
+
+  await createPane(
+    panes,
+    "w1:p1",
+    {
+      name: null,
+      agent: "codex",
+      model: { provider: "openai", id: "gpt-6.2-astra" },
+      effort: "xhigh",
+      autoReview: true,
+    },
+    models,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    launch,
+  );
+  const args = panes.startAgent.mock.calls[0]?.[0].args ?? [];
+
+  expect(args.join(" ")).not.toMatch(/\p{Cc}/u);
+  expect(args.join(" ").length).toBeLessThan(3_000);
+});
+
+// 預かりは、返却ツールだけの hwc の MCP を足した Codex のペインだけ（docs/adr/mcp-server.md）。
+function createFakeReplyLaunch(args: string[]) {
+  const deposits = new Map<string, string>();
+  return {
+    deposits,
+    launch: {
+      args: () => args,
+      routes: {
+        remember: (paneId: string, agent: string) => void deposits.set(paneId, agent),
+        forget: (paneId: string) => void deposits.delete(paneId),
+      },
+    },
+  };
+}
+
+// models・piDefaults・claudeSettings・piMcp・systemPrompt・agyMcp を渡さない。
+const NO_PROVIDERS = [undefined, undefined, undefined, undefined, undefined, undefined] as const;
+
+const REPLY_ARGS = ["--config", 'mcp_servers.hwc.url="http://127.0.0.1:1/mcp"'];
+
+test("a Codex launch with the switch on adds the return-only MCP and deposits the pane", async () => {
+  const { panes } = createFakePanes();
+  const { launch, deposits } = createFakeReplyLaunch(REPLY_ARGS);
+
+  await createPane(
+    panes,
+    "w1",
+    { name: null, agent: "codex", model: null },
+    ...NO_PROVIDERS,
+    launch,
+  );
+
+  const args = panes.startAgent.mock.calls[0]?.[0].args ?? [];
+  expect(args).toEqual([...CODEX_BASE_ARGS, ...REPLY_ARGS]);
+  expect(deposits).toEqual(new Map([["w1:p3", "codex"]]));
+});
+
+test("a Codex launch with the switch off adds no MCP and clears the pane's earlier deposit", async () => {
+  const { panes } = createFakePanes();
+  const { launch, deposits } = createFakeReplyLaunch([]);
+  deposits.set("w1:p3", "codex");
+
+  await createPane(
+    panes,
+    "w1",
+    { name: null, agent: "codex", model: null },
+    ...NO_PROVIDERS,
+    launch,
+  );
+
+  expect(panes.startAgent.mock.calls[0]?.[0].args).toEqual(CODEX_BASE_ARGS);
+  expect(deposits.size).toBe(0);
+});
+
+test("a Codex launch that fails to start leaves no deposit", async () => {
+  const { panes } = createFakePanes();
+  panes.startAgent.mockImplementation(async () => {
+    throw new HerdrError("agent_start_failed", "boom");
+  });
+  const { launch, deposits } = createFakeReplyLaunch(REPLY_ARGS);
+
+  const result = await createPane(
+    panes,
+    "w1",
+    { name: null, agent: "codex", model: null },
+    ...NO_PROVIDERS,
+    launch,
+  );
+
+  expect(result).toMatchObject({ ok: false, error: "agent_start_failed" });
+  expect(deposits.size).toBe(0);
+});
+
+test.each(["claude", "pi", "opencode"] as const)(
+  "a %s launch is neither given the Codex MCP nor deposited",
+  async (agent) => {
+    const { panes } = createFakePanes();
+    const { launch, deposits } = createFakeReplyLaunch(REPLY_ARGS);
+
+    await createPane(panes, "w1", { name: null, agent, model: null }, ...NO_PROVIDERS, launch);
+
+    expect(JSON.stringify(panes.startAgent.mock.calls[0]?.[0].args ?? [])).not.toContain(
+      "mcp_servers",
+    );
+    expect(deposits.size).toBe(0);
+  },
+);
 
 test("an OpenCode launch without a model asks the model client to open a session", async () => {
   const { panes } = createFakePanes();

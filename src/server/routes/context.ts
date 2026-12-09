@@ -46,6 +46,7 @@ import type {
   PiMcpProvider,
   SystemPromptProvider,
 } from "../create-pane";
+import { createReplyRoutes } from "../reply-route";
 import { defaultAttachmentsRoot, defaultStateRoot } from "../attachments";
 import { SESSION_COOKIE, type Auth } from "../auth";
 import { createActiveOrderStore, type ActiveOrderStore } from "../active-order";
@@ -93,6 +94,10 @@ export type CreateAppOptions = {
   // Pi の起動に足す MCP 拡張ファイルを用意する。テストでは実ファイルを書かないよう渡さない。
   piMcp?: PiMcpProvider;
   agyMcp?: AgyMcpProvider;
+  // Codex の起動に足す、返却ツールだけの MCP の引数。スイッチが無効なら空。テストでは足さない。
+  codexMcp?: () => string[];
+  // OpenCode が結果を返すコマンド（ペイン ID まで）。入口が無ければ null。テストでは null。
+  replyShell?: (paneId: string) => Promise<string | null>;
   // モデルの切り替えで hook と受け渡す置き場（docs/adr/claude-integration.md）。無い構成では
   // 切り替えない。
   claudeSwitchRoot?: string;
@@ -160,6 +165,8 @@ export function createAppContext(options: CreateAppOptions) {
     claudeSettings,
     piMcp,
     agyMcp,
+    codexMcp,
+    replyShell = async () => null,
     claudeSwitchRoot,
     pullRequests,
     git,
@@ -246,6 +253,8 @@ export function createAppContext(options: CreateAppOptions) {
   const permissionPrompts = createPermissionPrompts(panes);
   const paneDialogs = createPaneDialogs({ panes, folderTrust, permissionPrompts });
   const launchModels = createLaunchModels();
+  const replyRoutes = createReplyRoutes();
+  const codexReply = codexMcp === undefined ? undefined : { args: codexMcp, routes: replyRoutes };
   // モデルの切り替えは、会話とローカルコマンドの結果を読める Claude のペインだけ。
   const modelSwitcher =
     hasLocalCommandOutputs(claude) && models !== undefined && claudeSwitchRoot !== undefined
@@ -320,6 +329,9 @@ export function createAppContext(options: CreateAppOptions) {
     permissionPrompts,
     paneDialogs,
     launchModels,
+    replyRoutes,
+    codexReply,
+    replyShell,
     piDefaults,
     newSessions,
     modelSwitcher,

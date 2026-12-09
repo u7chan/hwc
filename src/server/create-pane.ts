@@ -10,6 +10,7 @@ import type { AgentModelsClient } from "./agent-models";
 import type { ClaudeLaunch } from "./claude-settings";
 import { herdrNoteText } from "./herdr-note";
 import type { PiDefaultsStore } from "./pi-defaults";
+import type { ReplyRoutes } from "./reply-route";
 
 export type CreateTabRequest = {
   name: string | null;
@@ -34,6 +35,12 @@ export type StartRequest = {
 
 // 起動の前後でだけ預かりを置き引きする。表示の解決は既定モデルの口が持つ。
 export type DefaultLaunchTracker = Pick<PiDefaultsStore, "remember" | "forget">;
+
+// Codex の返却ツールの差し込み。args は、スイッチが無効なら空。差し込んだペインだけを routes に預ける。
+export type CodexReplyLaunch = {
+  args: () => string[];
+  routes: Pick<ReplyRoutes, "remember" | "forget">;
+};
 
 type CreationClient = Pick<PaneClient, "createTab" | "startAgent" | "rename" | "directory">;
 
@@ -76,6 +83,7 @@ export async function createPane(
   piMcp?: PiMcpProvider,
   systemPrompt?: SystemPromptProvider,
   agyMcp?: AgyMcpProvider,
+  codexReply?: CodexReplyLaunch,
 ): Promise<CreatePaneResult> {
   const created = await panes.createTab({ workspaceId });
   const error = await setupPane(
@@ -89,6 +97,7 @@ export async function createPane(
     piMcp,
     systemPrompt,
     agyMcp,
+    codexReply,
   );
 
   return error === null
@@ -108,6 +117,7 @@ export async function startAgentInPane(
   piMcp?: PiMcpProvider,
   systemPrompt?: SystemPromptProvider,
   agyMcp?: AgyMcpProvider,
+  codexReply?: CodexReplyLaunch,
 ): Promise<{ failure: PaneSetupFailure | null; agentName: string }> {
   const agentName = restartAgentName(paneId);
   const failure = await setupPane(
@@ -127,6 +137,7 @@ export async function startAgentInPane(
     piMcp,
     systemPrompt,
     agyMcp,
+    codexReply,
   );
   return { failure, agentName };
 }
@@ -143,6 +154,7 @@ export async function setupPane(
   piMcp?: PiMcpProvider,
   systemPrompt?: SystemPromptProvider,
   agyMcp?: AgyMcpProvider,
+  codexReply?: CodexReplyLaunch,
 ): Promise<PaneSetupFailure | null> {
   let error: PaneSetupFailure | null = null;
 
@@ -169,6 +181,10 @@ export async function setupPane(
         if (directory !== null) args = await models.openCodeSession?.(directory);
       }
       if (request.agent === "codex") {
+        // 返却の経路は起動で決まる。差し込まなかった起動は、同じペインの前回の預かりを捨てる。
+        const replyArgs = codexReply?.args() ?? [];
+        if (replyArgs.length > 0) codexReply?.routes.remember(paneId, request.agent);
+        else codexReply?.routes.forget(paneId);
         // 共有デーモンのフックは別ペインの環境を引き継ぎ、会話 ID を誤ったペインに報告する。
         // 更新の確認は起動を止めたままになり、hwc の端末出力からは答えられない。
         args = [
@@ -180,6 +196,7 @@ export async function setupPane(
           // DEL と孤立サロゲートは JSON と TOML で扱いが違うので見直す（docs/adr/mcp-server.md）。
           "--config",
           `developer_instructions=${JSON.stringify(herdrNoteText(null, false))}`,
+          ...replyArgs,
           // 承認要求を別のレビュアーが判定する。作業ディレクトリの外やネットワークは
           // 引き続き制限され、危険なものは拒否される（docs/adr/codex-integration.md）。
           ...(request.autoReview === true ? ["--approve-for-me"] : []),
@@ -244,6 +261,7 @@ export async function setupPane(
     } catch (failure) {
       // 既存のシェルで前景のコマンドが動いている。呼び出し側が 409 として返せるようにする。
       if (defaultLaunch && !isAgentNotReady(failure)) piDefaults?.forget(paneId);
+      if (request.agent === "codex" && !isAgentNotReady(failure)) codexReply?.routes.forget(paneId);
       if (!options.waitForShell && isAgentPaneBusy(failure)) throw failure;
       // 初回の trust / login 待ちでもエージェント自体は起動している。
       if (!isAgentNotReady(failure)) error = "agent_start_failed";

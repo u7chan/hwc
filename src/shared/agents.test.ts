@@ -3,6 +3,7 @@ import {
   AGENT_KINDS,
   claudeModelName,
   DELEGATION_AGENTS,
+  MCP_CALLER_AGENTS,
   isAgentKind,
   isClaudeAlias,
   modelLabel,
@@ -10,6 +11,7 @@ import {
   supportsAgentSkills,
   supportsChat,
   supportsDelegation,
+  supportsMcpCaller,
   supportsModelSelection,
 } from "./agents";
 
@@ -98,6 +100,13 @@ test("委譲でき、委譲ロールの提供元と子になれるのは Claude�
   expect(supportsDelegation("pi")).toBe(true);
   expect(supportsDelegation("codex")).toBe(false);
   expect(supportsDelegation("opencode")).toBe(false);
+});
+
+test("hwc の MCP で委譲と起動を始められるのは Claude・Antigravity・Pi だけで、子の一覧とは別に持つ", () => {
+  expect(MCP_CALLER_AGENTS).toEqual(["claude", "agy", "pi"]);
+  for (const agent of MCP_CALLER_AGENTS) expect(supportsMcpCaller(agent)).toBe(true);
+  for (const agent of ["codex", "opencode", "vim", null, undefined])
+    expect(supportsMcpCaller(agent)).toBe(false);
   expect(supportsDelegation("vim")).toBe(false);
   expect(supportsDelegation(null)).toBe(false);
 });
