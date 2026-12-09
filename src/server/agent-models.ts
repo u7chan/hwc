@@ -201,8 +201,8 @@ export function createAgentModelsClient(
   const piEfforts = options.piEfforts ?? loadPiEfforts;
   const startService = options.startService ?? startOpencodeService;
 
-  // 候補を読む場面（設定画面・作成ダイアログ・再取得）でだけ起動する。会話の読み取りは
-  // 起動済みのペインにしか起きないので、そちらからは起動しない。
+  // 候補を読む場面（設定画面・作成ダイアログ・再取得）と、モデルなしのセッション作成で起動する。
+  // 会話の読み取りは起動済みのペインにしか起きないので、そちらからは起動しない。
   let starting: Promise<void> | null = null;
   const opencode = async (
     path: string,

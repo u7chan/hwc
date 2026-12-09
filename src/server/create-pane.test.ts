@@ -78,7 +78,7 @@ test.each(["pi", "claude", "codex"] as const)(
   },
 );
 
-test("a Codex launch carries the Herdr note as one TOML string that fits the argument line", async () => {
+test("a Codex launch carries the Herdr note as one JSON string that Codex reads as TOML within the argument line", async () => {
   const { panes } = createFakePanes();
   await createPane(panes, "w1:p1", { name: null, agent: "codex", model: null });
   const args = panes.startAgent.mock.calls[0]?.[0].args ?? [];
@@ -92,7 +92,7 @@ test("a Codex launch carries the Herdr note as one TOML string that fits the arg
   expect(note).not.toContain("`list_roles`");
 });
 
-test("an OpenCode launch without a model opens a session that carries the Herdr note", async () => {
+test("an OpenCode launch without a model asks the model client to open a session", async () => {
   const { panes } = createFakePanes();
   const models = {
     list: mock(async () => []),

@@ -79,7 +79,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 - フォルダ信頼確認は専用ビューへ切り替える。会話中のコマンドの承認（`Would you like to run the following command?`）は、画面を読めれば会話の末尾のカードから「承認」（Enter）か「拒否」（Esc）を答える。「今後は確認しない」は端末で選ぶ（[Codex 連携](adr/codex-integration.md)）
 - 実行したコマンドは、会話の並びに「実行 N 件」の畳んだ行として出る。開くと左に 1 本の線が付き、状態（完了・拒否・失敗）・時刻・コマンド・作業ディレクトリを並べる。承認の判断は CLI の履歴に残らないので出さない（[Codex 連携](adr/codex-integration.md)）
 - 起動のたびに「承認を自動レビューに任せる」を選べる。選ぶと `--approve-for-me` で起動し、承認の要求を CLI 側のレビュアーが判定する。既定は選ばず、設定には保存しない。そのペインでは、入力欄のモデルの隣と実行ログの見出しに `[Auto]` を出す（[起動](adr/agent-launch.md)、[Codex 連携](adr/codex-integration.md)）
-- 起動時に、Herdr ペインでの作法を書いたノートを `--config developer_instructions` で渡す。MCP の委譲の案内は含めない。hwc の外で起動した Codex には渡らない（[Codex 連携](adr/codex-integration.md)、[MCP](adr/mcp-server.md)）
+- 起動時に、Herdr ペインでの作法を書いたノートを `--config developer_instructions` で渡す。MCP の委譲の案内は含めない。利用者の `config.toml` に同じキーがあれば、その起動の間だけノートに置き換わる。hwc の外で起動した Codex には渡らない（[Codex 連携](adr/codex-integration.md)、[MCP](adr/mcp-server.md)）
 - 起動時の更新確認（`Update available`）は、hwc から起動したペインでは出さない（`--config check_for_update_on_startup=false`）。更新は端末で明示的に行う。hwc の外で起動した Codex に出たときは、Web からは答えられず端末で答える（[Codex 連携](adr/codex-integration.md)）
 
 ### OpenCode

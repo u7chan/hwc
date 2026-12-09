@@ -175,8 +175,9 @@ export async function setupPane(
           "--no-daemon",
           "--config",
           "check_for_update_on_startup=false",
-          // ファイルで渡す `model_instructions_file` は Codex の既定の指示を置き換える。
-          // JSON の文字列は TOML の基本文字列として読める（docs/adr/mcp-server.md）。
+          // ファイルで渡す `model_instructions_file` は Codex の既定の指示を置き換える。固定のノートは
+          // JSON の文字列がそのまま TOML の基本文字列になる。利用者が書くロールの指示を載せるときは、
+          // DEL と孤立サロゲートが違うので見直す（docs/adr/mcp-server.md）。
           "--config",
           `developer_instructions=${JSON.stringify(herdrNoteText(null, false))}`,
           // 承認要求を別のレビュアーが判定する。作業ディレクトリの外やネットワークは
