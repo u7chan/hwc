@@ -1131,7 +1131,43 @@ export async function createScenario(root: string): Promise<Scenario> {
             " M src/main.ts",
             "A  docs/ci.yml",
             "?? bun.lock",
+            "?? docs/notes.md",
           ],
+          // プレビューの差分。README は 3 つの hunk（長い表の行を含む）、package.json と
+          // main.ts は 1 行の書き換え。ci.yml と notes.md（未追跡）は実ファイルから全行追加になる。
+          diffs: {
+            "README.md": [
+              "@@ -7,5 +7,5 @@",
+              " - `bun install`",
+              " - `bun run dev`",
+              "-- [ ] 空状態の余白を 16px に揃える",
+              "+- [x] 空状態の余白を 24px に揃える",
+              " ",
+              " ```ts",
+              "@@ -24,3 +24,3 @@",
+              " | `statusLine.refreshInterval` | `1` | `1` | ✅ 管理（一致） |",
+              "-| `hooks.SessionStart[0]` | `matcher: ^(startup\\|resume\\|clear\\|compact)$` → `demo-agent-state.sh session`（timeout 10） | なし | 🟡 外部所有 |",
+              "+| `hooks.SessionStart[0]` | `matcher: ^(startup\\|resume\\|clear\\|compact\\|fork)$` → `demo-agent-state.sh session`（timeout 10） | なし | 🟡 外部所有（意図的にリポ外） |",
+              ' | `permissions.defaultMode` | `"auto"` | なし | ❌ 未管理 |',
+              "@@ -29,2 +29,2 @@",
+              " ",
+              "-設計メモは notes.md を参照してください。",
+              "+設計メモは [notes](docs/notes.md) にあります。",
+              "",
+            ].join("\n"),
+            "package.json": [
+              "@@ -1 +1 @@",
+              '-{ "name": "dashboard" }',
+              '+{ "name": "acme-dashboard" }',
+              "",
+            ].join("\n"),
+            "src/main.ts": [
+              "@@ -1 +1 @@",
+              "-export const ready = false;",
+              "+export const ready = true;",
+              "",
+            ].join("\n"),
+          },
         },
         [docs]: {
           upstream: "origin/docs/quickstart",

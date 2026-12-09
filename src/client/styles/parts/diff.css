@@ -1,0 +1,110 @@
+/* ファイルの差分。プレビューの本文を、上の集計と下のスクロール領域に分ける。集計は
+   スクロールの外に置き、縦にも横にも動かさない。 */
+.hwc-file-preview-body[data-state="diff"] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.hwc-diff-summary {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-secondary);
+  font-size: var(--text-secondary);
+}
+
+.hwc-diff-count {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.hwc-diff-count[data-kind="add"] {
+  color: var(--ansi-2);
+}
+
+.hwc-diff-count[data-kind="del"] {
+  color: var(--ansi-1);
+}
+
+.hwc-diff-notice {
+  flex: none;
+  margin: var(--space-2) var(--space-4) 0;
+}
+
+.hwc-diff-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* 行番号の欄は横スクロールでも左端に固定する。幅は内容（最も長い行）で決まり、
+   短い行の色帯も同じ幅まで伸ばす。 */
+.hwc-diff-code {
+  display: flex;
+  align-items: flex-start;
+  width: max-content;
+  min-width: 100%;
+  padding: var(--space-2) 0 var(--space-6);
+}
+
+.hwc-diff-gutter,
+.hwc-diff-text {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--hwc-code-font-size);
+  line-height: var(--line-body);
+  tab-size: 2;
+  white-space: pre;
+}
+
+.hwc-diff-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: none;
+  background: var(--color-content);
+  box-shadow: 1px 0 0 var(--color-line);
+  color: var(--color-secondary);
+  user-select: none;
+}
+
+.hwc-diff-text {
+  flex: 1 0 auto;
+  color: var(--color-text);
+}
+
+.hwc-diff-row {
+  display: block;
+}
+
+.hwc-diff-gutter .hwc-diff-row {
+  padding: 0 var(--space-2) 0 var(--space-3);
+}
+
+.hwc-diff-text .hwc-diff-row {
+  padding: 0 var(--space-4) 0 var(--space-2);
+}
+
+.hwc-diff-row[data-kind="add"] {
+  background: color-mix(in srgb, var(--ansi-2) 16%, transparent);
+}
+
+.hwc-diff-row[data-kind="del"] {
+  background: color-mix(in srgb, var(--ansi-1) 16%, transparent);
+}
+
+.hwc-diff-row[data-kind="hunk"] {
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  color: var(--color-secondary);
+}
+
+.hwc-diff-row[data-kind="note"] {
+  color: var(--color-secondary);
+  font-style: italic;
+}

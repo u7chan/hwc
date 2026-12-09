@@ -1068,3 +1068,76 @@ test("GET /api/panes/:id/tree lists the checkout for a shell pane too", async ()
     expect(await preview.text()).toBe("text");
   });
 });
+
+async function gitIn(cwd: string, ...args: string[]) {
+  const child = Bun.spawn(["git", "-c", "user.email=a@example.com", "-c", "user.name=a", ...args], {
+    cwd,
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+  expect(await child.exited).toBe(0);
+}
+
+async function committedCheckout(root: string) {
+  await gitIn(root, "init", "-q");
+  await writeFile(join(root, "note.md"), "one\n");
+  await writeFile(join(root, ".env"), "TOKEN=old\n");
+  await gitIn(root, "add", "-A");
+  await gitIn(root, "commit", "-q", "-m", "init");
+}
+
+test("GET /api/panes/:id/diff returns the change from the last commit", async () => {
+  await withCheckout(async (root) => {
+    await committedCheckout(root);
+    await writeFile(join(root, "note.md"), "one\ntwo\n");
+    const app = createFilesApp(root);
+
+    const response = await app.request("/api/panes/w1:p1/diff?path=note.md");
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toMatchObject({
+      diff: expect.stringContaining("@@ -1 +1,2 @@\n one\n+two\n"),
+      truncated: false,
+    });
+  });
+});
+
+test("GET /api/panes/:id/diff is empty for a file without changes", async () => {
+  await withCheckout(async (root) => {
+    await committedCheckout(root);
+    const app = createFilesApp(root);
+
+    const response = await app.request("/api/panes/w1:p1/diff?path=note.md");
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ diff: "", truncated: false });
+  });
+});
+
+test("GET /api/panes/:id/diff does not reveal files that are not served", async () => {
+  await withCheckout(async (root) => {
+    await committedCheckout(root);
+    await writeFile(join(root, ".env"), "TOKEN=new\n");
+    const app = createFilesApp(root);
+
+    for (const path of [".env", ".git/HEAD", "../outside.md", "missing.md", ""]) {
+      const response = await app.request(`/api/panes/w1:p1/diff?path=${encodeURIComponent(path)}`);
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: "not_found" });
+    }
+  });
+});
+
+test("GET /api/panes/:id/diff returns 404 without a checkout or for an unknown pane", async () => {
+  await withCheckout(async (root) => {
+    await committedCheckout(root);
+    expect(
+      (await createFilesApp(root).request("/api/panes/unknown/diff?path=note.md")).status,
+    ).toBe(404);
+  });
+
+  const response = await createFilesApp(null).request("/api/panes/w1:p1/diff?path=note.md");
+  expect(response.status).toBe(404);
+  expect(await response.json()).toEqual({ error: "no_checkout" });
+});

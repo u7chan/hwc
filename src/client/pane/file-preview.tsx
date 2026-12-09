@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ChatFile } from "../../server/chat/contract";
 import { formatFileSize } from "../../shared/attachments";
+import type { FileDiff } from "../../shared/file-diff";
 import {
   isHtmlName,
   looksBinary,
@@ -8,15 +9,18 @@ import {
   messageLinkKindFromName,
   previewContentType,
 } from "../../shared/message-files";
+import { readFileDiff } from "../requests/panes-read";
 import { previewTextUrl, previewUrl } from "../requests/panes-url";
 import type { MessageImageSource, MessageLinkSource } from "../chat-view";
 import { useCopy } from "../copy";
 import { fileReference } from "../file-reference";
-import { ChevronLeftIcon, CodeIcon, CopyGlyph, EyeIcon } from "../icons";
+import { ChevronLeftIcon, CodeIcon, CopyGlyph, DiffIcon, EyeIcon } from "../icons";
 import { Markdown } from "../Markdown";
 import { markdownHrefs } from "../markdown/parse";
 import { PreviewFrame } from "../PreviewFrame";
 import { Spinner } from "../Spinner";
+import { diffView } from "./diff-text";
+import { FileDiffView } from "./file-diff";
 import {
   isMarkdownPreviewPath,
   normalizePreviewText,
@@ -141,6 +145,9 @@ export function FilePreview(props: FilePreviewProps) {
   const [attempt, setAttempt] = useState(0);
   // 行はソースの行なので、行を指して開いたときはソースから始める。
   const [source, setSource] = useState(props.line !== null);
+  // 差分は、変更のあるファイルにだけ切り替えのボタンが出る。既定は本文のまま。
+  const [diff, setDiff] = useState(false);
+  const [fileDiff, setFileDiff] = useState<FileDiff | null>(null);
   const { copiedId, copy } = useCopy();
   const copied = copiedId === "path";
   const backRef = useRef<HTMLButtonElement>(null);
@@ -166,6 +173,16 @@ export function FilePreview(props: FilePreviewProps) {
     return () => controller.abort();
   }, [props.paneId, props.path, props.line, attempt]);
 
+  // 差分は本文とは別に読む。読めない・変更が無いときはボタンを出さないだけで、プレビューは動かす。
+  useEffect(() => {
+    const controller = new AbortController();
+    setFileDiff(null);
+    void readFileDiff(props.paneId, props.path, controller.signal).then((next) => {
+      if (!controller.signal.aborted) setFileDiff(next);
+    });
+    return () => controller.abort();
+  }, [props.paneId, props.path, attempt]);
+
   // 狭いセルでは選択時にツリーの行が消える。そのときだけフォーカスをプレビューへ
   // 移し、キーボードと読み上げが document の先頭へ戻らないようにする。同じファイルを
   // 選び直したときも store は通知しないので、選択ごとの要求で動かす。広いセルでは
@@ -176,6 +193,9 @@ export function FilePreview(props: FilePreviewProps) {
   }, [props.focusRequest, props.hidden]);
 
   const name = messageFileLabel(props.path);
+  const diffRows = useMemo(() => (fileDiff === null ? null : diffView(fileDiff.diff)), [fileDiff]);
+  const hasDiff = diffRows !== null && diffRows.rows.length > 0;
+  const showDiff = diff && hasDiff;
   // 行番号と色付けは本文が届いたときに 1 回だけ作る。トークン列から VNode まで
   // 作っておき、新しい返答のバッジなど無関係な再描画で作り直さない。
   const code = useMemo(() => {
@@ -256,6 +276,17 @@ export function FilePreview(props: FilePreviewProps) {
             <CopyGlyph copied={copied} />
           </button>
         </span>
+        {hasDiff ? (
+          <button
+            type="button"
+            class="hwc-file-preview-mode"
+            data-active={showDiff ? "true" : undefined}
+            aria-label={showDiff ? "差分を閉じる" : "差分を表示"}
+            onClick={() => setDiff((current) => !current)}
+          >
+            <DiffIcon size={16} />
+          </button>
+        ) : null}
         {markdown || html ? (
           <button
             type="button"
@@ -263,14 +294,26 @@ export function FilePreview(props: FilePreviewProps) {
             aria-label={
               source ? `${previewLabel} のプレビューを表示` : `${previewLabel} のソースを表示`
             }
-            onClick={() => setSource((current) => !current)}
+            onClick={() => {
+              // 差分から押したときも、ラベルどおりのプレビューかソースへ移る。
+              setDiff(false);
+              setSource((current) => !current);
+            }}
           >
             {source ? <EyeIcon size={16} /> : <CodeIcon size={16} />}
           </button>
         ) : null}
       </div>
-      <div ref={bodyRef} class="hwc-file-preview-body" data-state={body.kind}>
-        {body.kind === "loading" ? (
+      <div
+        // 切り替えるとスクロール位置が引き継がれるので、作り直して先頭から始める。
+        key={showDiff ? "diff" : "content"}
+        ref={bodyRef}
+        class="hwc-file-preview-body"
+        data-state={showDiff ? "diff" : body.kind}
+      >
+        {showDiff ? (
+          <FileDiffView view={diffRows} truncated={fileDiff?.truncated === true} />
+        ) : body.kind === "loading" ? (
           <div class="hwc-file-preview-center">
             <Spinner size={16} />
             <span role="status">読み込み中</span>
