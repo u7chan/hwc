@@ -37,7 +37,7 @@ import { createTemplatesFile, createTemplatesStore } from "./server/templates";
 import { createLaunchDefaultsFile, createLaunchDefaultsStore } from "./server/launch-defaults";
 import { createDelegateRolesFile, createDelegateRolesStore } from "./server/delegate-roles";
 import { ensureRolePromptFile } from "./server/role-prompt-file";
-import { ensureSystemPromptFile } from "./server/herdr-note";
+import { ensureSystemPromptFile, herdrNoteText } from "./server/herdr-note";
 import { createUsageProvidersFile, createUsageProvidersStore } from "./server/usage-providers";
 import { createMcpSettingsFile, createMcpSettingsStore } from "./server/mcp-settings";
 import { createAgentInstallReader } from "./server/agent-installs";
@@ -141,7 +141,10 @@ const app = createApp({
     pendingRoot: sidecarRoot(stateRoot),
     liveRoot: claudeLiveRoot(stateRoot),
   }),
-  models: createAgentModelsClient({ servicePath: process.env.HWC_OPENCODE_SERVICE }),
+  models: createAgentModelsClient({
+    servicePath: process.env.HWC_OPENCODE_SERVICE,
+    opencodeInstructions: herdrNoteText(null, false),
+  }),
   modelLabels: createClaudeModelLabels(),
   claudeSettings: () => ensureClaudeSettings(stateRoot, enabledMcp()),
   piMcp: () => ensurePiMcpExtension(stateRoot, enabledMcp()),

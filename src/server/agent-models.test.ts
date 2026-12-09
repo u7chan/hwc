@@ -430,6 +430,65 @@ describe("a stopped OpenCode service is started when candidates are read", () =>
   });
 });
 
+const ENTRY_PATH = "/api/experimental/session/ses_fixture/instructions/entries/hwc-herdr";
+
+function noteOpencode(options: { entry?: () => unknown } = {}) {
+  const calls: { path: string; body: unknown; method: unknown }[] = [];
+  const client = createAgentModelsClient({
+    loadService: async () => service,
+    opencodeInstructions: "note",
+    request: async (_service, path, _timeout, body, method) => {
+      calls.push({ path, body, method });
+      if (path.startsWith("/api/model"))
+        return { data: [{ providerID: model.provider, id: model.id, enabled: true }] };
+      if (path === "/api/session") return { data: { id: "ses_fixture" } };
+      return options.entry?.() ?? null;
+    },
+  });
+  return { client, calls };
+}
+
+test("OpenCode puts the note on the new session as an instruction entry", async () => {
+  const { client, calls } = noteOpencode();
+  expect(await client.startArgs("opencode", model, "/project")).toEqual([
+    "--session",
+    "ses_fixture",
+  ]);
+  expect(calls.at(-1)).toEqual({ path: ENTRY_PATH, body: { value: "note" }, method: "PUT" });
+});
+
+test("OpenCode starts the session even when the note cannot be added", async () => {
+  const { client } = noteOpencode({
+    entry: () => {
+      throw new ChatUnavailableError("opencode service answered 404");
+    },
+  });
+  expect(await client.startArgs("opencode", model, "/project")).toEqual([
+    "--session",
+    "ses_fixture",
+  ]);
+});
+
+test("an OpenCode launch without a model opens a session without one and adds the note", async () => {
+  const { client, calls } = noteOpencode();
+  expect(await client.openCodeSession?.("/project")).toEqual(["--session", "ses_fixture"]);
+  expect(calls).toEqual([
+    { path: "/api/session", body: { location: { directory: "/project" } }, method: undefined },
+    { path: ENTRY_PATH, body: { value: "note" }, method: "PUT" },
+  ]);
+});
+
+test("an OpenCode launch without a model asks for no arguments when no session is created", async () => {
+  const client = createAgentModelsClient({
+    loadService: async () => service,
+    opencodeInstructions: "note",
+    request: async () => {
+      throw new ChatUnavailableError("opencode service answered 500");
+    },
+  });
+  expect(await client.openCodeSession?.("/project")).toEqual([]);
+});
+
 test("an unavailable OpenCode model does not create a session", async () => {
   const paths: string[] = [];
   const client = createAgentModelsClient({

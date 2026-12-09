@@ -11,6 +11,7 @@ export async function startFakeOpencode(root: string) {
   const authorization = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
   const usageDirectory = e2eUsageDir(root);
   const sessions = new Map<string, { id: string; model: unknown; location: unknown }>();
+  const instructions = new Map<string, Map<string, unknown>>();
 
   // OpenCode Go の利用枠。サービスの Basic 認証とは別に、素の Authorization のキーだけを見る。
   // 応答は毎回ファイルから読み、呼び出しは path だけを記録する（キーは記録しない）。リダイレクトを
@@ -61,6 +62,20 @@ export async function startFakeOpencode(root: string) {
         const session = { id, model: body.model, location: body.location };
         sessions.set(id, session);
         return Response.json({ data: session });
+      }
+      // 実 API の指示エントリ。足した本文を、手順の中で GET して確かめる。
+      const entry =
+        /^\/api\/experimental\/session\/([^/]+)\/instructions\/entries(?:\/([^/]+))?$/.exec(path);
+      if (entry !== null && sessions.has(entry[1] ?? "")) {
+        const held = instructions.get(entry[1] ?? "") ?? new Map<string, unknown>();
+        if (request.method === "PUT" && entry[2] !== undefined) {
+          held.set(entry[2], ((await request.json()) as { value: unknown }).value);
+          instructions.set(entry[1] ?? "", held);
+          return new Response(null, { status: 204 });
+        }
+        if (request.method === "GET" && entry[2] === undefined) {
+          return Response.json({ data: [...held].map(([key, value]) => ({ key, value })) });
+        }
       }
       const id = path.split("/")[3] ?? "";
       const session = sessions.get(id);

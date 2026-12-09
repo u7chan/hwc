@@ -16,6 +16,7 @@ Codex は起動時に新しい版があると `Update available` の確認を出
 
 - hwc から新規起動する Codex には `--no-daemon` を渡し、SessionStart フックを起動元のペインの環境で動かす。モデルは `--model id`、effort を選んだときだけ `--config 'model_reasoning_effort="value"'` を足す。既定の provider・モデル・effort の設定は保存しない
 - 組み立てた起動引数には、さらに `--config check_for_update_on_startup=false` を足して起動時の更新確認を出さない。更新は hwc の環境を変える操作（`npm install -g`）で、確認画面は端末で答えるしかない。hwc の外で起動した Codex には今までどおり出る
+- hwc から起動する Codex には、Herdr ペインでの作法を書いたノートを `--config developer_instructions=<TOML の文字列>` で足す。MCP の委譲の案内は含めない。複数行は `\n` のエスケープで 1 行にする。Herdr は制御文字を含む引数を断り、約 4 KB を超える行を切るため（[エージェントの起動](agent-launch.md)）。方式の選択と採らなかった方式は [MCP](mcp-server.md) に従う。hwc の外で起動した Codex には足さない
 - 起動のたびに選べる `autoReview` が真のときは、`--approve-for-me` を足す。これは CLI の Auto-review（`approvals_reviewer = "auto_review"` と `on-request`）で、承認の要求を別のレビュアーエージェントが判定する。サンドボックスの境界は外れない（`-a never` や `--dangerously-bypass-approvals-and-sandbox` とは別物で、これらは渡さない）。このフラグは `workspace-write` を前提にするので、利用者の `~/.codex/config.toml` が `read-only` でも、この起動では `workspace-write` になる。拒否が続いたときの中断や、`/approve` での取り消しは CLI 側の振る舞いのままで、hwc は関与しない
 - 会話 ID が付く前の hwc 起動の Codex は、空の会話で始める。起動直後のバナーや入力欄の例を会話の代わりに出さないため。hwc が起動したかは、Herdr の agent 名が `agentNameForPane` から作った名前（起動し直しの接尾辞を含む）かで決める。BFF の記憶ではなく Herdr の状態から導くので、BFF を再起動しても変わらない。会話 ID が報告されれば読める会話が正になる。端末出力へは見出しのトグルで切り替えられる。hwc の外で起動した Codex は、会話 ID が付かないので空の会話にしない
 - 会話は取得ごとに `codex app-server --stdio` を起動し、`initialize` / `initialized` の後に読み取り API だけを呼ぶ。保存済みの履歴を正とし、稼働中のスレッドを resume しない。`itemsView` は assistant 本文を省かない `full` を使う

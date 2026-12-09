@@ -22,6 +22,16 @@ const DELEGATION_GUIDANCE =
 const WAITING_GUIDANCE =
   "- Omit `--wait` from `herdr agent prompt`, and do not block the current turn waiting for another agent, including by polling. Continue your own work and check later with `herdr agent get` or `herdr pane read`.";
 
+export function herdrNoteText(role: string | null, mcpInjected: boolean): string {
+  return [
+    ...(role === null ? [] : [role, ""]),
+    ...HERDR_NOTE,
+    ...(mcpInjected ? [DELEGATION_GUIDANCE] : []),
+    WAITING_GUIDANCE,
+    "",
+  ].join("\n");
+}
+
 // 本文を起動引数に載せず、書き出したファイルを残す理由は role-prompt-file.ts と同じ。
 export async function ensureSystemPromptFile(
   stateRoot: string,
@@ -30,13 +40,7 @@ export async function ensureSystemPromptFile(
 ): Promise<string> {
   const role =
     rolePromptFile === null ? null : await readFile(rolePromptFile, "utf8").catch(() => null);
-  const text = [
-    ...(role === null ? [] : [role, ""]),
-    ...HERDR_NOTE,
-    ...(mcpInjected ? [DELEGATION_GUIDANCE] : []),
-    WAITING_GUIDANCE,
-    "",
-  ].join("\n");
+  const text = herdrNoteText(role, mcpInjected);
   const name = createHash("sha256").update(text).digest("hex").slice(0, 32);
   const path = join(stateRoot, "system-prompts", `${name}.md`);
   createStateFileOnce(path, text, 0o600);
