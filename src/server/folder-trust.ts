@@ -1,10 +1,39 @@
 import { randomUUID } from "node:crypto";
-import { isAbsolute } from "node:path";
+import { realpathSync } from "node:fs";
+import { isAbsolute, sep } from "node:path";
 import { supportsFolderTrust, type FolderTrustAgent } from "../shared/agents";
 import type { PaneInteraction } from "../shared/confirmation";
 import { type DetectionScreen, detectionScreen } from "./detection-screen";
 import type { PaneClient } from "./herdr/panes";
-import type { PaneState } from "./herdr/state";
+import type { PaneState, WorkspaceState } from "./herdr/state";
+
+// Herdr が管理する linked worktree は、hwc が切って同じリポジトリで作業を続けるチェックアウト。
+// 中の cwd で起動するときだけ、フォルダ信頼確認を出さずに信頼済みで起動する
+// （docs/adr/antigravity-integration.md）。本体のチェックアウトも `managed` になるが、linked
+// worktree ではないので対象外。どのチェックアウトを信頼してよいかを返す。
+export function trustedCheckoutOnLaunch(
+  workspace: Pick<WorkspaceState, "worktree">,
+): string | null {
+  const worktree = workspace.worktree;
+  if (worktree?.managed !== true || worktree.isLinkedWorktree !== true) return null;
+  return worktree.checkoutPath ?? null;
+}
+
+// 起動する cwd が信頼してよいチェックアウトの中か。リンクや `..` を字句で畳むと、チェックアウトの
+// 中に見える外へのリンクを信頼してしまうので、OS の実体解決で比べる（Node の JS 実装の
+// realpathSync も `..` を畳む）。どちらかを解決できなければ信頼しない側に倒す。
+export function isInsideCheckout(directory: string, checkout: string): boolean {
+  if (!isAbsolute(directory) || !isAbsolute(checkout)) return false;
+  let root: string;
+  let target: string;
+  try {
+    root = realpathSync.native(checkout);
+    target = realpathSync.native(directory);
+  } catch {
+    return false;
+  }
+  return target === root || target.startsWith(root.endsWith(sep) ? root : `${root}${sep}`);
+}
 
 const CODEX_DISCLOSURE =
   "Trust this folder? Codex can read, edit, and run files here, subject to your permission settings. " +

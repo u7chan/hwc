@@ -11,8 +11,9 @@ export function ensureAgyPluginArgs(
   stateRoot: string,
   mcp: (McpEntrance & { port: number }) | null,
   rules: string | null = null,
+  trustedWorkspace: string | null = null,
 ): string[] | null {
-  if (mcp === null && rules === null) return null;
+  if (mcp === null && rules === null && trustedWorkspace === null) return null;
   const name = HWC_MCP_SERVER;
   const manifest = { name, version: "0.0.0", description: "hwc orchestration tools" };
   const mcpConfig =
@@ -43,12 +44,15 @@ export function ensureAgyPluginArgs(
     mkdirSync(rulesDir, { recursive: true, mode: 0o700 });
     ensureFile(join(rulesDir, "AGENTS.md"), rules);
   }
+  // agy は同じ --settings を複数渡すと最後の 1 つだけを読む。権限と信頼は 1 つの JSON にまとめる。
+  const settings = {
+    ...(mcp === null ? {} : { permissions: { allow: [`mcp(${name}_${name}/*)`] } }),
+    ...(trustedWorkspace === null ? {} : { trustedWorkspaces: [trustedWorkspace] }),
+  };
   return [
     "--add-dir",
     workspace,
-    ...(mcp === null
-      ? []
-      : ["--settings", JSON.stringify({ permissions: { allow: [`mcp(${name}_${name}/*)`] } })]),
+    ...(Object.keys(settings).length === 0 ? [] : ["--settings", JSON.stringify(settings)]),
   ];
 }
 
@@ -57,6 +61,7 @@ export async function ensureAgyLaunchArgs(
   mcp: (McpEntrance & { port: number }) | null,
   rolePromptFile: string | null,
   systemPrompt?: SystemPromptProvider,
+  trustedWorkspace: string | null = null,
 ): Promise<string[] | null> {
   const prepared = (await systemPrompt?.(rolePromptFile, mcp !== null).catch(() => null)) ?? null;
   let rules: string | null = null;
@@ -66,7 +71,7 @@ export async function ensureAgyLaunchArgs(
   if (rules === null && rolePromptFile !== null) {
     rules = await readFile(rolePromptFile, "utf8");
   }
-  return ensureAgyPluginArgs(stateRoot, mcp, rules);
+  return ensureAgyPluginArgs(stateRoot, mcp, rules, trustedWorkspace);
 }
 
 function ensureFile(path: string, content: string): void {

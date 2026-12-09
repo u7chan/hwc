@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   AGY_TRUST_SCREEN,
   CLAUDE_TRUST_FOCUSED_SCREEN,
@@ -6,7 +9,12 @@ import {
   FOLDER_TRUST_SCREEN,
   PI_TRUST_SCREEN,
 } from "../../e2e/fixtures/folder-trust";
-import { createFolderTrust, parseFolderTrust } from "./folder-trust";
+import {
+  createFolderTrust,
+  isInsideCheckout,
+  parseFolderTrust,
+  trustedCheckoutOnLaunch,
+} from "./folder-trust";
 import type { PaneClient } from "./herdr/panes";
 import type { PaneState } from "./herdr/state";
 
@@ -22,6 +30,60 @@ const pane: PaneState = {
 
 const piPane: PaneState = { ...pane, agent: "pi" };
 const agyPane: PaneState = { ...pane, agent: "agy" };
+
+const linkedWorktree = {
+  repoName: "hwc",
+  repoRoot: "/project",
+  checkoutPath: "/project-worktree",
+  isLinkedWorktree: true,
+  managed: true,
+};
+
+test("only a linked worktree Herdr manages is trusted at launch", () => {
+  expect(trustedCheckoutOnLaunch({ worktree: linkedWorktree })).toBe("/project-worktree");
+  // 本体のチェックアウトも Herdr の worktree として managed になる。linked でなければ尋ねる。
+  expect(
+    trustedCheckoutOnLaunch({ worktree: { ...linkedWorktree, isLinkedWorktree: false } }),
+  ).toBe(null);
+  // git で補っただけの worktree（managed: false）と、worktree を持たないスペースも尋ねる。
+  expect(trustedCheckoutOnLaunch({ worktree: { ...linkedWorktree, managed: false } })).toBe(null);
+  expect(trustedCheckoutOnLaunch({ worktree: null })).toBe(null);
+});
+
+test("a launch is trusted only inside the checkout, by its real path", () => {
+  const root = mkdtempSync(join(tmpdir(), "hwc-trust-checkout-"));
+  const checkout = join(root, "checkout");
+  const sibling = join(root, "checkout-other");
+  const outside = join(root, "outside");
+  mkdirSync(join(checkout, "src"), { recursive: true });
+  mkdirSync(sibling);
+  mkdirSync(outside);
+  // チェックアウトの中に見えるが、実体は外を指すリンク。
+  mkdirSync(join(outside, "child"));
+  symlinkSync(join(outside, "child"), join(checkout, "escape"));
+  // 同じチェックアウトの中を指すリンク。
+  symlinkSync(join(checkout, "src"), join(checkout, "inner"));
+  // 同じチェックアウトを指す別名。
+  symlinkSync(checkout, join(root, "alias"));
+  try {
+    expect(isInsideCheckout(checkout, checkout)).toBe(true);
+    expect(isInsideCheckout(join(checkout, "src"), checkout)).toBe(true);
+    expect(isInsideCheckout(`${checkout}/`, checkout)).toBe(true);
+    expect(isInsideCheckout(checkout, join(root, "alias"))).toBe(true);
+    expect(isInsideCheckout(join(checkout, "escape"), checkout)).toBe(false);
+    // `..` はリンク先へ移ってから親へ戻る。字句で畳むと checkout に見えてしまう。
+    expect(isInsideCheckout(`${checkout}/escape/..`, checkout)).toBe(false);
+    // 存在しないディレクトリを経由した `..` は解決できない。
+    expect(isInsideCheckout(`${checkout}/missing/..`, checkout)).toBe(false);
+    expect(isInsideCheckout(`${checkout}/inner/..`, checkout)).toBe(true);
+    expect(isInsideCheckout(sibling, checkout)).toBe(false);
+    expect(isInsideCheckout(outside, checkout)).toBe(false);
+    expect(isInsideCheckout(join(root, "missing"), checkout)).toBe(false);
+    expect(isInsideCheckout(`${checkout}/../outside`, checkout)).toBe(false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("the complete Codex folder disclosure identifies the directory being trusted", () => {
   expect(parseFolderTrust("codex", FOLDER_TRUST_SCREEN)).toEqual({
