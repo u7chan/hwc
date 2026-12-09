@@ -16,6 +16,8 @@ export function Segmented<T extends string>(props: {
   options: readonly SegmentedOption<T>[];
   value: T;
   disabled?: boolean;
+  // 1 行では 1 列が名前より狭くなる数の選択肢を、3 + 2 の 2 段に並べる。
+  wrap?: boolean;
   onChange: (id: T) => void;
 }) {
   // 値がどれにも当たらなければ先頭へ寄せる。つまみを列の外へ出さない。
@@ -29,10 +31,11 @@ export function Segmented<T extends string>(props: {
       class="hwc-segmented"
       role="radiogroup"
       aria-label={props.label}
+      data-wrap={props.wrap ? "" : undefined}
       // つまみの幅は列数、位置は選ばれている列で決まる。どちらも描画のたびに変わるので、CSS へ渡す。
       style={{ "--hwc-segments": String(props.options.length), "--hwc-segment": String(current) }}
     >
-      <span class="hwc-segmented-thumb" aria-hidden="true" />
+      {!props.wrap && <span class="hwc-segmented-thumb" aria-hidden="true" />}
       {props.options.map((option) => (
         <button
           key={option.id}

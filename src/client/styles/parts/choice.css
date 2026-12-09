@@ -238,6 +238,26 @@
   transition: color var(--duration-hover) ease;
 }
 
+/* 段をまたいでつまみは滑らせられないので、選んだ面は各ボタンが持つ。2 段目の 2 つは、
+   1 段目の 3 つと同じ幅で並べず、行いっぱいに分ける。 */
+.hwc-segmented[data-wrap] {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.hwc-segmented[data-wrap] .hwc-segment {
+  grid-column: span 2;
+}
+
+.hwc-segmented[data-wrap] .hwc-segment:nth-of-type(n + 4) {
+  grid-column: span 3;
+}
+
+.hwc-segmented[data-wrap] .hwc-segment[aria-checked="true"] {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+
 .hwc-segment:hover:not(:disabled) {
   color: var(--color-text);
 }
