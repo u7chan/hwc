@@ -52,6 +52,16 @@ export function parseCreateTabBody(body: unknown): Parsed<CreateTabRequest> {
   }
   const agent = isAgentKind(rawAgent) ? rawAgent : null;
 
+  // 画面は作成の応答を待たず、起動は後続の /agent に任せる。それでも、選んだモデルが
+  // 一覧から外れていれば、タブを作る前に断る。
+  const rawDefer = record.deferStart;
+  if (rawDefer !== undefined && typeof rawDefer !== "boolean") {
+    return { ok: false, status: 400, error: "deferStart must be a boolean" };
+  }
+  if (rawDefer === true && agent === null) {
+    return { ok: false, status: 400, error: "deferStart requires an agent" };
+  }
+
   const selection = parseAgentSelection(record, agent);
   if (!selection.ok) return selection;
   const autoReview = parseAutoReview(record, agent);
@@ -62,6 +72,7 @@ export function parseCreateTabBody(body: unknown): Parsed<CreateTabRequest> {
     value: {
       name: name.value,
       agent,
+      ...(rawDefer === true ? { deferStart: true } : {}),
       ...selection.value,
       ...autoReview.value,
     },

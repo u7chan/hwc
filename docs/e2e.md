@@ -962,7 +962,7 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 2. スイッチをオンにすると `0 / 7 件を一覧に出します。` になり、`example`（5 件）と `workshop`（2 件）の 2 群が開いて、「すべて」と「1 つ以上選んでください。」が出る。この間は「保存」を押せない。
 3. `workshop` の `drafter` だけを選ぶと `1 / 7` になり、既定に `example/beam-small` があれば「非表示にすると起動できなくなる設定があります: エージェントの既定。」が出る。検索欄に `draft` と入れると `workshop` の 2 行だけになり、群は開いたまま。
 4. 「保存」を押すと保存され、再読み込みしても `1 / 7` のまま。既定モデルの候補を開くと `workshop/drafter` だけになる。委譲ロール「実装」を Pi の `example/beam-small` にしていると、ロールの編集画面で「このモデルは、いまの候補にありません。」が出る。
-5. 許可外のモデルで `POST /api/panes/w1:p1/create-tab` を叩くと 400 `model_not_allowed` になり、タブは増えない。MCP をオンにして `launch_agent` を呼んでも `isError` で `code` が `model_not_allowed` になり、タブは増えない。
+5. ダイアログで `workshop/draft-large` を選び、別端末相当の `PUT /api/model-allowlist` で `workshop/drafter` だけを許可してから「作成して起動」を押すと、`create-tab` の時点で 400 `model_not_allowed` になり、タブは増えない（起動予定のモデルを `deferStart` で先に検査する）。直接 `POST /api/panes/w1:p1/create-tab` を叩いても同じ。MCP をオンにして `launch_agent` を呼んでも `isError` で `code` が `model_not_allowed` になり、タブは増えない。
 6. 「元に戻す」でスイッチが保存済みの状態に戻る。スイッチをオフにして「保存」を押すと制限が外れ、モデルの候補が 7 件に戻る（`model-allowlist.json` から `pi` の項目が消える）。
 7. `GET /api/model-allowlist?agent=pi` は、絞る前の候補（`models`）と保存済みのキー（`allowed`）を分けて返す。`GET /api/models?agent=pi` は絞った候補だけを返す。候補を読めないときは `models` が `null` になり、保存済みのキーは変更できる。
 8. `PUT /api/model-allowlist` に空の配列や形の違うキーを送ると 400 で、保存済みの値は変わらない。応答を 500 に差し替えると「保存できませんでした。」が出て、スイッチは元のまま。

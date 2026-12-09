@@ -720,7 +720,7 @@ html:not([data-input-modality="pointer"])
 
 .hwc-allow-all {
   flex: none;
-  min-height: var(--space-8);
+  min-height: var(--tap);
   padding: 0 var(--space-3);
 }
 

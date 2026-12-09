@@ -188,10 +188,11 @@ export function CreatePane(props: CreatePaneProps) {
 
     const request: CreatePaneRequest = {
       name: name.trim() === "" ? null : name.trim(),
-      // エージェントの起動は作成の応答を待たない。ここでは名前付きのシェルを作る。
-      agent: null,
-      model: null,
-      effort: null,
+      // 起動は作成の応答を待たない。予定のモデルだけ BFF に渡し、タブを作る前の検査に使う。
+      agent: mode === "agent" ? agent : null,
+      model: mode === "agent" ? model : null,
+      effort: mode === "agent" ? effort : null,
+      ...(mode === "agent" ? { deferStart: true } : {}),
     };
 
     if (target.kind === "worktree" || target.kind === "space") {

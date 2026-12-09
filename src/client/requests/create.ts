@@ -17,6 +17,8 @@ export type CreatePaneRequest = {
   agent: AgentKind | null;
   model: AgentModel | null;
   effort: string | null;
+  // 起動は後続の /agent に任せる。BFF はこの印があっても、選んだモデルの検査だけを行う。
+  deferStart?: boolean;
 };
 
 // 既存のシェルペインで起動する要求。ペインは作らず名前も変えない。

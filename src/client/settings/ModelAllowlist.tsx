@@ -167,12 +167,6 @@ export function ModelAllowlistSettings(props: {
               : `${selected} / ${total} 件を一覧に出します。`}
           </p>
 
-          {view.models === null ? (
-            <p class="hwc-section-note" role="alert">
-              モデルの候補を読み込めませんでした。保存済みの設定は変更できます。
-            </p>
-          ) : null}
-
           {groups.map((group) => {
             const visible = group.models.filter((model) => matchesModelQuery(model, query));
             if (visible.length === 0) return null;
@@ -205,6 +199,11 @@ export function ModelAllowlistSettings(props: {
                     type="button"
                     class="hwc-setting-button hwc-allow-all"
                     disabled={busy}
+                    aria-label={
+                      chosen === keys.length
+                        ? `${group.provider} の選択をすべて解除`
+                        : `${group.provider} をすべて選ぶ`
+                    }
                     onClick={() => toggleGroup(group.models)}
                   >
                     {chosen === keys.length ? "解除" : "すべて"}
@@ -272,46 +271,55 @@ export function ModelAllowlistSettings(props: {
               {[...new Set(hidden.flatMap((entry) => entry.users))].join("、")}。
             </p>
           )}
-
-          <div class="hwc-setting-actions hwc-allow-actions">
-            <button
-              type="button"
-              class="hwc-setting-button hwc-setting-primary"
-              disabled={!canSave}
-              onClick={() => void save()}
-            >
-              保存
-            </button>
-            <button
-              type="button"
-              class="hwc-setting-button"
-              disabled={busy || !dirty}
-              onClick={() => {
-                const draft = allowlistDraft(view.allowed);
-                setRestricted(draft.restricted);
-                setPicked(draft.picked);
-                setMessage(null);
-              }}
-            >
-              元に戻す
-            </button>
-          </div>
-          {restricted && picked.size === 0 ? (
-            <p class="hwc-section-note" role="alert">
-              1 つ以上選んでください。すべて外すと、このエージェントを起動できなくなります。
-            </p>
-          ) : null}
-          {message === null ? null : (
-            <p class="hwc-setting-result" data-ok={false} role="alert">
-              {message}
-            </p>
-          )}
         </div>
-      ) : (
+      ) : view.models === null ? null : (
         <p class="hwc-section-note">
           {total === 0
             ? "すべてのモデルを一覧に出しています。"
             : `すべてのモデルを一覧に出しています（${total} 件）。`}
+        </p>
+      )}
+
+      {view.models === null ? (
+        <p class="hwc-section-note" role="alert">
+          モデルの候補を読み込めませんでした。保存済みの設定は変更できます。
+        </p>
+      ) : null}
+
+      {restricted && picked.size === 0 ? (
+        <p class="hwc-section-note" role="alert">
+          1 つ以上選んでください。すべて外すと、このエージェントを起動できなくなります。
+        </p>
+      ) : null}
+
+      {/* 制限の有無にかかわらず、下書きは保存できる。オフへ戻す保存（allowed: null）を
+          ここに置かないと、解除できなくなる。 */}
+      <div class="hwc-setting-actions hwc-allow-actions">
+        <button
+          type="button"
+          class="hwc-setting-button hwc-setting-primary"
+          disabled={!canSave}
+          onClick={() => void save()}
+        >
+          保存
+        </button>
+        <button
+          type="button"
+          class="hwc-setting-button"
+          disabled={busy || !dirty}
+          onClick={() => {
+            const draft = allowlistDraft(view.allowed);
+            setRestricted(draft.restricted);
+            setPicked(draft.picked);
+            setMessage(null);
+          }}
+        >
+          元に戻す
+        </button>
+      </div>
+      {message === null ? null : (
+        <p class="hwc-setting-result" data-ok={false} role="alert">
+          {message}
         </p>
       )}
 

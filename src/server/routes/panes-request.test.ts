@@ -168,6 +168,39 @@ test("parseCreateTabBody trims the name and keeps a known agent", () => {
   });
 });
 
+test("parseCreateTabBody accepts a deferred start only with an agent", () => {
+  expect(
+    parseCreateTabBody({
+      agent: "pi",
+      model: { provider: "example", id: "beam" },
+      deferStart: true,
+    }),
+  ).toEqual({
+    ok: true,
+    value: {
+      name: null,
+      agent: "pi",
+      model: { provider: "example", id: "beam" },
+      effort: null,
+      deferStart: true,
+    },
+  });
+  expect(parseCreateTabBody({ agent: "pi", deferStart: false })).toEqual({
+    ok: true,
+    value: { name: null, agent: "pi", model: null, effort: null },
+  });
+  expect(parseCreateTabBody({ agent: null, deferStart: true })).toEqual({
+    ok: false,
+    status: 400,
+    error: "deferStart requires an agent",
+  });
+  expect(parseCreateTabBody({ agent: "pi", deferStart: "yes" })).toEqual({
+    ok: false,
+    status: 400,
+    error: "deferStart must be a boolean",
+  });
+});
+
 test("parseRenameBody trims the name and treats a blank one as clearing it", () => {
   expect(parseRenameBody({ name: "  実装  " })).toEqual({ ok: true, value: { name: "実装" } });
   expect(parseRenameBody({ name: "   " })).toEqual({ ok: true, value: { name: null } });

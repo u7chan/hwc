@@ -59,10 +59,13 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
         return c.json({ error: "model_not_allowed" }, 400);
 
       try {
+        const { deferStart, ...launch } = request.value;
         const result = await createPane(
           panes,
           workspaceId,
-          request.value,
+          // 画面はタブを先に作り、起動は /agent に任せる。ここでは選んだモデルの検査だけを
+          // 済ませ、起動はしない（docs/adr/agent-launch.md）。
+          deferStart === true ? { ...launch, agent: null, model: null, effort: null } : launch,
           models,
           piDefaults,
           claudeSettings,
@@ -73,13 +76,13 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
         );
         // 名前の付け直しに失敗してもエージェントは起動している。起動できた場合だけ、
         // 選んだモデルを会話に載るまでの表示に使う。
-        if (result.ok || result.error === "pane_rename_failed") {
+        if (deferStart !== true && (result.ok || result.error === "pane_rename_failed")) {
           launchModels.select(
             result.paneId,
-            request.value.agent,
-            request.value.model,
-            request.value.effort ?? null,
-            request.value.autoReview === true,
+            launch.agent,
+            launch.model,
+            launch.effort ?? null,
+            launch.autoReview === true,
           );
         }
         if (!result.ok) {
