@@ -897,7 +897,7 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 9. モデルと effort は引数に無く、ロールか起動既定を使う。Herdr に断られたときや起動に失敗したときの返し方は、ユニットテストで確かめている。
 10. ノートの出し分けは、PIN で入った状態で `POST /api/panes/w1:p1/create-tab` に `{"agent":"claude"}` を送り、返った `paneId` の `GET /api/panes/<paneId>/output` の起動引数を見る。MCP を ON にしていると `--mcp-config` と `--append-system-prompt-file` が出て、そのパスの `<root>/state/system-prompts/` のファイルに `list_roles` と `--wait` の行が入る。OFF にして同じ操作をすると `--mcp-config` が消え、ファイルから `list_roles` の行だけが消える（ハッシュが変わるのでパスも別になる）。
 11. Codex と OpenCode のノートは、手順 10 と同じく PIN で入った状態で `POST /api/panes/w1:p1/create-tab` に `{"agent":"codex"}` を送り、返った `paneId` の `GET /api/panes/<paneId>/output` の起動引数を見る。`--config developer_instructions="You are running inside a Herdr pane. …"` が 1 行で出て、改行は `\n` のエスケープになっている。MCP の ON / OFF で変わらず、`list_roles` は含まない。
-12. `{"agent":"opencode"}`（モデルなし）でも同じ GET で、起動引数が `--session ses_e2e_<n>` になる。架空サービス（接続情報は、起動ログの `<root>` 配下の `<root>/opencode/service.json`、`opencode:e2e-only` の Basic 認証）の `GET /api/experimental/session/ses_e2e_<n>/instructions/entries` が、キー `hwc-herdr` で同じノート（`list_roles` なし）を返す。モデルを指定した起動でも同じになる。
+12. `{"agent":"opencode"}`（モデルなし）でも同じ GET で、起動引数が `--session ses_e2e_<n>` になる。架空サービス（接続情報は、起動ログに出る `<root>` の下の `opencode/service.json`、`opencode:e2e-only` の Basic 認証）の `GET /api/experimental/session/ses_e2e_<n>/instructions/entries` が、キー `hwc-herdr` で同じノート（`list_roles` なし）を返す。モデルを指定した起動でも同じになる。
 
 ## agy からの MCP
 
