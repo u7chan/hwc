@@ -267,9 +267,32 @@ test.each([
 test("parseStartBody keeps the pane to hand over from", () => {
   expect(parseStartBody({ agent: "codex", waitForShell: true, handoffFrom: "w1:p1" })).toEqual({
     ok: true,
-    value: { agent: "codex", model: null, effort: null, waitForShell: true, handoffFrom: "w1:p1" },
+    value: {
+      agent: "codex",
+      model: null,
+      effort: null,
+      waitForShell: true,
+      handoffFrom: "w1:p1",
+      promptId: null,
+    },
   });
 });
+
+test("parseStartBody keeps the system prompt chosen for the launch", () => {
+  const parsed = parseStartBody({ agent: "claude", promptId: "builtin-direct" });
+  expect(parsed.ok && parsed.value.promptId).toBe("builtin-direct");
+});
+
+test.each([1, "", "has space", "x".repeat(65)])(
+  "parseStartBody rejects a system prompt id of %j",
+  (value) => {
+    expect(parseStartBody({ agent: "claude", promptId: value })).toEqual({
+      ok: false,
+      status: 400,
+      error: "promptId must be a system prompt id",
+    });
+  },
+);
 
 test.each([1, "", "x".repeat(129)])("parseStartBody rejects a handoff source of %j", (value) => {
   expect(parseStartBody({ agent: "codex", handoffFrom: value })).toEqual({
@@ -282,12 +305,26 @@ test.each([1, "", "x".repeat(129)])("parseStartBody rejects a handoff source of 
 test("parseStartBody keeps the agent and its model selection without a name", () => {
   expect(parseStartBody({ agent: "pi" })).toEqual({
     ok: true,
-    value: { agent: "pi", model: null, effort: null, waitForShell: false, handoffFrom: null },
+    value: {
+      agent: "pi",
+      model: null,
+      effort: null,
+      waitForShell: false,
+      handoffFrom: null,
+      promptId: null,
+    },
   });
   const model = { provider: "example", id: "beam" };
   expect(parseStartBody({ agent: "codex", model, effort: "low" })).toEqual({
     ok: true,
-    value: { agent: "codex", model, effort: "low", waitForShell: false, handoffFrom: null },
+    value: {
+      agent: "codex",
+      model,
+      effort: "low",
+      waitForShell: false,
+      handoffFrom: null,
+      promptId: null,
+    },
   });
   const alias = { provider: "claude", id: "opus" };
   expect(parseStartBody({ agent: "claude", model: alias, effort: "high" })).toEqual({
@@ -298,12 +335,20 @@ test("parseStartBody keeps the agent and its model selection without a name", ()
       effort: "high",
       waitForShell: false,
       handoffFrom: null,
+      promptId: null,
     },
   });
   // 分割直後のペインだけ、シェルの準備待ちを含める。
   expect(parseStartBody({ agent: "pi", waitForShell: true })).toEqual({
     ok: true,
-    value: { agent: "pi", model: null, effort: null, waitForShell: true, handoffFrom: null },
+    value: {
+      agent: "pi",
+      model: null,
+      effort: null,
+      waitForShell: true,
+      handoffFrom: null,
+      promptId: null,
+    },
   });
 });
 
@@ -336,6 +381,7 @@ test("autoReview is only accepted for codex", () => {
       effort: null,
       waitForShell: false,
       handoffFrom: null,
+      promptId: null,
       autoReview: true,
     },
   });

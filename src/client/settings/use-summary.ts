@@ -4,6 +4,7 @@ import {
   fetchDelegateRoles,
   fetchNotifications,
   fetchRestartSettings,
+  fetchSystemPrompts,
   fetchTemplates,
   readLaunchDefaults,
 } from "../requests/settings";
@@ -13,6 +14,7 @@ export type SettingsSummary = {
   notifications: boolean | null;
   restart: boolean | null;
   delegateRoles: number | null;
+  systemPrompts: { enabled: number; total: number } | null;
   launchDefaults: LaunchDefaults | null;
 };
 
@@ -21,6 +23,7 @@ const LOADING: SettingsSummary = {
   notifications: null,
   restart: null,
   delegateRoles: null,
+  systemPrompts: null,
   launchDefaults: null,
 };
 
@@ -52,6 +55,18 @@ export function useSettingsSummary(refreshKey: number): SettingsSummary {
     void readLaunchDefaults(signal).then((launchDefaults) => apply({ launchDefaults }));
     void fetchDelegateRoles(signal).then((roles) =>
       apply({ delegateRoles: roles === null ? null : roles.length }),
+    );
+
+    void fetchSystemPrompts(signal).then((list) =>
+      apply({
+        systemPrompts:
+          list === null
+            ? null
+            : {
+                enabled: list.prompts.filter((prompt) => prompt.enabled).length,
+                total: list.prompts.length,
+              },
+      }),
     );
 
     return () => controller.abort();

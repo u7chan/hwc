@@ -33,6 +33,9 @@ export type StartRequest = {
   model: AgentModel | null;
   effort: string | null;
   autoReview?: boolean;
+  // 利用者が選んだシステムプロンプトの渡し方。CreateTabRequest の同名の項目と同じ。
+  systemPromptFile?: string | null;
+  rolePrompt?: string | null;
   // 作成直後の起動だけ true。シェルが agent.start を受け付けるまで待つ。
   waitForShell: boolean;
 };
@@ -133,6 +136,8 @@ export async function startAgentInPane(
       model: request.model,
       effort: request.effort,
       autoReview: request.autoReview,
+      systemPromptFile: request.systemPromptFile,
+      rolePrompt: request.rolePrompt,
     },
     models,
     piDefaults,

@@ -7,6 +7,7 @@ import {
   supportsMcpCaller,
 } from "../shared/agents";
 import type { LaunchDefault } from "../shared/launch-defaults";
+import { enabledPrompts, initialPromptId, type SystemPromptList } from "../shared/system-prompts";
 import type { AgentModelsRead } from "./requests/settings";
 
 // 候補の読み取り。undefined は取得中、null は取得失敗。
@@ -107,4 +108,15 @@ export function canLaunch(
 ): boolean {
   if (model === null || !Array.isArray(efforts)) return false;
   return efforts.length === 0 || effort !== null;
+}
+
+// 利用者が選んだ値（未操作は undefined、「なし」は null）と BFF の一覧から、起動に使う id を導く。
+// 未操作の間は既定に従う。選んだあとに切られた・消された文面は使わない。
+export function choosePrompt(
+  list: SystemPromptList | null | undefined,
+  chosen: string | null | undefined,
+): string | null {
+  if (list === null || list === undefined) return null;
+  if (chosen === undefined) return initialPromptId(list);
+  return enabledPrompts(list).some((prompt) => prompt.id === chosen) ? chosen : null;
 }

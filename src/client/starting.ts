@@ -15,6 +15,8 @@ export type PaneLaunch = {
   effort: string | null;
   // Codex の承認を自動レビューに任せたか。起動の指定としてのみ持ち、正は CLI の設定。
   autoReview: boolean;
+  // 起動に使うシステムプロンプトの指定。起動の指定としてのみ持ち、正は BFF の一覧。
+  promptId: string | null;
   // waiting: 新しいペインがスナップショットに現れるのを待っている。started / failed: 応答済み。
   request: "waiting" | "started" | "failed";
   waitForShell: boolean;
@@ -31,6 +33,7 @@ export type LaunchIntent = {
   model: AgentModel | null;
   effort: string | null;
   autoReview: boolean;
+  promptId: string | null;
   waitForShell: boolean;
   // 起動の後に引継ぎ文を送る元のペイン。送るのは BFF で、再試行しても同じ元から送る。
   handoffFrom: string | null;
@@ -100,6 +103,10 @@ export function launchFailureMessage(error: StartAgentFailure | null): string {
       return "起動できたか確認できませんでした。ペインの状態を見てから、必要ならもう一度お試しください。";
     case "agent_start_failed":
       return "エージェントを起動できませんでした。ペインはシェルのまま残っています。";
+    case "prompt_unavailable":
+      return "選んだシステムプロンプトを使えませんでした。設定を確認して、選び直してください。";
+    case "prompt_too_long":
+      return "選んだシステムプロンプトが長く、Codex の起動引数に収まりませんでした。短くするか、別のものを選んでください。";
     default:
       return "エージェントを起動できませんでした。もう一度お試しください。";
   }

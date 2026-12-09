@@ -84,6 +84,16 @@ journalctl --user -u hwc | grep 'hwc auth'
 
 登録と入力の成否は、起動ログの `auth: pin registered at ...` / `auth: login ok at ...` / `auth: login failed at ...` に残る。PIN は書かない。登録した覚えがないときや、失敗が見慣れない時刻に続いているときは、LAN の誰かが触っている。方式の判断は [ADR](adr/authentication.md) を参照する。
 
+## 起動のログ
+
+エージェントを画面から起動するたびに、BFF が 1 行を起動ログへ出す。障害のとき、どのペインをどの文面で起動したかを追うために使う。本文は書かない（[ADR](adr/system-prompts.md)）。
+
+```bash
+journalctl --user -u hwc | grep 'launch:'
+```
+
+`launch: pane=<id> agent=<kind> prompt=<id|none> sha=<本文の SHA-256 の先頭 12 桁>` の形で、選ばなかった起動は `prompt=none`。
+
 ## マシンを作り直すとき
 
 次はリポジトリに無いので、新しい作業機では作り直す。

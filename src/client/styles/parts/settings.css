@@ -946,3 +946,36 @@ button.hwc-mcp-head {
 .hwc-mcp-call-empty {
   padding: var(--space-4);
 }
+
+/* システムプロンプトの設定。行は定型文の行を流用し、右端に起動ダイアログへ出すスイッチを置く。 */
+
+.hwc-prompt-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-right: var(--space-4);
+}
+
+.hwc-prompt-row + .hwc-prompt-row {
+  border-top: 1px solid var(--color-line);
+}
+
+.hwc-prompt-row > .hwc-template-row {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.hwc-prompt-row > .hwc-switch {
+  flex: none;
+}
+
+/* オフの文面は、一覧に残っていても起動ダイアログには出ない。 */
+.hwc-prompt-row[data-off="true"] .hwc-template-row-text {
+  opacity: 0.55;
+}
+
+.hwc-prompt-default {
+  width: auto;
+  max-width: 62%;
+}

@@ -36,6 +36,7 @@ import { createRestartSettingsFile, createRestartSettingsStore } from "./server/
 import { createTemplatesFile, createTemplatesStore } from "./server/templates";
 import { createLaunchDefaultsFile, createLaunchDefaultsStore } from "./server/launch-defaults";
 import { createDelegateRolesFile, createDelegateRolesStore } from "./server/delegate-roles";
+import { createSystemPromptsFile, createSystemPromptsStore } from "./server/system-prompts";
 import { ensureRolePromptFile } from "./server/role-prompt-file";
 import { ensureSystemPromptFile, herdrNoteText } from "./server/herdr-note";
 import { createUsageProvidersFile, createUsageProvidersStore } from "./server/usage-providers";
@@ -102,6 +103,7 @@ const restartSettings = createRestartSettingsStore(createRestartSettingsFile(sta
 const templates = createTemplatesStore(createTemplatesFile(stateRoot));
 const launchDefaults = createLaunchDefaultsStore(createLaunchDefaultsFile(stateRoot));
 const delegateRoles = createDelegateRolesStore(createDelegateRolesFile(stateRoot));
+const systemPrompts = createSystemPromptsStore(createSystemPromptsFile(stateRoot));
 
 // 通知は状態の publish を購読する。startStateSync より先に張り、購読後の最初の publish を
 // 「送らない基準」として受け取る。
@@ -164,6 +166,8 @@ const app = createApp({
   templates,
   launchDefaults,
   delegateRoles,
+  systemPrompts,
+  launchLog: console.log,
   rolePromptFile: (prompt) => ensureRolePromptFile(stateRoot, prompt),
   systemPrompt: (rolePromptFile, mcpInjected) =>
     ensureSystemPromptFile(stateRoot, rolePromptFile, mcpInjected),

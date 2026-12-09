@@ -29,6 +29,7 @@ const launch = (overrides: Partial<PaneLaunch> = {}): PaneLaunch => ({
   model: null,
   effort: null,
   autoReview: false,
+  promptId: null,
   request: "started",
   waitForShell: true,
   handoffFrom: null,
@@ -130,4 +131,11 @@ test("the failure message names the reason", () => {
   expect(launchFailureMessage("pane_busy")).toContain("コマンドが動いています");
   expect(launchFailureMessage("agent_start_failed")).toContain("シェルのまま残っています");
   expect(launchFailureMessage(null)).toContain("もう一度お試しください");
+});
+
+// 文面を使えない失敗は、黙って文面なしで起動しないことの裏返し。何を直すかを分けて伝える。
+test("a prompt that cannot be used says what to do, apart from a plain failure", () => {
+  expect(launchFailureMessage("prompt_unavailable")).toContain("選び直して");
+  expect(launchFailureMessage("prompt_too_long")).toContain("短く");
+  expect(launchFailureMessage("failed")).not.toContain("システムプロンプト");
 });

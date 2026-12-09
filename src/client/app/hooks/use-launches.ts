@@ -66,6 +66,7 @@ export function useLaunches(source: LaunchSource): LaunchHandle {
         model: launch.model,
         effort: launch.effort,
         autoReview: launch.autoReview,
+        promptId: launch.promptId,
         waitForShell: launch.waitForShell,
         handoffFrom: launch.handoffFrom,
       });

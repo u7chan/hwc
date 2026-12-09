@@ -9,7 +9,8 @@ import {
   type CreatePaneOutcome,
 } from "./requests/create";
 import { createWorktree } from "./requests/workspaces";
-import { readLaunchDefaults } from "./requests/settings";
+import { fetchSystemPrompts, readLaunchDefaults } from "./requests/settings";
+import { enabledPrompts, type SystemPromptList } from "../shared/system-prompts";
 import { INVALID_REQUEST_NOTICE, PANE_NOT_FOUND_NOTICE } from "./failure-text";
 import {
   useAgentInstalls,
@@ -22,6 +23,7 @@ import {
   chooseAgent,
   chooseEffort,
   chooseModel,
+  choosePrompt,
   groupAgents,
   isAgentInstalled,
   NOT_INSTALLED_LABEL,
@@ -36,6 +38,7 @@ import { DialogShell } from "./Dialog";
 import { AgentGlyphIcon, AgentIcon, DelegateIcon, TerminalIcon } from "./icons";
 import { CreatePaneModel } from "./CreatePaneModel";
 import { CreatePaneEffort } from "./CreatePaneEffort";
+import { CreatePaneSelect } from "./CreatePaneSelect";
 import { Segmented } from "./Segmented";
 import type { LaunchIntent } from "./starting";
 
@@ -124,6 +127,11 @@ export function CreatePane(props: CreatePaneProps) {
   const [autoReview, setAutoReview] = useState(false);
   // 開いたときの既定のスナップショット。読めなかったときは既定なしとして開く。
   const [defaults, setDefaults] = useState<LaunchDefaults>({});
+  // 一覧は開くたびに BFF から読む。undefined は取得中、null は取得失敗。
+  const [prompts, setPrompts] = useState<SystemPromptList | null | undefined>(undefined);
+  const [promptsAttempt, setPromptsAttempt] = useState(0);
+  // 利用者が選んだ値だけを持つ。undefined は未操作で既定に従い、null は「なし」を選んだ。
+  const [chosenPrompt, setChosenPrompt] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(true);
   // 作成済みか結果不明で、再送できない状態。フィールドを閉じ、「閉じる」だけを出す。
@@ -138,6 +146,15 @@ export function CreatePane(props: CreatePaneProps) {
     return () => controller.abort();
   }, []);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    setPrompts(undefined);
+    void fetchSystemPrompts(controller.signal).then((read) => {
+      if (!controller.signal.aborted) setPrompts(read);
+    });
+    return () => controller.abort();
+  }, [promptsAttempt]);
+
   const installs = useAgentInstalls();
   const agentGroups = groupAgents();
   const agent = chooseAgent(installs, chosenAgent);
@@ -150,6 +167,10 @@ export function CreatePane(props: CreatePaneProps) {
   const efforts = useEffortCandidates(props.paneId, agent, model);
   const effort = chooseEffort(efforts.read, model, saved, chosenEffort);
   const launchable = mode === "shell" || (agentInstalled && canLaunch(model, efforts.read, effort));
+  const promptId = choosePrompt(prompts, chosenPrompt);
+  // 1 つも ON でなければ、選ぶものが無いので欄ごと出さない。
+  const promptChoices = prompts === undefined || prompts === null ? [] : enabledPrompts(prompts);
+  const nothingToChoose = prompts !== undefined && prompts !== null && promptChoices.length === 0;
 
   // 結果を受け取るまで閉じない。閉じると、作成済みのペインとエラーを見失う。
   const close = () => {
@@ -165,6 +186,7 @@ export function CreatePane(props: CreatePaneProps) {
           effort,
           // Codex 以外へは送らない。BFF も受け取らない。
           autoReview: agent === "codex" && autoReview,
+          promptId,
           waitForShell,
           handoffFrom: target.kind === "handoff" ? props.paneId : null,
         }
@@ -359,6 +381,29 @@ export function CreatePane(props: CreatePaneProps) {
                 onChange={(next) => setPicked({ agent, model: chosenModel, effort: next })}
                 onRetry={efforts.reload}
               />
+              {nothingToChoose ? null : (
+                <CreatePaneSelect
+                  label="システムプロンプト（任意）"
+                  noteId="hwc-create-prompt-note"
+                  note={prompts === null ? "システムプロンプトを取得できませんでした。" : null}
+                  loading={prompts === undefined}
+                  value={promptId ?? ""}
+                  disabled={busy || settled || prompts === null}
+                  onRetry={
+                    prompts === null && !busy && !settled
+                      ? () => setPromptsAttempt((attempt) => attempt + 1)
+                      : undefined
+                  }
+                  onChange={(value) => setChosenPrompt(value === "" ? null : value)}
+                >
+                  <option value="">なし</option>
+                  {promptChoices.map((prompt) => (
+                    <option key={prompt.id} value={prompt.id}>
+                      {prompt.name}
+                    </option>
+                  ))}
+                </CreatePaneSelect>
+              )}
               {agent === "codex" ? (
                 <div class="hwc-create-field hwc-create-toggle">
                   {/* 注記を label の外に置く。読み上げの名前を、選択肢の文言だけにする。 */}
