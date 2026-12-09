@@ -3,7 +3,9 @@ import type { AgentModel } from "../shared/agents";
 import { type DelegateRole, presetRole, presetRoles } from "../shared/delegate-roles";
 import type { LaunchDefaults } from "../shared/launch-defaults";
 import { state as baseState } from "./app.test-helpers";
-import type { AgyMcpProvider, SystemPromptProvider } from "./create-pane";
+import type { AgyMcpProvider, CodexReplyLaunch, SystemPromptProvider } from "./create-pane";
+import { herdrNoteText } from "./herdr-note";
+import { tomlBasicString } from "./toml-string";
 import type { AgentStartOptions, CreateTabOptions, RenameOptions } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
 import type { AppState, PaneState, WorkspaceState } from "./herdr/state";
@@ -54,6 +56,8 @@ function setup(
     piMcp?: () => Promise<string | null>;
     agyMcp?: AgyMcpProvider;
     systemPrompt?: SystemPromptProvider;
+    codexReply?: CodexReplyLaunch;
+    openCodeSession?: (directory: string, instructions?: string) => Promise<string[]>;
   } = {},
 ) {
   const calls: string[] = [];
@@ -84,17 +88,26 @@ function setup(
     list: mock(async () => []),
     efforts: mock(async () => []),
     startArgs: mock(
-      async (agent: string, model: AgentModel, _dir: string, effort?: string | null) =>
-        agent === "pi"
-          ? [
-              "--model",
-              `${model.provider}/${model.id}`,
-              ...(effort == null ? [] : ["--thinking", effort]),
-            ]
-          : agent === "agy"
-            ? ["--model", effort == null ? model.id : `${model.id}-${effort}`]
-            : ["--model", model.id, ...(effort == null ? [] : ["--effort", effort])],
+      async (
+        agent: string,
+        model: AgentModel,
+        _dir: string,
+        effort?: string | null,
+        _instructions?: string,
+      ) =>
+        agent === "opencode"
+          ? ["--session", "ses_role"]
+          : agent === "pi"
+            ? [
+                "--model",
+                `${model.provider}/${model.id}`,
+                ...(effort == null ? [] : ["--thinking", effort]),
+              ]
+            : agent === "agy"
+              ? ["--model", effort == null ? model.id : `${model.id}-${effort}`]
+              : ["--model", model.id, ...(effort == null ? [] : ["--effort", effort])],
     ),
+    openCodeSession: options.openCodeSession,
   };
   const launchModels = createLaunchModels();
   const piDefaults = {
@@ -120,6 +133,7 @@ function setup(
     piMcp: options.piMcp,
     agyMcp: options.agyMcp,
     systemPrompt: options.systemPrompt,
+    codexReply: options.codexReply,
   });
   return { launchAgent, panes, models, launchModels, calls, remembered };
 }
@@ -614,6 +628,189 @@ test("hands Pi the prompt file through its text flag, since Pi reads a path that
     name: "hwc-w1-p3",
     args: ["--append-system-prompt", "/state/role-prompts/research.md"],
   });
+});
+
+// Codex・OpenCode のロール。指示は、ファイルでなく本文のまま起動に渡る（docs/adr/mcp-server.md）。
+const CODEX_MODEL: AgentModel = { provider: "openai", id: "gpt-6-luna" };
+const OPENCODE_MODEL: AgentModel = { provider: "opencode", id: "deepseek-v4.1-flash" };
+
+const RESEARCH_ON_CODEX: DelegateRole = {
+  name: "Codex調査",
+  hint: "Codex に調べものを任せるとき。",
+  provider: "codex",
+  model: CODEX_MODEL,
+  effort: "high",
+  prompt: "根拠を 3 行で返す。引用符 \" と 'a' と \\ を含む。",
+};
+
+const RESEARCH_ON_OPENCODE: DelegateRole = {
+  name: "OpenCode調査",
+  hint: "OpenCode に調べものを任せるとき。",
+  provider: "opencode",
+  model: OPENCODE_MODEL,
+  effort: null,
+  prompt: "根拠を 3 行で返す。",
+};
+
+function fakeReplyLaunch(args: string[]) {
+  const deposits = new Map<string, string>();
+  const launch: CodexReplyLaunch = {
+    args: () => args,
+    routes: {
+      remember: (paneId, agent) => void deposits.set(paneId, agent),
+      forget: (paneId) => void deposits.delete(paneId),
+    },
+  };
+  return { launch, deposits };
+}
+
+const RETURN_MCP = ["--config", 'mcp_servers.hwc.url="http://127.0.0.1:3000/mcp"'];
+
+test.each(["claude", "pi", "agy"] as const)(
+  "from %s starts a Codex role with its model, effort and the role before the note in developer_instructions",
+  async (caller) => {
+    const rolePromptFile = mock((_prompt: string) => "/state/role-prompts/unused.md");
+    const { launch, deposits } = fakeReplyLaunch(RETURN_MCP);
+    const state: AppState = {
+      ...baseState,
+      workspaces: [workspace("w1", [pane("w1:p1", { agent: caller })])],
+    };
+    const { launchAgent, panes } = setup({
+      state,
+      roles: [presetRole("実装"), RESEARCH_ON_CODEX],
+      rolePromptFile,
+      codexReply: launch,
+    });
+
+    const { outcome } = await launchAgent("w1:p1", { role: "Codex調査" });
+
+    expect(outcome).toEqual({
+      launched: true,
+      target: "w1:p3",
+      agent: "codex",
+      role: "Codex調査",
+      model: CODEX_MODEL,
+      effort: "high",
+    });
+    const started = panes.startAgent.mock.calls[0]?.[0];
+    expect(started).toMatchObject({ kind: "codex", name: "hwc-w1-p3" });
+    expect(started?.args).toEqual(expect.arrayContaining(["--model", "gpt-6-luna", ...RETURN_MCP]));
+    // 指示はロールのあとにノートが続く 1 つの TOML の文字列で、Codex が読めば元の文字列に戻る。
+    const entry = started?.args?.find((arg) => arg.startsWith("developer_instructions=")) ?? "";
+    expect(Bun.TOML.parse(entry)).toEqual({
+      developer_instructions: herdrNoteText(RESEARCH_ON_CODEX.prompt, false),
+    });
+    expect(entry).toBe(
+      `developer_instructions=${tomlBasicString(herdrNoteText(RESEARCH_ON_CODEX.prompt, false))}`,
+    );
+    expect(rolePromptFile).not.toHaveBeenCalled();
+    expect(panes.rename).toHaveBeenCalledWith({ paneId: "w1:p3", label: "Codex調査" });
+    // 返却を頼める Codex として預かる。委譲の案内は、この預かりで決まる。
+    expect(deposits).toEqual(new Map([["w1:p3", "codex"]]));
+  },
+);
+
+test("a Codex role whose instructions do not fit the argument line creates no tab", async () => {
+  const long = { ...RESEARCH_ON_CODEX, prompt: "あ".repeat(4_000) };
+  const rolePromptFile = mock((_prompt: string) => "/state/role-prompts/unused.md");
+  const { launchAgent, panes } = setup({ roles: [presetRole("実装"), long], rolePromptFile });
+
+  const { outcome } = await launchAgent("w1:p1", { role: "Codex調査" });
+
+  expect(outcome).toMatchObject({ launched: false, code: "prompt_too_long" });
+  expect(panes.createTab).not.toHaveBeenCalled();
+  expect(rolePromptFile).not.toHaveBeenCalled();
+});
+
+test("a Codex role that stops at the folder trust screen still counts as launched, and keeps its deposit", async () => {
+  const { launch, deposits } = fakeReplyLaunch(RETURN_MCP);
+  const { launchAgent } = setup({
+    roles: [presetRole("実装"), RESEARCH_ON_CODEX],
+    codexReply: launch,
+    startAgent: async () => {
+      throw new HerdrError("agent_not_ready", "folder trust");
+    },
+  });
+
+  const { outcome } = await launchAgent("w1:p1", { role: "Codex調査" });
+
+  expect(outcome).toMatchObject({ launched: true, target: "w1:p3", agent: "codex" });
+  expect(deposits.get("w1:p3")).toBe("codex");
+});
+
+test("starts an OpenCode role with the role and the note in the session's instruction entry", async () => {
+  const rolePromptFile = mock((_prompt: string) => "/state/role-prompts/unused.md");
+  const { launchAgent, panes, models } = setup({
+    roles: [presetRole("実装"), RESEARCH_ON_OPENCODE],
+    rolePromptFile,
+  });
+
+  const { outcome } = await launchAgent("w1:p1", { role: "OpenCode調査" });
+
+  expect(outcome).toMatchObject({ launched: true, agent: "opencode", role: "OpenCode調査" });
+  expect(models.startArgs).toHaveBeenCalledWith(
+    "opencode",
+    OPENCODE_MODEL,
+    "/project",
+    null,
+    herdrNoteText(RESEARCH_ON_OPENCODE.prompt, false),
+  );
+  expect(panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p3",
+    kind: "opencode",
+    name: "hwc-w1-p3",
+    args: ["--session", "ses_role"],
+  });
+  expect(rolePromptFile).not.toHaveBeenCalled();
+});
+
+test("an OpenCode role with the CLI's default model opens a session that carries the instructions", async () => {
+  const openCodeSession = mock(async (_directory: string, _instructions?: string) => [
+    "--session",
+    "ses_default",
+  ]);
+  const role = { ...RESEARCH_ON_OPENCODE, model: null };
+  const { launchAgent, panes } = setup({
+    roles: [presetRole("実装"), role],
+    openCodeSession,
+  });
+
+  const { outcome } = await launchAgent("w1:p1", { role: "OpenCode調査" });
+
+  expect(outcome).toMatchObject({ launched: true, agent: "opencode", model: null });
+  expect(openCodeSession).toHaveBeenCalledWith("/project", herdrNoteText(role.prompt, false));
+  expect(panes.startAgent.mock.calls[0]?.[0].args).toEqual(["--session", "ses_default"]);
+});
+
+test("an OpenCode role whose instructions cannot be set does not start the agent, and leaves the shell tab", async () => {
+  const role = { ...RESEARCH_ON_OPENCODE, model: null };
+  const { launchAgent, panes } = setup({
+    roles: [presetRole("実装"), role],
+    openCodeSession: async () => {
+      throw new Error("PUT failed");
+    },
+  });
+
+  const { outcome } = await launchAgent("w1:p1", { role: "OpenCode調査" });
+
+  expect(outcome).toMatchObject({ launched: false, code: "agent_start_failed", target: "w1:p3" });
+  expect(panes.startAgent).not.toHaveBeenCalled();
+});
+
+test("Codex and OpenCode stay out of the callers: a role on them does not make them one", async () => {
+  const state: AppState = {
+    ...baseState,
+    workspaces: [workspace("w1", [pane("w1:p1", { agent: "codex" })])],
+  };
+  const { launchAgent, panes } = setup({
+    state,
+    roles: [presetRole("実装"), RESEARCH_ON_CODEX],
+  });
+
+  const { outcome } = await launchAgent("w1:p1", { role: "Codex調査" });
+
+  expect(outcome).toMatchObject({ launched: false, code: "unsupported_agent" });
+  expect(panes.createTab).not.toHaveBeenCalled();
 });
 
 test("creates nothing when it cannot write the role's prompt", async () => {

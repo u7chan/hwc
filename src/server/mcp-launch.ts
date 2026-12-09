@@ -8,11 +8,13 @@ import type { AgentModelsClient } from "./agent-models";
 import {
   type AgyMcpProvider,
   type ClaudeSettingsProvider,
+  type CodexReplyLaunch,
   createPane,
   type DefaultLaunchTracker,
   type PiMcpProvider,
   type SystemPromptProvider,
 } from "./create-pane";
+import { agentLineBytes, codexArgs, MAX_AGENT_LINE_BYTES } from "./codex-launch";
 import type { PaneClient } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
 import type { StateStore } from "./herdr/state";
@@ -36,6 +38,7 @@ export type LaunchDeps = {
   claudeSettings?: ClaudeSettingsProvider;
   piMcp?: PiMcpProvider;
   agyMcp?: AgyMcpProvider;
+  codexReply?: CodexReplyLaunch;
   systemPrompt?: SystemPromptProvider;
 };
 
@@ -47,6 +50,7 @@ export type LaunchCode =
   | "unsupported_agent"
   | "state_unavailable"
   | "prompt_unavailable"
+  | "prompt_too_long"
   | "rejected"
   | "unknown_outcome"
   | "agent_start_failed"
@@ -158,9 +162,32 @@ export function createLaunchAgent(deps: LaunchDeps) {
     );
     // タブ名を省いたときは、ロール名を付ける。子のペインがどのロールかは、タブ名でだけ見せる。
     const name = input.name ?? role;
+    // Codex・OpenCode は、ファイルでなく本文のまま渡す（docs/adr/mcp-server.md）。
+    const inline = agent === "codex" || agent === "opencode";
+    const rolePrompt = inline ? systemPrompt : null;
+    // 起動引数に収まらないロールで、タブを作らない。毎回同じ結果になるので、シェルのタブを残さない。
+    // モデルなどの引数は、ここでは足さず、余裕で吸収する。
+    if (
+      agent === "codex" &&
+      rolePrompt !== null &&
+      agentLineBytes(
+        "codex",
+        codexArgs({
+          reply: deps.codexReply?.args() ?? [],
+          autoReview: false,
+          extra: [],
+          role: rolePrompt,
+        }),
+      ) > MAX_AGENT_LINE_BYTES
+    ) {
+      return stop(
+        "prompt_too_long",
+        "ロールの指示が長く、Codex の起動引数に収まらないので、起動していません。指示を短くするか、別のプロバイダーのロールにしてください。",
+      );
+    }
     // タブを作る前に書く。書けないまま起動すると、人が決めた指示の無いエージェントが動き出す。
     let systemPromptFile: string | null = null;
-    if (systemPrompt !== null) {
+    if (systemPrompt !== null && !inline) {
       try {
         systemPromptFile = deps.rolePromptFile(systemPrompt);
       } catch {
@@ -174,13 +201,14 @@ export function createLaunchAgent(deps: LaunchDeps) {
       const result = await createPane(
         deps.panes,
         from.workspace.id,
-        { name, agent, model, effort, systemPromptFile },
+        { name, agent, model, effort, systemPromptFile, rolePrompt },
         deps.models,
         deps.piDefaults,
         deps.claudeSettings,
         deps.piMcp,
         deps.systemPrompt,
         deps.agyMcp,
+        deps.codexReply,
       );
       // 名前の付け直しに失敗しても、エージェントは起動している。
       if (result.ok || result.error === "pane_rename_failed") {
@@ -205,7 +233,7 @@ export function createLaunchAgent(deps: LaunchDeps) {
       return result.error === "agent_start_failed"
         ? stop(
             "agent_start_failed",
-            `タブ ${result.paneId} は作りましたが、エージェントを起動できませんでした。シェルのまま残っています。ロールや起動既定のモデルが使えない場合もここで失敗します。`,
+            `タブ ${result.paneId} は作りましたが、エージェントを起動できませんでした。シェルのまま残っています。ロールや起動既定のモデルが使えない場合、ロールの指示を渡せない場合もここで失敗します。`,
             result.paneId,
           )
         : stop(

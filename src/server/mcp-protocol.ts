@@ -64,7 +64,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   {
     name: "launch_agent",
     description: [
-      "自分と同じワークスペースに新しいタブを作り、ロールの設定でエージェント（Claude・Antigravity・Pi）を起動する（launch a new agent in a new tab with a role）。",
+      "自分と同じワークスペースに新しいタブを作り、ロールの設定でエージェント（Claude・Antigravity・Pi・Codex・OpenCode）を起動する（launch a new agent in a new tab with a role）。",
       "role には、list_roles が返したロールの名前をそのまま指定する。note が返ったらユーザーに伝える。",
       ROLE_FALLBACK,
       "戻り値の target が、起動したエージェントのペイン ID。依頼は、その ID を target に指定して delegate で送る。",

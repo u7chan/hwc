@@ -26,6 +26,7 @@ export function createMcpEndpointHandlers(ctx: AppContext) {
     claudeSettings: ctx.claudeSettings,
     piMcp: ctx.piMcp,
     agyMcp: ctx.agyMcp,
+    codexReply: ctx.codexReply,
     systemPrompt: ctx.systemPrompt,
   });
   const listRoles = async () => roleCatalog(ctx.delegateRoles.get());

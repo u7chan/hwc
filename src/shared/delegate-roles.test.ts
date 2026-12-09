@@ -102,10 +102,28 @@ describe("画面からの保存", () => {
     expect(parseRoleExport(exportRoles(roles))).toEqual({ ok: true, roles });
   });
 
-  test("Claude・Antigravity・Pi 以外のプロバイダーは断る", () => {
-    expect(parseRoles([...presetRoles(), { ...RESEARCH, provider: "codex" }])).toBeNull();
-    expect(parseRoles([...presetRoles(), { ...RESEARCH, provider: "opencode" }])).toBeNull();
+  test("返却と知識が成立した 5 つ以外のプロバイダーは断る", () => {
+    expect(parseRoles([...presetRoles(), { ...RESEARCH, provider: "vim" }])).toBeNull();
+    expect(parseRoles([...presetRoles(), { ...RESEARCH, provider: "shell" }])).toBeNull();
   });
+
+  test.each(["codex", "opencode"] as const)(
+    "%s も、モデルと effort とプロンプトを持つロールにできる",
+    (provider) => {
+      const role = {
+        ...RESEARCH,
+        provider,
+        model: { provider: "openai", id: "gpt-6-luna" },
+        effort: "high",
+        prompt: "調べた根拠を 3 行で返す。",
+      };
+      const roles = [...presetRoles(), role];
+
+      expect(parseRoles(roles)).toEqual(roles);
+      expect(parseRoleExport(exportRoles(roles))).toEqual({ ok: true, roles });
+      expect(parseStoredRoles(JSON.parse(JSON.stringify(roles)))).toEqual(roles);
+    },
+  );
 
   test("名前の前後の空白を落とし、連続する空白を 1 つに畳む", () => {
     const parsed = parseRoles([...presetRoles(), { ...RESEARCH, name: "  E2E   テスト " }]);

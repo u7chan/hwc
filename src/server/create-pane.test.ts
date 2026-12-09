@@ -254,6 +254,125 @@ test.each(["claude", "pi", "opencode"] as const)(
   },
 );
 
+test("a Codex launch with a role puts the role before the note, as the one string Codex reads", async () => {
+  const { panes } = createFakePanes();
+  await createPane(panes, "w1", {
+    name: null,
+    agent: "codex",
+    model: null,
+    rolePrompt: 'コードは変えない。"quoted" と \\ と \u007f',
+  });
+  const args = panes.startAgent.mock.calls[0]?.[0].args ?? [];
+  const entry = args.find((arg) => arg.startsWith("developer_instructions=")) ?? "";
+
+  expect(Bun.TOML.parse(entry)).toEqual({
+    developer_instructions: herdrNoteText('コードは変えない。"quoted" と \\ と \u007f', false),
+  });
+  expect(args.join(" ")).not.toMatch(/\p{Cc}/u);
+});
+
+test("a Codex launch whose arguments do not fit one line fails instead of starting with a cut role", async () => {
+  const { panes } = createFakePanes();
+
+  const result = await createPane(panes, "w1", {
+    name: null,
+    agent: "codex",
+    model: null,
+    rolePrompt: "あ".repeat(4_000),
+  });
+
+  expect(result).toEqual({ ok: false, error: "agent_start_failed", paneId: "w1:p3" });
+  expect(panes.startAgent).not.toHaveBeenCalled();
+});
+
+const OPENCODE_MODEL = { provider: "opencode", id: "deepseek-v4.1-flash" };
+
+function openCodeModels(overrides: Record<string, unknown> = {}) {
+  return {
+    list: mock(async () => []),
+    efforts: mock(async () => []),
+    startArgs: mock(
+      async (_a: string, _m: unknown, _d: string, _e?: string | null, _i?: string) => [
+        "--session",
+        "ses_model",
+      ],
+    ),
+    openCodeSession: mock(async (_directory: string, _instructions?: string) => [
+      "--session",
+      "ses_role",
+    ]),
+    ...overrides,
+  };
+}
+
+test("an OpenCode launch with a role hands the role and the note to the session, with or without a model", async () => {
+  const instructions = herdrNoteText("根拠を返す。", false);
+  const withModel = createFakePanes();
+  const models = openCodeModels();
+  await createPane(
+    withModel.panes,
+    "w1",
+    { name: null, agent: "opencode", model: OPENCODE_MODEL, rolePrompt: "根拠を返す。" },
+    models,
+  );
+  const without = createFakePanes();
+  await createPane(
+    without.panes,
+    "w1",
+    { name: null, agent: "opencode", model: null, rolePrompt: "根拠を返す。" },
+    models,
+  );
+
+  expect(models.startArgs).toHaveBeenCalledWith(
+    "opencode",
+    OPENCODE_MODEL,
+    "/project",
+    null,
+    instructions,
+  );
+  expect(models.openCodeSession).toHaveBeenCalledWith("/project", instructions);
+  expect(withModel.panes.startAgent.mock.calls[0]?.[0].args).toEqual(["--session", "ses_model"]);
+  expect(without.panes.startAgent.mock.calls[0]?.[0].args).toEqual(["--session", "ses_role"]);
+});
+
+test.each([
+  [
+    "the session cannot be created",
+    openCodeModels({
+      openCodeSession: async () => {
+        throw new Error("down");
+      },
+    }),
+  ],
+  ["the client cannot open a session", openCodeModels({ openCodeSession: undefined })],
+])("an OpenCode launch with a role does not start the agent when %s", async (_why, models) => {
+  const { panes } = createFakePanes();
+
+  const result = await createPane(
+    panes,
+    "w1",
+    { name: null, agent: "opencode", model: null, rolePrompt: "根拠を返す。" },
+    models,
+  );
+
+  expect(result).toEqual({ ok: false, error: "agent_start_failed", paneId: "w1:p3" });
+  expect(panes.startAgent).not.toHaveBeenCalled();
+});
+
+test("an OpenCode launch with a role and no model client does not start the agent", async () => {
+  const { panes } = createFakePanes();
+
+  const result = await createPane(panes, "w1", {
+    name: null,
+    agent: "opencode",
+    model: null,
+    rolePrompt: "根拠を返す。",
+  });
+
+  expect(result).toMatchObject({ ok: false, error: "agent_start_failed" });
+  expect(panes.startAgent).not.toHaveBeenCalled();
+});
+
 test("an OpenCode launch without a model asks the model client to open a session", async () => {
   const { panes } = createFakePanes();
   const models = {
