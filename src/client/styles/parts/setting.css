@@ -18,6 +18,11 @@
   border-bottom-right-radius: var(--radius-panel);
 }
 
+/* 角丸の面どうしが続くと境目が潰れて 1 枚に見える。補足説明と同じ 12px だけ離す。 */
+.hwc-setting-group + .hwc-setting-group {
+  margin-top: var(--space-3);
+}
+
 .hwc-setting-row {
   display: flex;
   align-items: center;
