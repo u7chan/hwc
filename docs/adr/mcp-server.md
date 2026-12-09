@@ -48,6 +48,21 @@
   - 書けなくてもツールの結果は変えない。記録のために委譲や起動を落とさない
   - 読む口は `GET /api/mcp/calls`。PIN の内側で、新しい順。ツールの定義と同じく、画面を開いたときに読む
   - 記録しないのは、承認で止まって届かなかった試行、`tools/list` と `initialize`、スイッチが無効で断った要求、未知のツール名。各 CLI の履歴を会話へ射影する形は採らない（[Issue #599](https://github.com/u7chan/hwc/issues/599)）
+- 委譲まわりの能力は、エージェントの種類に一括で付けず、次の 4 つに分ける。呼び出し元・ロールの提供元・`launch_agent` の子を `DELEGATION_AGENTS` 1 つで兼ねない
+  - Herdr の知識: 起動のたびに渡す最小のノート。MCP 専用の委譲の案内は、MCP を実際に差し込んだ起動にだけ付ける
+  - MCP の呼び出し（`delegate`・`launch_agent`・`list_roles`）: Claude・Pi・agy に限る。Codex・OpenCode には渡さない。委譲を始められる側を増やさない
+  - 委譲の受信: `delegate` の本文を入力として受ける。hwc から起動できる 5 CLI すべて
+  - 結果の返却: 下の経路のどれかで、必ず `delegate_reply` を通す
+- 返却は `delegate_reply` だけを通す。Herdr CLI の `herdr agent prompt` で親へ直接返す方式は採らない。辺の検証、確認ダイアログの判定、結果不明の区別、前置き（会話の表示の目印）を迂回する。プロンプトで頼んでも強制にならない
+- Codex（0.174.0 の実機で確認）
+  - 知識は `--config developer_instructions=<TOML の文字列>` で渡す。Codex の既定の指示に足される。複数行は `\n` のエスケープにする（引数に制御文字を入れられない。[エージェントの起動](agent-launch.md)）。`model_instructions_file` は既定の指示を置き換えるので使わない
+  - 返却は、起動のたびに返却ツールだけを出した hwc の MCP を `--config` で足す。URL、`env_http_headers` で `X-Hwc-Pane` に `HERDR_PANE_ID`、`enabled_tools = ["delegate_reply"]`、`default_tools_approval_mode = "approve"`。MCP は Codex 本体が呼ぶのでサンドボックスの外で動き、承認なしで親に届く。`~/.codex` は書き換えない
+  - shell 経由は採らない。既定のサンドボックスは `herdr`（`Operation not permitted`）も loopback の TCP（`curl: (7)`）も塞ぎ、どちらもコマンドごとの承認が要る。サンドボックスと承認の設定は変えない
+- OpenCode（2.4.5 の実機で確認）
+  - 知識は、サービスの実験的な API `PUT /api/experimental/session/<id>/instructions/entries/<key>` でセッションに足す。モデル指定の起動で既に `POST /api/session` を呼ぶので、その直後に置く（[OpenCode](opencode-integration.md)）。モデルはこの内容を system の文脈として読んだ。ユーザーの設定は書き換えない
+  - 返却は、shell から hwc の `/mcp` へ `delegate_reply` を HTTP で呼ぶ。既定の `build` エージェントは全許可でサンドボックスも無く、`herdr` と `curl` が承認なしで通った。MCP を起動単位で足す手段は見つからなかった（設定は共有サービスが持ち、設定の更新 API は永続する）
+  - 本文の JSON エスケープをモデルに任せない。コマンドの形は #698 で決める
+- Codex・OpenCode を委譲ロールの provider と `launch_agent` の子に加えるのは、知識と返却が実機で成立した CLI に限る。MCP の呼び出し元は広げない
 - 委譲ロールは設定画面で作り、BFF が持つ（[状態の置き場](state-storage.md)）。hwc は、ペインがどのロールで起動したかを記録しない
 - 人が「期待したロールで起動できたか」を確かめられるように、Claude・Pi の呼び出し元の会話に起動結果の行を出す。元は CLI が記録した `launch_agent` の戻り値で、そのために戻り値に使ったモデルと effort、無かったロール名を含める（[Claude 連携](claude-integration.md)、[pi 連携](pi-integration.md)）。CLI の記録の形に頼るので、形が変わった版では行が出なくなる。agy では表示に使える記録が読めないため、起動結果や返却の専用表示はしない
 
@@ -70,6 +85,9 @@
 - 記録には委譲の本文の先頭が入る。状態ディレクトリ（0600）と PIN の内側に限り、ファイルを消せば全部消える
 - Claude は `initialize` の前に `server/discover` を送る。未知のメソッドにエラーで答えると、Claude は `initialize` に進む
 - Claude は GET で通知用の SSE を開こうとする。405 で答えても、接続とツールの列挙は成立する
+- Codex は `delegate_reply` だけを hwc の入口から呼べる。`enabled_tools` は Codex 側の設定で、hwc は強制しない。名乗るペイン ID が自己申告である点は他の CLI と同じ
+- OpenCode の知識の注入は実験的な API に依存する。変わると注入に失敗する。返却は shell の許可に依存し、利用者が `bash` を確認付きにしていると承認で止まる。hwc は OpenCode の承認に答えられず、委譲元には結果が届かない。委譲元は待たない前提なので、届かないだけで済む
+- Codex の `developer_instructions` は引数 1 行の長さ制約（約 4 KB）に収まる必要がある。ノートと返却の設定は収まるが、長いロールの指示は載らないことがある。載せ方は #699 で決める
 
 ## Alternatives
 
@@ -81,6 +99,10 @@
 - **ロールに発火キーワードの一覧を持たせる**: モデルは完全一致で選ばないので、網羅に意味がない
 - **各 CLI の履歴を射影して会話に出す**: 承認で止まった試行も拾えるが、5 CLI 分の射影と `ChatMessage` の行の種類、ADR の見直しが要る。ツール名も公開方式（`codemode` か `direct` か）に左右される
 - **呼び出しの記録をメモリ上にだけ持つ**: 状態ディレクトリの例外を増やさずに済むが、再起動で消える。hwc は再起動ボタンからも再起動する
+- **Herdr CLI で親へ直接返す**: 道具が増えないが、`delegate_reply` の辺の検証・ダイアログの判定・結果不明の扱いを迂回する。Codex ではサンドボックスにも塞がれる
+- **Codex の shell から hwc の `/mcp` を叩く**: 承認がコマンドごとに要る。通すにはネットワーク設定を緩めるか、永続の許可規則を足すことになり、どちらもサンドボックスと承認を弱める
+- **Codex・OpenCode に hwc の全ツールを渡す**: 返却は簡単になるが、`delegate` と `launch_agent` で委譲を始められる側が増え、能力の分離に反する
+- **OpenCode の設定へ MCP を書く**: 設定は共有サービスが持つので、起動単位にならず、ユーザーの設定を書き換える
 
 ## Revisit
 
@@ -98,3 +120,4 @@ LAN の外へ公開するとき、信頼できない端末が LAN に入ると�
 - [Issue #626](https://github.com/u7chan/hwc/issues/626)（Pi への差し込み、同一エージェント起動の `launch_agent`、Pi 会話の委譲表示）
 - [Issue #627](https://github.com/u7chan/hwc/issues/627)（委譲ロールと `list_roles`）
 - [Issue #670](https://github.com/u7chan/hwc/issues/670)（agy への差し込みと会話 ID による呼び出し元の解決）
+- [Issue #695](https://github.com/u7chan/hwc/issues/695)（Epic: Codex・OpenCode を委譲先にする。能力の分離と返却経路）
