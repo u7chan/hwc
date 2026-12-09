@@ -14,7 +14,7 @@ import {
   type PiMcpProvider,
   type SystemPromptProvider,
 } from "./create-pane";
-import { agentLineBytes, codexArgs, MAX_AGENT_LINE_BYTES } from "./codex-launch";
+import { agentLineBytes, codexArgs, codexModelArgs, MAX_AGENT_LINE_BYTES } from "./codex-launch";
 import type { PaneClient } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
 import type { StateStore } from "./herdr/state";
@@ -166,7 +166,7 @@ export function createLaunchAgent(deps: LaunchDeps) {
     const inline = agent === "codex" || agent === "opencode";
     const rolePrompt = inline ? systemPrompt : null;
     // 起動引数に収まらないロールで、タブを作らない。毎回同じ結果になるので、シェルのタブを残さない。
-    // モデルなどの引数は、ここでは足さず、余裕で吸収する。
+    // launch_agent は autoReview を渡さないので、起動側と同じ組み立てで測れる。
     if (
       agent === "codex" &&
       rolePrompt !== null &&
@@ -175,7 +175,7 @@ export function createLaunchAgent(deps: LaunchDeps) {
         codexArgs({
           reply: deps.codexReply?.args() ?? [],
           autoReview: false,
-          extra: [],
+          extra: model === null ? [] : codexModelArgs(model, effort),
           role: rolePrompt,
         }),
       ) > MAX_AGENT_LINE_BYTES

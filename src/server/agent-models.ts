@@ -12,6 +12,7 @@ import { AGY_EFFORTS, joinAgyModelId, splitAgyModelId } from "./agy-model-id";
 import { OpencodeServiceNotRunningError, readServiceFile, requestJson } from "./chat/opencode";
 import { childEnv } from "./child-process";
 import { type CodexReader, nextCursor, withCodex } from "./codex";
+import { codexModelArgs } from "./codex-launch";
 import { loadPiEfforts } from "./pi-efforts";
 
 export type AgentModelsClient = {
@@ -332,14 +333,7 @@ export function createAgentModelsClient(
         return ["--model", model.id, ...(effort === null ? [] : ["--effort", effort])];
       if (agent === "pi")
         return ["--model", modelKey(model), ...(effort === null ? [] : ["--thinking", effort])];
-      if (agent === "codex")
-        return [
-          "--model",
-          model.id,
-          ...(effort === null
-            ? []
-            : ["--config", `model_reasoning_effort=${JSON.stringify(effort)}`]),
-        ];
+      if (agent === "codex") return codexModelArgs(model, effort);
 
       // OpenCode 2 の通常 TUI に --model は無い。新規セッションだけにモデルを指定し、
       // --session で開く。共有の既定設定や実行中のセッションには触れない。

@@ -6,6 +6,7 @@ import { tomlBasicString } from "./toml-string";
 export const MAX_AGENT_LINE_BYTES = 3_800;
 
 // 引数ごとに、区切りと引用符の分を足す。単一引用符は `'\''` になるので、1 つにつき 3 バイト増える。
+// Herdr は安全な引数を引用しないので、その分だけ多めに数える（切れる側には外れない）。
 export function agentLineBytes(command: string, args: readonly string[]): number {
   const encoder = new TextEncoder();
   const quoted = args.reduce(
@@ -14,6 +15,14 @@ export function agentLineBytes(command: string, args: readonly string[]): number
     0,
   );
   return encoder.encode(command).length + quoted;
+}
+
+export function codexModelArgs(model: { id: string }, effort: string | null): string[] {
+  return [
+    "--model",
+    model.id,
+    ...(effort === null ? [] : ["--config", `model_reasoning_effort=${JSON.stringify(effort)}`]),
+  ];
 }
 
 export type CodexArgs = {

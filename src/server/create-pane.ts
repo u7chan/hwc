@@ -171,9 +171,11 @@ export async function setupPane(
     if (request.agent !== "codex") codexReply?.routes.forget(paneId);
     try {
       let args: string[] | undefined;
-      // 指示は、モデルを指定した起動も、しない起動も同じ本文。無ければ、クライアントの既定のノートだけ。
+      // Codex は codexArgs が組み立てる。OpenCode には、モデルの指定によらず同じ本文を渡す。
       const roleInstructions =
-        request.rolePrompt == null ? undefined : herdrNoteText(request.rolePrompt, false);
+        request.agent === "opencode" && request.rolePrompt != null
+          ? herdrNoteText(request.rolePrompt, false)
+          : undefined;
       if (request.model != null) {
         if (!models || !supportsModelSelection(request.agent))
           throw new Error("Model selection is unavailable");

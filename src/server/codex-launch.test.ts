@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { agentLineBytes, codexArgs, MAX_AGENT_LINE_BYTES } from "./codex-launch";
+import { agentLineBytes, codexArgs, codexModelArgs, MAX_AGENT_LINE_BYTES } from "./codex-launch";
 import { herdrNoteText } from "./herdr-note";
 
 const BASE = { reply: [], autoReview: false, extra: [], role: null };
@@ -52,6 +52,16 @@ test("measures the line in UTF-8 bytes, with the separator and quotes of each ar
 
 test("counts a single quote as the four characters the shell needs to write it", () => {
   expect(agentLineBytes("codex", ["a'b"])).toBe(5 + 3 + 3 + 3);
+});
+
+test("the model goes by --model, and an effort by a TOML string in --config", () => {
+  expect(codexModelArgs({ id: "gpt-6-luna" }, null)).toEqual(["--model", "gpt-6-luna"]);
+  expect(codexModelArgs({ id: "gpt-6-luna" }, "high")).toEqual([
+    "--model",
+    "gpt-6-luna",
+    "--config",
+    'model_reasoning_effort="high"',
+  ]);
 });
 
 test("the note, the return MCP and a model and effort fit the line, with room left for a role", () => {

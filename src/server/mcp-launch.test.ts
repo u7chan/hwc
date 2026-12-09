@@ -4,6 +4,7 @@ import { type DelegateRole, presetRole, presetRoles } from "../shared/delegate-r
 import type { LaunchDefaults } from "../shared/launch-defaults";
 import { state as baseState } from "./app.test-helpers";
 import type { AgyMcpProvider, CodexReplyLaunch, SystemPromptProvider } from "./create-pane";
+import { agentLineBytes, codexArgs, codexModelArgs, MAX_AGENT_LINE_BYTES } from "./codex-launch";
 import { herdrNoteText } from "./herdr-note";
 import { tomlBasicString } from "./toml-string";
 import type { AgentStartOptions, CreateTabOptions, RenameOptions } from "./herdr/panes";
@@ -720,6 +721,34 @@ test("a Codex role whose instructions do not fit the argument line creates no ta
   expect(outcome).toMatchObject({ launched: false, code: "prompt_too_long" });
   expect(panes.createTab).not.toHaveBeenCalled();
   expect(rolePromptFile).not.toHaveBeenCalled();
+});
+
+// ロールの長さが、モデルと effort の引数を足した最終の行で初めて超える幅。事前に断らないと、タブが残る。
+test("a Codex role that fits only without its model and effort is refused before the tab is made", async () => {
+  const { launch } = fakeReplyLaunch(RETURN_MCP);
+  const fits = (role: string, model: AgentModel | null, effort: string | null) =>
+    agentLineBytes(
+      "codex",
+      codexArgs({
+        reply: RETURN_MCP,
+        autoReview: false,
+        extra: model === null ? [] : codexModelArgs(model, effort),
+        role,
+      }),
+    ) <= MAX_AGENT_LINE_BYTES;
+  const prompt = "あ".repeat(
+    [...Array(1_200).keys()].findLast(
+      (n) => fits("あ".repeat(n), null, null) && !fits("あ".repeat(n), CODEX_MODEL, "high"),
+    ) ?? 0,
+  );
+  expect(prompt.length).toBeGreaterThan(0);
+  const role = { ...RESEARCH_ON_CODEX, prompt };
+  const { launchAgent, panes } = setup({ roles: [presetRole("実装"), role], codexReply: launch });
+
+  const { outcome } = await launchAgent("w1:p1", { role: "Codex調査" });
+
+  expect(outcome).toMatchObject({ launched: false, code: "prompt_too_long" });
+  expect(panes.createTab).not.toHaveBeenCalled();
 });
 
 test("a Codex role that stops at the folder trust screen still counts as launched, and keeps its deposit", async () => {
