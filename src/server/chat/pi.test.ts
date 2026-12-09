@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { delegateReplyText, delegateText } from "../../shared/delegate-message";
+import { delegateReplyText, delegateText, TOOL_REPLY_GUIDE } from "../../shared/delegate-message";
 import { ChatUnavailableError } from "./errors";
 import { createChatClient as createRealChatClient } from "./pi";
 import type { ChatReader } from "./pi-reader";
@@ -2038,7 +2038,7 @@ test("a free-text answer keeps the options unselected and marks the answer kind"
 test("a delegated request and a returned result keep their sender and strip the note", async () => {
   const path = await writeSession(
     header(),
-    user("d1", null, delegateText("w8W:p1", "テストを直して\n\n- 手順 3", true)),
+    user("d1", null, delegateText("w8W:p1", "テストを直して\n\n- 手順 3", TOOL_REPLY_GUIDE)),
     user("d2", "d1", delegateReplyText("wN3:p2", "blocked", "権限がありません")),
   );
 

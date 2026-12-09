@@ -75,14 +75,22 @@ export function supportsPermission(agent: unknown): agent is PermissionAgent {
   return agent === "codex" || agent === "agy";
 }
 
-// hwc の MCP で委譲でき、委譲ロールの提供元と launch_agent の子になれるエージェント
-// （docs/adr/mcp-server.md）。
-export const DELEGATION_AGENTS = ["claude", "agy", "pi"] as const;
+// 委譲ロールの提供元と、launch_agent が起動できる子（docs/adr/mcp-server.md）。委譲を始められる
+// 側は `MCP_CALLER_AGENTS` で、これより狭い。Codex・OpenCode は、起動時の知識・返却・ロールの指示が
+// 実機で成立したので加えた。
+export const DELEGATION_AGENTS = ["claude", "agy", "pi", "codex", "opencode"] as const;
 
 export type DelegationAgent = (typeof DELEGATION_AGENTS)[number];
 
-export function supportsDelegation(agent: unknown): agent is DelegationAgent {
-  return typeof agent === "string" && (DELEGATION_AGENTS as readonly string[]).includes(agent);
+// hwc の MCP を全ツール付きで差し込むエージェント。`delegate` と `launch_agent` を呼べ、結果は
+// `delegate_reply` のツールで返せる。子・ロールの提供元の `DELEGATION_AGENTS` とは別に持ち、
+// そちらを広げても呼び出し元は広がらない（docs/adr/mcp-server.md）。
+export const MCP_CALLER_AGENTS = ["claude", "agy", "pi"] as const;
+
+export type McpCallerAgent = (typeof MCP_CALLER_AGENTS)[number];
+
+export function supportsMcpCaller(agent: unknown): agent is McpCallerAgent {
+  return typeof agent === "string" && (MCP_CALLER_AGENTS as readonly string[]).includes(agent);
 }
 
 export function isAgentModel(value: unknown): value is AgentModel {
@@ -143,6 +151,8 @@ export const AGENT_LABELS: Record<AgentKind, string> = {
   opencode: "OpenCode",
   agy: "Antigravity",
 };
+
+export const MCP_CALLER_LABELS = MCP_CALLER_AGENTS.map((agent) => AGENT_LABELS[agent]).join(" / ");
 
 export function isAgentKind(value: unknown): value is AgentKind {
   return typeof value === "string" && (AGENT_KINDS as readonly string[]).includes(value);

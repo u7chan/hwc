@@ -3,13 +3,14 @@ import {
   AGENT_KINDS,
   claudeModelName,
   DELEGATION_AGENTS,
+  MCP_CALLER_AGENTS,
   isAgentKind,
   isClaudeAlias,
   modelLabel,
   reportsSessionOnStart,
   supportsAgentSkills,
   supportsChat,
-  supportsDelegation,
+  supportsMcpCaller,
   supportsModelSelection,
 } from "./agents";
 
@@ -91,13 +92,16 @@ test("Antigravity のモデルは provider を落として id だけで表示す
   expect(modelLabel("agy", { provider: "agy", id: "gemini-4-neon" })).toBe("gemini-4-neon");
 });
 
-test("委譲でき、委譲ロールの提供元と子になれるのは Claude・Antigravity・Pi", () => {
-  expect(DELEGATION_AGENTS).toEqual(["claude", "agy", "pi"]);
-  expect(supportsDelegation("claude")).toBe(true);
-  expect(supportsDelegation("agy")).toBe(true);
-  expect(supportsDelegation("pi")).toBe(true);
-  expect(supportsDelegation("codex")).toBe(false);
-  expect(supportsDelegation("opencode")).toBe(false);
-  expect(supportsDelegation("vim")).toBe(false);
-  expect(supportsDelegation(null)).toBe(false);
+test("委譲ロールの提供元と launch_agent の子になれるのは、返却と知識が成立した 5 つ", () => {
+  expect(DELEGATION_AGENTS).toEqual(["claude", "agy", "pi", "codex", "opencode"]);
+});
+
+test("hwc の MCP で委譲と起動を始められるのは Claude・Antigravity・Pi だけで、子の一覧を広げても広がらない", () => {
+  expect(MCP_CALLER_AGENTS).toEqual(["claude", "agy", "pi"]);
+  for (const agent of MCP_CALLER_AGENTS) expect(supportsMcpCaller(agent)).toBe(true);
+  for (const agent of ["codex", "opencode", "vim", null, undefined])
+    expect(supportsMcpCaller(agent)).toBe(false);
+  // 子になれても、呼び出し元にはなれない。
+  expect(DELEGATION_AGENTS).toContain("codex");
+  expect(DELEGATION_AGENTS).toContain("opencode");
 });

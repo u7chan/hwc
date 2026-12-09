@@ -1,20 +1,32 @@
-import { delegateReplyText, delegateText, type ReplyStatus } from "../shared/delegate-message";
+import { MCP_CALLER_LABELS, supportsMcpCaller } from "../shared/agents";
+import {
+  delegateReplyText,
+  delegateText,
+  type ReplyGuide,
+  type ReplyStatus,
+} from "../shared/delegate-message";
 import { exceedsTextLimit, type PaneClient } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
-import type { StateStore, WorkspaceState } from "./herdr/state";
+import type { PaneState, StateStore, WorkspaceState } from "./herdr/state";
 import { locate, resolveMcpCaller, type McpCaller } from "./mcp-caller";
 import type { PaneDialogs } from "./pane-dialog";
 
-export type DelegateDeps = {
+export type SendDeps = {
   store: Pick<StateStore, "refresh" | "chatSource">;
   panes: Pick<PaneClient, "promptNow">;
   dialogs: Pick<PaneDialogs, "shown">;
+};
+
+export type DelegateDeps = SendDeps & {
+  // 相手の返却経路に合わせた案内。経路が無いときは null。
+  replyGuide: (pane: PaneState) => Promise<ReplyGuide | null>;
 };
 
 // rejected は Herdr が断った（送っていない）。unknown_outcome は、届いたか分からない。
 export type DelegateCode =
   | "invalid_arguments"
   | "caller_unknown"
+  | "unsupported_agent"
   | "self_target"
   | "pane_not_found"
   | "no_agent"
@@ -25,9 +37,22 @@ export type DelegateCode =
   | "rejected"
   | "unknown_outcome";
 
+// reply は、返却を頼んだ送信の結果。asked は相手に返却の案内を付けた（返ることの保証ではない。
+// Claude・Pi・agy は、MCP を差し込んだ起動かを見ない）。unavailable は相手に返却の経路が無く、
+// 付けていない（note で伝える）。返却を頼まなかった送信には付けない。
 export type DelegateOutcome =
-  | { sent: true; target: string; agent: string; status: string }
+  | {
+      sent: true;
+      target: string;
+      agent: string;
+      status: string;
+      reply?: "asked" | "unavailable";
+      note?: string;
+    }
   | { sent: false; code: DelegateCode; message: string };
+
+const NO_REPLY_ROUTE =
+  "相手には結果を返す経路が無いので、返却は頼んでいません。結果は相手のペインで確かめてください。";
 
 const fail = (code: DelegateCode, message: string): DelegateOutcome => ({
   sent: false,
@@ -77,15 +102,18 @@ function parseDelegateReply(
   return { target, status, body };
 }
 
-// 委譲と返却は、辺の検証と送信が同じ。違うのは引数と本文だけ。
-type Kind = { verb: string; body: string };
+// 委譲と返却は、辺の検証と送信が同じ。違うのは引数と本文だけ。callerAgents は、呼び出し元の
+// エージェントの種類の検査で、委譲だけが付ける（返却は受信できる全 CLI から受ける）。
+type Kind = { verb: string; body: string; callerAgents?: (agent: string | null) => boolean };
+
+type Composed = { text: string; reply?: { reply: "asked" | "unavailable"; note?: string } };
 
 async function deliver(
-  { store, panes, dialogs }: DelegateDeps,
+  { store, panes, dialogs }: SendDeps,
   kind: Kind,
   caller: McpCaller,
   target: string,
-  textFor: (from: string) => string,
+  compose: (from: string, to: PaneState) => Promise<Composed>,
 ): Promise<{ outcome: DelegateOutcome; pane: string | null }> {
   // 辺とペインの有無は、送る直前の Herdr の状態で決める。
   let state;
@@ -108,6 +136,12 @@ async function deliver(
   // 呼び出し元の記録に使う。agy は会話 ID から引いた結果がここで決まる。
   const pane = from.pane.id;
   const stop = (code: DelegateCode, message: string) => ({ outcome: fail(code, message), pane });
+  if (kind.callerAgents !== undefined && !kind.callerAgents(from.pane.agent)) {
+    return stop(
+      "unsupported_agent",
+      `このエージェントからは${kind.verb}できません（対応: ${MCP_CALLER_LABELS}）。`,
+    );
+  }
   if (target === from.pane.id) {
     return stop("self_target", `自分自身のペインには${kind.verb}できません。`);
   }
@@ -129,7 +163,7 @@ async function deliver(
     return stop("target_blocked", "相手は承認や質問への回答を待っているので、送っていません。");
   }
 
-  const text = textFor(from.pane.id);
+  const { text, reply } = await compose(from.pane.id, to.pane);
   if (exceedsTextLimit(text)) {
     return stop(
       "too_long",
@@ -155,7 +189,10 @@ async function deliver(
 
   try {
     await panes.promptNow({ paneId: target, text });
-    return { outcome: { sent: true, target, agent, status: to.pane.agentStatus }, pane };
+    return {
+      outcome: { sent: true, target, agent, status: to.pane.agentStatus, ...reply },
+      pane,
+    };
   } catch (error) {
     // Herdr の応答で断られたと分かったものだけを「送っていない」にする。期限切れと切断は
     // 届いたか分からないので、確かめずに再送させない。
@@ -183,13 +220,26 @@ export function createDelegate(deps: DelegateDeps) {
         pane: null,
       };
     }
-    return deliver(deps, { verb: "委譲", body: "prompt" }, caller, input.target, (from) =>
-      delegateText(from, input.prompt, input.reply),
+    return deliver(
+      deps,
+      { verb: "委譲", body: "prompt", callerAgents: supportsMcpCaller },
+      caller,
+      input.target,
+      async (from, to) => {
+        if (!input.reply) return { text: delegateText(from, input.prompt, null) };
+        const guide = await deps.replyGuide(to);
+        return guide === null
+          ? {
+              text: delegateText(from, input.prompt, null),
+              reply: { reply: "unavailable", note: NO_REPLY_ROUTE },
+            }
+          : { text: delegateText(from, input.prompt, guide), reply: { reply: "asked" } };
+      },
     );
   };
 }
 
-export function createDelegateReply(deps: DelegateDeps) {
+export function createDelegateReply(deps: SendDeps) {
   return async (caller: McpCaller, args: unknown) => {
     const input = parseDelegateReply(args);
     if (input === null) {
@@ -201,8 +251,8 @@ export function createDelegateReply(deps: DelegateDeps) {
         pane: null,
       };
     }
-    return deliver(deps, { verb: "返却", body: "body" }, caller, input.target, (from) =>
-      delegateReplyText(from, input.status, input.body),
-    );
+    return deliver(deps, { verb: "返却", body: "body" }, caller, input.target, async (from) => ({
+      text: delegateReplyText(from, input.status, input.body),
+    }));
   };
 }

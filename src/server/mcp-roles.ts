@@ -1,4 +1,9 @@
-import { AGENT_LABELS, type AgentModel, type DelegationAgent } from "../shared/agents";
+import {
+  AGENT_LABELS,
+  type AgentModel,
+  type DelegationAgent,
+  type McpCallerAgent,
+} from "../shared/agents";
 import { collapseRoleName, type DelegateRole } from "../shared/delegate-roles";
 import type { LaunchDefaults } from "../shared/launch-defaults";
 
@@ -33,7 +38,7 @@ function defaultsLabel(agent: DelegationAgent, defaults: LaunchDefaults): string
 }
 
 export function resolveRoleLaunch(
-  caller: DelegationAgent,
+  caller: McpCallerAgent,
   requested: string | null,
   roles: DelegateRole[],
   defaults: LaunchDefaults,

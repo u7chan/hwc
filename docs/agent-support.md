@@ -79,6 +79,8 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 - フォルダ信頼確認は専用ビューへ切り替える。会話中のコマンドの承認（`Would you like to run the following command?`）は、画面を読めれば会話の末尾のカードから「承認」（Enter）か「拒否」（Esc）を答える。「今後は確認しない」は端末で選ぶ（[Codex 連携](adr/codex-integration.md)）
 - 実行したコマンドは、会話の並びに「実行 N 件」の畳んだ行として出る。開くと左に 1 本の線が付き、状態（完了・拒否・失敗）・時刻・コマンド・作業ディレクトリを並べる。承認の判断は CLI の履歴に残らないので出さない（[Codex 連携](adr/codex-integration.md)）
 - 起動のたびに「承認を自動レビューに任せる」を選べる。選ぶと `--approve-for-me` で起動し、承認の要求を CLI 側のレビュアーが判定する。既定は選ばず、設定には保存しない。そのペインでは、入力欄のモデルの隣と実行ログの見出しに `[Auto]` を出す（[起動](adr/agent-launch.md)、[Codex 連携](adr/codex-integration.md)）
+- 起動時に、Herdr ペインでの作法を書いたノートを `--config developer_instructions` で渡す。MCP の委譲の案内は含めない。利用者の `config.toml` に同じキーがあれば、その起動の間だけノートに置き換わる。hwc の外で起動した Codex には渡らない（[Codex 連携](adr/codex-integration.md)、[MCP](adr/mcp-server.md)）
+- MCP のスイッチが有効なときに hwc から起動すると、`delegate_reply` だけを出した hwc の MCP も足す。別のペインから委譲された Codex は、これで結果を返せる。Codex 自身は `delegate` と `launch_agent` を呼べない。委譲ロールのプロバイダーに選べ、`launch_agent` が起動した Codex は、ロールの指示を同じ `developer_instructions` に載せる（引数 1 行に収まらない長いロールは断る）。スイッチを無効にして起動した Codex、BFF の再起動後、手で起動した Codex には返却を頼まず、委譲の戻り値の `reply` が `unavailable` になる（[MCP](adr/mcp-server.md)）
 - 起動時の更新確認（`Update available`）は、hwc から起動したペインでは出さない（`--config check_for_update_on_startup=false`）。更新は端末で明示的に行う。hwc の外で起動した Codex に出たときは、Web からは答えられず端末で答える（[Codex 連携](adr/codex-integration.md)）
 
 ### OpenCode
@@ -87,6 +89,8 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 - 停止は Esc を 2 回送る。OpenCode は 1 回目で「esc again to interrupt」の中断確認になる
 - `/new` `/compact` は、TUI の候補メニューを開く Enter と、選んだ項目を確定する Enter の 2 回が必要。hwc は文字列を送った後に少し待って 2 回目を送る（[入力](adr/agent-input.md)）
 - モデルと effort はサービス API の model と variants から選ぶ。サービスが未起動なら、候補を読むときに hwc が `opencode service start` で起動する。起動できなければ候補が出ず、再取得で起動し直す（[起動](adr/agent-launch.md)、[OpenCode 連携](adr/opencode-integration.md)）
+- 起動時に、Herdr ペインでの作法を書いたノートを、新しいセッションの指示エントリで渡す。MCP の委譲の案内は含めない。`/new` のあとのセッションには付かない（[OpenCode 連携](adr/opencode-integration.md)、[MCP](adr/mcp-server.md)）
+- 別のペインから委譲された OpenCode は、依頼の前置きが案内する shell のコマンドで結果を返す。OpenCode 自身は `delegate` と `launch_agent` を呼べない。委譲ロールのプロバイダーに選べ、`launch_agent` が起動した OpenCode は、ロールの指示をセッションの指示エントリに載せる（置けなければ起動しない。`/new` のあとのセッションには付かない）。承認を求める設定では、返却が承認待ちで止まり、委譲元には届かない（[OpenCode 連携](adr/opencode-integration.md)、[MCP](adr/mcp-server.md)）
 - 添付ファイルの実体は渡さず、本文のパス注記だけを送る
 - `/new` は最初のメッセージを送るまで新しいセッションを作らない。hwc はその間、全端末に空の会話を出し、最初の発言で新しい `agent_session` に追従する。新しいセッションの effort は OpenCode の既定（`default`）に戻る（[入力](adr/agent-input.md)）
 - ターンが終わった後も背景のシェルが走っている間、footer に `↓ N shell` が出る。hwc はその N を読み、一覧・アクティブ一覧・タブ列で「背景で実行中」と出す（[OpenCode 連携](adr/opencode-integration.md)）

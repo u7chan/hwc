@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { ensureSystemPromptFile } from "./herdr-note";
+import { ensureSystemPromptFile, herdrNoteText } from "./herdr-note";
 
 let root = "";
 
@@ -37,6 +37,14 @@ test.each(mcpCases)(
     } else {
       expect(note).not.toContain("`list_roles`");
     }
+  },
+);
+
+test.each(mcpCases)(
+  "the note file holds exactly the note text for the launch when MCP is %s",
+  async (_mode, mcpInjected) => {
+    const path = await ensureSystemPromptFile(root, null, mcpInjected);
+    expect(readFileSync(path, "utf8")).toBe(herdrNoteText(null, mcpInjected));
   },
 );
 

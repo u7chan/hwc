@@ -173,6 +173,7 @@ export function RoleForm(props: RoleFormProps) {
           <span class="hwc-template-label hwc-role-label">プロバイダー</span>
           <Segmented
             label="プロバイダー"
+            wrap
             value={draft.provider}
             disabled={props.busy}
             options={ROLE_PROVIDERS.map((provider) => {

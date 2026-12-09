@@ -17,6 +17,8 @@ Herdr は OpenCode のペインに `agent_session: { agent: "opencode", source: 
 - 出すのは user と assistant の `text` パートだけ。reasoning・tool・shell・system・synthetic は出さない
 - 入力の送信は Herdr の `pane.send_input` を使う。サービスの API からメッセージを送らない
 - モデル候補は `GET /api/model?location[directory]=...` の `enabled: true` のモデル、effort 候補はそのモデルの `variants[].id` から読む。無料かどうかは `cost` の全項目が 0 かで判定して候補に印を付ける（`-free` の名前は慣習で、0 円でも付かないモデルがある）。モデルを指定した起動は `POST /api/session` で新しいセッションを作り、`--session <id>` で開く
+- hwc から起動する OpenCode には、Herdr ペインでの作法を書いたノートを、新しいセッションの指示エントリ（`PUT /api/experimental/session/<id>/instructions/entries/hwc-herdr`）で足す（[MCP](mcp-server.md)）。モデルを指定しない起動も、モデルなしで新しいセッションを作って足し、`--session <id>` で開く。足せなくても起動は続ける。モデルを指定した起動でセッションを作れないときだけは、指定を守るために起動を失敗にする。実験的な API なので、変わると知識が無いまま動く。委譲ロールで起動した OpenCode は、ロールの指示を同じエントリにノートの前へ連結して置き、置けなければ起動を失敗にする。`/new` のあとのセッションにはロールの指示も付かない（[MCP](mcp-server.md)）
+- 委譲された OpenCode が結果を返す経路は、shell から hwc の入口へ `delegate_reply` を送るヘルパーで、依頼の前置きがコマンドを案内する。OpenCode のシェルツールは共有サービスの環境で動くため、返す側のペイン ID はコマンドの引数で渡す。承認を求められる設定の利用者は、返却が承認待ちで止まる（[MCP](mcp-server.md)）
 - 候補を読む操作でサービスが未起動と分かったら（`service.json` が無い、または接続が拒否された）、BFF が `opencode service start` を 1 回実行して読み直す。同時に来た読み取りは 1 回の起動を待ち合わせる。起動はホームディレクトリで、`HERDR_*` を除いて行う。会話の読み取りからは起動しない
 - 背景シェルは、ターンが終わっても footer に `↓ N shell` を残す。hwc はペインが `done` の間だけ `pane.read` の `detection` からその数を読む（[エージェント対応](../agent-support.md)）
 - hwc はサービスを止めない

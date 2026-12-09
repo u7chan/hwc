@@ -19,6 +19,7 @@ export function createPanesDeps(ctx: AppContext) {
     agy,
     newSessions,
     launchModels,
+    replyRoutes,
     piDefaults,
   } = ctx;
 
@@ -39,6 +40,7 @@ export function createPanesDeps(ctx: AppContext) {
 
   const exitCleanup = createExitCleanup(store, panes, (paneId) => {
     launchModels.forget(paneId);
+    replyRoutes.forget(paneId);
     piDefaults.forget(paneId);
     handoff.forget(paneId);
   });

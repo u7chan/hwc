@@ -12,20 +12,30 @@ import { AGY_EFFORTS, joinAgyModelId, splitAgyModelId } from "./agy-model-id";
 import { OpencodeServiceNotRunningError, readServiceFile, requestJson } from "./chat/opencode";
 import { childEnv } from "./child-process";
 import { type CodexReader, nextCursor, withCodex } from "./codex";
+import { codexModelArgs } from "./codex-launch";
 import { loadPiEfforts } from "./pi-efforts";
 
 export type AgentModelsClient = {
   list: (agent: ChatAgentKind, directory: string) => Promise<AgentModel[]>;
   efforts: (agent: ChatAgentKind, model: AgentModel, directory: string) => Promise<string[]>;
+  // instructions は OpenCode のセッションの指示エントリに置く本文で、委譲ロールの指示を含む。
+  // 渡したときは、置けなければ失敗にする（指示の無いまま起動させない）。省くと、既定のノートを
+  // 置けなくても起動は続ける。OpenCode 以外は使わない。
   startArgs: (
     agent: ChatAgentKind,
     model: AgentModel,
     directory: string,
     effort?: string | null,
+    instructions?: string,
   ) => Promise<string[]>;
+  // モデルを指定しない OpenCode の起動用。instructions を省くと、セッションを作れなくても起動は
+  // 続けるので、失敗では空の引数を返す。渡したときは、作れなければ失敗にする。
+  openCodeSession?: (directory: string, instructions?: string) => Promise<string[]>;
 };
 
 export const MODEL_LIST_TIMEOUT_MS = 20_000;
+// セッションの指示エントリのキー。同じキーへの PUT は置き換わるので、重ねて足さない。
+const OPENCODE_INSTRUCTIONS_KEY = "hwc-herdr";
 // `opencode service start` は待ち受けを始めて service.json を書いてから終わる（2.3.2 で約 1 秒）。
 const OPENCODE_START_TIMEOUT_MS = 15_000;
 
@@ -184,6 +194,8 @@ export function createAgentModelsClient(
     loadService?: typeof readServiceFile;
     codex?: CodexReader;
     startService?: () => Promise<void>;
+    // OpenCode が作るセッションの指示エントリに足す本文。省略すると足さない。
+    opencodeInstructions?: string;
   } = {},
 ): AgentModelsClient {
   const piModels = options.piModels ?? listPiModels;
@@ -194,12 +206,17 @@ export function createAgentModelsClient(
   const piEfforts = options.piEfforts ?? loadPiEfforts;
   const startService = options.startService ?? startOpencodeService;
 
-  // 候補を読む場面（設定画面・作成ダイアログ・再取得）でだけ起動する。会話の読み取りは
-  // 起動済みのペインにしか起きないので、そちらからは起動しない。
+  // 候補を読む場面（設定画面・作成ダイアログ・再取得）と、モデルなしのセッション作成で起動する。
+  // 会話の読み取りは起動済みのペインにしか起きないので、そちらからは起動しない。
   let starting: Promise<void> | null = null;
-  const opencode = async (path: string, timeoutMs: number, body?: unknown) => {
+  const opencode = async (
+    path: string,
+    timeoutMs: number,
+    body?: unknown,
+    method?: "POST" | "PUT",
+  ) => {
     try {
-      return await request(await loadService(), path, timeoutMs, body);
+      return await request(await loadService(), path, timeoutMs, body, method);
     } catch (error) {
       if (!(error instanceof OpencodeServiceNotRunningError)) throw error;
     }
@@ -208,7 +225,44 @@ export function createAgentModelsClient(
     });
     // 起動に失敗したら、読み直しが未起動のまま失敗し、画面は再取得を出す。
     await starting.catch(() => {});
-    return request(await loadService(), path, timeoutMs, body);
+    return request(await loadService(), path, timeoutMs, body, method);
+  };
+
+  const createOpencodeSession = async (
+    directory: string,
+    model: { model: AgentModel; effort: string | null } | null,
+    instructions?: string,
+  ): Promise<string[]> => {
+    const raw = await opencode("/api/session", 5_000, {
+      ...(model === null
+        ? {}
+        : {
+            model: {
+              providerID: model.model.provider,
+              id: model.model.id,
+              ...(model.effort === null ? {} : { variant: model.effort }),
+            },
+          }),
+      location: { directory },
+    });
+    const id = (raw as { data?: { id?: unknown } } | null)?.data?.id;
+    if (typeof id !== "string" || !/^ses_[a-zA-Z0-9_-]+$/.test(id)) {
+      throw new Error("OpenCode did not create a session");
+    }
+    // 渡された指示（ロール）は、置けなければ失敗にする。既定のノートだけなら、足せなくても
+    // セッションは使える。Herdr の知識が無いだけで、起動は止めない。
+    const value = instructions ?? options.opencodeInstructions;
+    if (value !== undefined) {
+      const put = opencode(
+        `/api/experimental/session/${id}/instructions/entries/${OPENCODE_INSTRUCTIONS_KEY}`,
+        5_000,
+        { value },
+        "PUT",
+      );
+      if (instructions === undefined) await put.catch(() => {});
+      else await put;
+    }
+    return ["--session", id];
   };
 
   const list: AgentModelsClient["list"] = async (agent, directory) => {
@@ -259,7 +313,7 @@ export function createAgentModelsClient(
   return {
     list,
     efforts,
-    async startArgs(agent, model, directory, effort = null) {
+    async startArgs(agent, model, directory, effort = null, instructions) {
       // 一覧と段階を別々に取ると `agy models` を 2 回起動する（各 2〜3 秒）。1 回の出力で確かめる。
       if (agent === "agy") {
         const selected = findAgyModel(await agyModels(directory), model);
@@ -279,30 +333,15 @@ export function createAgentModelsClient(
         return ["--model", model.id, ...(effort === null ? [] : ["--effort", effort])];
       if (agent === "pi")
         return ["--model", modelKey(model), ...(effort === null ? [] : ["--thinking", effort])];
-      if (agent === "codex")
-        return [
-          "--model",
-          model.id,
-          ...(effort === null
-            ? []
-            : ["--config", `model_reasoning_effort=${JSON.stringify(effort)}`]),
-        ];
+      if (agent === "codex") return codexModelArgs(model, effort);
 
       // OpenCode 2 の通常 TUI に --model は無い。新規セッションだけにモデルを指定し、
       // --session で開く。共有の既定設定や実行中のセッションには触れない。
-      const raw = await opencode("/api/session", 5_000, {
-        model: {
-          providerID: model.provider,
-          id: model.id,
-          ...(effort === null ? {} : { variant: effort }),
-        },
-        location: { directory },
-      });
-      const id = (raw as { data?: { id?: unknown } } | null)?.data?.id;
-      if (typeof id !== "string" || !/^ses_[a-zA-Z0-9_-]+$/.test(id)) {
-        throw new Error("OpenCode did not create a session");
-      }
-      return ["--session", id];
+      return createOpencodeSession(directory, { model, effort }, instructions);
+    },
+    async openCodeSession(directory, instructions) {
+      const session = createOpencodeSession(directory, null, instructions);
+      return instructions === undefined ? session.catch(() => []) : session;
     },
   };
 }

@@ -896,6 +896,12 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 8. スイッチをオフにすると、`launch_agent` も 403 になり、タブは増えない。
 9. モデルと effort は引数に無く、ロールか起動既定を使う。Herdr に断られたときや起動に失敗したときの返し方は、ユニットテストで確かめている。
 10. ノートの出し分けは、PIN で入った状態で `POST /api/panes/w1:p1/create-tab` に `{"agent":"claude"}` を送り、返った `paneId` の `GET /api/panes/<paneId>/output` の起動引数を見る。MCP を ON にしていると `--mcp-config` と `--append-system-prompt-file` が出て、そのパスの `<root>/state/system-prompts/` のファイルに `list_roles` と `--wait` の行が入る。OFF にして同じ操作をすると `--mcp-config` が消え、ファイルから `list_roles` の行だけが消える（ハッシュが変わるのでパスも別になる）。
+11. Codex と OpenCode のノートは、手順 10 と同じく PIN で入った状態で `POST /api/panes/w1:p1/create-tab` に `{"agent":"codex"}` を送り、返った `paneId` の `GET /api/panes/<paneId>/output` の起動引数を見る。`--config developer_instructions="You are running inside a Herdr pane. …"` が 1 行で出て、改行は `\n` のエスケープになっている。MCP の ON / OFF で変わらず、`list_roles` は含まない。
+12. `{"agent":"opencode"}`（モデルなし）でも同じ GET で、起動引数が `--session ses_e2e_<n>` になる。架空サービス（接続情報は、起動ログに出る `<root>` の下の `opencode/service.json`、`opencode:e2e-only` の Basic 認証）の `GET /api/experimental/session/ses_e2e_<n>/instructions/entries` が、キー `hwc-herdr` で同じノート（`list_roles` なし）を返す。モデルを指定した起動でも同じになる。
+13. 返却の経路は、委譲の戻り値の `reply` と、起動のしかたで決まる（[MCP](adr/mcp-server.md)）。スイッチをオンにして、Cookie なしで `delegate` を呼び出し元 `w1:p1`（Pi）から送る。fixture の `w1:p3`（hwc の外で起動した Codex）へは、`{"sent":true,"agent":"codex","reply":"unavailable","note":"…返却は頼んでいません…"}` が返り、送った本文に返却の案内は付かない。
+14. PIN で入った状態で `POST /api/panes/w1:p1/create-tab` に `{"agent":"codex"}` を送り、返った `paneId` の `GET /api/panes/<paneId>/output` の起動引数に、`--config mcp_servers.hwc.url="http://127.0.0.1:31000/mcp"`・`env_http_headers`・`enabled_tools=["delegate_reply"]`・`default_tools_approval_mode="approve"` が出る。そのペインへの `delegate` は `"reply":"asked"` で返る。スイッチをオフにして起動し直した Codex には引数が出ず、そのペインへの `delegate` は `unavailable` になる。
+15. `{"agent":"opencode"}` で作ったペインへの `delegate` は `"reply":"asked"` で返る。案内の 1 行は shell のコマンドで、架空 Herdr は送った本文を端末出力に写さないので、コマンドは `<root>/state/mcp-reply/` のヘルパーで確かめる。`<bun の絶対パス> <ヘルパー> <返す側のペイン ID> w1:p1 completed`（案内の 1 行に出るコマンドと同じ形）に、ヒアドキュメントで引用符・バックスラッシュ・改行を含む本文を渡すと、`{"sent":true,"target":"w1:p1",…}` が出て終了コード 0 になる。存在しないペイン ID（`w9:p9`）を返却先にすると、`{"sent":false,"code":"pane_not_found",…}` が出て終了コード 1 になる。
+16. 手順 14・15 で作った Codex と OpenCode のペインから、`delegate` を呼び出し元として送ると、`isError: true` で `code` が `unsupported_agent` になり、何も送らない。同じペインから `delegate_reply` を送ると届く。
 
 ## agy からの MCP
 
@@ -926,7 +932,7 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 設定の「委譲ロール」は、`launch_agent` が起動する構成を持つ（[MCP](adr/mcp-server.md)）。状態ディレクトリの `delegate-roles.json` にあり、E2E では起動のたびに初期の 2 つから始まる。
 
 1. 設定の一覧の「MCP」の下に「委譲ロール」があり、現在値は `2 件`。開くと「実装」「レビュー」に `初期` の札が付き、2 行目は `Claude · 既定（CLI の既定）`。MCP がオフの間は、下に `MCP の hwc がオフなので、いまは使われません。編集はできます。` が出る。
-2. 「レビュー」を開くと、バーは「ロールを編集」で、名前は入力欄でなく文字。プロバイダーは `Claude`（下に `初期値`）・`Antigravity`・`Pi` で、別のプロバイダーを選んでも印は Claude に残る（追加したロールには付かない）。無変更の間は「保存」と「初期値に戻す」が押せない。モデルが既定の間は、エフォートを選べない。
+2. 「レビュー」を開くと、バーは「ロールを編集」で、名前は入力欄でなく文字。プロバイダーは `Claude`（下に `初期値`）・`Antigravity`・`Pi`・`Codex`・`OpenCode` で、3 つと 2 つの 2 段に並ぶ（幅 390px でも名前がほかのボタンに重ならず、選んだ面は押したボタンに付く）。別のプロバイダーを選んでも印は Claude に残る（追加したロールには付かない）。無変更の間は「保存」と「初期値に戻す」が押せない。モデルが既定の間は、エフォートを選べない。
 3. モデルを選ぶと、エフォートを選ぶまで保存できない。保存すると一覧の 2 行目にモデルと effort の札が出て、プロンプトを入れたロールには `· プロンプトあり` が付く。
 4. 「初期値に戻す」はフォームを戻すだけで、「キャンセル」で保存済みの値が残る。
 5. 「ロールを追加」では、名前が空の間は「名前から作る」と「保存」が押せない。既存の名前を打つと `同じ名前のロールがあります。` が出る。プロバイダーを切り替えると、モデルとエフォートは既定に戻る。

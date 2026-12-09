@@ -8,7 +8,10 @@ import {
 import { type AgentKind, type AgentModel, supportsModelSelection } from "../shared/agents";
 import type { AgentModelsClient } from "./agent-models";
 import type { ClaudeLaunch } from "./claude-settings";
+import { agentLineBytes, codexArgs, MAX_AGENT_LINE_BYTES } from "./codex-launch";
+import { herdrNoteText } from "./herdr-note";
 import type { PiDefaultsStore } from "./pi-defaults";
+import type { ReplyRoutes } from "./reply-route";
 
 export type CreateTabRequest = {
   name: string | null;
@@ -19,6 +22,9 @@ export type CreateTabRequest = {
   autoReview?: boolean;
   // システムプロンプトの末尾へ足すファイル。Claude・Antigravity・Pi が受け取る（docs/adr/mcp-server.md）。
   systemPromptFile?: string | null;
+  // 委譲ロールの指示の本文。Codex・OpenCode が受け取る。ファイルで渡す口が無いので本文のまま持ち、
+  // 渡せないときは起動を失敗にする（指示の無いまま起動させない）。
+  rolePrompt?: string | null;
 };
 
 // 既存のシェルペインで起動する要求。ペインは作らず名前も変えない。
@@ -33,6 +39,12 @@ export type StartRequest = {
 
 // 起動の前後でだけ預かりを置き引きする。表示の解決は既定モデルの口が持つ。
 export type DefaultLaunchTracker = Pick<PiDefaultsStore, "remember" | "forget">;
+
+// Codex の返却ツールの差し込み。args は、スイッチが無効なら空。差し込んだペインだけを routes に預ける。
+export type CodexReplyLaunch = {
+  args: () => string[];
+  routes: Pick<ReplyRoutes, "remember" | "forget">;
+};
 
 type CreationClient = Pick<PaneClient, "createTab" | "startAgent" | "rename" | "directory">;
 
@@ -75,6 +87,7 @@ export async function createPane(
   piMcp?: PiMcpProvider,
   systemPrompt?: SystemPromptProvider,
   agyMcp?: AgyMcpProvider,
+  codexReply?: CodexReplyLaunch,
 ): Promise<CreatePaneResult> {
   const created = await panes.createTab({ workspaceId });
   const error = await setupPane(
@@ -88,6 +101,7 @@ export async function createPane(
     piMcp,
     systemPrompt,
     agyMcp,
+    codexReply,
   );
 
   return error === null
@@ -107,6 +121,7 @@ export async function startAgentInPane(
   piMcp?: PiMcpProvider,
   systemPrompt?: SystemPromptProvider,
   agyMcp?: AgyMcpProvider,
+  codexReply?: CodexReplyLaunch,
 ): Promise<{ failure: PaneSetupFailure | null; agentName: string }> {
   const agentName = restartAgentName(paneId);
   const failure = await setupPane(
@@ -126,6 +141,7 @@ export async function startAgentInPane(
     piMcp,
     systemPrompt,
     agyMcp,
+    codexReply,
   );
   return { failure, agentName };
 }
@@ -142,6 +158,7 @@ export async function setupPane(
   piMcp?: PiMcpProvider,
   systemPrompt?: SystemPromptProvider,
   agyMcp?: AgyMcpProvider,
+  codexReply?: CodexReplyLaunch,
 ): Promise<PaneSetupFailure | null> {
   let error: PaneSetupFailure | null = null;
 
@@ -150,31 +167,56 @@ export async function setupPane(
     // 起動後に置くと、名前の付け直しを待つ間の最初の取得が預かりより先に届く。
     const defaultLaunch = request.agent === "pi" && request.model == null;
     if (defaultLaunch) piDefaults?.remember(paneId);
+    // Codex の分岐は、起動のたびに置くか捨てる。Codex 以外への入れ替えでも前の預かりを残さない。
+    if (request.agent !== "codex") codexReply?.routes.forget(paneId);
     try {
       let args: string[] | undefined;
+      // Codex は codexArgs が組み立てる。OpenCode には、モデルの指定によらず同じ本文を渡す。
+      const roleInstructions =
+        request.agent === "opencode" && request.rolePrompt != null
+          ? herdrNoteText(request.rolePrompt, false)
+          : undefined;
       if (request.model != null) {
         if (!models || !supportsModelSelection(request.agent))
           throw new Error("Model selection is unavailable");
         const directory = await panes.directory({ paneId });
-        args = await models.startArgs(
-          request.agent,
-          request.model,
-          directory,
-          request.effort ?? null,
-        );
+        const effort = request.effort ?? null;
+        args =
+          roleInstructions === undefined
+            ? await models.startArgs(request.agent, request.model, directory, effort)
+            : await models.startArgs(
+                request.agent,
+                request.model,
+                directory,
+                effort,
+                roleInstructions,
+              );
+      } else if (request.agent === "opencode" && (models || roleInstructions !== undefined)) {
+        if (roleInstructions === undefined) {
+          // モデルを指定する起動と違い、守る指定が無いので、準備できなくても起動は続ける。
+          const directory = await panes.directory({ paneId }).catch(() => null);
+          if (directory !== null) args = await models?.openCodeSession?.(directory);
+        } else {
+          // ロールの指示が無いまま、人が決めた役のエージェントを動かさない。
+          if (!models?.openCodeSession)
+            throw new Error("OpenCode role instructions are unavailable");
+          args = await models.openCodeSession(await panes.directory({ paneId }), roleInstructions);
+        }
       }
       if (request.agent === "codex") {
-        // 共有デーモンのフックは別ペインの環境を引き継ぎ、会話 ID を誤ったペインに報告する。
-        // 更新の確認は起動を止めたままになり、hwc の端末出力からは答えられない。
-        args = [
-          "--no-daemon",
-          "--config",
-          "check_for_update_on_startup=false",
-          // 承認要求を別のレビュアーが判定する。作業ディレクトリの外やネットワークは
-          // 引き続き制限され、危険なものは拒否される（docs/adr/codex-integration.md）。
-          ...(request.autoReview === true ? ["--approve-for-me"] : []),
-          ...(args ?? []),
-        ];
+        const replyArgs = codexReply?.args() ?? [];
+        if (replyArgs.length > 0) codexReply?.routes.remember(paneId, request.agent);
+        else codexReply?.routes.forget(paneId);
+        args = codexArgs({
+          reply: replyArgs,
+          autoReview: request.autoReview === true,
+          extra: args ?? [],
+          role: request.rolePrompt ?? null,
+        });
+        // 切れた引数で起動すると、ロールの指示が欠けたまま動き出す。
+        if (agentLineBytes("codex", args) > MAX_AGENT_LINE_BYTES) {
+          throw new Error("Codex launch arguments exceed the command line limit");
+        }
       }
       let mcpArgs: string[] = [];
       if (request.agent === "claude" && claudeSettings !== undefined) {
@@ -234,6 +276,7 @@ export async function setupPane(
     } catch (failure) {
       // 既存のシェルで前景のコマンドが動いている。呼び出し側が 409 として返せるようにする。
       if (defaultLaunch && !isAgentNotReady(failure)) piDefaults?.forget(paneId);
+      if (request.agent === "codex" && !isAgentNotReady(failure)) codexReply?.routes.forget(paneId);
       if (!options.waitForShell && isAgentPaneBusy(failure)) throw failure;
       // 初回の trust / login 待ちでもエージェント自体は起動している。
       if (!isAgentNotReady(failure)) error = "agent_start_failed";

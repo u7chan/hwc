@@ -21,7 +21,8 @@ export const MCP_TOOLS: readonly McpTool[] = [
     description: [
       "別のペインで動いているエージェントへ、作業を委譲する（delegate work to another pane's agent）。",
       "相手は会話の文脈を持たないので、prompt には目的・対象・完了条件を自己完結に書く。",
-      "送ったら待たずに返り、戻り値に結果は載らない。既定では、相手に、終わったら delegate_reply で結果を返すよう伝える。結果が要らない片道の委譲は reply を false にする。",
+      "送ったら待たずに返り、戻り値に結果は載らない。既定では、相手に、終わったら結果を返すよう伝える。結果が要らない片道の委譲は reply を false にする。",
+      "戻り値の reply が asked なら、相手に返却の案内を付けた。unavailable なら、相手に結果を返す経路が無く、案内を付けていないので、結果は返らない（相手のペインで確かめる）。",
       "相手のペイン ID は `herdr pane list` で調べる。",
       "送れるのは、自分と同じワークスペースのペインと、同じリポジトリの本体チェックアウトと worktree の間のペインだけ。",
     ].join("\n"),
@@ -63,7 +64,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   {
     name: "launch_agent",
     description: [
-      "自分と同じワークスペースに新しいタブを作り、ロールの設定でエージェント（Claude・Antigravity・Pi）を起動する（launch a new agent in a new tab with a role）。",
+      "自分と同じワークスペースに新しいタブを作り、ロールの設定でエージェント（Claude・Antigravity・Pi・Codex・OpenCode）を起動する（launch a new agent in a new tab with a role）。",
       "role には、list_roles が返したロールの名前をそのまま指定する。note が返ったらユーザーに伝える。",
       ROLE_FALLBACK,
       "戻り値の target が、起動したエージェントのペイン ID。依頼は、その ID を target に指定して delegate で送る。",

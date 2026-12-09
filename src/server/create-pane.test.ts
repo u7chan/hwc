@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ensureClaudeSettings } from "./claude-settings";
 import { createPane, startAgentInPane } from "./create-pane";
-import { ensureSystemPromptFile } from "./herdr-note";
+import { CODEX_BASE_ARGS } from "./codex-args.test-helpers";
+import { codexReplyArgs } from "./codex-mcp";
+import { ensureSystemPromptFile, herdrNoteText } from "./herdr-note";
 import type { AgentStartOptions, CreateTabOptions, RenameOptions } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
 import { ensurePiMcpExtension } from "./pi-mcp";
@@ -51,7 +53,7 @@ test("an unnamed shell needs only the tab creation request", async () => {
   expect(panes.directory).not.toHaveBeenCalled();
 });
 
-test.each(["pi", "claude", "codex", "opencode"] as const)(
+test.each(["pi", "claude", "codex"] as const)(
   "%s with no model override starts with its own CLI default",
   async (agent) => {
     const { panes } = createFakePanes();
@@ -68,9 +70,7 @@ test.each(["pi", "claude", "codex", "opencode"] as const)(
       paneId: "w1:p3",
       kind: agent,
       name: "hwc-w1-p3",
-      ...(agent === "codex"
-        ? { args: ["--no-daemon", "--config", "check_for_update_on_startup=false"] }
-        : {}),
+      ...(agent === "codex" ? { args: CODEX_BASE_ARGS } : {}),
     });
     expect(panes.directory).not.toHaveBeenCalled();
     expect(models.list).not.toHaveBeenCalled();
@@ -78,6 +78,347 @@ test.each(["pi", "claude", "codex", "opencode"] as const)(
     expect(models.startArgs).not.toHaveBeenCalled();
   },
 );
+
+test("a Codex launch carries the Herdr note as one JSON string that Codex reads as TOML within the argument line", async () => {
+  const { panes } = createFakePanes();
+  await createPane(panes, "w1:p1", { name: null, agent: "codex", model: null });
+  const args = panes.startAgent.mock.calls[0]?.[0].args ?? [];
+  const entry = args.find((arg) => arg.startsWith("developer_instructions=")) ?? "";
+  const note = herdrNoteText(null, false);
+
+  expect(JSON.parse(entry.slice("developer_instructions=".length))).toBe(note);
+  // 引数は Herdr がシェルへ打つ 1 行。制御文字は断られ、約 4 KB を超えると黙って切れる。
+  expect(args.join(" ")).not.toMatch(/\p{Cc}/u);
+  expect(args.join(" ").length).toBeLessThan(4_000);
+  expect(note).not.toContain("`list_roles`");
+});
+
+test("a Codex launch line with the return MCP and a model still fits the argument line", async () => {
+  const { panes } = createFakePanes();
+  const { launch } = createFakeReplyLaunch(codexReplyArgs({ url: "http://[::1]:65535/mcp" }));
+  const models = {
+    list: mock(async () => []),
+    efforts: mock(async () => []),
+    startArgs: mock(async () => [
+      "--model",
+      "gpt-6.2-astra",
+      "--config",
+      'model_reasoning_effort="xhigh"',
+    ]),
+  };
+
+  await createPane(
+    panes,
+    "w1:p1",
+    {
+      name: null,
+      agent: "codex",
+      model: { provider: "openai", id: "gpt-6.2-astra" },
+      effort: "xhigh",
+      autoReview: true,
+    },
+    models,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    launch,
+  );
+  const args = panes.startAgent.mock.calls[0]?.[0].args ?? [];
+
+  expect(args.join(" ")).not.toMatch(/\p{Cc}/u);
+  expect(args.join(" ").length).toBeLessThan(3_000);
+});
+
+// 預かりは、返却ツールだけの hwc の MCP を足した Codex のペインだけ（docs/adr/mcp-server.md）。
+function createFakeReplyLaunch(args: string[]) {
+  const deposits = new Map<string, string>();
+  return {
+    deposits,
+    launch: {
+      args: () => args,
+      routes: {
+        remember: (paneId: string, agent: string) => void deposits.set(paneId, agent),
+        forget: (paneId: string) => void deposits.delete(paneId),
+      },
+    },
+  };
+}
+
+// models・piDefaults・claudeSettings・piMcp・systemPrompt・agyMcp を渡さない。
+const NO_PROVIDERS = [undefined, undefined, undefined, undefined, undefined, undefined] as const;
+
+const REPLY_ARGS = ["--config", 'mcp_servers.hwc.url="http://127.0.0.1:1/mcp"'];
+
+test("a Codex launch with the switch on adds the return-only MCP and deposits the pane", async () => {
+  const { panes } = createFakePanes();
+  const { launch, deposits } = createFakeReplyLaunch(REPLY_ARGS);
+
+  await createPane(
+    panes,
+    "w1",
+    { name: null, agent: "codex", model: null },
+    ...NO_PROVIDERS,
+    launch,
+  );
+
+  const args = panes.startAgent.mock.calls[0]?.[0].args ?? [];
+  expect(args).toEqual([...CODEX_BASE_ARGS, ...REPLY_ARGS]);
+  expect(deposits).toEqual(new Map([["w1:p3", "codex"]]));
+});
+
+test("a Codex launch with the switch off adds no MCP and clears the pane's earlier deposit", async () => {
+  const { panes } = createFakePanes();
+  const { launch, deposits } = createFakeReplyLaunch([]);
+  deposits.set("w1:p3", "codex");
+
+  await createPane(
+    panes,
+    "w1",
+    { name: null, agent: "codex", model: null },
+    ...NO_PROVIDERS,
+    launch,
+  );
+
+  expect(panes.startAgent.mock.calls[0]?.[0].args).toEqual(CODEX_BASE_ARGS);
+  expect(deposits.size).toBe(0);
+});
+
+test("a Codex launch that fails to start leaves no deposit", async () => {
+  const { panes } = createFakePanes();
+  panes.startAgent.mockImplementation(async () => {
+    throw new HerdrError("agent_start_failed", "boom");
+  });
+  const { launch, deposits } = createFakeReplyLaunch(REPLY_ARGS);
+
+  const result = await createPane(
+    panes,
+    "w1",
+    { name: null, agent: "codex", model: null },
+    ...NO_PROVIDERS,
+    launch,
+  );
+
+  expect(result).toMatchObject({ ok: false, error: "agent_start_failed" });
+  expect(deposits.size).toBe(0);
+});
+
+test("a Codex launch that stops at its first screen still keeps its deposit, since the arguments are in effect", async () => {
+  const { panes } = createFakePanes();
+  panes.startAgent.mockImplementation(async () => {
+    throw new HerdrError("agent_not_ready", "trust prompt");
+  });
+  const { launch, deposits } = createFakeReplyLaunch(REPLY_ARGS);
+
+  const result = await createPane(
+    panes,
+    "w1",
+    { name: null, agent: "codex", model: null },
+    ...NO_PROVIDERS,
+    launch,
+  );
+
+  expect(result).toEqual({ ok: true, paneId: "w1:p3" });
+  expect(deposits).toEqual(new Map([["w1:p3", "codex"]]));
+});
+
+test("relaunching a pane as another agent drops the Codex deposit it had", async () => {
+  const { panes } = createFakePanes();
+  const { launch, deposits } = createFakeReplyLaunch(REPLY_ARGS);
+  deposits.set("w1:p3", "codex");
+
+  await startAgentInPane(
+    panes,
+    "w1:p3",
+    { agent: "claude", model: null, effort: null, waitForShell: false },
+    ...NO_PROVIDERS,
+    launch,
+  );
+
+  expect(deposits.size).toBe(0);
+});
+
+test.each(["claude", "pi", "opencode"] as const)(
+  "a %s launch is neither given the Codex MCP nor deposited",
+  async (agent) => {
+    const { panes } = createFakePanes();
+    const { launch, deposits } = createFakeReplyLaunch(REPLY_ARGS);
+
+    await createPane(panes, "w1", { name: null, agent, model: null }, ...NO_PROVIDERS, launch);
+
+    expect(JSON.stringify(panes.startAgent.mock.calls[0]?.[0].args ?? [])).not.toContain(
+      "mcp_servers",
+    );
+    expect(deposits.size).toBe(0);
+  },
+);
+
+test("a Codex launch with a role puts the role before the note, as the one string Codex reads", async () => {
+  const { panes } = createFakePanes();
+  await createPane(panes, "w1", {
+    name: null,
+    agent: "codex",
+    model: null,
+    rolePrompt: 'コードは変えない。"quoted" と \\ と \u007f',
+  });
+  const args = panes.startAgent.mock.calls[0]?.[0].args ?? [];
+  const entry = args.find((arg) => arg.startsWith("developer_instructions=")) ?? "";
+
+  expect(Bun.TOML.parse(entry)).toEqual({
+    developer_instructions: herdrNoteText('コードは変えない。"quoted" と \\ と \u007f', false),
+  });
+  expect(args.join(" ")).not.toMatch(/\p{Cc}/u);
+});
+
+test("a Codex launch whose arguments do not fit one line fails instead of starting with a cut role", async () => {
+  const { panes } = createFakePanes();
+
+  const result = await createPane(panes, "w1", {
+    name: null,
+    agent: "codex",
+    model: null,
+    rolePrompt: "あ".repeat(4_000),
+  });
+
+  expect(result).toEqual({ ok: false, error: "agent_start_failed", paneId: "w1:p3" });
+  expect(panes.startAgent).not.toHaveBeenCalled();
+});
+
+const OPENCODE_MODEL = { provider: "opencode", id: "deepseek-v4.1-flash" };
+
+function openCodeModels(overrides: Record<string, unknown> = {}) {
+  return {
+    list: mock(async () => []),
+    efforts: mock(async () => []),
+    startArgs: mock(
+      async (_a: string, _m: unknown, _d: string, _e?: string | null, _i?: string) => [
+        "--session",
+        "ses_model",
+      ],
+    ),
+    openCodeSession: mock(async (_directory: string, _instructions?: string) => [
+      "--session",
+      "ses_role",
+    ]),
+    ...overrides,
+  };
+}
+
+test("an OpenCode launch with a role hands the role and the note to the session, with or without a model", async () => {
+  const instructions = herdrNoteText("根拠を返す。", false);
+  const withModel = createFakePanes();
+  const models = openCodeModels();
+  await createPane(
+    withModel.panes,
+    "w1",
+    { name: null, agent: "opencode", model: OPENCODE_MODEL, rolePrompt: "根拠を返す。" },
+    models,
+  );
+  const without = createFakePanes();
+  await createPane(
+    without.panes,
+    "w1",
+    { name: null, agent: "opencode", model: null, rolePrompt: "根拠を返す。" },
+    models,
+  );
+
+  expect(models.startArgs).toHaveBeenCalledWith(
+    "opencode",
+    OPENCODE_MODEL,
+    "/project",
+    null,
+    instructions,
+  );
+  expect(models.openCodeSession).toHaveBeenCalledWith("/project", instructions);
+  expect(withModel.panes.startAgent.mock.calls[0]?.[0].args).toEqual(["--session", "ses_model"]);
+  expect(without.panes.startAgent.mock.calls[0]?.[0].args).toEqual(["--session", "ses_role"]);
+});
+
+test.each([
+  [
+    "the session cannot be created",
+    openCodeModels({
+      openCodeSession: async () => {
+        throw new Error("down");
+      },
+    }),
+  ],
+  ["the client cannot open a session", openCodeModels({ openCodeSession: undefined })],
+])("an OpenCode launch with a role does not start the agent when %s", async (_why, models) => {
+  const { panes } = createFakePanes();
+
+  const result = await createPane(
+    panes,
+    "w1",
+    { name: null, agent: "opencode", model: null, rolePrompt: "根拠を返す。" },
+    models,
+  );
+
+  expect(result).toEqual({ ok: false, error: "agent_start_failed", paneId: "w1:p3" });
+  expect(panes.startAgent).not.toHaveBeenCalled();
+});
+
+test("an OpenCode launch with a role and no model client does not start the agent", async () => {
+  const { panes } = createFakePanes();
+
+  const result = await createPane(panes, "w1", {
+    name: null,
+    agent: "opencode",
+    model: null,
+    rolePrompt: "根拠を返す。",
+  });
+
+  expect(result).toMatchObject({ ok: false, error: "agent_start_failed" });
+  expect(panes.startAgent).not.toHaveBeenCalled();
+});
+
+test("an OpenCode launch without a model asks the model client to open a session", async () => {
+  const { panes } = createFakePanes();
+  const models = {
+    list: mock(async () => []),
+    efforts: mock(async () => []),
+    startArgs: mock(async () => []),
+    openCodeSession: mock(async (_directory: string) => ["--session", "ses_fixture"]),
+  };
+  expect(
+    await createPane(panes, "w1:p1", { name: null, agent: "opencode", model: null }, models),
+  ).toEqual({ ok: true, paneId: "w1:p3" });
+  expect(models.openCodeSession).toHaveBeenCalledWith("/project");
+  expect(models.startArgs).not.toHaveBeenCalled();
+  expect(panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p3",
+    kind: "opencode",
+    name: "hwc-w1-p3",
+    args: ["--session", "ses_fixture"],
+  });
+});
+
+test.each([
+  ["the session cannot be created", async () => [] as string[], async () => "/project"],
+  [
+    "the directory cannot be read",
+    async () => ["--session", "unused"],
+    async () => {
+      throw new Error("unavailable");
+    },
+  ],
+])("an OpenCode launch without a model still starts when %s", async (_why, session, directory) => {
+  const { panes } = createFakePanes();
+  panes.directory.mockImplementation(directory);
+  const models = {
+    list: mock(async () => []),
+    efforts: mock(async () => []),
+    startArgs: mock(async () => []),
+    openCodeSession: mock(session),
+  };
+  expect(
+    await createPane(panes, "w1:p1", { name: null, agent: "opencode", model: null }, models),
+  ).toEqual({ ok: true, paneId: "w1:p3" });
+  const started = panes.startAgent.mock.calls[0]?.[0];
+  expect(started).toMatchObject({ paneId: "w1:p3", kind: "opencode", name: "hwc-w1-p3" });
+  expect(started?.args ?? []).toEqual([]);
+});
 
 test.each(["pi", "claude", "codex", "opencode"] as const)(
   "a new %s pane starts with model-specific arguments",
@@ -98,9 +439,7 @@ test.each(["pi", "claude", "codex", "opencode"] as const)(
       kind: agent,
       name: "hwc-w1-p3",
       args: [
-        ...(agent === "codex"
-          ? ["--no-daemon", "--config", "check_for_update_on_startup=false"]
-          : []),
+        ...(agent === "codex" ? CODEX_BASE_ARGS : []),
         "--model",
         agent === "codex" ? "beam" : "example/beam",
       ],
@@ -295,7 +634,7 @@ test("an existing shell takes the selected model arguments for the pane's direct
     kind: "codex",
     name: expect.stringMatching(/^hwc-w1-p1-[0-9a-z]{4}$/),
     waitForShell: false,
-    args: ["--no-daemon", "--config", "check_for_update_on_startup=false", "--model", "beam"],
+    args: [...CODEX_BASE_ARGS, "--model", "beam"],
   });
 });
 
@@ -639,14 +978,7 @@ test("a Codex launch with auto review asks the CLI to route approvals to the rev
     paneId: "w1:p3",
     kind: "codex",
     name: "hwc-w1-p3",
-    args: [
-      "--no-daemon",
-      "--config",
-      "check_for_update_on_startup=false",
-      "--approve-for-me",
-      "--model",
-      "beam",
-    ],
+    args: [...CODEX_BASE_ARGS, "--approve-for-me", "--model", "beam"],
   });
 });
 

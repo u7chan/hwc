@@ -400,6 +400,26 @@ test.each([401, 500])("OpenCode HTTP %i is not mislabeled as a stopped service",
   }
 });
 
+test("an OpenCode PUT answered with an empty 204 is a success", async () => {
+  const seen: { method: string; body: unknown }[] = [];
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: async (request) => {
+      seen.push({ method: request.method, body: await request.json() });
+      return new Response(null, { status: 204 });
+    },
+  });
+  try {
+    expect(
+      await requestJson({ ...service, url: server.url }, "/entry", 1_000, { value: "note" }, "PUT"),
+    ).toBeNull();
+    expect(seen).toEqual([{ method: "PUT", body: { value: "note" } }]);
+  } finally {
+    server.stop(true);
+  }
+});
+
 test("an OpenCode timeout is not mislabeled as a stopped service", async () => {
   const server = Bun.serve({
     hostname: "127.0.0.1",
