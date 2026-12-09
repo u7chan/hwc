@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from "bun:test";
 import { appendFile, chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { delegateReplyText, delegateText } from "../../shared/delegate-message";
+import { delegateReplyText, delegateText, TOOL_REPLY_GUIDE } from "../../shared/delegate-message";
 import { createClaudeChatClient } from "./claude";
 import { LIVE_TTL_MS } from "./claude-live";
 import { SIDECAR_TTL_MS } from "./claude-sidecar";
@@ -684,7 +684,11 @@ test("a shell record whose shape cannot be read stays as what it says", async ()
 // 別のペインのエージェントから hwc の MCP で届いた依頼と返却。前置きは hwc が組み立てる関数で作る。
 test("a delegated request and a returned result stay user messages that carry the sender and the body", async () => {
   await withRoot(async (root) => {
-    const request = user("d1", null, delegateText("w8W:p1", "テストを直して\n\n- 手順 3", true));
+    const request = user(
+      "d1",
+      null,
+      delegateText("w8W:p1", "テストを直して\n\n- 手順 3", TOOL_REPLY_GUIDE),
+    );
     const result = user("d2", "d1", delegateReplyText("wN3:p2", "blocked", "権限がありません"));
     await writeTranscript(root, [request, result]);
 
@@ -714,7 +718,7 @@ test("a delegated message that arrives in the pasted content wrapper is read the
     const wrapped = user(
       "d1",
       null,
-      `\n\n<pasted_content id="7e3f">\n${delegateText("w8W:p1", "調べて", true)}\n</pasted_content id="7e3f">\n`,
+      `\n\n<pasted_content id="7e3f">\n${delegateText("w8W:p1", "調べて", TOOL_REPLY_GUIDE)}\n</pasted_content id="7e3f">\n`,
     );
     await writeTranscript(root, [wrapped]);
 

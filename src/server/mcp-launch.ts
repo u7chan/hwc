@@ -1,9 +1,8 @@
 import {
-  AGENT_LABELS,
   type AgentModel,
-  DELEGATION_AGENTS,
   type DelegationAgent,
-  supportsDelegation,
+  MCP_CALLER_LABELS,
+  supportsMcpCaller,
 } from "../shared/agents";
 import type { AgentModelsClient } from "./agent-models";
 import {
@@ -80,8 +79,6 @@ const fail = (code: LaunchCode, message: string, target?: string): LaunchOutcome
   ...(target === undefined ? {} : { target }),
 });
 
-const DELEGATION_LABELS = DELEGATION_AGENTS.map((agent) => AGENT_LABELS[agent]).join(" / ");
-
 type LaunchInput = { name: string | null; role: string | null };
 
 // 空の文字列は省いたものとして扱う。
@@ -146,10 +143,10 @@ export function createLaunchAgent(deps: LaunchDeps) {
       pane,
     });
     const callerAgent = from.pane.agent;
-    if (!supportsDelegation(callerAgent)) {
+    if (!supportsMcpCaller(callerAgent)) {
       return stop(
         "unsupported_agent",
-        `このエージェントからは起動できません（対応: ${DELEGATION_LABELS}）。`,
+        `このエージェントからは起動できません（対応: ${MCP_CALLER_LABELS}）。`,
       );
     }
 

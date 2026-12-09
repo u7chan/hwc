@@ -2,13 +2,18 @@ import { createDelegate, createDelegateReply } from "../mcp-delegate";
 import { createLaunchAgent } from "../mcp-launch";
 import { handleMcpMessage } from "../mcp-protocol";
 import { roleCatalog } from "../mcp-roles";
+import { replyGuideFor } from "../reply-route";
 import type { AppContext, PlainContext } from "./context";
 
 export function createMcpEndpointHandlers(ctx: AppContext) {
   const { mcpSettings } = ctx;
   const deps = { store: ctx.store, panes: ctx.panes };
   const sendDeps = { ...deps, dialogs: ctx.paneDialogs };
-  const delegate = createDelegate(sendDeps);
+  const delegate = createDelegate({
+    ...sendDeps,
+    replyGuide: (pane) =>
+      replyGuideFor(pane, { routes: ctx.replyRoutes, shellCommand: ctx.replyShell }),
+  });
   const delegateReply = createDelegateReply(sendDeps);
   const launchAgent = createLaunchAgent({
     ...deps,

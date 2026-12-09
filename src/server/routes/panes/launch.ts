@@ -14,6 +14,7 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
     piMcp,
     systemPrompt,
     agyMcp,
+    codexReply,
     launchModels,
     piDefaults,
     resolveState,
@@ -55,6 +56,7 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
           piMcp,
           systemPrompt,
           agyMcp,
+          codexReply,
         );
         // 名前の付け直しに失敗してもエージェントは起動している。起動できた場合だけ、
         // 選んだモデルを会話に載るまでの表示に使う。
@@ -105,6 +107,7 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
           piMcp,
           systemPrompt,
           agyMcp,
+          codexReply,
         );
         if (started.failure !== null) return c.json({ error: started.failure }, 502);
         // 分割 API と同じく、最初のメッセージを送るまでのモデル表示に使う。

@@ -417,6 +417,8 @@ export type TestAppOptions = {
     | "codex"
     | "agy"
     | "agyMcp"
+    | "codexMcp"
+    | "replyShell"
     | "claude"
     | "claudeSwitchRoot"
     | "pullRequests"

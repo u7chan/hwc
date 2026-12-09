@@ -39,6 +39,8 @@ import { createDelegateRolesFile, createDelegateRolesStore } from "./server/dele
 import { ensureRolePromptFile } from "./server/role-prompt-file";
 import { ensureSystemPromptFile, herdrNoteText } from "./server/herdr-note";
 import { createUsageProvidersFile, createUsageProvidersStore } from "./server/usage-providers";
+import { codexReplyArgs } from "./server/codex-mcp";
+import { ensureReplyCommand } from "./server/reply-helper";
 import { createMcpSettingsFile, createMcpSettingsStore } from "./server/mcp-settings";
 import { createAgentInstallReader } from "./server/agent-installs";
 import { createAgyUsageReader } from "./server/usage/agy";
@@ -150,6 +152,8 @@ const app = createApp({
   piMcp: () => ensurePiMcpExtension(stateRoot, enabledMcp()),
   agyMcp: (rolePromptFile, systemPrompt) =>
     ensureAgyLaunchArgs(stateRoot, enabledMcp(), rolePromptFile, systemPrompt),
+  codexMcp: () => codexReplyArgs(enabledMcp()),
+  replyShell: async (paneId) => ensureReplyCommand(stateRoot, enabledMcp(), paneId),
   claudeSwitchRoot: switchRoot(stateRoot),
   pullRequests,
   git,

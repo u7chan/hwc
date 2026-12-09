@@ -12,6 +12,7 @@ export function createLifecycleHandlers(ctx: AppContext, deps: PanesDeps) {
     folderTrust,
     permissionPrompts,
     launchModels,
+    replyRoutes,
     piDefaults,
     resolvePane,
     paneFailure,
@@ -27,6 +28,7 @@ export function createLifecycleHandlers(ctx: AppContext, deps: PanesDeps) {
       // 終了は、エージェントが消えたと観測した時点で exitCleanup が預かりと旧画面を捨てる。
       if (action === "close") {
         launchModels.forget(paneId);
+        replyRoutes.forget(paneId);
         piDefaults.forget(paneId);
         handoff.forget(paneId);
       }

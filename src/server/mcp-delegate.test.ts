@@ -3,7 +3,12 @@ import { MAX_TEXT_BYTES } from "./herdr/panes";
 import { HerdrError } from "./herdr/socket";
 import type { AppState, PaneState, WorkspaceState } from "./herdr/state";
 import { state as baseState } from "./app.test-helpers";
-import { delegateReplyText, delegateText } from "../shared/delegate-message";
+import {
+  delegateReplyText,
+  delegateText,
+  type ReplyGuide,
+  TOOL_REPLY_GUIDE,
+} from "../shared/delegate-message";
 import { createDelegate, createDelegateReply } from "./mcp-delegate";
 
 function pane(id: string, patch: Partial<PaneState> = {}): PaneState {
@@ -54,6 +59,7 @@ function setup(
   options: {
     send?: (paneId: string, text: string) => Promise<void>;
     dialog?: (pane: PaneState) => Promise<boolean>;
+    guide?: (pane: PaneState) => Promise<ReplyGuide | null>;
   } = {},
 ) {
   const sent: Array<{ paneId: string; text: string }> = [];
@@ -80,8 +86,9 @@ function setup(
       },
     },
   };
+  const replyGuide = options.guide ?? (async () => TOOL_REPLY_GUIDE);
   return {
-    delegate: createDelegate(deps),
+    delegate: createDelegate({ ...deps, replyGuide }),
     delegateReply: createDelegateReply(deps),
     sent,
     looked,
@@ -98,8 +105,16 @@ test("sends the prompt once to another pane in the same workspace, after the fix
 
   const { outcome } = await delegate("w1:p1", call);
 
-  expect(outcome).toEqual({ sent: true, target: "w1:p2", agent: "pi", status: "idle" });
-  expect(sent).toEqual([{ paneId: "w1:p2", text: delegateText("w1:p1", "テストを直して", true) }]);
+  expect(outcome).toEqual({
+    sent: true,
+    target: "w1:p2",
+    agent: "pi",
+    status: "idle",
+    reply: "asked",
+  });
+  expect(sent).toEqual([
+    { paneId: "w1:p2", text: delegateText("w1:p1", "テストを直して", TOOL_REPLY_GUIDE) },
+  ]);
   expect(sent[0]!.text.startsWith("[hwc:delegate from=w1:p1] ")).toBe(true);
   expect(sent[0]!.text.endsWith("\n\nテストを直して")).toBe(true);
 });
@@ -126,9 +141,91 @@ test("with reply false it is a one-way note that asks for nothing back", async (
 
   await delegate("w1:p1", { ...call, reply: false });
 
-  expect(sent[0]!.text).toBe(delegateText("w1:p1", "テストを直して", false));
+  expect(sent[0]!.text).toBe(delegateText("w1:p1", "テストを直して", null));
   expect(sent[0]!.text).not.toContain("delegate_reply");
   expect(sent[0]!.text.startsWith("[hwc:delegate from=w1:p1] ")).toBe(true);
+});
+
+test("with reply false it neither looks up the return route nor reports a reply state", async () => {
+  const asked: string[] = [];
+  const { delegate } = setup(stateOf(workspace("w1", [pane("w1:p1"), pane("w1:p2")])), {
+    guide: async (target) => {
+      asked.push(target.id);
+      return null;
+    },
+  });
+
+  const { outcome } = await delegate("w1:p1", { ...call, reply: false });
+
+  expect(asked).toEqual([]);
+  expect(outcome).toEqual({ sent: true, target: "w1:p2", agent: "claude", status: "idle" });
+});
+
+test("asks the target's agent and pane for its return route, and words the note for that route", async () => {
+  const asked: Array<[string | null, string]> = [];
+  const shell: ReplyGuide = { kind: "shell", command: "bun /state/reply.mjs w1:p2" };
+  const { delegate, sent } = setup(
+    stateOf(workspace("w1", [pane("w1:p1"), pane("w1:p2", { agent: "opencode" })])),
+    {
+      guide: async (target) => {
+        asked.push([target.agent, target.id]);
+        return shell;
+      },
+    },
+  );
+
+  const { outcome } = await delegate("w1:p1", call);
+
+  expect(asked).toEqual([["opencode", "w1:p2"]]);
+  expect(outcome).toMatchObject({ sent: true, reply: "asked" });
+  expect(sent[0]!.text).toBe(delegateText("w1:p1", "テストを直して", shell));
+  // 返却先は、依頼の送り元（w1:p1）。コマンドが名乗るのは、返す側（w1:p2）。
+  const note = sent[0]!.text.slice(0, sent[0]!.text.indexOf("\n\n"));
+  expect(note).toContain("bun /state/reply.mjs w1:p2 w1:p1 completed");
+  expect(note).toContain("HWC_REPLY");
+  expect(note).not.toContain("\n");
+});
+
+test("a target with no return route still gets the prompt, with no promise of a reply and a note saying so", async () => {
+  const { delegate, sent } = setup(
+    stateOf(workspace("w1", [pane("w1:p1"), pane("w1:p2", { agent: "codex" })])),
+    { guide: async () => null },
+  );
+
+  const { outcome } = await delegate("w1:p1", call);
+
+  expect(outcome).toMatchObject({ sent: true, agent: "codex", reply: "unavailable" });
+  expect("note" in outcome && outcome.note).toContain("返却は頼んでいません");
+  expect(sent[0]!.text).toBe(delegateText("w1:p1", "テストを直して", null));
+  expect(sent[0]!.text).not.toContain("delegate_reply");
+});
+
+test.each([
+  ["Codex", { agent: "codex" }],
+  ["OpenCode", { agent: "opencode" }],
+  ["an agent that Herdr has not reported yet", { agent: null }],
+] as const)("does not delegate from %s, and sends nothing", async (_name, patch) => {
+  const { delegate, sent, looked } = setup(
+    stateOf(workspace("w1", [pane("w1:p1", patch), pane("w1:p2")])),
+  );
+
+  const { outcome, pane: recorded } = await delegate("w1:p1", call);
+
+  expect(outcome).toMatchObject({ sent: false, code: "unsupported_agent" });
+  expect("message" in outcome && outcome.message).toContain("Claude / Antigravity / Pi");
+  // 呼び出し元は特定できているので、記録には残す。
+  expect(recorded).toBe("w1:p1");
+  expect(sent).toEqual([]);
+  expect(looked).toEqual([]);
+});
+
+test.each(["claude", "agy", "pi"])("delegates from %s", async (agent) => {
+  const { delegate, sent } = setup(
+    stateOf(workspace("w1", [pane("w1:p1", { agent }), pane("w1:p2")])),
+  );
+
+  expect((await delegate("w1:p1", call)).outcome).toMatchObject({ sent: true });
+  expect(sent).toHaveLength(1);
 });
 
 test.each(["/quit", "!rm -rf /", "# note"])(
@@ -275,6 +372,7 @@ test("does not send when the state cannot be read", async () => {
     },
     panes: { promptNow: async ({ text }) => void sent.push(text) },
     dialogs: { shown: async () => false },
+    replyGuide: async () => TOOL_REPLY_GUIDE,
   });
 
   expect((await delegate("w1:p1", call)).outcome).toMatchObject({
@@ -338,6 +436,30 @@ test("returns a result to the pane that delegated, after the fixed note", async 
   expect(sent[0]!.text.startsWith("[hwc:delegate_reply from=w1:p2 status=completed] ")).toBe(true);
   expect(sent[0]!.text.endsWith("\n\n直しました")).toBe(true);
 });
+
+test.each(["codex", "opencode"])(
+  "accepts a return from a %s pane, which cannot delegate",
+  async (agent) => {
+    const { delegateReply, delegate, sent } = setup(
+      stateOf(workspace("w1", [pane("w1:p1"), pane("w1:p2", { agent })])),
+    );
+
+    expect((await delegateReply("w1:p2", back)).outcome).toEqual({
+      sent: true,
+      target: "w1:p1",
+      agent: "claude",
+      status: "idle",
+    });
+    expect(sent).toEqual([
+      { paneId: "w1:p1", text: delegateReplyText("w1:p2", "completed", "直しました") },
+    ]);
+    // 同じペインからの委譲は断る。返却の許可を、委譲の許可に広げない。
+    expect((await delegate("w1:p2", { target: "w1:p1", prompt: "go" })).outcome).toMatchObject({
+      sent: false,
+      code: "unsupported_agent",
+    });
+  },
+);
 
 test.each(["completed", "blocked"])("carries the status %s in the note", async (status) => {
   const { delegateReply, sent } = setup(stateOf(workspace("w1", [pane("w1:p1"), pane("w1:p2")])));
