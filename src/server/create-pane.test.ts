@@ -1029,30 +1029,62 @@ test("passes the prepared system prompt file to Claude and Pi", async () => {
 });
 
 test("hands the role prompt file to the provider and keeps it when preparation fails", async () => {
-  const { panes } = createFakePanes();
-  const provider = mock(async (_role: string | null) => {
-    throw new Error("unavailable");
-  });
+  const dir = mkdtempSync(join(tmpdir(), "hwc-create-pane-"));
+  const roleFile = join(dir, "review.md");
+  writeFileSync(roleFile, "指摘だけを返す");
+  try {
+    const { panes } = createFakePanes();
+    const provider = mock(async (_role: string | null) => {
+      throw new Error("unavailable");
+    });
 
-  await createPane(
-    panes,
-    "w1",
-    { name: null, agent: "claude", systemPromptFile: "/state/role-prompts/review.md" },
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    provider,
-  );
+    await createPane(
+      panes,
+      "w1",
+      { name: null, agent: "claude", systemPromptFile: roleFile },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      provider,
+    );
 
-  expect(provider).toHaveBeenCalledWith("/state/role-prompts/review.md", false);
-  expect(panes.startAgent).toHaveBeenCalledWith({
-    paneId: "w1:p3",
-    kind: "claude",
-    name: expect.any(String),
-    args: ["--append-system-prompt-file", "/state/role-prompts/review.md"],
-  });
+    expect(provider).toHaveBeenCalledWith(roleFile, false);
+    expect(panes.startAgent).toHaveBeenCalledWith({
+      paneId: "w1:p3",
+      kind: "claude",
+      name: expect.any(String),
+      args: ["--append-system-prompt-file", roleFile],
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
+
+// ノートだけが書けない場合は退避するが、役割の本文まで読めないなら、指示の無いまま起動しない。
+test.each(["claude", "pi"] as const)(
+  "does not start %s when preparation fails and the role prompt file is gone too",
+  async (agent) => {
+    const { panes } = createFakePanes();
+    const provider = mock(async (_role: string | null) => {
+      throw new Error("unavailable");
+    });
+
+    const result = await createPane(
+      panes,
+      "w1",
+      { name: null, agent, systemPromptFile: "/state/role-prompts/gone.md" },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      provider,
+    );
+
+    expect(result).toMatchObject({ ok: false, error: "agent_start_failed" });
+    expect(panes.startAgent).not.toHaveBeenCalled();
+  },
+);
 
 test("passes the prepared system prompt to Antigravity through its plugin provider", async () => {
   const { panes } = createFakePanes();

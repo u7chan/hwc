@@ -417,6 +417,8 @@ export type TestAppOptions = {
     | "codex"
     | "agy"
     | "agyMcp"
+    | "systemPrompts"
+    | "launchLog"
     | "codexMcp"
     | "replyShell"
     | "claude"

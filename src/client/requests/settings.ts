@@ -10,6 +10,7 @@ import {
   isAgentModel,
 } from "../../shared/agents";
 import { type DelegateRole, parseRoles } from "../../shared/delegate-roles";
+import { parseSystemPromptList, type SystemPromptList } from "../../shared/system-prompts";
 import {
   type LaunchDefault,
   type LaunchDefaults,
@@ -418,6 +419,34 @@ export async function saveDelegateRoles(roles: DelegateRole[]): Promise<Delegate
           ? parseRoles((body as { roles?: unknown }).roles)
           : null;
       return parsed === null ? { ok: false, error: null } : { ok: true, roles: parsed };
+    }
+    return { ok: false, error: toErrorText(body, null) };
+  } catch {
+    return { ok: false, error: null };
+  }
+}
+
+export async function fetchSystemPrompts(signal?: AbortSignal): Promise<SystemPromptList | null> {
+  try {
+    const response = await client.api["system-prompts"].$get({}, { init: { signal } });
+    if (!response.ok) return null;
+    return parseSystemPromptList(await response.json());
+  } catch {
+    return null;
+  }
+}
+
+export type SystemPromptsSaveResult =
+  | { ok: true; list: SystemPromptList }
+  | { ok: false; error: string | null };
+
+export async function saveSystemPrompts(list: SystemPromptList): Promise<SystemPromptsSaveResult> {
+  try {
+    const response = await client.api["system-prompts"].$put({ json: list });
+    const body: unknown = await response.json().catch(() => null);
+    if (response.ok) {
+      const parsed = parseSystemPromptList(body);
+      return parsed === null ? { ok: false, error: null } : { ok: true, list: parsed };
     }
     return { ok: false, error: toErrorText(body, null) };
   } catch {

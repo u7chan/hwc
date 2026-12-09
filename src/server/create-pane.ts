@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import {
   agentNameForPane,
   isAgentNotReady,
@@ -33,6 +34,9 @@ export type StartRequest = {
   model: AgentModel | null;
   effort: string | null;
   autoReview?: boolean;
+  // 利用者が選んだシステムプロンプトの渡し方。CreateTabRequest の同名の項目と同じ。
+  systemPromptFile?: string | null;
+  rolePrompt?: string | null;
   // 作成直後の起動だけ true。シェルが agent.start を受け付けるまで待つ。
   waitForShell: boolean;
 };
@@ -133,6 +137,8 @@ export async function startAgentInPane(
       model: request.model,
       effort: request.effort,
       autoReview: request.autoReview,
+      systemPromptFile: request.systemPromptFile,
+      rolePrompt: request.rolePrompt,
     },
     models,
     piDefaults,
@@ -257,6 +263,11 @@ export async function setupPane(
           () => null,
         );
         const file = prepared ?? request.systemPromptFile ?? null;
+        // 退避先の役割ファイルが消えていたら、指示の無いまま起動しない。ノートだけが書けない場合の
+        // 退避は残す（docs/adr/claude-integration.md）。
+        if (prepared === null && request.systemPromptFile != null) {
+          await readFile(request.systemPromptFile);
+        }
         if (file !== null) {
           // Pi にはファイル用のフラグが無く、値が実在するパスなら中身を読む。
           const flag =

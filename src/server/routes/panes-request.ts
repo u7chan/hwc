@@ -8,6 +8,7 @@ import {
   isAgentModel,
   supportsModelSelection,
 } from "../../shared/agents";
+import { isPromptId } from "../../shared/system-prompts";
 import { READ_SOURCES, type ReadOptions, type ReadSource } from "../herdr/panes";
 import type { CreateTabRequest, StartRequest } from "../create-pane";
 
@@ -114,7 +115,7 @@ export function parseCreateSpaceBody(body: unknown): Parsed<{ path: string; name
 // handoffFrom は引継ぎ元のペイン id。起動した後に、そのペインの会話を引継ぎ文にして送る。
 export function parseStartBody(
   body: unknown,
-): Parsed<StartRequest & { handoffFrom: string | null }> {
+): Parsed<StartRequest & { handoffFrom: string | null; promptId: string | null }> {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
     return { ok: false, status: 400, error: "body must be an object" };
   }
@@ -148,9 +149,21 @@ export function parseStartBody(
   const autoReview = parseAutoReview(record, agent);
   if (!autoReview.ok) return autoReview;
 
+  const promptId = record.promptId ?? null;
+  if (promptId !== null && !isPromptId(promptId)) {
+    return { ok: false, status: 400, error: "promptId must be a system prompt id" };
+  }
+
   return {
     ok: true,
-    value: { agent, ...selection.value, ...autoReview.value, waitForShell, handoffFrom },
+    value: {
+      agent,
+      ...selection.value,
+      ...autoReview.value,
+      waitForShell,
+      handoffFrom,
+      promptId,
+    },
   };
 }
 

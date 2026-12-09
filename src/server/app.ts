@@ -13,6 +13,7 @@ import { createRestartHandlers } from "./routes/restart";
 import { createTemplatesHandlers } from "./routes/templates";
 import { createLaunchDefaultsHandlers } from "./routes/launch-defaults";
 import { createDelegateRolesHandlers } from "./routes/delegate-roles";
+import { createSystemPromptsHandlers } from "./routes/system-prompts";
 import { createMcpHandlers } from "./routes/mcp";
 import { createMcpEndpointHandlers } from "./routes/mcp-endpoint";
 import { createUsageProvidersHandlers } from "./routes/usage-providers";
@@ -46,6 +47,7 @@ export function createApp(options: CreateAppOptions) {
   const templatesHandlers = createTemplatesHandlers(ctx);
   const launchDefaultsHandlers = createLaunchDefaultsHandlers(ctx);
   const delegateRolesHandlers = createDelegateRolesHandlers(ctx);
+  const systemPromptsHandlers = createSystemPromptsHandlers(ctx);
   const usageProvidersHandlers = createUsageProvidersHandlers(ctx);
   const mcpHandlers = createMcpHandlers(ctx);
   const mcpEndpointHandlers = createMcpEndpointHandlers(ctx);
@@ -82,6 +84,8 @@ export function createApp(options: CreateAppOptions) {
       .put("/api/launch-defaults", requireJson, launchDefaultsHandlers.put)
       .get("/api/delegate-roles", delegateRolesHandlers.get)
       .put("/api/delegate-roles", requireJson, delegateRolesHandlers.put)
+      .get("/api/system-prompts", systemPromptsHandlers.get)
+      .put("/api/system-prompts", requireJson, systemPromptsHandlers.put)
       .put("/api/usage-providers", requireJson, usageProvidersHandlers.put)
       .put("/api/mcp", requireJson, mcpHandlers.put)
       .get("/api/mcp/tools", mcpHandlers.tools)

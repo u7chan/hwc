@@ -1,4 +1,12 @@
-import { createPane, startAgentInPane } from "../../create-pane";
+import { createHash } from "node:crypto";
+import {
+  codexModelArgs,
+  codexArgs,
+  agentLineBytes,
+  MAX_AGENT_LINE_BYTES,
+} from "../../codex-launch";
+import { createPane, startAgentInPane, type StartRequest } from "../../create-pane";
+import { findLaunchPrompt } from "../../../shared/system-prompts";
 import type { AppState } from "../../herdr/state";
 import { HerdrError } from "../../herdr/socket";
 import type { HandoffBaseline } from "../../handoff";
@@ -17,11 +25,41 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
     codexReply,
     launchModels,
     piDefaults,
+    systemPrompts,
+    launchLog,
+    rolePromptFile,
     resolveState,
     resolvePane,
     paneFailure,
   } = ctx;
   const { handoff, forgetClaudeMissing } = deps;
+
+  // Codex・OpenCode は本文のまま、ほかはファイルで渡す（docs/adr/system-prompts.md）。起動引数に
+  // 収まらないときは、シェルのペインが残るだけの段階で断る。
+  const deliverPrompt = (
+    start: StartRequest,
+    body: string,
+  ): Pick<StartRequest, "systemPromptFile" | "rolePrompt"> | "too_long" | "unavailable" => {
+    if (start.agent === "opencode") return { rolePrompt: body };
+    if (start.agent === "codex") {
+      const model = start.model;
+      const line = agentLineBytes(
+        "codex",
+        codexArgs({
+          reply: codexReply?.args() ?? [],
+          autoReview: start.autoReview === true,
+          extra: model === null ? [] : codexModelArgs(model, start.effort),
+          role: body,
+        }),
+      );
+      return line > MAX_AGENT_LINE_BYTES ? "too_long" : { rolePrompt: body };
+    }
+    try {
+      return { systemPromptFile: rolePromptFile(body) };
+    } catch {
+      return "unavailable";
+    }
+  };
 
   const findPaneWorkspace = (state: AppState, paneId: string): string | null => {
     for (const workspace of state.workspaces) {
@@ -91,6 +129,17 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
       // 画面が古い・TUI から先に起動された場合の取りこぼしを、Herdr を呼ぶ前に止める。
       if (pane.agent !== null) return c.json({ error: "pane_not_shell" }, 409);
 
+      // 選んだ文面が消えた・無効になった後でも、黙って文面なしで起動しない。
+      const { promptId, ...start } = request.value;
+      const prompt = promptId === null ? null : findLaunchPrompt(systemPrompts.get(), promptId);
+      if (promptId !== null && prompt === null) return c.json({ error: "prompt_unavailable" }, 409);
+      const delivery = prompt === null ? {} : deliverPrompt(start, prompt.body);
+      if (delivery === "too_long") return c.json({ error: "prompt_too_long" }, 400);
+      if (delivery === "unavailable") return c.json({ error: "prompt_unavailable" }, 500);
+      launchLog(
+        `launch: pane=${paneId} agent=${start.agent} prompt=${prompt === null ? "none" : `${prompt.id} sha=${promptDigest(prompt.body)}`}`,
+      );
+
       // 引継ぎ元は起動の前に読む。起動を待つ間の変化を、送信の直前に見つけるため。
       const { handoffFrom } = request.value;
       let baseline: HandoffBaseline | null = null;
@@ -100,7 +149,7 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
         const started = await startAgentInPane(
           panes,
           paneId,
-          request.value,
+          { ...start, ...delivery },
           models,
           piDefaults,
           claudeSettings,
@@ -146,4 +195,9 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
       }
     },
   };
+}
+
+// 起動の記録に残す。本文は載せず、あとで編集されても、どの版で起動したかが分かる。
+function promptDigest(body: string): string {
+  return createHash("sha256").update(body).digest("hex").slice(0, 12);
 }

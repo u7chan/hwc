@@ -59,6 +59,7 @@ const launch = (overrides: Partial<PaneLaunch> = {}): PaneLaunch => ({
   model: null,
   effort: null,
   autoReview: false,
+  promptId: null,
   request: "started",
   waitForShell: true,
   handoffFrom: null,
@@ -79,6 +80,7 @@ test("a launch records the chosen agent and waits for the pane to appear", () =>
       model: OPUS,
       effort: "high",
       autoReview: false,
+      promptId: "mine",
       waitForShell: true,
       handoffFrom: null,
     },
@@ -91,6 +93,7 @@ test("a launch records the chosen agent and waits for the pane to appear", () =>
     model: OPUS,
     effort: "high",
     autoReview: false,
+    promptId: "mine",
     request: "waiting",
     waitForShell: true,
     handoffFrom: null,
@@ -155,7 +158,13 @@ test("a late reply does not overwrite the record the retry made", () => {
 
 // 再試行は同じ指定を預け直す。時刻は新しい要求の時刻に進める。
 test("a retry asks again with the same choices", () => {
-  const failed = launch({ request: "failed", error: "pane_busy", model: OPUS, effort: "high" });
+  const failed = launch({
+    request: "failed",
+    error: "pane_busy",
+    model: OPUS,
+    effort: "high",
+    promptId: "mine",
+  });
   const next = recordRetry(recorded([failed]), "w1:p2", AT + 100);
   expect(next.get("w1:p2")).toEqual({
     paneId: "w1:p2",
@@ -164,6 +173,7 @@ test("a retry asks again with the same choices", () => {
     model: OPUS,
     effort: "high",
     autoReview: false,
+    promptId: "mine",
     request: "waiting",
     waitForShell: true,
     handoffFrom: null,

@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { ensureSystemPromptFile, herdrNoteText } from "./herdr-note";
@@ -75,11 +83,25 @@ test("keeps the role before the note and reuses its file when MCP switches on, o
   }
 });
 
+// 本文の落ちたノートだけを返すと、呼び出し側は選ばれた指示が付いたと思ってしまう。
 test.each(mcpCases)(
-  "keeps the note when the role prompt cannot be read and MCP is %s",
+  "rejects instead of dropping the role prompt when it cannot be read and MCP is %s",
   async (_mode, mcpInjected) => {
-    const path = await ensureSystemPromptFile(root, join(root, "missing.md"), mcpInjected);
-
-    expect(path).toBe(await ensureSystemPromptFile(root, null, mcpInjected));
+    await expect(
+      ensureSystemPromptFile(root, join(root, "missing.md"), mcpInjected),
+    ).rejects.toThrow();
   },
 );
+
+// 選んだ文面を連結したファイルの名前が、読めない別のものに取られていても、黙って使わない。
+test("refuses a combined file whose name is taken by something that cannot be read", async () => {
+  const roleText = "- 指摘だけを返す";
+  const role = join(root, "role.md");
+  writeFileSync(role, roleText);
+  const text = herdrNoteText(roleText, false);
+  const name = createHash("sha256").update(text).digest("hex").slice(0, 32);
+  mkdirSync(join(root, "system-prompts"), { recursive: true });
+  symlinkSync(join(root, "gone"), join(root, "system-prompts", `${name}.md`));
+
+  await expect(ensureSystemPromptFile(root, role, false)).rejects.toThrow();
+});
