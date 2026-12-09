@@ -5,12 +5,13 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "bun:test";
-import { createJsonStore, createStateFile } from "./state-file";
+import { createJsonStore, createStateFile, ensureStateFileOnce } from "./state-file";
 
 function createRoot(): string {
   const root = mkdtempSync(join(tmpdir(), "hwc-state-file-"));
@@ -145,4 +146,30 @@ test("the store replaces the value in memory only after the write succeeds", () 
   fail = true;
   expect(() => store.save(2)).toThrow();
   expect(store.get()).toBe(1);
+});
+
+// 名前が内容から決まるファイルを、既にある名前のまま使ってよいのは、中身が同じと確かめたときだけ。
+test("ensureStateFileOnce writes a missing file and accepts one that already holds the text", () => {
+  const path = join(createRoot(), "once", "named.md");
+
+  ensureStateFileOnce(path, "本文", 0o600);
+  ensureStateFileOnce(path, "本文", 0o600);
+
+  expect(readFileSync(path, "utf8")).toBe("本文");
+});
+
+test("ensureStateFileOnce refuses a name that holds something else, and leaves it alone", () => {
+  const path = join(createRoot(), "named.md");
+  writeFileSync(path, "別の中身");
+
+  expect(() => ensureStateFileOnce(path, "本文", 0o600)).toThrow();
+  expect(readFileSync(path, "utf8")).toBe("別の中身");
+});
+
+test("ensureStateFileOnce refuses a name that cannot be read, such as a dangling link", () => {
+  const root = createRoot();
+  const path = join(root, "named.md");
+  symlinkSync(join(root, "gone"), path);
+
+  expect(() => ensureStateFileOnce(path, "本文", 0o600)).toThrow();
 });

@@ -1,4 +1,8 @@
 import { describe, expect, mock, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createTestApp } from "./app.test-helpers";
 import {
   BUILTIN_PROMPTS,
@@ -6,6 +10,7 @@ import {
   type SystemPrompt,
   type SystemPromptList,
 } from "../shared/system-prompts";
+import { ensureRolePromptFile } from "./role-prompt-file";
 import { createSystemPromptsStore } from "./system-prompts";
 
 const BUILTIN = BUILTIN_PROMPTS[0];
@@ -186,6 +191,30 @@ describe("POST /api/panes/:id/agent with a system prompt", () => {
 
     expect(response.status).toBe(500);
     expect(started).toHaveLength(0);
+  });
+
+  // 同じ名前の既存のファイルが読めないとき、本文の落ちたノートだけで起動してはいけない。
+  test("refuses to start when the prompt's file name is taken by an unreadable file", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hwc-prompt-launch-"));
+    try {
+      const hash = createHash("sha256").update(MINE.body).digest("hex").slice(0, 32);
+      mkdirSync(join(root, "role-prompts"), { recursive: true });
+      symlinkSync(join(root, "gone"), join(root, "role-prompts", `${hash}.md`));
+      const started: unknown[] = [];
+      const { app } = createTestApp({
+        panes: { startAgent: async (options) => void started.push(options) },
+        systemPrompts: createFakePrompts(listOf([MINE])),
+        rolePromptFile: (body) => ensureRolePromptFile(root, body),
+      });
+
+      const response = await postAgent(app, { agent: "claude", promptId: MINE.id });
+
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: "prompt_unavailable" });
+      expect(started).toHaveLength(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   test("logs one line per launch with the chosen prompt and a digest of its body", async () => {

@@ -130,6 +130,37 @@ describe("parseStoredSystemPromptList", () => {
     expect(parseStoredSystemPromptList({ prompts: [], defaultId: "gone" }).defaultId).toBeNull();
   });
 
+  // 読んだ結果は、そのまま保存の検証を通る。通らないと、画面から直すこともできない。
+  test.each([
+    [
+      "a user row taking the built-in's name, with the built-in missing",
+      [{ ...MINE, name: BUILTIN.name }],
+    ],
+    [
+      "a user row taking the built-in's name, ahead of a switched-off built-in",
+      [
+        { ...MINE, name: BUILTIN.name },
+        { ...BUILTIN, enabled: false },
+      ],
+    ],
+    ["two rows sharing a name", [MINE, { ...MINE, id: "other" }]],
+    ["a row reusing the built-in's id", [{ ...MINE, id: BUILTIN.id }]],
+  ])("always yields a list the strict parse accepts: %s", (_label, prompts) => {
+    const stored = parseStoredSystemPromptList({ prompts, defaultId: MINE.id });
+    expect(parseSystemPromptList(stored)).toEqual(stored);
+  });
+
+  test("keeps the built-in and its saved switch over a user row that took its name", () => {
+    const parsed = parseStoredSystemPromptList({
+      prompts: [
+        { ...MINE, name: BUILTIN.name },
+        { ...BUILTIN, enabled: false },
+      ],
+      defaultId: null,
+    });
+    expect(parsed.prompts).toEqual([{ ...BUILTIN, enabled: false }]);
+  });
+
   test("keeps the built-ins and drops the overflow from the end", () => {
     const many = Array.from({ length: MAX_SYSTEM_PROMPTS + 3 }, (_, index) => ({
       ...MINE,

@@ -103,33 +103,34 @@ export function parseSystemPromptList(value: unknown): SystemPromptList | null {
   return { prompts, defaultId };
 }
 
-// 状態ディレクトリのファイルは手で書き換えられ得る。読めない行だけを捨て、欠けた組み込みは
-// 先頭に補う。上限を超えた分は、組み込みを残して後ろから捨てる。
+// 状態ディレクトリのファイルは手で書き換えられ得る。読めない行だけを捨て、組み込みは先頭に固定する
+// （保存されたスイッチは引き継ぎ、無ければオン）。組み込みと id か名前がぶつかる行は、組み込みを
+// 優先して捨てる。結果が、保存の検証（parseSystemPromptList）を必ず通るようにするため。
 export function parseStoredSystemPromptList(value: unknown): SystemPromptList {
   const { prompts: items, defaultId } =
     typeof value === "object" && value !== null && !Array.isArray(value)
       ? (value as { prompts?: unknown; defaultId?: unknown })
       : { prompts: undefined, defaultId: undefined };
-  const read: SystemPrompt[] = [];
-  const ids = new Set<string>();
-  const names = new Set<string>();
-  for (const item of Array.isArray(items) ? items : []) {
-    const prompt = normalizePrompt(item);
-    if (prompt === null || ids.has(prompt.id) || names.has(prompt.name)) continue;
+  const read = (Array.isArray(items) ? items : [])
+    .map(normalizePrompt)
+    .filter((prompt): prompt is SystemPrompt => prompt !== null);
+  const prompts: SystemPrompt[] = BUILTIN_PROMPTS.map((builtin) => ({
+    ...builtin,
+    enabled: read.find((prompt) => prompt.id === builtin.id)?.enabled ?? true,
+  }));
+  const ids = new Set(prompts.map((prompt) => prompt.id));
+  const names = new Set(prompts.map((prompt) => prompt.name));
+  for (const prompt of read) {
+    if (prompts.length === MAX_SYSTEM_PROMPTS) break;
+    if (ids.has(prompt.id) || names.has(prompt.name)) continue;
     ids.add(prompt.id);
     names.add(prompt.name);
-    read.push(prompt);
+    prompts.push(prompt);
   }
-  const missing = BUILTIN_PROMPTS.filter((prompt) => !ids.has(prompt.id)).map((prompt) => ({
-    ...prompt,
-    enabled: true,
-  }));
-  const all = [...missing, ...read];
-  const added = all.filter((prompt) => !isBuiltinPrompt(prompt.id));
-  const overflow = new Set(added.slice(MAX_SYSTEM_PROMPTS - BUILTIN_PROMPTS.length));
-  const prompts = all.filter((prompt) => !overflow.has(prompt));
-  const kept = typeof defaultId === "string" && prompts.some((prompt) => prompt.id === defaultId);
-  return { prompts, defaultId: kept ? defaultId : null };
+  return {
+    prompts,
+    defaultId: typeof defaultId === "string" && ids.has(defaultId) ? defaultId : null,
+  };
 }
 
 // 起動ダイアログのプルダウンに並べるもの。

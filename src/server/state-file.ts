@@ -70,6 +70,14 @@ export function createStateFileOnce(path: string, raw: string, mode: number): bo
   }
 }
 
+// 名前が内容から決まるファイル用。名前が既にあるとき、中身が同じと信じて使うと、リンク切れや
+// 書き換えられた別の中身を、指示として渡してしまう。読めない・違うときは投げる。
+export function ensureStateFileOnce(path: string, raw: string, mode: number): void {
+  if (createStateFileOnce(path, raw, mode)) return;
+  if (readFileSync(path, "utf8") !== raw)
+    throw new Error(`state file differs from its name: ${path}`);
+}
+
 export type JsonStore<T> = {
   get: () => T;
   save: (next: T) => void;

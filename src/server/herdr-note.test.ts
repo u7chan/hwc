@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { ensureSystemPromptFile, herdrNoteText } from "./herdr-note";
@@ -83,3 +91,16 @@ test.each(mcpCases)(
     expect(path).toBe(await ensureSystemPromptFile(root, null, mcpInjected));
   },
 );
+
+// 選んだ文面を連結したファイルの名前が、読めない別のものに取られていても、黙って使わない。
+test("refuses a combined file whose name is taken by something that cannot be read", async () => {
+  const roleText = "- 指摘だけを返す";
+  const role = join(root, "role.md");
+  writeFileSync(role, roleText);
+  const text = herdrNoteText(roleText, false);
+  const name = createHash("sha256").update(text).digest("hex").slice(0, 32);
+  mkdirSync(join(root, "system-prompts"), { recursive: true });
+  symlinkSync(join(root, "gone"), join(root, "system-prompts", `${name}.md`));
+
+  await expect(ensureSystemPromptFile(root, role, false)).rejects.toThrow();
+});

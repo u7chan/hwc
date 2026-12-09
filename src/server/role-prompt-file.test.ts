@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ensureRolePromptFile } from "./role-prompt-file";
@@ -29,4 +29,22 @@ test("keeps the file of a running agent when the role's prompt is edited", () =>
   expect(after).not.toBe(before);
   expect(readFileSync(before, "utf8")).toBe(PROMPT);
   expect(ensureRolePromptFile(root, PROMPT)).toBe(before);
+});
+
+// 指示が落ちたまま渡すより、渡さずに断る。呼び出し側は、書けなかったものとして扱う。
+test("refuses to hand out a path whose file cannot be read back as the prompt", () => {
+  const path = ensureRolePromptFile(root, PROMPT);
+  rmSync(path);
+  symlinkSync(join(root, "gone"), path);
+
+  expect(() => ensureRolePromptFile(root, PROMPT)).toThrow();
+});
+
+test("refuses a path that already holds a different text", () => {
+  const path = ensureRolePromptFile(root, PROMPT);
+  rmSync(path);
+  mkdirSync(dirname(path), { recursive: true });
+  symlinkSync(ensureRolePromptFile(root, "別の指示"), path);
+
+  expect(() => ensureRolePromptFile(root, PROMPT)).toThrow();
 });
