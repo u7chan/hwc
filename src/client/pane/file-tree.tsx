@@ -6,6 +6,7 @@ import { useCopy } from "../copy";
 import { fileKind } from "../file-kind";
 import type { FileTreeIcons } from "../file-tree-display";
 import type { FileTreeView } from "../file-tree-store";
+import { gitBadges } from "../file-tree-git";
 import { treeArrowIntent } from "../file-tree-key";
 import {
   ChevronRightIcon,
@@ -110,6 +111,35 @@ function TreeMark(props: {
   return (
     <span class="hwc-tree-mark" data-kind={icons === "none" ? undefined : kind} aria-hidden="true">
       {icons === "none" ? null : <FileKindIcon kind={kind} />}
+    </span>
+  );
+}
+
+// 行の右端の git の印。ファイルは変更の文字（ステージ済みは枠付き）、フォルダは
+// 配下に変更があるときの点だけ。ステージの状態までは、フォルダには出さない。
+function TreeGit(props: { entry: FileTreeEntry }) {
+  const { entry } = props;
+  if (entry.kind === "dir") {
+    return entry.changed === true ? (
+      <span class="hwc-tree-git" role="img" aria-label="配下に変更あり">
+        <span class="hwc-tree-git-dot" />
+      </span>
+    ) : null;
+  }
+  if (entry.git === undefined) return null;
+  return (
+    <span class="hwc-tree-git">
+      {gitBadges(entry.git).map((badge) => (
+        <span
+          class="hwc-tree-git-badge"
+          role="img"
+          aria-label={badge.label}
+          data-change={badge.letter}
+          data-staged={badge.staged ? "true" : undefined}
+        >
+          {badge.letter}
+        </span>
+      ))}
     </span>
   );
 }
@@ -228,6 +258,7 @@ function TreeRow(props: { entry: FileTreeEntry; depth: number; tree: TreeContext
       <>
         <TreeMark entry={entry} expanded={expanded} icons={tree.icons} loading={loading} />
         <span class="hwc-tree-name">{entry.name}</span>
+        <TreeGit entry={entry} />
       </>
     );
     // 子を持てないフォルダ（根の外を指す symlink）は開閉しない。パスのコピーは残す。
@@ -277,6 +308,7 @@ function TreeRow(props: { entry: FileTreeEntry; depth: number; tree: TreeContext
     <>
       <TreeMark entry={entry} expanded={false} icons={tree.icons} />
       <span class="hwc-tree-name">{entry.name}</span>
+      <TreeGit entry={entry} />
     </>
   );
 

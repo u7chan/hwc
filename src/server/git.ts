@@ -361,7 +361,7 @@ export function parseDefaultBranch(output: string): string | null {
   return name === "" || name.startsWith("-") ? null : name;
 }
 
-function gitEnv(): Record<string, string | undefined> {
+export function gitEnv(): Record<string, string | undefined> {
   // 認証プロンプトで固まらない。hwc から呼ぶ git は対話できない。
   return childEnv({ set: { GIT_TERMINAL_PROMPT: "0" } });
 }

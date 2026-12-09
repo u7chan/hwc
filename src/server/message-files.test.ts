@@ -1119,6 +1119,42 @@ test("marks what git ignores without hiding it", async () => {
   }
 });
 
+test("marks what git changed, with the staged state, on files and the folders above them", async () => {
+  await write("src/app.ts", new TextEncoder().encode("export {};\n"));
+  await write("docs/guide.md", new TextEncoder().encode("# guide\n"));
+  await write("README.md", new TextEncoder().encode("hello\n"));
+  const run = async (...args: string[]) => {
+    const child = Bun.spawn(
+      ["git", "-c", "user.email=a@example.com", "-c", "user.name=a", ...args],
+      { cwd: root, stdout: "ignore", stderr: "ignore" },
+    );
+    expect(await child.exited).toBe(0);
+  };
+  await run("init", "-q");
+  await run("add", "-A");
+  await run("commit", "-q", "-m", "init");
+  await write("src/app.ts", new TextEncoder().encode("export const a = 1;\n"));
+  await run("add", "src/app.ts");
+  await write("src/app.ts", new TextEncoder().encode("export const a = 2;\n"));
+  await write("notes/todo.md", new TextEncoder().encode("todo\n"));
+
+  const top = await listDirectory({ root, path: "" });
+  const byName = new Map(top?.entries.map((entry) => [entry.name, entry]));
+
+  // フォルダは配下に変更があるときだけ。未追跡のフォルダ自身も数える。
+  expect(byName.get("src")).toMatchObject({ kind: "dir", changed: true });
+  expect(byName.get("notes")).toMatchObject({ kind: "dir", changed: true });
+  expect(byName.get("docs")).not.toHaveProperty("changed");
+  expect(byName.get("README.md")).not.toHaveProperty("git");
+
+  const src = await listDirectory({ root, path: "src" });
+  expect(src?.entries).toMatchObject([{ path: "src/app.ts", git: { staged: "M", unstaged: "M" } }]);
+
+  // 畳まれた未追跡のフォルダの中も、未追跡として出る。
+  const notes = await listDirectory({ root, path: "notes" });
+  expect(notes?.entries).toMatchObject([{ path: "notes/todo.md", git: { unstaged: "U" } }]);
+});
+
 test("links a path written with a line and keeps the notation as the key", async () => {
   const app = await write("src/app.ts", new TextEncoder().encode("export {};"));
   const text = `[a](${app}:741) [b](src/app.ts#L3) [c](file://${app}:5)`;
