@@ -421,6 +421,59 @@ button.hwc-tree-row {
   white-space: nowrap;
 }
 
+/* 行の右端の git の印。名前は省略されても、印は残して行の端へ寄せる。色は種類の色と同じく
+   明暗に調整済みの ANSI 色を借りる。ステージ済みは同じ色の薄い枠で囲み、枠の有無だけで
+   ステージの前後が読めるようにする（文字の幅は揃える）。 */
+.hwc-tree-git {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-left: var(--space-1);
+}
+
+.hwc-tree-git-badge {
+  --hwc-git: var(--ansi-3);
+  display: grid;
+  place-items: center;
+  min-width: 1.5em;
+  height: 1.5em;
+  border-radius: var(--space-1);
+  color: var(--hwc-git);
+  font-family: var(--font-mono);
+  font-size: var(--text-secondary);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.hwc-tree-git-badge[data-staged="true"] {
+  background: color-mix(in srgb, var(--hwc-git) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hwc-git) 45%, transparent);
+}
+
+.hwc-tree-git-badge[data-change="A"],
+.hwc-tree-git-badge[data-change="U"] {
+  --hwc-git: var(--ansi-2);
+}
+
+.hwc-tree-git-badge[data-change="D"],
+.hwc-tree-git-badge[data-change="!"] {
+  --hwc-git: var(--ansi-1);
+}
+
+.hwc-tree-git-badge[data-change="R"],
+.hwc-tree-git-badge[data-change="C"] {
+  --hwc-git: var(--ansi-6);
+}
+
+.hwc-tree-git-dot {
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-inline: var(--space-1);
+  border-radius: 50%;
+  background: var(--ansi-3);
+}
+
 /* 読み込み中・空・打ち切り・失敗の 1 行。行の高さはツリーの行と揃える。 */
 .hwc-tree-status {
   display: flex;

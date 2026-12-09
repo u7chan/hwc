@@ -2,8 +2,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 // 実リポジトリ・実リモートには触れない。BFF が読む `remote -v` / `for-each-ref` /
-// `symbolic-ref`、引継ぎ文の `status --short` / `diff --stat HEAD` と、メニューから呼ぶ
-// `fetch` / `pull --ff-only` / `switch`、プロジェクト候補の `ls-files` だけを、fixture の状態に対して返す。
+// `symbolic-ref`、引継ぎ文の `status --short` / `diff --stat HEAD`、ツリーの変更の印の
+// `status --porcelain=v1` と、メニューから呼ぶ `fetch` / `pull --ff-only` / `switch`、
+// プロジェクト候補の `ls-files` だけを、fixture の状態に対して返す。
 type Entry = {
   upstream: string | null;
   ahead: number;
@@ -13,6 +14,9 @@ type Entry = {
   remoteUrl?: string | null;
   // .gitignore が無視するパス。実物の git と同じく、その配下も無視する。
   ignored?: string[];
+  // ツリーに出す変更。`git status --short` の 1 行（`XY path`）。パスは cwd からの相対で、
+  // 末尾が `/` なら未追跡のフォルダ。名前変更の元のパスは持たない。
+  changes?: string[];
   // true なら、HEAD のコミットをどのブランチも含まない。detached からの切り替えの拒否を試す。
   orphanHead?: boolean;
 };
@@ -54,6 +58,12 @@ const projectFiles: Record<string, string[]> = {
 
 switch (args[0]) {
   case "rev-parse":
+    // ツリーの変更のパスを根からの相対に直す prefix。fixture の cwd はどれもリポジトリの根。
+    if (args.includes("--show-prefix")) {
+      if (entry === undefined) process.exit(2);
+      process.stdout.write("\n");
+      process.exit(0);
+    }
     // Herdr が worktree を持たないスペースの git 種別を、BFF が読む。
     // fixture に登録したパスだけをリポジトリとして返す。
     if (entry === undefined || !args.includes("--show-toplevel")) process.exit(2);
@@ -107,10 +117,29 @@ switch (args[0]) {
     entry.behind = 0;
     writeFileSync(statePath!, JSON.stringify(state, null, 2));
     process.exit(0);
-  case "status":
-    if (entry === undefined || args[1] !== "--short") process.exit(2);
-    process.stdout.write(" M src/App.tsx\n?? notes/handoff.md\n");
+  case "status": {
+    if (entry === undefined) process.exit(2);
+    if (args[1] === "--short") {
+      process.stdout.write(" M src/App.tsx\n?? notes/handoff.md\n");
+      process.exit(0);
+    }
+    if (args[1] !== "--porcelain=v1") process.exit(2);
+    // ツリーの 1 ディレクトリ。実物の pathspec と同じく、指したフォルダの配下だけを返す。
+    // 未追跡のフォルダは、中を指しても畳まれた 1 行のまま返る。
+    const spec = args.at(-1) ?? ".";
+    for (const line of entry.changes ?? []) {
+      const path = line.slice(3).replace(/\/$/, "");
+      if (
+        spec === "." ||
+        path === spec ||
+        path.startsWith(`${spec}/`) ||
+        spec.startsWith(`${path}/`)
+      ) {
+        process.stdout.write(`${line}\0`);
+      }
+    }
     process.exit(0);
+  }
   case "rev-list":
     // HEAD のあるチェックアウトとして、コミットを 1 つ返す。
     if (entry === undefined) process.exit(2);

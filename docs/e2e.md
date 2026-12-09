@@ -102,7 +102,10 @@ remote URL は GitHub の予約済みでない架空のパス（`example/acme-da
 `pull --ff-only` は behind を 0 にして状態ファイルを書き換えるので、BFF が状態を取り直すと
 見出しの `↓N` が消える。`check-ignore` は、`git-state.json` の `ignored` に書いたパス
 （とその配下）だけを、渡された NUL 区切りの入力から選んで返す。ツリーの淡色を、実物の
-git に触れずに確かめるために使う。実リポジトリ・実リモート・認証には触れない。
+git に触れずに確かめるために使う。`status --porcelain=v1` は、`git-state.json` の `changes`
+（`git status --short` の 1 行）のうち、指したフォルダの配下だけを NUL 区切りで返し、`rev-parse
+--show-prefix` は空の prefix を返す。ツリーの変更の印（ステージ済み・未ステージ・未追跡）を確かめるために使う。
+実リポジトリ・実リモート・認証には触れない。
 
 シェルペインの「…」メニューには「出力をクリア」が出る。選ぶと BFF が `pane.clear` を呼び、
 架空の端末出力は最後の 1 行（プロンプト）だけになる。hwc はペイン詳細の実行口から直ちに
@@ -1003,6 +1006,17 @@ E2E で値が出るのは、取得元（reader）がある Claude・Codex・Open
 7. 再読み込みしても選んだ値が残る（`localStorage` の `hwc-file-tree-size` / `hwc-file-tree-width` / `hwc-file-tree-icons`）。
 8. 「アイコン」を「色分け」にすると、サンプルの行の左に種類の印が出る。`invoice-summary.test.ts` はコードの山括弧、`logo.svg` は画像、`package.json` は中括弧で、それぞれテーマの種類色になる。`src` と `server` は開いたフォルダ（面が薄く塗られる）、`routes` は閉じたフォルダになる。
 9. 1280px の幅で `frontend` のファイルツリーを開く。フォルダの行はシェブロンの代わりにフォルダの形になり、開くと形が入れ替わる。`bin` / `docs` / `src` はフォルダ、`.gitignore` と `README.md` は書類、`package.json` と `docs/ci.yml` は中括弧、`bun.lock` は鍵、`src/main.ts` は山括弧で、種類の色が付く。`.gitignore` のような地の色のままの行と、淡色の行には色を付けない。
+
+## ファイルツリーの git の印
+
+ツリーの行の右端に、`git status` の変更を出す。ステージ済みは文字を同じ色の枠で囲み、未ステージは文字だけにする。
+フォルダは、配下に変更があるときだけ点を出す。fixture の `acme-dashboard`（`frontend`）は、`git-state.json` の `changes` で変更を持つ。
+
+1. `frontend` のファイルツリーを開く。`README.md` は枠付きの黄色い `M`（ステージ済みの変更）、`package.json` は枠付きの `M` と枠なしの `M` の 2 つ（ステージ済みと未ステージの両方）、`bun.lock` は枠なしの緑の `U`（未追跡）になる。変更の無い `.gitignore` には何も付かない。
+2. `src` と `docs` のフォルダには点が出る。`bin` と淡色の `node_modules` には出ない。
+3. `src` を開くと `main.ts` が枠なしの黄色い `M`（未ステージの変更）、`docs` を開くと `ci.yml` が枠付きの緑の `A`（ステージ済みの追加）になる。
+4. 行の名前が長くて省略されても、印は右端に残る。スクリーンリーダー向けの名前は「ステージ済み: 変更」「未ステージ: 変更」「未追跡」「ステージ済み: 追加」で、フォルダは「配下に変更あり」。
+5. 「更新」を押しても、印は残る（取り直した一覧にも付く）。
 
 ## ファイルツリーの更新
 
