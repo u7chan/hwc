@@ -59,7 +59,10 @@ test("a launch is trusted only inside the checkout, by its real path", () => {
   mkdirSync(sibling);
   mkdirSync(outside);
   // チェックアウトの中に見えるが、実体は外を指すリンク。
-  symlinkSync(outside, join(checkout, "escape"));
+  mkdirSync(join(outside, "child"));
+  symlinkSync(join(outside, "child"), join(checkout, "escape"));
+  // 同じチェックアウトの中を指すリンク。
+  symlinkSync(join(checkout, "src"), join(checkout, "inner"));
   // 同じチェックアウトを指す別名。
   symlinkSync(checkout, join(root, "alias"));
   try {
@@ -68,6 +71,11 @@ test("a launch is trusted only inside the checkout, by its real path", () => {
     expect(isInsideCheckout(`${checkout}/`, checkout)).toBe(true);
     expect(isInsideCheckout(checkout, join(root, "alias"))).toBe(true);
     expect(isInsideCheckout(join(checkout, "escape"), checkout)).toBe(false);
+    // `..` はリンク先へ移ってから親へ戻る。字句で畳むと checkout に見えてしまう。
+    expect(isInsideCheckout(`${checkout}/escape/..`, checkout)).toBe(false);
+    // 存在しないディレクトリを経由した `..` は解決できない。
+    expect(isInsideCheckout(`${checkout}/missing/..`, checkout)).toBe(false);
+    expect(isInsideCheckout(`${checkout}/inner/..`, checkout)).toBe(true);
     expect(isInsideCheckout(sibling, checkout)).toBe(false);
     expect(isInsideCheckout(outside, checkout)).toBe(false);
     expect(isInsideCheckout(join(root, "missing"), checkout)).toBe(false);
