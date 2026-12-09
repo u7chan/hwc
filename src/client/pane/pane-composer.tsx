@@ -32,7 +32,7 @@ import { AgentInfoHint, AgentInfoSkeleton, CommandBadge, ContextMeter } from "./
 import { LaunchNote } from "./launch-note";
 import type { Composer } from "./use-composer";
 
-// PaneDetail が計算した表示値。入力欄の中身と、送る・止めるの判断は PaneDetail が持つ。
+// 詳細が組み立てた表示値。入力欄の中身と、送る・止めるの判断は詳細の hook が持つ。
 export type ComposerView = {
   compact: boolean;
   expanded: boolean;
@@ -73,7 +73,7 @@ export type ComposerView = {
   placeholder: string;
 };
 
-// 入力欄の外にある操作。押したときの通信と画面の遷移は PaneDetail が持つ。
+// 入力欄の外にある操作。押したときの通信と画面の遷移は詳細の hook が持つ。
 export type ComposerActions = {
   submit: () => void;
   stopWorking: () => void;
@@ -99,7 +99,7 @@ export function PaneComposer(props: PaneComposerProps) {
   const { composer, target, view, actions } = props;
   const { pane, context } = target;
   const { suggestions, suggested } = view.mentions;
-  // 停止ボタンになるか、押せるかは PaneDetail と同じ材料から決める。起動の待ちは
+  // 停止ボタンになるか、押せるかは view と同じ材料から決める。起動の待ちは
   // 停止も受け付けない。
   const sendButton = sendButtonView(view);
   // path は空白を含み得て ID にならないので、並びの位置で付ける。
