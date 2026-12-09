@@ -17,7 +17,7 @@ export const MAX_TEMPLATE_BODY_LENGTH = 2000;
 const TEMPLATE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 // 本文に改行とタブは許す。それ以外の制御文字は、入力欄やログで行が割れる原因になる。
-function hasControlChars(text: string): boolean {
+export function hasControlChars(text: string): boolean {
   for (const char of text) {
     const code = char.codePointAt(0) ?? 0;
     if (code === 0x09 || code === 0x0a) continue;

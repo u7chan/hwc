@@ -22,6 +22,7 @@ import { LiveUpdateSettings } from "./LiveUpdateSettings";
 import { McpSettings } from "./McpSettings";
 import { NotificationSettings } from "./NotificationSettings";
 import { RestartSettings } from "./RestartSettings";
+import { PromptSettings } from "./PromptSettings";
 import { RoleSettings } from "./RoleSettings";
 import { SettingsIndex } from "./SettingsIndex";
 import { SplitSettings } from "./SplitSettings";
@@ -126,6 +127,13 @@ function section(
         <RoleSettings
           mcp={props.mcp}
           labels={labels}
+          onEditingTitleChange={callbacks.onEditingTitleChange}
+          onSaved={callbacks.onSaved}
+        />
+      );
+    case "prompts":
+      return (
+        <PromptSettings
           onEditingTitleChange={callbacks.onEditingTitleChange}
           onSaved={callbacks.onSaved}
         />

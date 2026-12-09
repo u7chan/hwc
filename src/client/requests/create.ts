@@ -30,6 +30,8 @@ export type StartAgentRequest = {
   waitForShell: boolean;
   // 起動の後に、このペインの会話を引継ぎ文にして BFF が送る。
   handoffFrom: string | null;
+  // 選んだシステムプロンプトの id。選ばなかったら null。
+  promptId: string | null;
 };
 
 // handoff は引継ぎ元を指定したときだけ持つ。

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createStateFileOnce } from "./state-file";
+import { ensureStateFileOnce } from "./state-file";
 
 // 上流の Herdr スキル（約 15 KB）は写さない。CLI が構文の正なので、
 // 細部は `herdr --help` に任せる。文面を固定するのは、起動のたびに変わるとキャッシュに乗らないため。
@@ -38,11 +38,11 @@ export async function ensureSystemPromptFile(
   rolePromptFile: string | null,
   mcpInjected: boolean,
 ): Promise<string> {
-  const role =
-    rolePromptFile === null ? null : await readFile(rolePromptFile, "utf8").catch(() => null);
+  // 読めない役割ファイルを黙って捨てると、本文の落ちたノートだけが渡る。投げて、呼び出し側に決めさせる。
+  const role = rolePromptFile === null ? null : await readFile(rolePromptFile, "utf8");
   const text = herdrNoteText(role, mcpInjected);
   const name = createHash("sha256").update(text).digest("hex").slice(0, 32);
   const path = join(stateRoot, "system-prompts", `${name}.md`);
-  createStateFileOnce(path, text, 0o600);
+  ensureStateFileOnce(path, text, 0o600);
   return path;
 }

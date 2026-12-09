@@ -31,6 +31,7 @@ import { createTemplatesStore, type TemplatesStore } from "../templates";
 import { createLaunchDefaultsStore, type LaunchDefaultsStore } from "../launch-defaults";
 import { createModelAllowlistStore, type ModelAllowlistStore } from "../model-allowlist";
 import { createDelegateRolesStore, type DelegateRolesStore } from "../delegate-roles";
+import { createSystemPromptsStore, type SystemPromptsStore } from "../system-prompts";
 import { createUsageService, type UsageService } from "../usage/service";
 import { DEFAULT_USAGE_PROVIDERS } from "../../shared/usage-providers";
 import { createUsageProvidersStore, type UsageProvidersStore } from "../usage-providers";
@@ -130,6 +131,9 @@ export type CreateAppOptions = {
   // エージェントごとに、一覧へ出すモデル。省略すると絞らない。
   modelAllowlist?: ModelAllowlistStore;
   delegateRoles?: DelegateRolesStore;
+  systemPrompts?: SystemPromptsStore;
+  // 起動の記録の 1 行ずつ。省略すると何も出さない（docs/adr/system-prompts.md）。
+  launchLog?: (line: string) => void;
   // 省略すると、プロンプトを持つロールは起動できない。
   rolePromptFile?: (prompt: string) => string;
   // システムプロンプトのファイル。ロールのプロンプトのパス（無ければ null）を受け、Herdr の
@@ -189,6 +193,8 @@ export function createAppContext(options: CreateAppOptions) {
     launchDefaults = createLaunchDefaultsStore({ read: () => null, write: () => {} }),
     modelAllowlist = createModelAllowlistStore({ read: () => null, write: () => {} }),
     delegateRoles = createDelegateRolesStore({ read: () => null, write: () => {} }),
+    systemPrompts = createSystemPromptsStore({ read: () => null, write: () => {} }),
+    launchLog = () => {},
     rolePromptFile = () => {
       throw new Error("role prompt file is unavailable");
     },
@@ -317,6 +323,8 @@ export function createAppContext(options: CreateAppOptions) {
     launchDefaults,
     modelAllowlist,
     delegateRoles,
+    systemPrompts,
+    launchLog,
     rolePromptFile,
     systemPrompt,
     usageProviders,

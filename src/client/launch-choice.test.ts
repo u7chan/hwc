@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentInstalls } from "../shared/agents";
 import type { LaunchDefault } from "../shared/launch-defaults";
+import type { SystemPromptList } from "../shared/system-prompts";
 import {
   canLaunch,
   chooseAgent,
   chooseEffort,
   chooseModel,
+  choosePrompt,
   groupAgents,
   isAgentInstalled,
   type ModelCandidates,
@@ -159,5 +161,36 @@ describe("grouping agents by delegation support", () => {
       delegatable: ["claude", "agy", "pi"],
       others: ["codex", "opencode"],
     });
+  });
+});
+
+describe("the system prompt to launch with", () => {
+  const prompt = (id: string, enabled = true) => ({ id, name: id, body: "x", enabled });
+  const list: SystemPromptList = {
+    prompts: [prompt("a"), prompt("b"), prompt("off", false)],
+    defaultId: "b",
+  };
+
+  test("follows the default until the user picks something", () => {
+    expect(choosePrompt(list, undefined)).toBe("b");
+  });
+
+  test("keeps the user's pick, including picking none over the default", () => {
+    expect(choosePrompt(list, "a")).toBe("a");
+    expect(choosePrompt(list, null)).toBeNull();
+  });
+
+  test("ignores a pick that was switched off or removed since the list was read", () => {
+    expect(choosePrompt(list, "off")).toBeNull();
+    expect(choosePrompt(list, "gone")).toBeNull();
+  });
+
+  test("uses none while the list is loading or could not be read", () => {
+    expect(choosePrompt(undefined, undefined)).toBeNull();
+    expect(choosePrompt(null, "a")).toBeNull();
+  });
+
+  test("does not preselect a default that is switched off", () => {
+    expect(choosePrompt({ ...list, defaultId: "off" }, undefined)).toBeNull();
   });
 });

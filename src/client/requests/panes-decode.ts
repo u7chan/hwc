@@ -101,6 +101,8 @@ export type StartAgentFailure =
   | "pane_not_shell"
   | "pane_not_found"
   | "invalid_request"
+  | "prompt_unavailable"
+  | "prompt_too_long"
   | "timeout"
   | "failed";
 
@@ -111,6 +113,8 @@ const START_FAILURES: readonly StartAgentFailure[] = [
   "pane_not_shell",
   "pane_not_found",
   "invalid_request",
+  "prompt_unavailable",
+  "prompt_too_long",
 ];
 
 export function toStartError(value: unknown): StartAgentFailure {

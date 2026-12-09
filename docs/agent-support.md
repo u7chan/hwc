@@ -172,3 +172,4 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 - [Codex 連携](adr/codex-integration.md)
 - [OpenCode 連携](adr/opencode-integration.md)
 - [Antigravity 連携](adr/antigravity-integration.md)
+- [システムプロンプト](adr/system-prompts.md)
