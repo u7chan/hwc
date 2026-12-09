@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import {
   agentNameForPane,
   isAgentNotReady,
@@ -262,6 +263,11 @@ export async function setupPane(
           () => null,
         );
         const file = prepared ?? request.systemPromptFile ?? null;
+        // 退避先の役割ファイルが消えていたら、指示の無いまま起動しない。ノートだけが書けない場合の
+        // 退避は残す（docs/adr/claude-integration.md）。
+        if (prepared === null && request.systemPromptFile != null) {
+          await readFile(request.systemPromptFile);
+        }
         if (file !== null) {
           // Pi にはファイル用のフラグが無く、値が実在するパスなら中身を読む。
           const flag =

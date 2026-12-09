@@ -173,3 +173,14 @@ test("ensureStateFileOnce refuses a name that cannot be read, such as a dangling
 
   expect(() => ensureStateFileOnce(path, "本文", 0o600)).toThrow();
 });
+
+// 孤立サロゲートは UTF-8 で U+FFFD になる。同じ本文の 2 回目を、別の中身と取り違えない。
+test("ensureStateFileOnce accepts the same text again when it holds a lone surrogate", () => {
+  const path = join(createRoot(), "named.md");
+  const text = "x\ud800y";
+
+  ensureStateFileOnce(path, text, 0o600);
+  ensureStateFileOnce(path, text, 0o600);
+
+  expect(readFileSync(path, "utf8")).toBe("x\ufffdy");
+});

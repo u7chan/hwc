@@ -10,6 +10,8 @@ import {
   type SystemPrompt,
   type SystemPromptList,
 } from "../shared/system-prompts";
+import { ensureAgyLaunchArgs } from "./agy-mcp";
+import { ensureSystemPromptFile } from "./herdr-note";
 import { ensureRolePromptFile } from "./role-prompt-file";
 import { createSystemPromptsStore } from "./system-prompts";
 
@@ -216,6 +218,37 @@ describe("POST /api/panes/:id/agent with a system prompt", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  // 確かめたあと、Herdr のノートを作るまでの間にファイルが消えても、本文なしのノートだけで起動しない。
+  test.each(["claude", "pi", "agy"] as const)(
+    "does not start %s when the prompt file vanishes before the note is prepared",
+    async (agent) => {
+      const root = mkdtempSync(join(tmpdir(), "hwc-prompt-vanish-"));
+      try {
+        const started: unknown[] = [];
+        const vanishing = async (roleFile: string | null, mcp: boolean) => {
+          if (roleFile !== null) rmSync(roleFile);
+          return ensureSystemPromptFile(root, roleFile, mcp);
+        };
+        const { app } = createTestApp({
+          panes: { startAgent: async (options) => void started.push(options) },
+          systemPrompts: createFakePrompts(listOf([MINE])),
+          rolePromptFile: (body) => ensureRolePromptFile(root, body),
+          systemPrompt: vanishing,
+          agyMcp: (roleFile, systemPrompt) =>
+            ensureAgyLaunchArgs(root, null, roleFile, systemPrompt),
+        });
+
+        const response = await postAgent(app, { agent, promptId: MINE.id });
+
+        expect(response.status).toBe(502);
+        expect(await response.json()).toEqual({ error: "agent_start_failed" });
+        expect(started).toHaveLength(0);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
 
   test("logs one line per launch with the chosen prompt and a digest of its body", async () => {
     const lines: string[] = [];

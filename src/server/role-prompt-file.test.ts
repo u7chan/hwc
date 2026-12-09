@@ -48,3 +48,10 @@ test("refuses a path that already holds a different text", () => {
 
   expect(() => ensureRolePromptFile(root, PROMPT)).toThrow();
 });
+
+test("hands out the same file for a prompt that holds a lone surrogate, launch after launch", () => {
+  const prompt = "x\ud800y";
+  const first = ensureRolePromptFile(root, prompt);
+
+  expect(ensureRolePromptFile(root, prompt)).toBe(first);
+});

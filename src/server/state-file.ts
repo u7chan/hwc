@@ -72,10 +72,14 @@ export function createStateFileOnce(path: string, raw: string, mode: number): bo
 
 // 名前が内容から決まるファイル用。名前が既にあるとき、中身が同じと信じて使うと、リンク切れや
 // 書き換えられた別の中身を、指示として渡してしまう。読めない・違うときは投げる。
+// UTF-8 で書くと孤立サロゲートは U+FFFD になる。比べる側も同じ形にしないと、同じ本文の 2 回目が
+// 別の中身に見える。
 export function ensureStateFileOnce(path: string, raw: string, mode: number): void {
-  if (createStateFileOnce(path, raw, mode)) return;
-  if (readFileSync(path, "utf8") !== raw)
+  const text = raw.toWellFormed();
+  if (createStateFileOnce(path, text, mode)) return;
+  if (readFileSync(path, "utf8") !== text) {
     throw new Error(`state file differs from its name: ${path}`);
+  }
 }
 
 export type JsonStore<T> = {

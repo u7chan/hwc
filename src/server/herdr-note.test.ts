@@ -83,12 +83,13 @@ test("keeps the role before the note and reuses its file when MCP switches on, o
   }
 });
 
+// 本文の落ちたノートだけを返すと、呼び出し側は選ばれた指示が付いたと思ってしまう。
 test.each(mcpCases)(
-  "keeps the note when the role prompt cannot be read and MCP is %s",
+  "rejects instead of dropping the role prompt when it cannot be read and MCP is %s",
   async (_mode, mcpInjected) => {
-    const path = await ensureSystemPromptFile(root, join(root, "missing.md"), mcpInjected);
-
-    expect(path).toBe(await ensureSystemPromptFile(root, null, mcpInjected));
+    await expect(
+      ensureSystemPromptFile(root, join(root, "missing.md"), mcpInjected),
+    ).rejects.toThrow();
   },
 );
 
