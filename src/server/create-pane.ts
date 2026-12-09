@@ -8,6 +8,7 @@ import {
 import { type AgentKind, type AgentModel, supportsModelSelection } from "../shared/agents";
 import type { AgentModelsClient } from "./agent-models";
 import type { ClaudeLaunch } from "./claude-settings";
+import { herdrNoteText } from "./herdr-note";
 import type { PiDefaultsStore } from "./pi-defaults";
 
 export type CreateTabRequest = {
@@ -162,6 +163,10 @@ export async function setupPane(
           directory,
           request.effort ?? null,
         );
+      } else if (request.agent === "opencode" && models) {
+        // モデルを指定する起動と違い、守る指定が無いので、準備できなくても起動は続ける。
+        const directory = await panes.directory({ paneId }).catch(() => null);
+        if (directory !== null) args = await models.openCodeSession?.(directory);
       }
       if (request.agent === "codex") {
         // 共有デーモンのフックは別ペインの環境を引き継ぎ、会話 ID を誤ったペインに報告する。
@@ -170,6 +175,11 @@ export async function setupPane(
           "--no-daemon",
           "--config",
           "check_for_update_on_startup=false",
+          // ファイルで渡す `model_instructions_file` は Codex の既定の指示を置き換える。固定のノートは
+          // JSON の文字列がそのまま TOML の基本文字列になる。利用者が書くロールの指示を載せるときは、
+          // DEL と孤立サロゲートは JSON と TOML で扱いが違うので見直す（docs/adr/mcp-server.md）。
+          "--config",
+          `developer_instructions=${JSON.stringify(herdrNoteText(null, false))}`,
           // 承認要求を別のレビュアーが判定する。作業ディレクトリの外やネットワークは
           // 引き続き制限され、危険なものは拒否される（docs/adr/codex-integration.md）。
           ...(request.autoReview === true ? ["--approve-for-me"] : []),

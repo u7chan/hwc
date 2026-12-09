@@ -23,9 +23,14 @@ export type AgentModelsClient = {
     directory: string,
     effort?: string | null,
   ) => Promise<string[]>;
+  // モデルを指定しない OpenCode の起動用。セッションを作れなくても起動は続けるので、
+  // 失敗では空の引数を返す。
+  openCodeSession?: (directory: string) => Promise<string[]>;
 };
 
 export const MODEL_LIST_TIMEOUT_MS = 20_000;
+// セッションの指示エントリのキー。同じキーへの PUT は置き換わるので、重ねて足さない。
+const OPENCODE_INSTRUCTIONS_KEY = "hwc-herdr";
 // `opencode service start` は待ち受けを始めて service.json を書いてから終わる（2.3.2 で約 1 秒）。
 const OPENCODE_START_TIMEOUT_MS = 15_000;
 
@@ -184,6 +189,8 @@ export function createAgentModelsClient(
     loadService?: typeof readServiceFile;
     codex?: CodexReader;
     startService?: () => Promise<void>;
+    // OpenCode が作るセッションの指示エントリに足す本文。省略すると足さない。
+    opencodeInstructions?: string;
   } = {},
 ): AgentModelsClient {
   const piModels = options.piModels ?? listPiModels;
@@ -194,12 +201,17 @@ export function createAgentModelsClient(
   const piEfforts = options.piEfforts ?? loadPiEfforts;
   const startService = options.startService ?? startOpencodeService;
 
-  // 候補を読む場面（設定画面・作成ダイアログ・再取得）でだけ起動する。会話の読み取りは
-  // 起動済みのペインにしか起きないので、そちらからは起動しない。
+  // 候補を読む場面（設定画面・作成ダイアログ・再取得）と、モデルなしのセッション作成で起動する。
+  // 会話の読み取りは起動済みのペインにしか起きないので、そちらからは起動しない。
   let starting: Promise<void> | null = null;
-  const opencode = async (path: string, timeoutMs: number, body?: unknown) => {
+  const opencode = async (
+    path: string,
+    timeoutMs: number,
+    body?: unknown,
+    method?: "POST" | "PUT",
+  ) => {
     try {
-      return await request(await loadService(), path, timeoutMs, body);
+      return await request(await loadService(), path, timeoutMs, body, method);
     } catch (error) {
       if (!(error instanceof OpencodeServiceNotRunningError)) throw error;
     }
@@ -208,7 +220,39 @@ export function createAgentModelsClient(
     });
     // 起動に失敗したら、読み直しが未起動のまま失敗し、画面は再取得を出す。
     await starting.catch(() => {});
-    return request(await loadService(), path, timeoutMs, body);
+    return request(await loadService(), path, timeoutMs, body, method);
+  };
+
+  const createOpencodeSession = async (
+    directory: string,
+    model: { model: AgentModel; effort: string | null } | null,
+  ): Promise<string[]> => {
+    const raw = await opencode("/api/session", 5_000, {
+      ...(model === null
+        ? {}
+        : {
+            model: {
+              providerID: model.model.provider,
+              id: model.model.id,
+              ...(model.effort === null ? {} : { variant: model.effort }),
+            },
+          }),
+      location: { directory },
+    });
+    const id = (raw as { data?: { id?: unknown } } | null)?.data?.id;
+    if (typeof id !== "string" || !/^ses_[a-zA-Z0-9_-]+$/.test(id)) {
+      throw new Error("OpenCode did not create a session");
+    }
+    // 足せなくてもセッションは使える。Herdr の知識が無いだけで、起動は止めない。
+    if (options.opencodeInstructions !== undefined) {
+      await opencode(
+        `/api/experimental/session/${id}/instructions/entries/${OPENCODE_INSTRUCTIONS_KEY}`,
+        5_000,
+        { value: options.opencodeInstructions },
+        "PUT",
+      ).catch(() => {});
+    }
+    return ["--session", id];
   };
 
   const list: AgentModelsClient["list"] = async (agent, directory) => {
@@ -290,19 +334,10 @@ export function createAgentModelsClient(
 
       // OpenCode 2 の通常 TUI に --model は無い。新規セッションだけにモデルを指定し、
       // --session で開く。共有の既定設定や実行中のセッションには触れない。
-      const raw = await opencode("/api/session", 5_000, {
-        model: {
-          providerID: model.provider,
-          id: model.id,
-          ...(effort === null ? {} : { variant: effort }),
-        },
-        location: { directory },
-      });
-      const id = (raw as { data?: { id?: unknown } } | null)?.data?.id;
-      if (typeof id !== "string" || !/^ses_[a-zA-Z0-9_-]+$/.test(id)) {
-        throw new Error("OpenCode did not create a session");
-      }
-      return ["--session", id];
+      return createOpencodeSession(directory, { model, effort });
+    },
+    async openCodeSession(directory) {
+      return createOpencodeSession(directory, null).catch(() => []);
     },
   };
 }

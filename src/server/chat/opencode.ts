@@ -183,11 +183,12 @@ export async function requestJson(
   path: string,
   timeoutMs: number,
   body?: unknown,
+  method: "POST" | "PUT" = "POST",
 ): Promise<unknown> {
   let response: Response;
   try {
     response = await fetch(new URL(path, service.url), {
-      method: body === undefined ? "GET" : "POST",
+      method: body === undefined ? "GET" : method,
       headers: {
         authorization: service.authorization,
         ...(body === undefined ? {} : { "content-type": "application/json" }),
@@ -207,6 +208,8 @@ export async function requestJson(
   if (!response.ok) {
     throw new ChatUnavailableError(`opencode service answered ${response.status}`);
   }
+  // 204 は本文が無い。JSON として読むと、成功を不正な応答と取り違える。
+  if (response.status === 204) return null;
   try {
     return await response.json();
   } catch {

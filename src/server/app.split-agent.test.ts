@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { createApp } from "./app";
 import type { ChatSnapshot } from "./chat/contract";
+import { CODEX_BASE_ARGS } from "./codex-args.test-helpers";
 import { HerdrError } from "./herdr/socket";
 import {
   pane,
@@ -83,12 +84,7 @@ test.each(["pi", "claude", "codex", "opencode"] as const)(
         paneId: "w1:p2",
         kind,
         name: "hwc-w1-p2",
-        args: [
-          ...(kind === "codex"
-            ? ["--no-daemon", "--config", "check_for_update_on_startup=false"]
-            : []),
-          "fixture-args",
-        ],
+        args: [...(kind === "codex" ? CODEX_BASE_ARGS : []), "fixture-args"],
       },
     ]);
   },
@@ -174,10 +170,7 @@ test.each(["pi", "claude", "codex"] as const)(
         paneId: "w1:p2",
         kind,
         name: "hwc-w1-p2",
-        args:
-          kind === "codex"
-            ? ["--no-daemon", "--config", "check_for_update_on_startup=false", ...args]
-            : args,
+        args: kind === "codex" ? [...CODEX_BASE_ARGS, ...args] : args,
       },
     ]);
   },
@@ -625,13 +618,7 @@ test.each(["codex", "claude"] as const)(
         kind,
         name: expect.stringMatching(/^hwc-w1-p1-[0-9a-z]{4}$/),
         waitForShell: false,
-        args: [
-          ...(kind === "codex"
-            ? ["--no-daemon", "--config", "check_for_update_on_startup=false"]
-            : []),
-          "--model",
-          "beam",
-        ],
+        args: [...(kind === "codex" ? CODEX_BASE_ARGS : []), "--model", "beam"],
       },
     ]);
   },
