@@ -336,12 +336,11 @@ export function PromptSettings(props: {
         </p>
       )}
       <p class="hwc-section-note">
-        スイッチがオンのものだけが、エージェントの起動ダイアログのプルダウンに並びます。選んだ文面は、Herdr
-        ペインの作法を書いたノートの前に足されます。起動済みのペインには反映されません。
+        オンのものが起動ダイアログに並びます。起動済みのペインには反映されません。
       </p>
       <p class="hwc-section-note">
         {MAX_SYSTEM_PROMPTS} 件・名前 {MAX_SYSTEM_PROMPT_NAME_LENGTH} 文字・本文{" "}
-        {MAX_SYSTEM_PROMPT_BODY_LENGTH} 文字まで。委譲ロールで起動したエージェントには付きません。
+        {MAX_SYSTEM_PROMPT_BODY_LENGTH} 文字まで。委譲ロールの起動には付きません。
       </p>
     </section>
   );
