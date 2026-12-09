@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import type { AgentKind } from "../../../shared/agents";
+import { isModelAllowed } from "../../../shared/model-allowlist";
 import {
   codexModelArgs,
   codexArgs,
@@ -24,6 +26,7 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
     agyMcp,
     codexReply,
     launchModels,
+    modelAllowlist,
     piDefaults,
     systemPrompts,
     launchLog,
@@ -33,6 +36,14 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
     paneFailure,
   } = ctx;
   const { handoff, forgetClaudeMissing } = deps;
+
+  // 一覧から外したモデルは、画面に出さないだけでなく起動もしない。タブを作る前に断り、
+  // シェルだけのタブを残さない（docs/adr/agent-launch.md）。
+  const modelNotAllowed = (
+    agent: AgentKind | null,
+    model: { provider: string; id: string } | null | undefined,
+  ): boolean =>
+    agent !== null && model != null && !isModelAllowed(modelAllowlist.allowed(agent), model);
 
   // Codex・OpenCode は本文のまま、ほかはファイルで渡す（docs/adr/system-prompts.md）。起動引数に
   // 収まらないときは、シェルのペインが残るだけの段階で断る。
@@ -82,12 +93,17 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
       const paneId = c.req.param("id");
       const workspaceId = findPaneWorkspace(resolved.state, paneId);
       if (workspaceId === null) return c.json({ error: "pane_not_found" }, 404);
+      if (modelNotAllowed(request.value.agent, request.value.model))
+        return c.json({ error: "model_not_allowed" }, 400);
 
       try {
+        const { deferStart, ...launch } = request.value;
         const result = await createPane(
           panes,
           workspaceId,
-          request.value,
+          // 画面はタブを先に作り、起動は /agent に任せる。ここでは選んだモデルの検査だけを
+          // 済ませ、起動はしない（docs/adr/agent-launch.md）。
+          deferStart === true ? { ...launch, agent: null, model: null, effort: null } : launch,
           models,
           piDefaults,
           claudeSettings,
@@ -98,13 +114,13 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
         );
         // 名前の付け直しに失敗してもエージェントは起動している。起動できた場合だけ、
         // 選んだモデルを会話に載るまでの表示に使う。
-        if (result.ok || result.error === "pane_rename_failed") {
+        if (deferStart !== true && (result.ok || result.error === "pane_rename_failed")) {
           launchModels.select(
             result.paneId,
-            request.value.agent,
-            request.value.model,
-            request.value.effort ?? null,
-            request.value.autoReview === true,
+            launch.agent,
+            launch.model,
+            launch.effort ?? null,
+            launch.autoReview === true,
           );
         }
         if (!result.ok) {
@@ -128,6 +144,8 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
       const { paneId, pane } = resolved;
       // 画面が古い・TUI から先に起動された場合の取りこぼしを、Herdr を呼ぶ前に止める。
       if (pane.agent !== null) return c.json({ error: "pane_not_shell" }, 409);
+      if (modelNotAllowed(request.value.agent, request.value.model))
+        return c.json({ error: "model_not_allowed" }, 400);
 
       // 選んだ文面が消えた・無効になった後でも、黙って文面なしで起動しない。
       const { promptId, ...start } = request.value;

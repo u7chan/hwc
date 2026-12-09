@@ -16,6 +16,7 @@ import {
   type LaunchDefaults,
   parseLaunchDefaults,
 } from "../../shared/launch-defaults";
+import { isAllowedModelKey, parseAllowedModels } from "../../shared/model-allowlist";
 import {
   type NotificationScope,
   type NotificationView,
@@ -26,7 +27,7 @@ import { parseRestartSettings, type RestartSettings } from "../../shared/restart
 import { parseTemplates, type Template } from "../../shared/templates";
 import type { UsageRefreshMode } from "../../shared/usage";
 import type { UsageAgent } from "../../shared/usage-providers";
-import { type BodyResponse, client, paneParam, toErrorText } from "../api";
+import { asRecord, type BodyResponse, client, paneParam, toErrorText } from "../api";
 
 // 画面が使うのは provider・id と無料の印だけ。ほかのフィールドは BFF から漏らさない。
 export function toAgentModels(value: unknown): AgentModel[] | null {
@@ -170,6 +171,79 @@ export async function readLaunchDefaults(signal: AbortSignal): Promise<LaunchDef
 }
 
 export type LaunchDefaultSaveResult = { ok: true; defaults: LaunchDefaults } | { ok: false };
+
+// 一覧に出すモデルの設定。models は絞る前の候補で、読めなかったときは null
+// （空の候補と区別する）。usedBy は非表示にすると起動できなくなる設定の名前。
+export type ModelAllowlistView = {
+  models: AgentModel[] | null;
+  allowed: string[] | null;
+  usedBy: Record<string, string[]>;
+};
+
+export function toModelAllowlistView(value: unknown): ModelAllowlistView | null {
+  const record = asRecord(value);
+  if (record === null) return null;
+  const rawModels = record.models;
+  if (rawModels !== null && !(Array.isArray(rawModels) && rawModels.every(isAgentModel)))
+    return null;
+  let allowed: string[] | null;
+  if (record.allowed === null) allowed = null;
+  else {
+    const parsed = parseAllowedModels(record.allowed);
+    if (parsed === null) return null;
+    allowed = parsed;
+  }
+  const usedBy: Record<string, string[]> = {};
+  for (const [key, users] of Object.entries(asRecord(record.usedBy) ?? {})) {
+    if (
+      isAllowedModelKey(key) &&
+      Array.isArray(users) &&
+      users.every((user) => typeof user === "string")
+    )
+      usedBy[key] = users;
+  }
+  return {
+    models: rawModels === null ? null : rawModels.map(({ provider, id }) => ({ provider, id })),
+    allowed,
+    usedBy,
+  };
+}
+
+// 読めなかったときは null。設定画面は「絞れていない」と取り違えないよう、編集を閉じる。
+export async function readModelAllowlist(
+  agent: ChatAgentKind,
+  signal: AbortSignal,
+): Promise<ModelAllowlistView | null> {
+  try {
+    const response = await client.api["model-allowlist"].$get(
+      { query: { agent } },
+      { init: { signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) } },
+    );
+    if (!response.ok) return null;
+    return toModelAllowlistView(await response.json());
+  } catch {
+    return null;
+  }
+}
+
+export type ModelAllowlistSaveResult = { ok: true; allowed: string[] | null } | { ok: false };
+
+// allowed が null なら、そのエージェントの制限を外す。
+export async function saveModelAllowlist(
+  agent: ChatAgentKind,
+  allowed: string[] | null,
+): Promise<ModelAllowlistSaveResult> {
+  try {
+    const response = await client.api["model-allowlist"].$put({ json: { agent, allowed } });
+    if (!response.ok) return { ok: false };
+    const value = asRecord(await response.json())?.allowed;
+    if (value === null) return { ok: true, allowed: null };
+    const parsed = parseAllowedModels(value);
+    return parsed === null ? { ok: false } : { ok: true, allowed: parsed };
+  } catch {
+    return { ok: false };
+  }
+}
 
 // その CLI がグローバルに認識するスキル。読めなかったときは null（保存値ではなく、毎回読む）。
 export async function readAgentSkills(

@@ -97,6 +97,8 @@ export function launchFailureMessage(error: StartAgentFailure | null): string {
       return "このペインではすでにエージェントが動いています。";
     case "pane_not_found":
       return PANE_NOT_FOUND_NOTICE;
+    case "model_not_allowed":
+      return "選んだモデルは一覧から外されています。設定で許可するか、別のモデルを選んでください。";
     case "invalid_request":
       return INVALID_REQUEST_NOTICE;
     case "timeout":

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { AppState } from "./herdr/state";
 import { createFakeStore, createTestApp, state, twoChatPanesState } from "./app.test-helpers";
+import { createModelAllowlistStore } from "./model-allowlist";
 
 const claudePanesState: AppState = {
   ...twoChatPanesState,
@@ -36,6 +37,156 @@ function launchModelApp(options: { state?: AppState } = {}) {
     },
   });
 }
+
+test.each(["create-tab", "agent"] as const)(
+  "%s refuses a model taken off the list before touching Herdr",
+  async (route) => {
+    const created: unknown[] = [];
+    const started: unknown[] = [];
+    const { app } = createTestApp({
+      modelAllowlist: createModelAllowlistStore({
+        read: () => JSON.stringify({ pi: ["example/beam"] }),
+        write: () => {},
+      }),
+      panes: {
+        createTab: async (options) => {
+          created.push(options);
+          return { paneId: "w1:p2" };
+        },
+        startAgent: async (options) => {
+          started.push(options);
+        },
+      },
+      models: {
+        list: async () => [],
+        efforts: async () => [],
+        startArgs: async () => [],
+      },
+    });
+
+    const response = await post(app, `/api/panes/w1:p1/${route}`, {
+      agent: "pi",
+      model: { provider: "other", id: "beam" },
+      effort: null,
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "model_not_allowed" });
+    expect(created).toEqual([]);
+    expect(started).toEqual([]);
+  },
+);
+
+test("a model on the list still starts", async () => {
+  const started: unknown[] = [];
+  const { app } = createTestApp({
+    modelAllowlist: createModelAllowlistStore({
+      read: () => JSON.stringify({ pi: ["example/beam"] }),
+      write: () => {},
+    }),
+    panes: {
+      startAgent: async (options) => {
+        started.push(options);
+      },
+    },
+    models: {
+      list: async () => [{ provider: "example", id: "beam" }],
+      efforts: async () => [],
+      startArgs: async (_agent, model) => ["--model", `${model.provider}/${model.id}`],
+    },
+  });
+
+  const response = await post(app, "/api/panes/w1:p1/agent", {
+    agent: "pi",
+    model: { provider: "example", id: "beam" },
+    effort: null,
+  });
+
+  expect(response.status).toBe(200);
+  expect(started).toHaveLength(1);
+});
+
+test("the two-step create checks the planned model before making a tab", async () => {
+  const created: unknown[] = [];
+  const started: unknown[] = [];
+  const { app } = createTestApp({
+    modelAllowlist: createModelAllowlistStore({
+      read: () => JSON.stringify({ pi: ["example/beam"] }),
+      write: () => {},
+    }),
+    panes: {
+      createTab: async (options) => {
+        created.push(options);
+        return { paneId: "w1:p2" };
+      },
+      startAgent: async (options) => {
+        started.push(options);
+      },
+      rename: async () => {},
+    },
+    models: {
+      list: async () => [],
+      efforts: async () => [],
+      startArgs: async () => [],
+    },
+  });
+
+  const response = await post(app, "/api/panes/w1:p1/create-tab", {
+    name: "新しいペイン",
+    agent: "pi",
+    model: { provider: "other", id: "beam" },
+    effort: null,
+    deferStart: true,
+  });
+
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({ error: "model_not_allowed" });
+  expect(created).toEqual([]);
+  expect(started).toEqual([]);
+});
+
+test("a deferred create makes the named tab without starting the agent", async () => {
+  const created: unknown[] = [];
+  const started: unknown[] = [];
+  const renamed: unknown[] = [];
+  const { app } = createTestApp({
+    modelAllowlist: createModelAllowlistStore({
+      read: () => JSON.stringify({ pi: ["example/beam"] }),
+      write: () => {},
+    }),
+    panes: {
+      createTab: async (options) => {
+        created.push(options);
+        return { paneId: "w1:p2" };
+      },
+      startAgent: async (options) => {
+        started.push(options);
+      },
+      rename: async (options) => {
+        renamed.push(options);
+      },
+    },
+    models: {
+      list: async () => [{ provider: "example", id: "beam" }],
+      efforts: async () => [],
+      startArgs: async () => [],
+    },
+  });
+
+  const response = await post(app, "/api/panes/w1:p1/create-tab", {
+    name: "新しいペイン",
+    agent: "pi",
+    model: { provider: "example", id: "beam" },
+    effort: null,
+    deferStart: true,
+  });
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ paneId: "w1:p2" });
+  expect(created).toEqual([{ workspaceId: "w1" }]);
+  expect(started).toEqual([]);
+  expect(renamed).toEqual([{ paneId: "w1:p2", label: "新しいペイン" }]);
+});
 
 const AGY_MCP_ARGS = [
   "--add-dir",

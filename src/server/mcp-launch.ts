@@ -2,8 +2,10 @@ import {
   type AgentModel,
   type DelegationAgent,
   MCP_CALLER_LABELS,
+  modelKey,
   supportsMcpCaller,
 } from "../shared/agents";
+import { isModelAllowed } from "../shared/model-allowlist";
 import type { AgentModelsClient } from "./agent-models";
 import {
   type AgyMcpProvider,
@@ -21,6 +23,7 @@ import type { StateStore } from "./herdr/state";
 import type { LaunchDefaultsStore } from "./launch-defaults";
 import type { DelegateRolesStore } from "./delegate-roles";
 import type { createLaunchModels } from "./launch-models";
+import type { ModelAllowlistStore } from "./model-allowlist";
 import { resolveMcpCaller, type McpCaller } from "./mcp-caller";
 import { resolveRoleLaunch } from "./mcp-roles";
 import { MAX_PANE_NAME } from "./routes/panes-request";
@@ -33,6 +36,8 @@ export type LaunchDeps = {
   // 本文を書き出したファイルのパスを返す。書けなければ投げる。
   rolePromptFile: (prompt: string) => string;
   launchModels: Pick<ReturnType<typeof createLaunchModels>, "select">;
+  // 一覧から外したモデルは、委譲でも起動しない。省略すると絞らない。
+  allowlist?: Pick<ModelAllowlistStore, "allowed">;
   models?: AgentModelsClient;
   piDefaults?: DefaultLaunchTracker;
   claudeSettings?: ClaudeSettingsProvider;
@@ -51,6 +56,7 @@ export type LaunchCode =
   | "state_unavailable"
   | "prompt_unavailable"
   | "prompt_too_long"
+  | "model_not_allowed"
   | "rejected"
   | "unknown_outcome"
   | "agent_start_failed"
@@ -160,6 +166,17 @@ export function createLaunchAgent(deps: LaunchDeps) {
       deps.roles.get(),
       deps.launchDefaults.get(),
     );
+    // タブを作る前に断る。作ったあとで断ると、何も動かないシェルのタブが残る。
+    if (
+      model !== null &&
+      deps.allowlist !== undefined &&
+      !isModelAllowed(deps.allowlist.allowed(agent), model)
+    ) {
+      return stop(
+        "model_not_allowed",
+        `${modelKey(model)} は一覧から外れているため、起動していません。hwc の設定でこのモデルを許可するか、別のモデルを使うロールにしてください。`,
+      );
+    }
     // タブ名を省いたときは、ロール名を付ける。子のペインがどのロールかは、タブ名でだけ見せる。
     const name = input.name ?? role;
     // Codex・OpenCode は、ファイルでなく本文のまま渡す（docs/adr/mcp-server.md）。

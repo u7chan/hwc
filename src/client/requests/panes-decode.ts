@@ -96,6 +96,7 @@ export function toModelInfo(value: unknown): ModelInfo | null {
 
 export type StartAgentFailure =
   | "agent_start_failed"
+  | "model_not_allowed"
   | "pane_busy"
   | "pane_not_shell"
   | "pane_not_found"
@@ -107,6 +108,7 @@ export type StartAgentFailure =
 
 const START_FAILURES: readonly StartAgentFailure[] = [
   "agent_start_failed",
+  "model_not_allowed",
   "pane_busy",
   "pane_not_shell",
   "pane_not_found",
@@ -131,6 +133,7 @@ export function toHandoffResult(value: unknown): HandoffResult {
 
 export type CreatePaneFailure =
   | "agent_start_failed"
+  | "model_not_allowed"
   | "pane_rename_failed"
   | "pane_not_found"
   | "invalid_request"
@@ -144,6 +147,7 @@ export function toCreatedPane(value: unknown): string | null {
 
 const CREATE_FAILURES: readonly CreatePaneFailure[] = [
   "agent_start_failed",
+  "model_not_allowed",
   "pane_rename_failed",
   "pane_not_found",
   "invalid_request",

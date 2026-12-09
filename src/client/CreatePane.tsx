@@ -85,6 +85,8 @@ function failureMessage(error: CreatePaneFailure): string {
       return "作成できたか確認できませんでした。一覧を確認してから、必要ならもう一度お試しください。";
     case "pane_not_found":
       return PANE_NOT_FOUND_NOTICE;
+    case "model_not_allowed":
+      return "選んだモデルは一覧から外されています。設定で許可するか、別のモデルを選んでください。";
     case "invalid_request":
       return INVALID_REQUEST_NOTICE;
     default:
@@ -208,10 +210,11 @@ export function CreatePane(props: CreatePaneProps) {
 
     const request: CreatePaneRequest = {
       name: name.trim() === "" ? null : name.trim(),
-      // エージェントの起動は作成の応答を待たない。ここでは名前付きのシェルを作る。
-      agent: null,
-      model: null,
-      effort: null,
+      // 起動は作成の応答を待たない。予定のモデルだけ BFF に渡し、タブを作る前の検査に使う。
+      agent: mode === "agent" ? agent : null,
+      model: mode === "agent" ? model : null,
+      effort: mode === "agent" ? effort : null,
+      ...(mode === "agent" ? { deferStart: true } : {}),
     };
 
     if (target.kind === "worktree" || target.kind === "space") {

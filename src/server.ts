@@ -36,6 +36,7 @@ import { createRestartSettingsFile, createRestartSettingsStore } from "./server/
 import { createTemplatesFile, createTemplatesStore } from "./server/templates";
 import { createLaunchDefaultsFile, createLaunchDefaultsStore } from "./server/launch-defaults";
 import { createDelegateRolesFile, createDelegateRolesStore } from "./server/delegate-roles";
+import { createModelAllowlistFile, createModelAllowlistStore } from "./server/model-allowlist";
 import { createSystemPromptsFile, createSystemPromptsStore } from "./server/system-prompts";
 import { ensureRolePromptFile } from "./server/role-prompt-file";
 import { ensureSystemPromptFile, herdrNoteText } from "./server/herdr-note";
@@ -103,6 +104,7 @@ const restartSettings = createRestartSettingsStore(createRestartSettingsFile(sta
 const templates = createTemplatesStore(createTemplatesFile(stateRoot));
 const launchDefaults = createLaunchDefaultsStore(createLaunchDefaultsFile(stateRoot));
 const delegateRoles = createDelegateRolesStore(createDelegateRolesFile(stateRoot));
+const modelAllowlist = createModelAllowlistStore(createModelAllowlistFile(stateRoot));
 const systemPrompts = createSystemPromptsStore(createSystemPromptsFile(stateRoot));
 
 // 通知は状態の publish を購読する。startStateSync より先に張り、購読後の最初の publish を
@@ -148,6 +150,7 @@ const app = createApp({
   models: createAgentModelsClient({
     servicePath: process.env.HWC_OPENCODE_SERVICE,
     opencodeInstructions: herdrNoteText(null, false),
+    allowlist: () => modelAllowlist.get(),
   }),
   modelLabels: createClaudeModelLabels(),
   claudeSettings: () => ensureClaudeSettings(stateRoot, enabledMcp()),
@@ -165,6 +168,7 @@ const app = createApp({
   restartSettings,
   templates,
   launchDefaults,
+  modelAllowlist,
   delegateRoles,
   systemPrompts,
   launchLog: console.log,

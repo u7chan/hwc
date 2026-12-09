@@ -19,6 +19,9 @@ export type CreateTabRequest = {
   agent: AgentKind | null;
   model?: AgentModel | null;
   effort?: string | null;
+  // 画面はタブの作成を先に返し、起動は後続の /agent に任せる。その予定のモデルを
+  // 作成前に検査するためだけの印で、真のときは起動しない（docs/adr/agent-launch.md）。
+  deferStart?: boolean;
   // Codex の承認を自動レビューに任せる。サンドボックスは外さない。
   autoReview?: boolean;
   // システムプロンプトの末尾へ足すファイル。Claude・Antigravity・Pi が受け取る（docs/adr/mcp-server.md）。

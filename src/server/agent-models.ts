@@ -8,6 +8,7 @@ import {
   modelKey,
 } from "../shared/agents";
 import { asRecord } from "../shared/json";
+import { allowedModelsFor, isModelAllowed, type ModelAllowlist } from "../shared/model-allowlist";
 import { AGY_EFFORTS, joinAgyModelId, splitAgyModelId } from "./agy-model-id";
 import { OpencodeServiceNotRunningError, readServiceFile, requestJson } from "./chat/opencode";
 import { childEnv } from "./child-process";
@@ -16,7 +17,11 @@ import { codexModelArgs } from "./codex-launch";
 import { loadPiEfforts } from "./pi-efforts";
 
 export type AgentModelsClient = {
+  // 一覧に出すモデル。許可リストで絞ったものと、絞る前の候補を分ける。設定画面は、隠した
+  // モデルを戻せるよう後者を読む（docs/adr/agent-launch.md）。
   list: (agent: ChatAgentKind, directory: string) => Promise<AgentModel[]>;
+  // 絞る前の候補。実装によっては持たないので、設定画面は list へ落として読む。
+  catalog?: (agent: ChatAgentKind, directory: string) => Promise<AgentModel[]>;
   efforts: (agent: ChatAgentKind, model: AgentModel, directory: string) => Promise<string[]>;
   // instructions は OpenCode のセッションの指示エントリに置く本文で、委譲ロールの指示を含む。
   // 渡したときは、置けなければ失敗にする（指示の無いまま起動させない）。省くと、既定のノートを
@@ -196,6 +201,8 @@ export function createAgentModelsClient(
     startService?: () => Promise<void>;
     // OpenCode が作るセッションの指示エントリに足す本文。省略すると足さない。
     opencodeInstructions?: string;
+    // エージェントごとの許可リスト。省略すると絞らない。
+    allowlist?: () => ModelAllowlist;
   } = {},
 ): AgentModelsClient {
   const piModels = options.piModels ?? listPiModels;
@@ -265,7 +272,7 @@ export function createAgentModelsClient(
     return ["--session", id];
   };
 
-  const list: AgentModelsClient["list"] = async (agent, directory) => {
+  const catalog: AgentModelsClient["catalog"] = async (agent, directory) => {
     if (agent === "claude") return claudeModels();
     if (agent === "pi") return parsePiModels(await piModels(directory));
     if (agent === "agy")
@@ -277,6 +284,12 @@ export function createAgentModelsClient(
       }));
     const query = new URLSearchParams({ "location[directory]": directory });
     return parseOpencodeModels(await opencode(`/api/model?${query}`, 5_000));
+  };
+
+  const list: AgentModelsClient["list"] = async (agent, directory) => {
+    const models = await catalog(agent, directory);
+    const allowed = allowedModelsFor(options.allowlist?.() ?? {}, agent);
+    return allowed === null ? models : models.filter((model) => isModelAllowed(allowed, model));
   };
 
   const efforts: AgentModelsClient["efforts"] = async (agent, model, directory) => {
@@ -312,6 +325,7 @@ export function createAgentModelsClient(
 
   return {
     list,
+    catalog,
     efforts,
     async startArgs(agent, model, directory, effort = null, instructions) {
       // 一覧と段階を別々に取ると `agy models` を 2 回起動する（各 2〜3 秒）。1 回の出力で確かめる。

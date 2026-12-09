@@ -11,6 +11,7 @@ import type { AgentStartOptions, CreateTabOptions, RenameOptions } from "./herdr
 import { HerdrError } from "./herdr/socket";
 import type { AppState, PaneState, WorkspaceState } from "./herdr/state";
 import { createLaunchModels } from "./launch-models";
+import type { ModelAllowlistStore } from "./model-allowlist";
 import { createLaunchAgent } from "./mcp-launch";
 
 function pane(id: string, patch: Partial<PaneState> = {}): PaneState {
@@ -59,6 +60,7 @@ function setup(
     systemPrompt?: SystemPromptProvider;
     codexReply?: CodexReplyLaunch;
     openCodeSession?: (directory: string, instructions?: string) => Promise<string[]>;
+    allowlist?: Pick<ModelAllowlistStore, "allowed">;
   } = {},
 ) {
   const calls: string[] = [];
@@ -127,6 +129,7 @@ function setup(
     panes,
     launchDefaults: { get: () => options.defaults ?? {} },
     roles: { get: () => options.roles ?? presetRoles() },
+    allowlist: options.allowlist,
     rolePromptFile: options.rolePromptFile ?? (() => "/state/role-prompts/review.md"),
     launchModels,
     models,
@@ -182,6 +185,74 @@ test("starts with the model and effort saved for Claude on the settings screen",
     effort: "high",
     autoReview: false,
   });
+});
+
+test("refuses a role whose model is taken off the list before making a tab", async () => {
+  const role: DelegateRole = {
+    ...presetRole("実装"),
+    provider: "pi",
+    model: PI_BEAM,
+  };
+  const { launchAgent, panes, calls } = setup({
+    roles: [role, presetRole("レビュー")],
+    allowlist: { allowed: () => ["example/other"] },
+  });
+
+  const { outcome } = await launchAgent("w1:p1", { role: "実装" });
+
+  expect(outcome).toMatchObject({ launched: false, code: "model_not_allowed" });
+  expect(outcome).toMatchObject({ message: expect.stringContaining("example/beam") });
+  expect(panes.createTab).not.toHaveBeenCalled();
+  expect(calls).toEqual([]);
+});
+
+test("a role that inherits a model taken off the list is refused too", async () => {
+  const role: DelegateRole = {
+    ...presetRole("実装"),
+    provider: "pi",
+    model: null,
+    effort: null,
+  };
+  const { launchAgent, panes } = setup({
+    roles: [role, presetRole("レビュー")],
+    defaults: { pi: { model: PI_BEAM, effort: null } },
+    allowlist: { allowed: () => ["example/other"] },
+  });
+
+  const { outcome } = await launchAgent("w1:p1", { role: "実装" });
+
+  expect(outcome).toMatchObject({ launched: false, code: "model_not_allowed" });
+  expect(panes.createTab).not.toHaveBeenCalled();
+});
+
+test("a model on the list still launches through delegation", async () => {
+  const role: DelegateRole = {
+    ...presetRole("実装"),
+    provider: "pi",
+    model: PI_BEAM,
+  };
+  const { launchAgent, panes } = setup({
+    roles: [role, presetRole("レビュー")],
+    allowlist: { allowed: () => ["example/beam"] },
+  });
+
+  const { outcome } = await launchAgent("w1:p1", { role: "実装" });
+
+  expect(outcome).toMatchObject({ launched: true, model: PI_BEAM });
+  expect(panes.createTab).toHaveBeenCalledTimes(1);
+});
+
+test("without an allowlist, a saved model is launched as before", async () => {
+  const role: DelegateRole = {
+    ...presetRole("実装"),
+    provider: "pi",
+    model: PI_BEAM,
+  };
+  const { launchAgent } = setup({ roles: [role, presetRole("レビュー")] });
+
+  const { outcome } = await launchAgent("w1:p1", { role: "実装" });
+
+  expect(outcome).toMatchObject({ launched: true, model: PI_BEAM });
 });
 
 test("ignores what is saved for the other agents", async () => {
