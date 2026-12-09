@@ -16,7 +16,7 @@ export function Segmented<T extends string>(props: {
   options: readonly SegmentedOption<T>[];
   value: T;
   disabled?: boolean;
-  // 1 行では 1 列が名前より狭くなる数の選択肢を、3 + 2 の 2 段に並べる。
+  // 省略すると 1 行のまま。5 つのときだけ 3 + 2 の 2 段に並べる（ほかの数は想定しない）。
   wrap?: boolean;
   onChange: (id: T) => void;
 }) {
