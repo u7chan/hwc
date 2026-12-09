@@ -48,3 +48,48 @@ test("keeps the gitignored mark and drops anything else", () => {
   expect(listing?.entries[0]).toMatchObject({ ignored: true });
   expect(listing?.entries[1]).not.toHaveProperty("ignored");
 });
+
+test("keeps the git marks of a file and a folder", () => {
+  const listing = parseFileTree({
+    entries: [
+      { kind: "dir", name: "src", path: "src", expandable: true, changed: true },
+      {
+        kind: "file",
+        name: "a.ts",
+        path: "a.ts",
+        open: "text",
+        version: "1",
+        git: { staged: "A", unstaged: "M" },
+      },
+    ],
+    total: 2,
+    truncated: false,
+  });
+
+  expect(listing?.entries[0]).toMatchObject({ changed: true });
+  expect(listing?.entries[1]).toMatchObject({ git: { staged: "A", unstaged: "M" } });
+});
+
+test("drops a broken git mark but keeps the row", () => {
+  const listing = parseFileTree({
+    entries: [
+      { kind: "dir", name: "src", path: "src", expandable: true, changed: "yes" },
+      {
+        kind: "file",
+        name: "a.ts",
+        path: "a.ts",
+        open: "text",
+        version: "1",
+        git: { staged: "Z" },
+      },
+      { kind: "file", name: "b.ts", path: "b.ts", open: "text", version: "1", git: "M" },
+    ],
+    total: 3,
+    truncated: false,
+  });
+
+  expect(listing?.entries).toHaveLength(3);
+  expect(listing?.entries[0]).not.toHaveProperty("changed");
+  expect(listing?.entries[1]).not.toHaveProperty("git");
+  expect(listing?.entries[2]).not.toHaveProperty("git");
+});

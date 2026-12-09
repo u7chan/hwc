@@ -1124,6 +1124,14 @@ export async function createScenario(root: string): Promise<Scenario> {
           remoteUrl: "https://github.com/example/acme-dashboard.git",
           // .gitignore の `node_modules` に当たる項目。ツリーでは淡色で出る。
           ignored: ["node_modules"],
+          // ツリーの変更の印。ステージ済み・未ステージ・両方・追加・未追跡を 1 つずつ並べる。
+          changes: [
+            "M  README.md",
+            "MM package.json",
+            " M src/main.ts",
+            "A  docs/ci.yml",
+            "?? bun.lock",
+          ],
         },
         [docs]: {
           upstream: "origin/docs/quickstart",

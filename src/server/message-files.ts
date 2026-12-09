@@ -22,6 +22,7 @@ import {
 } from "../shared/message-files";
 import type { ChatFile, ChatLink, ChatMessage, ChatSnapshot } from "./chat/contract";
 import { readIgnoredPaths } from "./git";
+import { readTreeStatus, type TreeStatus } from "./git-status";
 
 // 1 通の本文から試す候補の上限。実在確認は候補ごとに fs を叩くので、本文が長くても止まるようにする。
 const MAX_CANDIDATES = 20;
@@ -558,6 +559,19 @@ export async function resolveTreeDirectory(options: {
   }
 }
 
+function withGitMarks(
+  entry: FileTreeEntry,
+  ignored: ReadonlySet<string>,
+  status: TreeStatus,
+): FileTreeEntry {
+  const dim = ignored.has(entry.path) ? { ignored: true as const } : {};
+  if (entry.kind === "dir") {
+    return { ...entry, ...dim, ...(status.forDir(entry.path) ? { changed: true as const } : {}) };
+  }
+  const git = status.forFile(entry.path);
+  return { ...entry, ...dim, ...(git === undefined ? {} : { git }) };
+}
+
 // チェックアウトの 1 ディレクトリを返す。path は根からの相対パスで、空なら根。
 // 子は開いたときにだけ取りに来る前提で、ここでは 1 階層しか読まない。
 export async function listDirectory(options: {
@@ -581,20 +595,19 @@ export async function listDirectory(options: {
       item,
       path: base === "" ? item.name : `${base}/${item.name}`,
     }));
-    // git が無視する項目は、子の stat を待たずに並行して調べる。
-    const [entries, ignored] = await Promise.all([
+    // git が無視する項目と変更は、子の stat を待たずに並行して調べる。
+    const [entries, ignored, status] = await Promise.all([
       Promise.all(targets.map(({ item, path }) => listEntry(rootReal, real, path, item))),
       readIgnoredPaths(
         rootReal,
         targets.map((target) => target.path),
       ),
+      readTreeStatus(rootReal, base),
     ]);
     // symlink の解決で dir に変わったものがあるので、dirs first で並べ直す。
     entries.sort(compareEntries);
     return {
-      entries: entries.map((entry) =>
-        ignored.has(entry.path) ? { ...entry, ignored: true } : entry,
-      ),
+      entries: entries.map((entry) => withGitMarks(entry, ignored, status)),
       total,
       truncated: total > FILE_TREE_LIMIT,
     };
