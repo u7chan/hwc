@@ -538,6 +538,58 @@ function claudeChatTranscript(): ClaudeEntry[] {
       ),
     );
     user(delegateReplyText("w9:p9", "completed", "確認しました。問題ありません。"));
+    // ツール呼び出しの塊（docs/adr/chat-tool-calls.md）。本文の無い tool_use だけのターンが続き、
+    // 塊は直前の user の行の後ろに出る。Read 2 件と Grep 1 件が 1 つの塊になる。
+    user("関連するファイルを調べて、手順 3 を直してください。");
+    const tool = (messageId: string, id: string, name: string, input: unknown) =>
+      assistant(messageId, [{ type: "tool_use", id, name, input }]);
+    const done = (id: string, isError = false) =>
+      user([
+        {
+          type: "tool_result",
+          tool_use_id: id,
+          content: isError ? "exit 1" : "ok",
+          ...(isError ? { is_error: true } : {}),
+        },
+      ]);
+    tool("msg-tools-1", "tools-read-1", "Read", { file_path: "docs/quickstart.md" });
+    done("tools-read-1");
+    tool("msg-tools-2", "tools-read-2", "Read", { file_path: "docs/setup.md" });
+    done("tools-read-2");
+    tool("msg-tools-3", "tools-grep-1", "Grep", { pattern: "bun run", path: "docs" });
+    done("tools-grep-1");
+    assistant("msg-tools-4", [{ type: "text", text: "手順 3 のコマンドを確認します。" }]);
+    // 失敗、本文を運ぶ引数（Edit の old_string・new_string）、MCP の畳み（hwc: delegate）、
+    // 結果がまだ無い呼び出し（出ない）を 1 つの塊に置く。
+    tool("msg-tools-5", "tools-bash-1", "Bash", {
+      command: "bun run lint docs",
+      description: "ドキュメントを検査する",
+    });
+    done("tools-bash-1", true);
+    tool("msg-tools-6", "tools-edit-1", "Edit", {
+      file_path: "docs/quickstart.md",
+      old_string: "npm run dev",
+      new_string: "bun run dev",
+    });
+    done("tools-edit-1");
+    tool("msg-tools-7", "tools-delegate-1", "mcp__hwc__delegate", {
+      target: "w1:p3",
+      message: "手順 3 の変更をレビューしてください。",
+    });
+    done("tools-delegate-1");
+    tool("msg-tools-8", "tools-open-1", "Read", { file_path: "docs/never-finished.md" });
+    // サブエージェントの内部。会話にもツール呼び出しにも出ない。
+    tool("msg-tools-9", "tools-task-1", "Task", { description: "リンク切れを調べる" });
+    assistant(
+      "msg-side-1",
+      [{ type: "tool_use", id: "side-bash-1", name: "Bash", input: { command: "echo side" } }],
+      { isSidechain: true },
+    );
+    user([{ type: "tool_result", tool_use_id: "side-bash-1", content: "side" }], {
+      isSidechain: true,
+    });
+    done("tools-task-1");
+    assistant("msg-tools-10", [{ type: "text", text: "手順 3 を直しました。" }]);
     // ここで 1 回圧縮している。区切りの後ろは、キャッシュを確かめる最後の 1 往復だけになる。
     // 要約の前置きは実物と同じ形にして、hwc が落とすことを目で確かめられるようにする。
     compact(

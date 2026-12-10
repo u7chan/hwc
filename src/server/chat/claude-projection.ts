@@ -10,6 +10,7 @@ import { LAUNCH_AGENT_TOOL, parseLaunchResult } from "../../shared/launch-notice
 import { answersFromToolResult, askMessages } from "./claude-ask";
 import { promptCacheExpiry } from "./claude-cache";
 import { ASK_USER_QUESTION, questionPending, toolPending, toolSummary } from "./claude-pending";
+import { type ToolCall, toolExecutions } from "./claude-tool-calls";
 import {
   activeBranch,
   assistantText,
@@ -26,7 +27,7 @@ import {
   type TranscriptEntry,
 } from "./claude-transcript";
 import type { ChatCompaction, ChatMessage, ChatPending, ChatSnapshot } from "./contract";
-import { limitMessages, pruneOrphanAskAnswers } from "./limit";
+import { limitExecutions, limitMessages, pruneOrphanAskAnswers } from "./limit";
 
 type AssistantGroup = { id: string; at: number; text: string; error: string | null };
 
@@ -54,6 +55,13 @@ export function snapshotOf(
   const projected = projectMessages(conversation);
   const limited = limitMessages(projected.messages);
   const messages = pruneOrphanAskAnswers(limited.messages);
+  // 会話の truncated と同じ条件（transcript の先頭を読み込めなかった分も含む）で、先頭を指す
+  // 実行を外す。
+  const executions = limitExecutions(
+    toolExecutions(conversation, projected.calls, projected.dedicated),
+    messages,
+    clipped || limited.truncated,
+  );
   const pending = projectPending(branch, resolved);
   const cacheExpiresAt = promptCacheExpiry(entries, branch);
   const body: Omit<ChatSnapshot, "etag"> = {
@@ -65,6 +73,8 @@ export function snapshotOf(
     // snapshot に重ねる（docs/adr/claude-integration.md）。
     context: null,
     compaction: compactionOf(conversation, projected.dividerIndex, projected.messages, messages),
+    executions: executions.executions,
+    ...(executions.dropped ? { executionsTruncated: true } : {}),
     ...(cacheExpiresAt === null ? {} : { cacheExpiresAt }),
     ...(pending === null ? {} : { pending }),
   };
@@ -150,6 +160,10 @@ function projectMessages(branch: readonly TranscriptEntry[]): {
   messages: ChatMessage[];
   // 最後の圧縮の区切りが、messages の何件目の前に来るか。圧縮が無ければ null。
   dividerIndex: number | null;
+  // 会話の枝にある tool_use（質問と起動結果を含む）。
+  calls: ToolCall[];
+  // 専用の行を作った呼び出しの id。ツール呼び出しの塊から除く。
+  dedicated: ReadonlySet<string>;
 } {
   // Claude は 1 つの API メッセージを block ごとに複数の entry へ分けて書く。text を
   // ファイル順に連結して 1 行にする。id は最初の entry の uuid で、message.id は使わない
@@ -177,6 +191,12 @@ function projectMessages(branch: readonly TranscriptEntry[]): {
   const launches = launchToolUseIds(branch);
   const messages: ChatMessage[] = [];
   const emitted = new Set<string>();
+  const calls: ToolCall[] = [];
+  const seenCalls = new Set<string>();
+  const dedicated = new Set<string>(asks.dedicated);
+  // 塊の位置。実際に並べた、合成でない最後のメッセージ。本文の無い tool_use だけの entry は
+  // 行にならないので、その uuid を指すと塊が消える。
+  let anchor: string | null = null;
   let dividerIndex: number | null = null;
   for (const entry of branch) {
     if (entry.sidechain) continue;
@@ -185,10 +205,16 @@ function projectMessages(branch: readonly TranscriptEntry[]): {
       dividerIndex = messages.length;
     }
     if (entry.type === "user") {
-      messages.push(...launchMessages(entry, launches));
+      for (const launch of launchMessages(entry, launches)) {
+        messages.push(launch.message);
+        dedicated.add(launch.toolUseId);
+      }
       if (entry.uuid !== null && asks.consumed.has(entry.uuid)) continue;
       const message = projectUser(entry);
-      if (message !== null) messages.push(message);
+      if (message !== null) {
+        messages.push(message);
+        anchor = message.id;
+      }
       continue;
     }
     if (entry.type !== "assistant") continue;
@@ -196,13 +222,21 @@ function projectMessages(branch: readonly TranscriptEntry[]): {
     if (!emitted.has(key)) {
       emitted.add(key);
       const message = projectAssistant(groups.get(key));
-      if (message !== null) messages.push(message);
+      if (message !== null) {
+        messages.push(message);
+        anchor = message.id;
+      }
+    }
+    for (const tool of toolUses(entry.message?.content)) {
+      if (seenCalls.has(tool.id)) continue;
+      seenCalls.add(tool.id);
+      calls.push({ ...tool, at: entry.at, afterId: anchor });
     }
     // tool_use は text と別の entry にある。質問は、それを書いた entry の位置に置く。
     const exchange = entry.uuid === null ? undefined : asks.byEntry.get(entry.uuid);
     if (exchange !== undefined) messages.push(...exchange);
   }
-  return { messages, dividerIndex };
+  return { messages, dividerIndex, calls, dedicated };
 }
 
 function launchToolUseIds(branch: readonly TranscriptEntry[]): ReadonlySet<string> {
@@ -217,14 +251,24 @@ function launchToolUseIds(branch: readonly TranscriptEntry[]): ReadonlySet<strin
 }
 
 // hwc でエージェントを起動した結果は、戻り値が書かれた位置の 1 行にする。
-function launchMessages(entry: TranscriptEntry, launches: ReadonlySet<string>): ChatMessage[] {
-  return blocksOf(entry.message?.content).flatMap((block): ChatMessage[] => {
+function launchMessages(
+  entry: TranscriptEntry,
+  launches: ReadonlySet<string>,
+): { toolUseId: string; message: ChatMessage }[] {
+  return blocksOf(entry.message?.content).flatMap((block) => {
     const { toolUseId, launchResult } = block;
     if (toolUseId === undefined || launchResult === undefined) return [];
     if (!launches.has(toolUseId)) return [];
     const launch = parseLaunchResult(launchResult);
     if (launch === null) return [];
-    return [{ id: `launch:${toolUseId}`, role: "launch", text: "", at: entry.at, launch }];
+    const message: ChatMessage = {
+      id: `launch:${toolUseId}`,
+      role: "launch",
+      text: "",
+      at: entry.at,
+      launch,
+    };
+    return [{ toolUseId, message }];
   });
 }
 
@@ -305,9 +349,12 @@ function projectAssistant(group: AssistantGroup | undefined): ChatMessage | null
 function askExchanges(branch: readonly TranscriptEntry[]): {
   byEntry: ReadonlyMap<string, ChatMessage[]>;
   consumed: ReadonlySet<string>;
+  // Q&A の行を作った呼び出しの id。
+  dedicated: ReadonlySet<string>;
 } {
   const byEntry = new Map<string, ChatMessage[]>();
   const consumed = new Set<string>();
+  const dedicated = new Set<string>();
   for (const [index, entry] of branch.entries()) {
     if (entry.sidechain || entry.type !== "assistant" || entry.uuid === null) continue;
     for (const tool of toolUses(entry.message?.content)) {
@@ -324,10 +371,11 @@ function askExchanges(branch: readonly TranscriptEntry[]): {
         answerAt: found.at,
       });
       byEntry.set(entry.uuid, [...(byEntry.get(entry.uuid) ?? []), ...messages]);
+      if (messages.length > 0) dedicated.add(tool.id);
       if (found.consumed !== null) consumed.add(found.consumed);
     }
   }
-  return { byEntry, consumed };
+  return { byEntry, consumed, dedicated };
 }
 
 // TUI で答えると、tool_result が答えを持つ。Web から答えると tool_result は却下になり、その後の

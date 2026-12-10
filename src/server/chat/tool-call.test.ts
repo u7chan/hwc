@@ -23,6 +23,15 @@ test("only the field named in the table becomes the summary", () => {
   expect(toolSummaryOf("mcp__other__Read", { file_path: "/work/a.ts" })).toBe("");
 });
 
+test("a search shows its pattern and a sub-agent its description in the summary", () => {
+  expect(toolSummaryOf("Grep", { pattern: "TODO", path: "/work" })).toBe("TODO");
+  expect(toolSummaryOf("Glob", { pattern: "**/*.ts" })).toBe("**/*.ts");
+  expect(toolSummaryOf("Task", { description: "調査", prompt: "secret" })).toBe("調査");
+  expect(toolSummaryOf("Agent", { description: "調査", prompt: "secret" })).toBe("調査");
+  // Bash は description があっても command を出す。
+  expect(toolSummaryOf("Bash", { command: "ls", description: "一覧" })).toBe("ls");
+});
+
 test("the activity target takes the base name of a path and never the search pattern", () => {
   expect(toolTargetOf("Read", { file_path: "/work/src/a.ts" })).toBe("a.ts");
   expect(toolTargetOf("grep", { pattern: "secret", path: "/work/src" })).toBe("src");
