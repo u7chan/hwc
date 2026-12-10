@@ -17,15 +17,15 @@ type ToolArgs = {
 
 const TOOL_ARGS: Record<string, ToolArgs> = {
   bash: { summary: "command", target: { field: "description" } },
-  task: { target: { field: "description" } },
-  agent: { target: { field: "description" } },
+  task: { summary: "description", target: { field: "description" } },
+  agent: { summary: "description", target: { field: "description" } },
   read: { summary: "file_path", target: { field: "file_path", baseName: true } },
   edit: { summary: "file_path", target: { field: "file_path", baseName: true } },
   write: { summary: "file_path", target: { field: "file_path", baseName: true } },
   webfetch: { summary: "url" },
-  // 検索式（pattern）は出さない。コマンドの本文と同じく、会話の内容そのものになる。
-  grep: { target: { field: "path", baseName: true } },
-  glob: { target: { field: "path", baseName: true } },
+  // 検索式（pattern）は、帯には出さない。コマンドの本文と同じく、会話の内容そのものになる。
+  grep: { summary: "pattern", target: { field: "path", baseName: true } },
+  glob: { summary: "pattern", target: { field: "path", baseName: true } },
 };
 
 // モデルが書いた文字列を 1 行にして上限で切る。Markdown や HTML は描く側がテキストとして置く。
