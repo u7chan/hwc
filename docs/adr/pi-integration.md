@@ -19,7 +19,7 @@ pi は会話を v3 の JSONL で保存する。`user` / `assistant` のメッセ
 - path ごとに増分リーダーを持ち、要求時にスナップショットを返す。バックグラウンド監視はしない。読み取りは追記分だけを対象にし、ヘッダの `id` の変化・`size` の減少・inode の変化・ファイルの消失で全リセットする。パースできない行はその行だけ捨てる。v3 以外のヘッダは `chat_unavailable` にする
 - 返すのは最新の compaction の `firstKeptEntryId` 以降に限る。モデルの実際の文脈（要約 + 残した分）と表示を一致させる。窓が成立しないときは branch 全体を返し、古い compaction へは遡らない
 - 応答は直近 500 メッセージ / 1MB の小さい方を上限にし、切ったら `truncated` を立てる。この上限は他のエージェントの会話にも使う
-- ツールコール・thinking・ツール結果は会話として出さない。hwc の `launch_agent` の戻り値（`toolResult` の `toolName` が `mcp__hwc__launch_agent`。1.8.0 で確認）だけは、起動結果の行にする。セッションが無い・読めないときは端末出力にフォールバックする
+- thinking は会話として出さない。`toolCall` は会話のツール呼び出しとして出す（規則は [会話のツール呼び出し](chat-tool-calls.md)）。ツール結果の本文は出さない。hwc の `launch_agent` の戻り値（`toolResult` の `toolName` が `mcp__hwc__launch_agent`。1.8.0 で確認）だけは、起動結果の行にする。セッションが無い・読めないときは端末出力にフォールバックする
 - 別のペインのエージェントから hwc の MCP で届いた依頼と返却（先頭が `[hwc:delegate from=…]` と `[hwc:delegate_reply from=… status=…]`。[MCP](mcp-server.md)）は、`user` の行のまま送り元と返却の状態を持たせ、固定の注記を外した本文で出す。利用者自身の発言ではないため、過去の発言の編集（`/hwc-rewind`）の対象外にする
 - コンテキストの上限は pi のモデルカタログ（`models-store.json` に `models.json` の `modelOverrides` を重ねたもの）から引き、無いモデルは同じ agent dir の `pi --offline --mode rpc --no-session --no-extensions` の `get_available_models` で引く。agent dir はセッション path から導く。カタログや RPC の失敗は会話の取得を止めず、引けない値だけ `null` にする
 
@@ -60,7 +60,7 @@ pi は会話を v3 の JSONL で保存する。`user` / `assistant` のメッセ
 ## Consequences
 
 - 会話の表示は pi のセッション形式に依存する。形式が変わると追従が必要になる
-- ツール実行だけのターンは会話に出ない。`working` の表示と sidecar で補う
+- ツール実行だけのターンに本文は出ない。結果が出た呼び出しは塊に出るが、実行中は載らないので、`working` の表示と sidecar で補う
 - 500 件 / 1MB より古い会話は Web から読めない。窓が成立しないときは、圧縮済みでも古い会話が並ぶ
 - 拡張が無いペインでは段階・thinking・生成速度が出ず、編集もできない。capability はセッション開始時に 1 回だけ書くので、拡張を入れる前に始めたセッションは `/new` するまで編集できない
 - sidecar と rewind の契約を変えるときは、mypi と hwc の両方を直す。`v` で弾くので、読み手は古い形式を無視して従来表示に戻るだけ
