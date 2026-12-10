@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { composeInputText } from "../../shared/attachments";
 import { type CodexReader } from "../codex";
 import { createCodexChatClient } from "./codex";
-import { MAX_CHAT_BYTES } from "./limit";
+import { MAX_CHAT_BYTES, MAX_CHAT_EXECUTIONS } from "./limit";
 
 const thread = { id: "thread_demo", model: "beam", reasoningEffort: "high" };
 const user = (id: string, text: string) => ({
@@ -338,7 +338,8 @@ test("Codex command executions keep the message they follow, including declined 
   expect(snapshot.executions).toEqual([
     {
       id: "t1/c1",
-      command: "bun test",
+      tool: "command",
+      summary: "bun test",
       cwd: "/work",
       status: "completed",
       exitCode: 0,
@@ -347,7 +348,8 @@ test("Codex command executions keep the message they follow, including declined 
     },
     {
       id: "t1/c2",
-      command: "rm -rf /",
+      tool: "command",
+      summary: "rm -rf /",
       cwd: null,
       status: "declined",
       exitCode: null,
@@ -382,3 +384,81 @@ test("an execution before the first message of a page follows the older page's l
     ["t2/c1", "t1/a1"],
   ]);
 });
+
+test("a command summary is one line and at most 200 code points", async () => {
+  const long = `echo ${"😀".repeat(300)}`;
+  const { client } = clientFor({
+    pages: [
+      {
+        data: [
+          turn(
+            "t1",
+            user("u1", "go"),
+            { type: "commandExecution", id: "c1", command: "cat <<EOF\n  body\nEOF" },
+            { type: "commandExecution", id: "c2", command: long },
+          ),
+        ],
+        nextCursor: null,
+      },
+    ],
+  });
+  const summaries = (await client.snapshot(thread.id)).executions?.map((item) => item.summary);
+  expect(summaries?.[0]).toBe("cat <<EOF body EOF");
+  expect(Array.from(summaries?.[1] ?? "")).toHaveLength(200);
+});
+
+test("exactly 200 executions are not reported as dropped", async () => {
+  const { client } = clientFor({
+    pages: [
+      {
+        data: [turn("t1", user("u1", "go"), agent("a1", "done"), ...commands(MAX_CHAT_EXECUTIONS))],
+        nextCursor: null,
+      },
+    ],
+  });
+  const snapshot = await client.snapshot(thread.id);
+  expect(snapshot.executions).toHaveLength(MAX_CHAT_EXECUTIONS);
+  expect(snapshot.executionsTruncated).toBeUndefined();
+  expect(snapshot.truncated).toBe(false);
+});
+
+test("dropping executions over the cap is reported apart from the conversation's truncated", async () => {
+  const { client } = clientFor({
+    pages: [
+      {
+        data: [
+          turn("t1", user("u1", "go"), agent("a1", "done"), ...commands(MAX_CHAT_EXECUTIONS + 5)),
+        ],
+        nextCursor: null,
+      },
+    ],
+  });
+  const snapshot = await client.snapshot(thread.id);
+  expect(snapshot.executions).toHaveLength(MAX_CHAT_EXECUTIONS);
+  expect(snapshot.messages).toHaveLength(2);
+  expect(snapshot.executionsTruncated).toBe(true);
+  expect(snapshot.truncated).toBe(false);
+});
+
+test("an older page without executions does not erase an earlier drop", async () => {
+  const { client } = clientFor({
+    pages: [
+      {
+        data: [turn("t2", agent("a2", "done"), ...commands(MAX_CHAT_EXECUTIONS + 5))],
+        nextCursor: "page2",
+      },
+      { data: [turn("t1", user("u1", "go"))], nextCursor: null },
+    ],
+  });
+  const snapshot = await client.snapshot(thread.id);
+  expect(snapshot.executionsTruncated).toBe(true);
+  expect(snapshot.truncated).toBe(false);
+});
+
+function commands(count: number) {
+  return Array.from({ length: count }, (_, index) => ({
+    type: "commandExecution",
+    id: `c${index}`,
+    command: `echo ${index}`,
+  }));
+}

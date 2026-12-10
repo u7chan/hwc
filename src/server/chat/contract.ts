@@ -103,12 +103,15 @@ export type ChatUsage = {
   reasoning: number | null;
 };
 
-// エージェントが実行したコマンド 1 件。Codex の commandExecution から作る。
+// エージェントが呼んだツール 1 件。規則は docs/adr/chat-tool-calls.md。
 // 承認の判断（誰が何を理由に許可したか）は CLI の履歴に残らないので持たない。
 export type ChatExecution = {
   id: string;
-  // 実行したコマンドの全文。表示用で、送るキーや再実行には使わない。
-  command: string;
+  // CLI が履歴に書いた名前のまま。Codex の commandExecution は "command"。
+  tool: string;
+  // 引数の 1 行要約。本文や差分を運ぶ欄は入れない。表示用で、送るキーや再実行には使わない。
+  summary: string;
+  // Codex だけが持つ。
   cwd: string | null;
   // CLI が書いた文字列のまま（completed / failed / declined / inProgress など）。
   status: string;
@@ -175,8 +178,11 @@ export type ChatSnapshot = {
   context: ChatContext | null;
   usage?: ChatUsage;
   compaction: ChatCompaction | null;
-  // 実行したコマンドの記録。出すエージェントだけが持つ。
+  // ツール呼び出しの記録。出すエージェントだけが持つ。
   executions?: ChatExecution[];
+  // 件数かバイト数の上限で、古い側の実行を落としたときだけ true。会話の truncated とは独立で、
+  // 会話が全部残っていても立つ。
+  executionsTruncated?: boolean;
   // 1 時間プロンプトキャッシュの期限（Unix ミリ秒）。transcript の完了応答から導いた目安で、
   // 次の要求がヒットする保証ではない。判断できないときは持たない。
   cacheExpiresAt?: number;

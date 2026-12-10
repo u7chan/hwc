@@ -1,6 +1,6 @@
-import { flatText } from "../../shared/flat-text";
 import { asRecord } from "../../shared/json";
 import type { ChatPending, ChatPendingQuestion } from "./contract";
+import { oneLine, TOOL_SUMMARY_MAX, toolSummaryOf } from "./tool-call";
 
 // 応答待ちのカードは 1 問ずつ画面に収める。モデルが書いた文字列の上限はここで決め、
 // 超えた分は切り、制御文字を落として改行を空白にする。
@@ -10,18 +10,7 @@ const PENDING_QUESTION_MAX = 2_000;
 const PENDING_HEADER_MAX = 100;
 const PENDING_LABEL_MAX = 500;
 const PENDING_DESCRIPTION_MAX = 1_000;
-const PENDING_SUMMARY_MAX = 200;
 const PENDING_TOOL_MAX = 100;
-
-// 承認待ちの 1 行要約に使う input の欄。input 全体は出さない（Write の content など、
-// 本文が画面と通信に乗ってしまう）。ここに無いツールは要約を持たない。
-const SUMMARY_FIELDS: Record<string, string> = {
-  Bash: "command",
-  Read: "file_path",
-  Edit: "file_path",
-  Write: "file_path",
-  WebFetch: "url",
-};
 
 export const ASK_USER_QUESTION = "AskUserQuestion";
 
@@ -34,23 +23,20 @@ export function questionPending(toolUseId: string, input: unknown): ChatPending 
 
 // 質問文の突き合わせ用。カードと履歴の質問文と同じ正規化を通す。
 export function normalizeQuestionText(value: string): string {
-  return pendingText(value, PENDING_QUESTION_MAX);
+  return oneLine(value, PENDING_QUESTION_MAX);
 }
 
 // summary は toolSummary の結果か、保存された値。どちらも上限と正規化を通す。
 export function toolPending(toolUseId: string, name: string, summary: unknown): ChatPending | null {
-  const tool = pendingText(name, PENDING_TOOL_MAX);
+  const tool = oneLine(name, PENDING_TOOL_MAX);
   if (tool === "") return null;
-  const text = pendingText(summary, PENDING_SUMMARY_MAX);
+  const text = oneLine(summary, TOOL_SUMMARY_MAX);
   return { kind: "tool", toolUseId, tool, summary: text === "" ? null : text };
 }
 
+// input 全体は出さない（Write の content など、本文が画面と通信に乗ってしまう）。
 export function toolSummary(name: string, input: unknown): string | null {
-  const field = SUMMARY_FIELDS[name];
-  if (field === undefined) return null;
-  const record = asRecord(input);
-  if (record === null) return null;
-  const summary = pendingText(record[field], PENDING_SUMMARY_MAX);
+  const summary = toolSummaryOf(name, input);
   return summary === "" ? null : summary;
 }
 
@@ -85,7 +71,7 @@ function pendingQuestions(input: unknown): ChatPendingQuestion[] | null {
 function pendingQuestion(value: unknown): ChatPendingQuestion | null {
   const record = asRecord(value);
   if (record === null) return null;
-  const question = pendingText(record.question, PENDING_QUESTION_MAX);
+  const question = oneLine(record.question, PENDING_QUESTION_MAX);
   if (question === "") return null;
   const raw = record.options;
   if (!Array.isArray(raw) || raw.length === 0) return null;
@@ -94,24 +80,17 @@ function pendingQuestion(value: unknown): ChatPendingQuestion | null {
   for (const value of raw.slice(0, PENDING_MAX_OPTIONS)) {
     const option = asRecord(value);
     if (option === null) return null;
-    const label = pendingText(option.label, PENDING_LABEL_MAX);
+    const label = oneLine(option.label, PENDING_LABEL_MAX);
     if (label === "") return null;
-    const description = pendingText(option.description, PENDING_DESCRIPTION_MAX);
+    const description = oneLine(option.description, PENDING_DESCRIPTION_MAX);
     options.push({ label, description: description === "" ? null : description });
   }
 
-  const header = pendingText(record.header, PENDING_HEADER_MAX);
+  const header = oneLine(record.header, PENDING_HEADER_MAX);
   return {
     question,
     header: header === "" ? null : header,
     multiSelect: record.multiSelect === true,
     options,
   };
-}
-
-// モデルが書いた文字列として扱う。1 行に揃えて長さで切るだけにする。Markdown や HTML は、
-// 描く側でテキストとして置く。
-function pendingText(value: unknown, max: number): string {
-  if (typeof value !== "string") return "";
-  return Array.from(flatText(value)).slice(0, max).join("");
 }

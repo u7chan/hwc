@@ -1,6 +1,5 @@
-import { basename } from "node:path";
 import { flattenLine, sliceHead, TOOL_NAME_LIMIT, TOOLS_LIMIT } from "../../shared/activity";
-import { asRecord, nonEmptyText } from "../../shared/json";
+import { nonEmptyText } from "../../shared/json";
 import {
   activeBranch,
   blocksOf,
@@ -10,6 +9,7 @@ import {
   type TranscriptEntry,
 } from "./claude-transcript";
 import type { SessionActivity } from "./contract";
+import { toolTargetOf } from "./tool-call";
 
 // api-request / tool_use の ID で応答の有無を判定できる版（docs/adr/claude-integration.md）。
 const MIN_ACTIVITY_VERSION = [2, 1, 327] as const;
@@ -166,34 +166,7 @@ function isPrompt(entry: TranscriptEntry): boolean {
 
 // ツールの対象。コマンドの本文は会話の内容そのものなので出さない。
 function toolTarget(tool: ToolUse): string {
-  const input = asRecord(tool.input);
-  if (input === null) return "";
-  const field = (key: string): string => nonEmptyText(input[key]) ?? "";
-  let target = "";
-  switch (tool.name.toLowerCase()) {
-    // task は agent の旧名。版の差を残す。
-    case "bash":
-    case "task":
-    case "agent":
-      target = field("description");
-      break;
-    case "read":
-    case "edit":
-    case "write":
-      target = baseNameOf(field("file_path"));
-      break;
-    // 検索式（pattern）は出さない。コマンドの本文と同じく、会話の内容そのものになる。
-    case "grep":
-    case "glob":
-      target = baseNameOf(field("path"));
-      break;
-  }
-  return sliceHead(flattenLine(target), TARGET_LIMIT);
-}
-
-function baseNameOf(path: string): string {
-  const name = path === "" ? "" : basename(path);
-  return name === "." || name === ".." ? "" : name;
+  return sliceHead(flattenLine(toolTargetOf(tool.name, tool.input)), TARGET_LIMIT);
 }
 
 function toolNameOf(tool: ToolUse): string | null {
