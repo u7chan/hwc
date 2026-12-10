@@ -1,6 +1,11 @@
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { CLAUDE_VERSION, claudeTranscriptPath, oneHourCache } from "../fixtures/scenario";
+import {
+  CLAUDE_VERSION,
+  claudeTranscriptPath,
+  e2eStateDir,
+  oneHourCache,
+} from "../fixtures/scenario";
 import type { FakeContext } from "./context";
 import type { SetAgentStatus } from "./workspaces";
 
@@ -30,14 +35,17 @@ export function createClaude(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
       : null;
   };
 
-  const sidecarPath = (sessionId: string) => join(root, "claude", "pending", `${sessionId}.json`);
+  // sidecar・live・switch は BFF と同じ HWC_STATE_DIR 配下。transcript は CLAUDE_CONFIG_DIR 配下。
+  const sidecarPath = (sessionId: string) =>
+    join(e2eStateDir(root), "claude", "pending", `${sessionId}.json`);
   const switchPath = (sessionId: string, kind: "allow" | "done") =>
-    join(root, "claude", "model-switch", `${sessionId}.${kind}.json`);
-  const livePath = (sessionId: string) => join(root, "claude", "live", `${sessionId}.json`);
+    join(e2eStateDir(root), "claude", "model-switch", `${sessionId}.${kind}.json`);
+  const livePath = (sessionId: string) =>
+    join(e2eStateDir(root), "claude", "live", `${sessionId}.json`);
 
   // mod の代わりに速度を書く。null は「計測していない」で、ファイルは残る。
   const publishRate = async (sessionId: string, tokPerSecond: number | null): Promise<void> => {
-    await mkdir(join(root, "claude", "live"), { recursive: true }).catch(() => {});
+    await mkdir(join(e2eStateDir(root), "claude", "live"), { recursive: true }).catch(() => {});
     const body = JSON.stringify({ v: 1, sessionId, at: Date.now(), tokPerSecond });
     await writeFile(livePath(sessionId), body).catch(() => {});
   };
@@ -335,7 +343,7 @@ export function createClaude(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
         }
         if (!allowed) return true;
         const resolved = argument === "fable" ? "claude-fable-5-2" : `claude-${argument}-5-5`;
-        await mkdir(join(root, "claude", "model-switch"), { recursive: true });
+        await mkdir(join(e2eStateDir(root), "claude", "model-switch"), { recursive: true });
         await writeFile(
           switchPath(sessionId, "done"),
           JSON.stringify({

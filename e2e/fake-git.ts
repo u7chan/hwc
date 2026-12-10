@@ -180,9 +180,10 @@ switch (args[0]) {
     process.exit(0);
   }
   case "ls-files":
+    // プロジェクト候補は --cached と --others を同時に渡す。未追跡の判定は --others だけ。
     // プレビューの差分が、未追跡かどうかを先に尋ねる。実物と同じく、フォルダごとの
     // 未追跡（末尾が `/`）の配下も未追跡になる。
-    if (args.includes("--others")) {
+    if (args.includes("--others") && !args.includes("--cached")) {
       const path = args.at(-1) ?? "";
       const untracked = (entry?.changes ?? []).some((line) => {
         const item = line.slice(3);
