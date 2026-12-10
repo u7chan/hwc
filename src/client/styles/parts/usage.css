@@ -195,6 +195,10 @@
 }
 
 .hwc-usage-panel > div {
+  /* 閉じている間も中身は 0 高さの箱に残る。中の絶対配置（読み上げ用の status）が
+     初期包含ブロック基準で画面外へ伸び、ページ全体をスクロールさせないよう、
+     クリップする箱を positioned にする。 */
+  position: relative;
   min-height: 0;
   overflow: hidden;
   opacity: 0;
