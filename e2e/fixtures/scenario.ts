@@ -627,8 +627,9 @@ function claudePendingSidecar(): Record<string, unknown> {
   };
 }
 
+// sidecar と live は BFF の状態ディレクトリ（HWC_STATE_DIR）配下。transcript の root とは違う。
 async function writeClaudePendingSidecar(root: string) {
-  const directory = join(root, "claude", "pending");
+  const directory = join(e2eStateDir(root), "claude", "pending");
   await mkdir(directory, { recursive: true });
   await writeFile(
     join(directory, `${CLAUDE_PENDING_SESSION}.json`),
@@ -650,7 +651,7 @@ function claudeLive(): Record<string, unknown> {
 }
 
 async function writeClaudeLive(root: string) {
-  const directory = join(root, "claude", "live");
+  const directory = join(e2eStateDir(root), "claude", "live");
   await mkdir(directory, { recursive: true });
   await writeFile(join(directory, `${CLAUDE_CHAT_SESSION}.json`), JSON.stringify(claudeLive()));
 }
