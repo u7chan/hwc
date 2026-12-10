@@ -4,12 +4,13 @@ import {
   executionGroups,
   executionStatusLabel,
   executionStatusTone,
-  executionSummary,
+  executionTally,
 } from "./executions";
 
 const execution = (overrides: Partial<ChatExecution> = {}): ChatExecution => ({
   id: "t1/c1",
-  command: "bun test",
+  tool: "command",
+  summary: "bun test",
   cwd: "/work",
   status: "completed",
   exitCode: 0,
@@ -33,15 +34,25 @@ test("an execution before every message keeps the head of the conversation", () 
   expect(executionGroups([execution({ afterId: null })])[0]?.afterId).toBeNull();
 });
 
-test("the folded summary counts declined and failed commands", () => {
-  expect(executionSummary([execution()])).toBe("実行 1 件");
+test("the folded heading keeps Codex commands as 実行 N 件 and counts declined and failed apart", () => {
+  expect(executionTally([execution()])).toEqual({ counts: "実行 1 件", declined: 0, failed: 0 });
   expect(
-    executionSummary([
+    executionTally([
       execution({ id: "a", status: "declined", exitCode: null }),
       execution({ id: "b", status: "failed", exitCode: 2 }),
       execution({ id: "c" }),
     ]),
-  ).toBe("実行 3 件 · 拒否 1 · 失敗 1");
+  ).toEqual({ counts: "実行 3 件", declined: 1, failed: 1 });
+});
+
+test("other tools are counted by name in the order they first appear", () => {
+  const tally = executionTally([
+    execution({ id: "a", tool: "Read" }),
+    execution({ id: "b", tool: "Grep" }),
+    execution({ id: "c", tool: "Read", status: "failed", exitCode: null }),
+    execution({ id: "d", tool: "Read" }),
+  ]);
+  expect(tally).toEqual({ counts: "Read ×3 · Grep ×1", declined: 0, failed: 1 });
 });
 
 test("the state the CLI wrote decides the mark, and an unknown state is not 'ok'", () => {

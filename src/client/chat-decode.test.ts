@@ -664,7 +664,8 @@ test("a cache expiry is kept only when it is a finite absolute time", () => {
 test("executions keep their anchor and drop only the broken entries", () => {
   const execution = {
     id: "t1/c1",
-    command: "bun test",
+    tool: "command",
+    summary: "bun test",
     cwd: null,
     status: "declined",
     exitCode: null,

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { ChatMessage } from "./contract";
+import type { ChatExecution, ChatMessage } from "./contract";
 import {
   limitExecutions,
   limitMessages,
@@ -22,57 +22,47 @@ test("ask_user option labels count toward the chat byte budget", () => {
   expect(limitMessages([older, newest])).toEqual({ messages: [newest], truncated: true });
 });
 
-test("executions keep the newest and report truncation by count", () => {
+const execution = (
+  overrides: Partial<ChatExecution> & Pick<ChatExecution, "id">,
+): ChatExecution => ({
+  tool: "command",
+  summary: "bun test",
+  cwd: null,
+  status: "completed",
+  exitCode: 0,
+  at: 1,
+  afterId: "m1",
+  ...overrides,
+});
+
+test("executions keep the newest 200 when the conversation itself is intact", () => {
   const messages: ChatMessage[] = [{ id: "m1", role: "user", text: "go", at: 1 }];
-  const executions = Array.from({ length: MAX_CHAT_EXECUTIONS + 5 }, (_, index) => ({
-    id: `c${index}`,
-    command: `cmd ${index}`,
-    cwd: null,
-    status: "completed",
-    exitCode: 0,
-    at: index,
-    afterId: "m1",
-  }));
+  const executions = Array.from({ length: MAX_CHAT_EXECUTIONS + 5 }, (_, index) =>
+    execution({ id: `c${index}`, at: index }),
+  );
   const limited = limitExecutions(executions, messages, false);
-  expect(limited.truncated).toBe(true);
-  expect(limited.executions).toHaveLength(MAX_CHAT_EXECUTIONS);
-  expect(limited.executions[0]?.id).toBe("c5");
-  expect(limited.executions.at(-1)?.id).toBe(`c${MAX_CHAT_EXECUTIONS + 4}`);
+  expect(limited).toHaveLength(MAX_CHAT_EXECUTIONS);
+  expect(limited[0]?.id).toBe("c5");
+  expect(limited.at(-1)?.id).toBe(`c${MAX_CHAT_EXECUTIONS + 4}`);
 });
 
 test("executions drop the oldest by bytes but never drop the newest", () => {
   const messages: ChatMessage[] = [{ id: "m1", role: "user", text: "go", at: 1 }];
   const half = Math.floor(MAX_EXECUTION_BYTES / 2) + 1;
-  const executions = ["a", "b", "c"].map((id, index) => ({
-    id,
-    command: "x".repeat(half),
-    cwd: null,
-    status: "completed",
-    exitCode: 0,
-    at: index,
-    afterId: "m1",
-  }));
-  const limited = limitExecutions(executions, messages, false);
+  const executions = ["a", "b", "c"].map((id) => execution({ id, summary: "x".repeat(half) }));
   // 1 件で上限を超えても、新しい側の 1 件は残す。
-  expect(limited.executions.map((execution) => execution.id)).toEqual(["c"]);
-  expect(limited.truncated).toBe(true);
+  expect(limitExecutions(executions, messages, false).map((item) => item.id)).toEqual(["c"]);
 });
 
 test("an execution whose anchor message was dropped is removed", () => {
   const messages: ChatMessage[] = [{ id: "m2", role: "agent", text: "done", at: 2 }];
   const executions = [
-    { id: "old", command: "a", cwd: null, status: "completed", exitCode: 0, at: 1, afterId: "m1" },
-    { id: "new", command: "b", cwd: null, status: "completed", exitCode: 0, at: 2, afterId: "m2" },
+    execution({ id: "old", afterId: "m1" }),
+    execution({ id: "new", afterId: "m2" }),
   ];
-  const limited = limitExecutions(executions, messages, false);
-  expect(limited.executions.map((execution) => execution.id)).toEqual(["new"]);
-  expect(limited.truncated).toBe(true);
+  expect(limitExecutions(executions, messages, false).map((item) => item.id)).toEqual(["new"]);
   // 先頭（afterId が null）は、会話の先頭を落としていなければ残す。
-  const head = [
-    { id: "head", command: "a", cwd: null, status: "completed", exitCode: 0, at: 1, afterId: null },
-  ];
-  expect(
-    limitExecutions(head, messages, false).executions.map((execution) => execution.id),
-  ).toEqual(["head"]);
-  expect(limitExecutions(head, messages, true).executions).toEqual([]);
+  const head = [execution({ id: "head", afterId: null })];
+  expect(limitExecutions(head, messages, false).map((item) => item.id)).toEqual(["head"]);
+  expect(limitExecutions(head, messages, true)).toEqual([]);
 });

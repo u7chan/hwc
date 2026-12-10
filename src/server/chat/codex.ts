@@ -5,6 +5,7 @@ import { type CodexReader, nextCursor, withCodex } from "../codex";
 import type { ChatExecution, ChatMessage, ChatSnapshot, SessionChatClient } from "./contract";
 import { ChatUnavailableError } from "./errors";
 import { limitExecutions, limitMessages, MAX_CHAT_MESSAGES } from "./limit";
+import { oneLine, TOOL_SUMMARY_MAX } from "./tool-call";
 
 const TURNS_PER_PAGE = 20;
 const MAX_TURN_PAGES = 25;
@@ -64,10 +65,9 @@ export function createCodexChatClient(options: { read?: CodexReader } = {}): Ses
           compaction = index < 0 ? null : { at: compaction.at, index };
         }
         messages = limited.messages;
-        const limitedExecutions = limitExecutions(executions, messages, limited.truncated);
-        executions = limitedExecutions.executions;
+        executions = limitExecutions(executions, messages, limited.truncated);
         cursor = nextCursor(result);
-        truncated = limited.truncated || limitedExecutions.truncated || cursor !== null;
+        truncated = limited.truncated || cursor !== null;
         if (limited.truncated || messages.length >= MAX_CHAT_MESSAGES || cursor === null) break;
         if (seen.has(cursor)) throw new ChatUnavailableError("codex cursor did not advance");
         seen.add(cursor);
@@ -165,11 +165,12 @@ function projectTurn(
       (finiteNumber(turn.startedAt) ?? 0) * 1000;
     if (item.type === "commandExecution") {
       // 拒否された実行も declined として item に残る。何が走らなかったかを出すために含める。
-      const command = typeof item.command === "string" ? item.command : "";
-      if (command.trim() !== "") {
+      const summary = oneLine(item.command, TOOL_SUMMARY_MAX);
+      if (summary !== "") {
         executions.push({
           id,
-          command,
+          tool: "command",
+          summary,
           cwd: nonEmptyText(item.cwd),
           status: nonEmptyText(item.status) ?? "unknown",
           exitCode: finiteNumber(item.exitCode),

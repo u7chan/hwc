@@ -62,7 +62,8 @@ function toChatExecutions(value: unknown): ChatExecution[] | undefined {
     if (typeof item !== "object" || item === null) continue;
     const execution = item as Partial<ChatExecution>;
     if (typeof execution.id !== "string" || execution.id === "") continue;
-    if (typeof execution.command !== "string" || execution.command.trim() === "") continue;
+    if (typeof execution.tool !== "string" || execution.tool === "") continue;
+    if (typeof execution.summary !== "string" || execution.summary.trim() === "") continue;
     if (typeof execution.status !== "string" || execution.status === "") continue;
     if (typeof execution.at !== "number" || !Number.isFinite(execution.at)) continue;
     if (!isOptionalText(execution.cwd)) continue;
@@ -70,7 +71,8 @@ function toChatExecutions(value: unknown): ChatExecution[] | undefined {
     if (!isOptionalText(execution.afterId)) continue;
     executions.push({
       id: execution.id,
-      command: execution.command,
+      tool: execution.tool,
+      summary: execution.summary,
       cwd: execution.cwd,
       status: execution.status,
       exitCode: execution.exitCode,

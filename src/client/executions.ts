@@ -30,19 +30,31 @@ export function executionGroups(executions: readonly ChatExecution[]): readonly 
   return groups;
 }
 
+// Codex の commandExecution は、ツール名ではなく「実行 N 件」と読ませる。
+export const COMMAND_TOOL = "command";
+
+export type ExecutionTally = {
+  // ツール名ごとの件数。最初に現れた順。
+  counts: string;
+  declined: number;
+  failed: number;
+};
+
 // 失敗と拒否は畳んだままでも数える。開かないと分からないと、自動で走らせた作業の
-// 後始末ができない。
-export function executionSummary(executions: readonly ChatExecution[]): string {
+// 後始末ができない。件数の文字列とは分けて返し、描く側が省略されない欄に置く。
+export function executionTally(executions: readonly ChatExecution[]): ExecutionTally {
+  const perTool = new Map<string, number>();
   let failed = 0;
   let declined = 0;
   for (const execution of executions) {
+    perTool.set(execution.tool, (perTool.get(execution.tool) ?? 0) + 1);
     if (execution.status === "declined") declined += 1;
     else if (execution.status === "failed" || (execution.exitCode ?? 0) !== 0) failed += 1;
   }
-  const parts = [`実行 ${executions.length} 件`];
-  if (declined > 0) parts.push(`拒否 ${declined}`);
-  if (failed > 0) parts.push(`失敗 ${failed}`);
-  return parts.join(" · ");
+  const counts = [...perTool].map(([tool, count]) =>
+    tool === COMMAND_TOOL ? `実行 ${count} 件` : `${tool} ×${count}`,
+  );
+  return { counts: counts.join(" · "), declined, failed };
 }
 
 export type ExecutionStatusTone = "ok" | "failed" | "declined" | "running" | "unknown";
