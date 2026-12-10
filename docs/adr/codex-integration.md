@@ -22,7 +22,7 @@ Codex は起動時に新しい版があると `Update available` の確認を出
 - 会話 ID が付く前の hwc 起動の Codex は、空の会話で始める。起動直後のバナーや入力欄の例を会話の代わりに出さないため。hwc が起動したかは、Herdr の agent 名が `agentNameForPane` から作った名前（起動し直しの接尾辞を含む）かで決める。BFF の記憶ではなく Herdr の状態から導くので、BFF を再起動しても変わらない。会話 ID が報告されれば読める会話が正になる。端末出力へは見出しのトグルで切り替えられる。hwc の外で起動した Codex は、会話 ID が付かないので空の会話にしない
 - 会話は取得ごとに `codex app-server --stdio` を起動し、`initialize` / `initialized` の後に読み取り API だけを呼ぶ。保存済みの履歴を正とし、稼働中のスレッドを resume しない。`itemsView` は assistant 本文を省かない `full` を使う
 - 出すのは `userMessage` の text と `agentMessage` の本文だけ。ツール・reasoning・system の item は出さない。`contextCompaction` は本文を出さず、区切りにだけ使う
-- 例外として、`commandExecution` は「実行」として会話に出す。`command`・`cwd`・`status`・`exitCode`・`startedAtMs` だけを使い、出力（`aggregatedOutput`）は出さない。会話の並びは item の順で決め、各実行はその前に出た最後のメッセージの id（`afterId`）を持つ。時刻で並べ替えないのは、item の時刻が本文の順と一致しないため。並びの位置に実行をまとめ、畳んだ 1 行（件数と、拒否・失敗の数）から開く。状態は CLI が書いた値をそのまま持ち、`declined` を「拒否」として出す。承認の理由と判断そのものは `thread/read` に残らず、`item/autoApprovalReview/*` は通知だけで履歴に入らない（スキーマも UNSTABLE と明記している）ので、出さない
+- 例外として、`commandExecution` を会話のツール呼び出しとして出す（規則は [会話のツール呼び出し](chat-tool-calls.md)）。`fileChange`・`mcpToolCall` は出さない。使うのは `command`・`cwd`・`status`・`exitCode`・`startedAtMs` だけで、出力（`aggregatedOutput`）は出さない。状態は CLI が書いた値をそのまま持ち、`declined` を「拒否」として出す。承認の理由と判断そのものは `thread/read` に残らず、`item/autoApprovalReview/*` は通知だけで履歴に入らない（スキーマも UNSTABLE と明記している）ので、出さない
 - 読み取り API はコンテキスト使用量を返さないので、`context` は `null` にする。推測しない。`thread/turns/list` の item に `contextCompaction` があれば、最後の 1 つを `compaction` の区切りにする。CLI は要約と圧縮前の tokens を返さないので、`summary` は空文字、`tokensBefore` は `null` にする
 - 読み取り用プロセスから `HERDR_*` と `CODEX_THREAD_ID` を外す。時間と出力量に上限を置き、終了時は必ず回収する。新しい常駐サービスは足さない
 - モデル候補は同じ App Server の `config/read`（`model_provider`）と `model/list`、effort 候補は選んだモデルの `supportedReasoningEfforts` から読む
@@ -40,7 +40,7 @@ Codex は起動時に新しい版があると `Update available` の確認を出
 - コマンドの承認は、画面を読めたときだけ Web のカードから答えられる。「今後は確認しない」と、ネットワーク・MCP などのほかの承認は端末で行う
 - 承認のモードは起動のたびに決める。ペインの中で切り替える手段は無く、`autoReview` を選ばずに起動したペインの承認は今までどおりカードと端末で答える
 - 実行の記録は、承認されたかどうかではなく、CLI が記録した「実行した・拒否された・失敗した」を示す。自動レビューが何を理由に拒否したかは読めない
-- 実行の記録は件数（200）とバイト数（256 KiB）で切る。古いものを落とし、落としたときは `truncated` を立てる。会話のバイト数の上限とは別に数える
+- 実行の記録は、件数に加えてバイト数（256 KiB）でも切る。要約の長さの上限で通常は届かない最終防衛として残す
 - 実行の記録は、会話と同じく保存済みの item から読む。ターンの途中では、item が書かれてから出る
 - hwc から起動したペインでは更新の確認が出ないので、更新は端末で明示的に行う。hwc の外で起動した Codex が更新の確認で止まったときは、これまでどおり端末で答える
 - 読み取り API と画面の文言は CLI の版で変わり得る。読めなければ端末出力へ戻り、確認画面と承認は推測で答えない
