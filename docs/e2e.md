@@ -339,6 +339,7 @@ pi のセッションに `hwc-capabilities` があるときだけ、ユーザー
 4. `frontend` の会話にある委譲（`review からの依頼`）と返却（`quickstart からの返却` 完了、`writer からの返却` 判断待ち）は、Claude の `quickstart` と同じく専用の表示（閉じた 1 行見出しと開閉できる本文、固定注記なし）になる。幅 390px と 1280px、ライトとダークで崩れず、いずれの行にも鉛筆が出ない。
 5. `frontend` で本文を送り、応答が返る前に停止ボタン（Esc）を押す。架空 Herdr が本文の無い `aborted` の assistant を追記して葉にするので、会話は止めた発言で終わって見えるが、その発言には鉛筆が出る（葉ではないため）。押して本文を変えて送ると、空の assistant は枝ごと外れる。
 6. 失敗は `/api/panes/w1:p1/edit-message` の応答を差し替えて確かめる。`{"error":"send_failed","rewound":true}` の 502 では「会話は戻りましたが、送信できませんでした。もう一度送信してください」が出て、編集チップと本文が残る。同じ `requestId` で再送すると成功する。`{"error":"edit_failed"}` の 502 では「編集を開始できませんでした。もう一度お試しください」が出る。
+7. Pi のツール呼び出しは、`frontend` の会話に折りたたみの塊で出る（[会話のツール呼び出し](adr/chat-tool-calls.md)）。`起動結果` の行（`調査 ロールで起動`）の後ろの `空状態の原因になりそうなファイルを調べて、直してください。` の user の行の後ろに 1 つ目の塊が出る。見出しは `read ×2`（本文の無い toolCall だけのターンが 2 つ続いても消えない。2 つは同じ `toolCallId` を再利用している）。`分岐を直して、lint を通します。` の行の後ろに 2 つ目の塊が出て、見出しは `edit ×1 · bash ×1 · hwc: delegate ×1 · 失敗 1`。開くと `bash` は `失敗`（要約 `bun run lint src`）、`edit` は要約が `src/pages/Dashboard.tsx` だけで差分は出ない、`hwc: delegate` は要約が空。結果の無い `read docs/never-finished.md` は出ない。`空状態のテストも足しますか？` の質問と回答（`足す`）は Q&A の行になり、`ask_user` は塊に出ない。`mcp__hwc__launch_agent` の呼び出しは起動結果の行だけで、塊に出ない。`テストを足します。` の行の後ろに 3 つ目の塊が出て、見出しは `exec_command ×1 · apply_patch ×1 · codemode ×1`（`exec_command` は `git status --short`、`apply_patch` と `codemode` は要約が空）。`/api/panes/w1:p1/chat` の `executions` に、引数の全文（`edits` や `input` の本文）が無いことも確かめる。
 
 ## 定型文
 

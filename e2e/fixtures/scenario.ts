@@ -1945,6 +1945,115 @@ const emptySessionHeader = {
   timestamp: "2026-01-02T09:00:00.000Z",
 };
 
+// Pi のツール呼び出しの履歴。上から順に parentId でつなぎ、時刻は 5ms ずつ進める。
+// call_read_1 は別のターンでも再利用する（provider が toolCallId を再利用する形）。
+function piToolSteps(
+  parentId: string,
+  start: string,
+  steps: ReadonlyArray<{ id: string; message: Record<string, unknown> }>,
+) {
+  let parent = parentId;
+  let at = Date.parse(start);
+  return steps.map(({ id, message }) => {
+    const entry = {
+      type: "message",
+      id,
+      parentId: parent,
+      timestamp: new Date(at).toISOString(),
+      message: { ...message, timestamp: at },
+    };
+    parent = id;
+    at += 5;
+    return entry;
+  });
+}
+
+const piCall = (id: string, name: string, args: Record<string, unknown>) => ({
+  type: "toolCall",
+  id,
+  name,
+  arguments: args,
+});
+
+const piToolResult = (
+  id: string,
+  toolCallId: string,
+  toolName: string,
+  fields: Record<string, unknown> = {},
+) => ({
+  id,
+  message: {
+    role: "toolResult",
+    toolCallId,
+    toolName,
+    content: [{ type: "text", text: "出力は会話に出ない" }],
+    isError: false,
+    ...fields,
+  },
+});
+
+const piTurn = (id: string, content: unknown[]) => ({
+  id,
+  message: { role: "assistant", content, model: "claude-sonnet-4-5", provider: "anthropic" },
+});
+
+// hwc の MCP でエージェントを起動する呼び出し。結果は l1 の起動結果の行になるので、塊には出ない。
+const piLaunchCall = piToolSteps("d3", "2026-01-01T09:00:12.700Z", [
+  piTurn("ta0", [piCall("launch-1", "mcp__hwc__launch_agent", { name: "調査" })]),
+]);
+
+// 起動結果の後ろの調査。本文の無い呼び出しだけのターン、再利用された toolCallId、失敗、
+// `server: tool` の畳み、回答済みの ask_user（Q&A の行になる）、結果の無い呼び出しを含む。
+const piToolEntries = piToolSteps("l1", "2026-01-01T09:00:12.810Z", [
+  {
+    id: "u4",
+    message: {
+      role: "user",
+      content: "空状態の原因になりそうなファイルを調べて、直してください。",
+    },
+  },
+  piTurn("ta1", [piCall("call_read_1", "read", { path: "src/components/EmptyState.tsx" })]),
+  piToolResult("tr1", "call_read_1", "read"),
+  piTurn("ta2", [piCall("call_read_1", "read", { path: "src/pages/Dashboard.tsx" })]),
+  piToolResult("tr2", "call_read_1", "read"),
+  piTurn("ta3", [
+    { type: "text", text: "分岐を直して、lint を通します。" },
+    piCall("call_edit_1", "edit", {
+      path: "src/pages/Dashboard.tsx",
+      edits: [{ oldText: "items === null", newText: "items.length === 0" }],
+    }),
+    piCall("call_bash_1", "bash", { command: "bun run lint src", timeout: 60 }),
+    piCall("call_delegate_1", "mcp__hwc__delegate", {
+      target: "w1:p3",
+      prompt: "差分のレビューをお願いします。",
+    }),
+    piCall("call_unfinished", "read", { path: "docs/never-finished.md" }),
+  ]),
+  piToolResult("tr3", "call_edit_1", "edit"),
+  piToolResult("tr4", "call_bash_1", "bash", { isError: true }),
+  piToolResult("tr5", "call_delegate_1", "mcp__hwc__delegate"),
+  piTurn("ta4", [
+    piCall("call_ask_1", "ask_user", {
+      question: "空状態のテストも足しますか？",
+      options: ["足す", "足さない"],
+      recommended: "足す",
+    }),
+  ]),
+  piToolResult("tr6", "call_ask_1", "ask_user", {
+    content: [{ type: "text", text: "ユーザーの回答: 足す" }],
+    details: { status: "answered", kind: "option", askId: "ask-history-1" },
+  }),
+  piTurn("ta5", [
+    { type: "text", text: "テストを足します。" },
+    piCall("call_exec_1", "exec_command", { cmd: "git status --short", workdir: "/work/app" }),
+    piCall("call_patch_1", "apply_patch", { input: "*** Begin Patch\n*** End Patch" }),
+    piCall("call_code_1", "codemode", { code: "await tools.github.list_issues()" }),
+  ]),
+  piToolResult("tr7", "call_exec_1", "exec_command"),
+  piToolResult("tr8", "call_patch_1", "apply_patch"),
+  piToolResult("tr9", "call_code_1", "codemode"),
+]);
+
 const sessionEntries = [
   {
     type: "message",
@@ -2176,10 +2285,11 @@ const sessionEntries = [
     },
   },
   // hwc の MCP で別のエージェントを起動した結果。
+  ...piLaunchCall,
   {
     type: "message",
     id: "l1",
-    parentId: "d3",
+    parentId: "ta0",
     timestamp: "2026-01-01T09:00:12.800Z",
     message: {
       role: "toolResult",
@@ -2201,11 +2311,12 @@ const sessionEntries = [
       timestamp: Date.parse("2026-01-01T09:00:12.800Z"),
     },
   },
+  ...piToolEntries,
   // 編集の E2E 用に、添付の無い古い user 発言を 1 つ置く。
   {
     type: "message",
     id: "u3",
-    parentId: "l1",
+    parentId: "tr9",
     timestamp: "2026-01-01T09:00:13.000Z",
     message: {
       role: "user",
