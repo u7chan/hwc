@@ -40,13 +40,14 @@ export function limitMessages(messages: readonly ChatMessage[]): {
   return { messages: kept.reverse(), truncated: false };
 }
 
-// 記録を新しい側から残す。切り捨てても会話の truncated は立てない。会話は残っているのに
-// 「古い会話は省略されています」と出てしまう。
+// 記録を新しい側から残す。上限で落としたかは dropped で返し、会話の truncated は立てない
+// （会話は残っているのに「古い会話は省略されています」と出てしまう）。目印のメッセージが
+// 落ちたせいで外した分は、会話の truncated が示すので dropped に数えない。
 export function limitExecutions(
   executions: readonly ChatExecution[],
   messages: readonly ChatMessage[],
   messagesTruncated: boolean,
-): ChatExecution[] {
+): { executions: ChatExecution[]; dropped: boolean } {
   // 目印のメッセージが落ちた実行は、会話の並びの位置を決められない。先頭を指すものも、
   // 古い側を落としていれば同じ理由で落とす。
   const ids = new Set(messages.map((message) => message.id));
@@ -54,6 +55,7 @@ export function limitExecutions(
     execution.afterId === null ? !messagesTruncated : ids.has(execution.afterId),
   );
   const kept: ChatExecution[] = [];
+  let dropped = false;
   let bytes = 0;
   for (let index = anchored.length - 1; index >= 0; index -= 1) {
     const execution = anchored[index];
@@ -63,12 +65,13 @@ export function limitExecutions(
       kept.length > 0 &&
       (kept.length >= MAX_CHAT_EXECUTIONS || bytes + size > MAX_EXECUTION_BYTES)
     ) {
+      dropped = true;
       break;
     }
     kept.push(execution);
     bytes += size;
   }
-  return kept.reverse();
+  return { executions: kept.reverse(), dropped };
 }
 
 // 古い側の切り捨てで質問だけが落ちたとき、対応する回答を単独で残さない。

@@ -180,6 +180,9 @@ export type ChatSnapshot = {
   compaction: ChatCompaction | null;
   // ツール呼び出しの記録。出すエージェントだけが持つ。
   executions?: ChatExecution[];
+  // 件数かバイト数の上限で、古い側の実行を落としたときだけ true。会話の truncated とは独立で、
+  // 会話が全部残っていても立つ。
+  executionsTruncated?: boolean;
   // 1 時間プロンプトキャッシュの期限（Unix ミリ秒）。transcript の完了応答から導いた目安で、
   // 次の要求がヒットする保証ではない。判断できないときは持たない。
   cacheExpiresAt?: number;

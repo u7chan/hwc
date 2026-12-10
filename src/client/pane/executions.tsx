@@ -11,7 +11,7 @@ import { formatClock } from "../time";
 // エージェントが呼んだツールの塊。既定は畳み、ツール名ごとの件数と失敗・拒否だけを 1 行で出す。
 // 承認の判断は CLI の履歴に残らないので、ここには出さない（docs/adr/codex-integration.md）。
 export function ExecutionLog(props: { group: ExecutionGroup; autoReview: boolean }) {
-  const tally = executionTally(props.group.executions);
+  const tally = executionTally(props.group);
   return (
     <details class="hwc-exec">
       <summary class="hwc-exec-head">

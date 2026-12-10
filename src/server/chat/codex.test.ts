@@ -407,7 +407,22 @@ test("a command summary is one line and at most 200 code points", async () => {
   expect(Array.from(summaries?.[1] ?? "")).toHaveLength(200);
 });
 
-test("dropping only executions over the cap does not mark the conversation truncated", async () => {
+test("exactly 200 executions are not reported as dropped", async () => {
+  const { client } = clientFor({
+    pages: [
+      {
+        data: [turn("t1", user("u1", "go"), agent("a1", "done"), ...commands(MAX_CHAT_EXECUTIONS))],
+        nextCursor: null,
+      },
+    ],
+  });
+  const snapshot = await client.snapshot(thread.id);
+  expect(snapshot.executions).toHaveLength(MAX_CHAT_EXECUTIONS);
+  expect(snapshot.executionsTruncated).toBeUndefined();
+  expect(snapshot.truncated).toBe(false);
+});
+
+test("dropping executions over the cap is reported apart from the conversation's truncated", async () => {
   const { client } = clientFor({
     pages: [
       {
@@ -421,6 +436,22 @@ test("dropping only executions over the cap does not mark the conversation trunc
   const snapshot = await client.snapshot(thread.id);
   expect(snapshot.executions).toHaveLength(MAX_CHAT_EXECUTIONS);
   expect(snapshot.messages).toHaveLength(2);
+  expect(snapshot.executionsTruncated).toBe(true);
+  expect(snapshot.truncated).toBe(false);
+});
+
+test("an older page without executions does not erase an earlier drop", async () => {
+  const { client } = clientFor({
+    pages: [
+      {
+        data: [turn("t2", agent("a2", "done"), ...commands(MAX_CHAT_EXECUTIONS + 5))],
+        nextCursor: "page2",
+      },
+      { data: [turn("t1", user("u1", "go"))], nextCursor: null },
+    ],
+  });
+  const snapshot = await client.snapshot(thread.id);
+  expect(snapshot.executionsTruncated).toBe(true);
   expect(snapshot.truncated).toBe(false);
 });
 

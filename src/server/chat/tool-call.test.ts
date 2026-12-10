@@ -17,6 +17,10 @@ test("only the field named in the table becomes the summary", () => {
   expect(toolSummaryOf("Edit", { old_string: "x", new_string: "y" })).toBe("");
   expect(toolSummaryOf("mcp__hwc__delegate", { message: "body" })).toBe("");
   expect(toolSummaryOf("Bash", "not an object")).toBe("");
+  // 表のキーは大文字小文字を区別しない。
+  expect(toolSummaryOf("bash", { command: "ls" })).toBe("ls");
+  expect(toolSummaryOf("WEBFETCH", { url: "https://example.com" })).toBe("https://example.com");
+  expect(toolSummaryOf("mcp__other__Read", { file_path: "/work/a.ts" })).toBe("");
 });
 
 test("the activity target takes the base name of a path and never the search pattern", () => {

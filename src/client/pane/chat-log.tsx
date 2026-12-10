@@ -102,7 +102,10 @@ export function ChatLog(props: {
   // CLI の時刻がメッセージの順と一致しないため（src/server/chat/codex.ts）。
   const executionGroupsByAnchor = new Map<string, ReturnType<typeof executionGroups>>();
   let headExecutions: ReturnType<typeof executionGroups> = [];
-  for (const group of executionGroups(props.snapshot.executions ?? [])) {
+  for (const group of executionGroups(
+    props.snapshot.executions ?? [],
+    props.snapshot.executionsTruncated === true,
+  )) {
     if (group.afterId === null) {
       headExecutions = [...headExecutions, group];
       continue;

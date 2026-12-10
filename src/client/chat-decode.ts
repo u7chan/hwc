@@ -63,7 +63,8 @@ function toChatExecutions(value: unknown): ChatExecution[] | undefined {
     const execution = item as Partial<ChatExecution>;
     if (typeof execution.id !== "string" || execution.id === "") continue;
     if (typeof execution.tool !== "string" || execution.tool === "") continue;
-    if (typeof execution.summary !== "string" || execution.summary.trim() === "") continue;
+    // 引数の要約を持たないツール（delegate など）も正規の入力。空でも名前と件数は出す。
+    if (typeof execution.summary !== "string") continue;
     if (typeof execution.status !== "string" || execution.status === "") continue;
     if (typeof execution.at !== "number" || !Number.isFinite(execution.at)) continue;
     if (!isOptionalText(execution.cwd)) continue;
@@ -408,6 +409,7 @@ export function toChatSnapshot(value: unknown): ChatSnapshot | null {
     ...(usage === undefined ? {} : { usage }),
     compaction: toChatCompaction(snapshot.compaction),
     ...(executions === undefined ? {} : { executions }),
+    ...(snapshot.executionsTruncated === true ? { executionsTruncated: true } : {}),
     ...(cacheExpiresAt === undefined ? {} : { cacheExpiresAt }),
     ...(pending === undefined ? {} : { pending }),
     canRewind: snapshot.canRewind === true,

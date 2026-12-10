@@ -8,9 +8,14 @@ export type ExecutionGroup = {
   // この塊の直前に来るメッセージの id。null は会話の先頭。
   afterId: string | null;
   executions: readonly ChatExecution[];
+  // 上限で古い側の実行を落としたとき、最も古い塊だけ true。件数は直近の分しかない。
+  truncated: boolean;
 };
 
-export function executionGroups(executions: readonly ChatExecution[]): readonly ExecutionGroup[] {
+export function executionGroups(
+  executions: readonly ChatExecution[],
+  truncated: boolean,
+): readonly ExecutionGroup[] {
   const groups: ExecutionGroup[] = [];
   for (const execution of executions) {
     const last = groups.at(-1);
@@ -25,6 +30,7 @@ export function executionGroups(executions: readonly ChatExecution[]): readonly 
       key: `exec:${execution.id}`,
       afterId: execution.afterId,
       executions: [execution],
+      truncated: truncated && groups.length === 0,
     });
   }
   return groups;
@@ -42,11 +48,11 @@ export type ExecutionTally = {
 
 // 失敗と拒否は畳んだままでも数える。開かないと分からないと、自動で走らせた作業の
 // 後始末ができない。件数の文字列とは分けて返し、描く側が省略されない欄に置く。
-export function executionTally(executions: readonly ChatExecution[]): ExecutionTally {
+export function executionTally(group: ExecutionGroup): ExecutionTally {
   const perTool = new Map<string, number>();
   let failed = 0;
   let declined = 0;
-  for (const execution of executions) {
+  for (const execution of group.executions) {
     perTool.set(execution.tool, (perTool.get(execution.tool) ?? 0) + 1);
     if (execution.status === "declined") declined += 1;
     else if (execution.status === "failed" || (execution.exitCode ?? 0) !== 0) failed += 1;
@@ -54,7 +60,10 @@ export function executionTally(executions: readonly ChatExecution[]): ExecutionT
   const counts = [...perTool].map(([tool, count]) =>
     tool === COMMAND_TOOL ? `実行 ${count} 件` : `${tool} ×${count}`,
   );
-  return { counts: counts.join(" · "), declined, failed };
+  // 落としたときは、件数が「ここにある分」だと頭で読ませる。件数の欄は末尾から省略されるので、
+  // 後ろに足す印は狭い幅で切れる。
+  const prefix = group.truncated ? "直近 " : "";
+  return { counts: prefix + counts.join(" · "), declined, failed };
 }
 
 export type ExecutionStatusTone = "ok" | "failed" | "declined" | "running" | "unknown";

@@ -684,3 +684,28 @@ test("executions keep their anchor and drop only the broken entries", () => {
     }),
   ).toEqual({ ...chatBody, executions: [execution] });
 });
+
+test("a tool without an argument summary is kept, and the drop flag is passed through", () => {
+  const execution = {
+    id: "t1/d1",
+    tool: "mcp__hwc__delegate",
+    summary: "",
+    cwd: null,
+    status: "completed",
+    exitCode: null,
+    at: 1_000,
+    afterId: "t1/a1",
+  };
+  expect(
+    toChatSnapshot({ ...chatBody, executions: [execution], executionsTruncated: true }),
+  ).toEqual({ ...chatBody, executions: [execution], executionsTruncated: true });
+  // 立っていないときは持たない。
+  expect(toChatSnapshot({ ...chatBody, executions: [execution] })).toEqual({
+    ...chatBody,
+    executions: [execution],
+  });
+  // 要約の型が違う 1 件は落とす。
+  expect(
+    toChatSnapshot({ ...chatBody, executions: [{ ...execution, summary: 1 }, execution] }),
+  ).toEqual({ ...chatBody, executions: [execution] });
+});
