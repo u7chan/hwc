@@ -1,3 +1,4 @@
+import { useState } from "preact/hooks";
 import type { ChatPending, ChatSnapshot } from "../../../server/chat/contract";
 import type { PaneState } from "../../../server/herdr/state";
 import type { QuestionAnswer } from "../../../shared/answer";
@@ -39,10 +40,6 @@ type DetailChatOptions = {
   dismissedConfirmation: string | null;
   // /new の待ち。反映されるまで新しい会話として描く。
   sessionReset: NewSessionReset | null;
-  // 応答待ちのカードから開いた端末。どの tool_use に対して開いたかだけを覚える。
-  terminalFor: string | null;
-  // 見出しから端末出力を選んでいるか。待ちが変わっても戻さない。
-  terminalChosen: boolean;
   // 起動時の指定。会話にモデルが載るまでの補いと、既定モデルを読むかの判断に使う。
   launchInfo: AgentInfo | null;
   // プレビューを開いているか。新しい返答の印を出すかの判断に使う。
@@ -64,6 +61,10 @@ export type DetailChat = {
   pendingView: ChatPending | null;
   // 端末出力を選んでいるか。本文・見出しの押下・案内をこの 1 つの値で決める。
   terminalShown: boolean;
+  showConversation: () => void;
+  chooseTerminal: () => void;
+  // 応答待ちのカードから端末出力へ切り替える。カードが無ければ何もしない。
+  showPendingTerminal: () => void;
   answerQuestionAndRefresh: (
     target: Extract<ChatPending, { kind: "question" }>,
     answers: QuestionAnswer[],
@@ -95,15 +96,13 @@ export type DetailChat = {
 // 会話の取得と、そこから決まる本文・確認の出し分け。端末出力の読み取りは、確認を
 // 見分けるのと同じ 1 回の read から取るので、ここで一緒に購読する。
 export function useDetailChat(options: DetailChatOptions): DetailChat {
-  const {
-    pane,
-    dismissedConfirmation,
-    sessionReset,
-    terminalFor,
-    terminalChosen,
-    launchInfo,
-    previewOpen,
-  } = options;
+  const { pane, dismissedConfirmation, sessionReset, launchInfo, previewOpen } = options;
+  // 応答待ちのカードと、そこから切り替える端末出力。どの tool_use に対して開いたかだけを
+  // 覚える。pending が変われば会話へ戻り、消えたあとに古い切り替えも残らない。
+  const [terminalFor, setTerminalFor] = useState<string | null>(null);
+  // 見出しの切り替えで端末出力を選んでいるか。カードの切り替えと違い、待ちが変わっても
+  // 戻さない。保存もしない（開き直せば会話から始まる）。
+  const [terminalChosen, setTerminalChosen] = useState(false);
   const { outputVersion, requestOutputRefresh } = useOutputVersion();
 
   // 要対応の間は端末を見たいので、会話の取得も止める。戻ったらその場で取り直す。
@@ -147,12 +146,19 @@ export function useDetailChat(options: DetailChatOptions): DetailChat {
     failAnswer: failAnswerEcho,
     reset: resetEcho,
   } = usePendingEcho({ snapshot, replying });
-  // 応答待ちのカードと、そこから切り替える端末出力。どの tool_use に対して開いたかだけを
-  // 覚える。pending が変われば会話へ戻り、消えたあとに古い切り替えも残らない。
   const pendingView = pendingCard(snapshot, blocked);
   const showTerminal = pendingView !== null && terminalFor === pendingView.toolUseId;
   // 意味は DetailChat の terminalShown が持つ。
   const terminalShown = showTerminal || terminalChosen;
+  // どちらの入口から選んでも、本文・見出しの押下・案内を同じ値で決める。
+  const showConversation = () => {
+    setTerminalFor(null);
+    setTerminalChosen(false);
+  };
+  const chooseTerminal = () => setTerminalChosen(true);
+  const showPendingTerminal = () => {
+    if (pendingView !== null) setTerminalFor(pendingView.toolUseId);
+  };
   // 回答の結果に関わらず、5 秒の取得を待たずに会話を読み直す。成功なら質問が消え、失敗でも
   // 質問が既に無かったなら（409）カードがすぐ消える。
   const answerQuestionAndRefresh = async (
@@ -270,6 +276,9 @@ export function useDetailChat(options: DetailChatOptions): DetailChat {
     resetEcho,
     pendingView,
     terminalShown,
+    showConversation,
+    chooseTerminal,
+    showPendingTerminal,
     answerQuestionAndRefresh,
     view,
     readOnly,

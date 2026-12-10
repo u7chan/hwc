@@ -73,7 +73,7 @@ export type Composer = {
   dropping: boolean;
   // 入力欄。高さを測る effect からも使うので、要素そのものを返す。
   field: RefObject<HTMLTextAreaElement | null>;
-  // 送信・編集の処理は PaneDetail に残す。結果だけを受け取って状態を進める。
+  // 送信・編集の処理は詳細の送信 hook に残す。結果だけを受け取って状態を進める。
   setDraft: (value: string) => void;
   clearDraft: () => void;
   setChip: (value: CommandId | null) => void;
@@ -114,7 +114,7 @@ export type Composer = {
   takeFiles: (action: AttachmentAction) => boolean;
 };
 
-// composer のローカルな UI state と、その遷移。送信・編集の API 呼び出しは PaneDetail に残し、
+// composer のローカルな UI state と、その遷移。送信・編集の API 呼び出しは詳細の送信 hook に残し、
 // ここは値と handler を受け取って画面の状態だけを進める。下書きの保存可否はチップの状態で
 // 決まるので、下書きはこの hook から useDraft を呼ぶ。
 export function useComposer(options: ComposerOptions): Composer {
@@ -159,7 +159,7 @@ export function useComposer(options: ComposerOptions): Composer {
   // シェルの入力欄では見せず、送信も本文として扱う。
   const activeChip = shell ? null : chip;
   // 下書きの保存可否はチップで決まる（compact の指示は本文として復元しない）。チップと
-  // 同じ hook に置かないと、PaneDetail 側でどちらを先に呼ぶかが循環する。
+  // 同じ hook に置かないと、呼び出し側でどちらを先に呼ぶかが循環する。
   const { draft, setDraft, clearDraft } = useDraft(pane.id, activeChip !== "compact");
   const inputText = edit === null ? draft : edit.text;
 
@@ -278,7 +278,7 @@ export function useComposer(options: ComposerOptions): Composer {
     return null;
   };
 
-  // 添付の保存は PaneDetail が持ち、失敗したときだけ文言を返す。ここではそれを出す。
+  // 添付の保存は詳細の入力欄 hook が持ち、失敗したときだけ文言を返す。ここではそれを出す。
   const uploadFailure = async (file: File) => {
     const failure = await upload(file);
     if (failure !== null) setNotice(failure);

@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useLayoutEffect, useState } from "preact/hooks";
 import type { Ref, RefObject, TargetedEvent } from "preact";
 import type { ChatPending } from "../../../server/chat/contract";
 import type { PaneActivity } from "../../../shared/activity";
@@ -101,6 +101,11 @@ export function useDetailOutput(options: DetailOutputOptions): DetailOutput {
     pendingView === null;
   const outputTurn = previewLiveOutput && !failed ? liveOutputTurn(pane, body, stopping) : null;
   const content = body.kind === "chat" ? body.snapshot.messages : output;
+
+  // 確認が変わったら、確認カードの先頭から読ませる。
+  useLayoutEffect(() => {
+    if (confirmation !== null && scroller.current) scroller.current.scrollTop = 0;
+  }, [confirmation?.id]);
 
   const { atBottom, setPinned, jumpToLatest, onScroll } = useOutputFollow({
     scroller,

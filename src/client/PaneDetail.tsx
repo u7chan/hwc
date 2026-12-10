@@ -1,40 +1,33 @@
 import type { Ref } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useRef } from "preact/hooks";
 import type { ChatFile } from "../server/chat/contract";
 import type { PaneState } from "../server/herdr/state";
 import type { PermissionDecision } from "../shared/confirmation";
 import type { GitSync } from "../shared/git";
 import { showActivityFrame } from "./activity";
 import { useElementWidth } from "./app/use-element-width";
-import type { NewSessionReset } from "./chat";
 import type { PaneOutputHandle } from "./commands";
 import type { ConfirmationAttempt } from "./confirmation";
 import { useCopy } from "./copy";
-import { canEditMessage } from "./edit";
-import { ChatSection } from "./detail/chat-section";
+import { composerContract } from "./detail/composer-contract";
 import { ComposerSection } from "./detail/composer-section";
+import { ConversationSection } from "./detail/conversation-section";
 import { DialogsSection } from "./detail/dialogs-section";
-import { PreviewSection, TreeHead, TreeSection } from "./detail/files-section";
+import { DetailHead } from "./detail/head-section";
 import { useDetailChat } from "./detail/hooks/use-detail-chat";
 import { useDetailComposer } from "./detail/hooks/use-detail-composer";
 import { useDetailFiles } from "./detail/hooks/use-detail-files";
 import { useDetailMenu } from "./detail/hooks/use-detail-menu";
 import { useDetailOutput } from "./detail/hooks/use-detail-output";
 import { useDetailSend } from "./detail/hooks/use-detail-send";
-import { LiveSection, ScrollOverlay, TerminalSection } from "./detail/output-section";
-import { FileTreeResizer } from "./pane/file-tree-resizer";
-import type { ComposerActions, ComposerView } from "./pane/pane-composer";
-import { PaneHead, type HeadMenu } from "./pane/pane-head";
-import { OutputSkeleton } from "./pane/empty";
-import { PaneConfirmation } from "./PaneConfirmation";
-import { PanePermission } from "./PanePermission";
-import { usePullRequest } from "./pull-request";
+import { useSessionReset } from "./detail/hooks/use-session-reset";
+import { LiveSection } from "./detail/output-section";
+import { TreeAside, TreeOverlay, type TreeColumnView } from "./detail/tree-column";
+import type { HeadMenu } from "./pane/pane-head";
 import { isShellPane } from "./select";
 import type { PaneContext } from "./select-tabs";
 import type { FileTreeAppearance } from "./file-tree-display";
 import type { PaneLaunchView } from "./starting";
-
-const NEW_SESSION_TIMEOUT_MS = 60_000;
 
 type PaneDetailProps = {
   pane: PaneState;
@@ -101,13 +94,7 @@ export function PaneDetail(props: PaneDetailProps) {
   // ツリーを横に並べるかは、ウィンドウではなく実際のセル幅で決める。狭いセルでは
   // 会話の上に重ねる。
   const { ref: widthRef, width: frameWidth } = useElementWidth<HTMLDivElement>();
-  // 応答待ちのカードと、そこから切り替える端末出力。どの tool_use に対して開いたかだけを
-  // 覚える。pending が変われば会話へ戻り、消えたあとに古い切り替えも残らない。
-  const [terminalFor, setTerminalFor] = useState<string | null>(null);
-  // 見出しの切り替えで端末出力を選んでいるか。カードの切り替えと違い、待ちが変わっても
-  // 戻さない。保存もしない（開き直せば会話から始まる）。
-  const [terminalChosen, setTerminalChosen] = useState(false);
-  const [sessionReset, setSessionReset] = useState<NewSessionReset | null>(null);
+  const { sessionReset, setSessionReset } = useSessionReset();
   // 出力の自動追従と選択ツールバーは、同じスクロール領域と枠を見る。
   const scroller = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -134,8 +121,6 @@ export function PaneDetail(props: PaneDetailProps) {
     pane,
     dismissedConfirmation: props.dismissedConfirmation,
     sessionReset,
-    terminalFor,
-    terminalChosen,
     launchInfo,
     previewOpen: files.previewOpen,
   });
@@ -181,19 +166,6 @@ export function PaneDetail(props: PaneDetailProps) {
     outputRef: props.outputRef,
     requestOutputRefresh: chat.requestOutputRefresh,
   });
-  // 分割セルも含め、見出しの PR は一覧と同じ取得結果を共有する。同じスペースを複数の
-  // セルに出しても GET は 1 回で、可視復帰で更新された値がそのままチップにも出る。
-  const pullRequest = usePullRequest(
-    context.workspaceId,
-    props.branch,
-    props.sync?.upstreamBranch ?? null,
-  );
-  const launchOrSnapshot =
-    chat.snapshotInfo ?? launchInfo ?? chat.defaultInfo ?? chat.launchModelInfo;
-  // 承認の自動レビューは起動の指定で、会話のモデルとは出どころが違う。モデルが載った後も
-  // 同じ起動の間は同じ値なので、最後に重ねる。
-  const info =
-    launchOrSnapshot === null ? null : { ...launchOrSnapshot, autoReview: chat.autoReview };
   const send = useDetailSend({
     pane,
     chat,
@@ -219,156 +191,53 @@ export function PaneDetail(props: PaneDetailProps) {
     onHandoff: props.onHandoff,
     sendMenuCommand: send.sendMenuCommand,
   });
-  // 入力欄のセクションへ配る値は、props を増やさないようここで 1 つにまとめる。
-  const composerView: ComposerView = {
-    compact,
-    expanded: composer.height.expanded,
-    shell,
-    inputDisabled: chat.inputDisabled,
-    launchBlocked,
-    launchNote: composer.launchNote,
-    launching,
-    editTarget: composer.editTarget,
-    candidates: composer.candidates,
-    commands: menu.composerCommands,
-    handoff: menu.handoff,
-    mentions: {
-      query: composer.composer.mention?.query ?? null,
-      suggestions: composer.suggestions,
-      suggested: composer.suggested,
-    },
-    attachments: composer.attachments,
-    templateCount: composer.templates === null ? null : composer.templates.length,
-    templateBlock: composer.templateBlock,
+  const {
+    view: composerView,
+    actions: composerActions,
     info,
-    infoLoading: info === null && chat.defaultInfoLoading,
-    meter: composer.meter,
-    cache: composer.cache,
-    context: chat.snapshot?.context ?? null,
-    usage: chat.snapshot?.usage,
-    canSubmit: composer.canSubmit,
-    stop: composer.stop,
-    busy: composer.busy,
-    sendingAny: composer.sendingAny,
-    stopping: composer.stopping,
-    placeholder: composer.placeholder,
-  };
-  const composerActions: ComposerActions = {
-    submit: send.submit,
-    stopWorking: send.stopWorking,
-    startAgent: menu.startAgent,
-    toggleExpanded: composer.height.toggle,
-    retryLaunch: props.onRetryLaunch,
-    useShell: props.onUseShell,
-    openImage: props.onOpenImage,
-    removeAttachment: composer.removeAttachment,
-  };
+  } = composerContract({
+    compact,
+    shell,
+    launching,
+    launchBlocked,
+    launchInfo,
+    chat,
+    composer,
+    menu,
+    send,
+    onRetryLaunch: props.onRetryLaunch,
+    onUseShell: props.onUseShell,
+    onOpenImage: props.onOpenImage,
+  });
   const { copiedId, copy } = useCopy();
   const copied = copiedId === "pane";
   const copyId = () => copy("pane", pane.id);
-  const { body, pendingView, pendingMessages, confirmation, permission } = chat;
-
-  useEffect(() => {
-    if (sessionReset === null) return;
-    // TUI コマンドの成否は返らないため、反映されなければサーバーの表示へ戻す。
-    const timer = window.setTimeout(
-      () => setSessionReset(null),
-      Math.max(0, sessionReset.at + NEW_SESSION_TIMEOUT_MS - Date.now()),
-    );
-    return () => window.clearTimeout(timer);
-  }, [sessionReset]);
-
-  useLayoutEffect(() => {
-    if (confirmation !== null && scroller.current) scroller.current.scrollTop = 0;
-  }, [confirmation?.id]);
-
-  // どちらの入口から選んでも、本文・見出しの押下・案内を同じ値で決める。
-  const showConversation = () => {
-    setTerminalFor(null);
-    setTerminalChosen(false);
+  const { body, pendingView } = chat;
+  const tree: TreeColumnView = {
+    paneId: pane.id,
+    files,
+    appearance: treeAppearance,
+    frameWidth,
+    workspacePath: context.workspacePath,
+    onCreateSpace: props.onCreateSpace,
+    onOpenImage: props.onOpenImage,
   };
-  const chooseTerminal = () => setTerminalChosen(true);
-
-  const chatEmpty =
-    body.kind === "chat" &&
-    body.snapshot.messages.length === 0 &&
-    body.snapshot.compaction === null &&
-    pendingMessages.length === 0 &&
-    pendingView === null &&
-    !composer.compacting &&
-    composer.visibleCompactionEcho === null &&
-    !chat.replying;
-  const empty =
-    !launching && (body.kind === "chat" ? chatEmpty : body.kind === "output" && output.outputEmpty);
-
-  const treeHead = files.sideBySide ? (
-    <TreeHead
-      side={treeAppearance.side}
-      shown={files.shown}
-      closing={files.closing}
-      path={files.previewPath}
-    />
-  ) : null;
-  // 広いセルでは会話の左右どちらか（設定で選ぶ）、狭いセルでは会話の上に重ねる。
-  // 同じ要素をどちらか一方にだけ置く。
-  const tree = files.open ? (
-    <TreeSection
-      paneId={pane.id}
-      view={files.view}
-      icons={treeAppearance.icons}
-      side={files.sideBySide}
-      shown={files.shown}
-      closing={files.closing}
-      focusRequest={files.focusRequest}
-      selectedPath={files.previewPath}
-      workspacePath={context.workspacePath}
-      onCreateSpace={props.onCreateSpace}
-      onOpenImage={props.onOpenImage}
-      onSelected={files.onFileSelected}
-      fallbackFocusRef={files.buttonRef}
-    />
-  ) : null;
-  const treeResizer =
-    files.sideBySide && !files.closing && frameWidth !== null ? (
-      <FileTreeResizer
-        side={treeAppearance.side}
-        width={treeAppearance.width}
-        cellWidth={frameWidth}
-        onChange={treeAppearance.onWidthChange}
-        onCommit={treeAppearance.onWidthCommit}
-      />
-    ) : null;
 
   return (
     <>
-      <PaneHead
+      <DetailHead
         pane={pane}
         context={context}
         parentPaneIds={props.parentPaneIds}
         branch={props.branch}
         sync={props.sync}
-        pullRequest={pullRequest}
-        files={{
-          open: files.open && !files.closing,
-          buttonRef: files.buttonRef,
-          onToggle: () => files.toggle(false),
-          refreshing: files.view.refreshing,
-          onRefresh: files.refresh,
-        }}
-        // 確認ビューの間は本文が確認カードのままで、切り替えても変わらない。
-        terminal={
-          (pane.chat || chat.chatToStart) && !chat.readOnly
-            ? {
-                active: chat.terminalShown,
-                onToggle: chat.terminalShown ? showConversation : chooseTerminal,
-              }
-            : null
-        }
-        copy={{ copied, onCopy: copyId }}
         spaceMenu={props.spaceMenu}
         paneMenu={props.paneMenu}
-        leading={files.sideBySide && treeAppearance.side === "left" ? treeHead : null}
-        trailing={files.sideBySide && treeAppearance.side === "right" ? treeHead : null}
+        files={files}
+        chat={chat}
+        treeAppearance={treeAppearance}
+        copied={copied}
+        onCopy={copyId}
       />
       <div
         class="hwc-pane-body"
@@ -376,117 +245,34 @@ export function PaneDetail(props: PaneDetailProps) {
         data-tree-split={files.sideBySide ? "true" : undefined}
         data-tree-side={treeAppearance.side}
       >
-        {files.sideBySide && treeAppearance.side === "left" ? tree : null}
-        {treeAppearance.side === "left" ? treeResizer : null}
+        <TreeAside view={tree} position="left" />
         <div class="hwc-chat-column">
           <div class="hwc-output-wrap">
-            {files.sideBySide ? null : tree}
-            <div class="hwc-chat-view" ref={frame}>
-              <div
-                class="hwc-output-scroll"
-                data-empty={empty}
-                ref={scroller}
-                onScroll={output.onScroll}
-                aria-hidden={files.chatHidden ? "true" : undefined}
-                inert={files.chatHidden}
-              >
-                {permission !== null ? (
-                  <PanePermission
-                    key={permission.id}
-                    permission={permission}
-                    attempt={props.confirmationAttempts.get(permission.id) ?? null}
-                    onDecide={(decision) => props.onConfirmPermission(permission.id, decision)}
-                    onDismiss={() => props.onDismissConfirmation(permission.id)}
-                  />
-                ) : confirmation !== null ? (
-                  <PaneConfirmation
-                    key={confirmation.id}
-                    confirmation={confirmation}
-                    attempt={props.confirmationAttempts.get(confirmation.id) ?? null}
-                    onConfirm={() => props.onConfirmFolderTrust(confirmation.id)}
-                    onDismiss={() => props.onDismissConfirmation(confirmation.id)}
-                  />
-                ) : launching || body.kind === "skeleton" ? (
-                  <OutputSkeleton />
-                ) : body.kind === "chat" ? (
-                  <ChatSection
-                    paneId={pane.id}
-                    snapshot={body.snapshot}
-                    replying={chat.replying}
-                    compacting={composer.compacting}
-                    copiedId={copiedId}
-                    compact={compact}
-                    compactionEcho={composer.visibleCompactionEcho}
-                    compactionDurationMs={
-                      composer.compactionDuration !== null &&
-                      composer.compactionDuration.at === body.snapshot.compaction?.at
-                        ? composer.compactionDuration.ms
-                        : null
-                    }
-                    onCopy={copy}
-                    canEdit={(row) =>
-                      canEditMessage({
-                        row,
-                        snapshot: body.snapshot,
-                        pane,
-                        sending: props.sending || composer.stopping,
-                        editing: composer.composer.edit !== null,
-                      })
-                    }
-                    onEdit={composer.composer.beginEdit}
-                    onOpenImage={props.onOpenImage}
-                    onOpenPreview={props.onOpenPreview}
-                    onOpenLine={files.openLine}
-                    paneNameOf={props.paneNameOf}
-                    autoReview={chat.autoReview}
-                    pending={pendingMessages}
-                    pendingCard={pendingView}
-                    onShowTerminal={() => {
-                      if (pendingView !== null) setTerminalFor(pendingView.toolUseId);
-                    }}
-                    onAnswerQuestion={chat.answerQuestionAndRefresh}
-                    reveal={chat.reveal}
-                  />
-                ) : (
-                  <TerminalSection
-                    waiting={pendingView !== null && !chat.readOnly}
-                    onBack={showConversation}
-                    truncated={chat.outputTruncated}
-                    failed={chat.failed}
-                    output={chat.output}
-                    empty={output.outputEmpty}
-                    scheme={scheme}
-                  />
-                )}
-              </div>
-              <ScrollOverlay
-                hidden={files.chatHidden}
-                reveal={chat.reveal}
-                atBottom={output.atBottom}
-                jumpToLatest={output.jumpToLatest}
-                confirmation={confirmation !== null}
-                selection={composer.selectionToolbar}
-                canQuote={!chat.inputDisabled && !launchBlocked && pane.chat}
-                onQuote={composer.composer.quoteSelection}
-                onExited={composer.closeToolbar}
-                scroller={scroller}
-              />
-              {files.previewOpen && files.previewPath !== null ? (
-                <PreviewSection
-                  paneId={pane.id}
-                  path={files.previewPath}
-                  jump={files.previewJump}
-                  workspacePath={context.workspacePath}
-                  hasNewReply={chat.previewHasNewReply}
-                  backLabel={body.kind === "chat" ? "会話に戻る" : "出力に戻る"}
-                  focusRequest={files.previewFocus}
-                  hidden={files.overlay && !files.closing}
-                  onOpenImage={props.onOpenImage}
-                  onOpenPreview={props.onOpenPreview}
-                  onClose={files.closePreview}
-                />
-              ) : null}
-            </div>
+            <TreeOverlay view={tree} />
+            <ConversationSection
+              pane={pane}
+              chat={chat}
+              composer={composer}
+              files={files}
+              output={output}
+              sending={props.sending}
+              launchBlocked={launchBlocked}
+              compact={compact}
+              scheme={scheme}
+              copiedId={copiedId}
+              onCopy={copy}
+              confirmationAttempts={props.confirmationAttempts}
+              onConfirmFolderTrust={props.onConfirmFolderTrust}
+              onConfirmPermission={props.onConfirmPermission}
+              onDismissConfirmation={props.onDismissConfirmation}
+              paneNameOf={props.paneNameOf}
+              onOpenImage={props.onOpenImage}
+              onOpenPreview={props.onOpenPreview}
+              launching={launching}
+              workspacePath={context.workspacePath}
+              scroller={scroller}
+              frame={frame}
+            />
           </div>
 
           <LiveSection
@@ -529,8 +315,7 @@ export function PaneDetail(props: PaneDetailProps) {
             onDismissHandoffNotice={props.onDismissHandoffNotice}
           />
         </div>
-        {treeAppearance.side === "right" ? treeResizer : null}
-        {files.sideBySide && treeAppearance.side === "right" ? tree : null}
+        <TreeAside view={tree} position="right" />
       </div>
       <DialogsSection
         paneId={pane.id}
