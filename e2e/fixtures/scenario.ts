@@ -156,6 +156,28 @@ export async function writeAgyTranscript(root: string, id = AGY_CHAT_SESSION) {
 // 質問を出して答えを待っている Antigravity。transcript の末尾は ask_question の呼び出しで、
 // 答えると架空 Herdr が結果の行を追記する（e2e/fake-herdr/agy.ts）。
 export const AGY_ASK_SESSION = "9b4d2f61-5a3c-4e87-b1d0-6c8e7f2a4d35";
+
+// 架空の OpenCode サービスが、質問の form を保留したまま持つセッション（e2e/fake-opencode.ts）。
+export const OPENCODE_ASK_SESSION = "ses_e2e_ask";
+
+// 実機（OpenCode 2.5.1）の質問ダイアログの描画。BFF はこの画面を読まず、サービスの form から
+// 待ちを知る（docs/adr/opencode-integration.md）。端末出力へ倒れたときに見える画面として置く。
+const OPENCODE_ASK_SCREEN = [
+  "  ┃  Questions",
+  "  ┃",
+  "  ┃  進め方  確認する観点  Submit",
+  "  ┃",
+  "  ┃  どの方針で進めますか?",
+  "  ┃",
+  "  ┃  1. 最小の変更 (推奨)",
+  "  ┃     今ある画面に手を入れるだけにする",
+  "  ┃  2. 全体を見直す",
+  "  ┃     構成から組み直す",
+  "  ┃  3. 後で決める",
+  "  ┃  4. Type your own answer",
+  "  ┃",
+  "  ┃  ⇆ tab  ↑↓ select  enter confirm  esc dismiss",
+].join("\n");
 // 答えたときに追記する行の step_index。質問は 1 なので、結果はその次。
 export const AGY_ASK_RESULT_STEP = 2;
 
@@ -1706,6 +1728,22 @@ export async function createScenario(root: string): Promise<Scenario> {
         agent_session: null,
       },
       {
+        pane_id: "w3:p15",
+        workspace_id: "w3",
+        tab_id: "w3:t1",
+        cwd: scratch,
+        label: "opencode-ask",
+        // 実 Herdr は OpenCode の質問ダイアログの間、ペインを blocked にする（2.5.1）。
+        agent_status: "blocked",
+        focused: false,
+        agent_session: {
+          agent: "opencode",
+          source: "herdr:opencode",
+          kind: "id",
+          value: OPENCODE_ASK_SESSION,
+        },
+      },
+      {
         pane_id: "w5:p1",
         workspace_id: "w5",
         tab_id: "w5:t1",
@@ -1891,6 +1929,13 @@ export async function createScenario(root: string): Promise<Scenario> {
         agent: "claude",
         terminal_title_stripped: "scratch",
       },
+      {
+        pane_id: "w3:p15",
+        workspace_id: "w3",
+        cwd: scratch,
+        agent: "opencode",
+        terminal_title_stripped: "scratch",
+      },
     ],
   };
 
@@ -1920,6 +1965,7 @@ export async function createScenario(root: string): Promise<Scenario> {
       "w3:p12": CLAUDE_START_SCREEN,
       "w3:p13": "› 前回の続きから進めてください\n\n  作業中の内容は、この端末にだけ出ます。\n",
       "w3:p14": CLAUDE_TRUST_SCREEN,
+      "w3:p15": OPENCODE_ASK_SCREEN,
       "w5:p1": "$ git status\nOn branch feat/plain\nnothing to commit\n$",
       "w5:p2": "› Ask pi to do anything\n",
       "w6:p1": "$ ",

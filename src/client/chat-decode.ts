@@ -331,9 +331,16 @@ function toChatPending(value: unknown): ChatPending | undefined {
   // pi の ask_user は 1 問だけで、options が空なら自由入力だけになる。Claude の
   // AskUserQuestion は空の options を捨てる。
   const askUser = pending.tool === "ask_user";
+  // OpenCode の question は選択肢が必須で、自由入力の可否を freeText で持つ。
+  const opencode = pending.tool === "question";
   // agy の ask_question は Claude の AskUserQuestion と同じ形で、空の options を持たない
   // （Write-in は選択肢とは別の項目）。
-  if (pending.tool !== "AskUserQuestion" && pending.tool !== "ask_question" && !askUser) {
+  if (
+    pending.tool !== "AskUserQuestion" &&
+    pending.tool !== "ask_question" &&
+    !askUser &&
+    !opencode
+  ) {
     return undefined;
   }
   if (!Array.isArray(pending.questions)) return undefined;
@@ -367,13 +374,22 @@ function toChatPending(value: unknown): ChatPending | undefined {
   if (pending.tool === "ask_question") {
     return { kind: "question", toolUseId: pending.toolUseId, tool: "ask_question", questions };
   }
-  if (!askUser) {
+  if (!askUser && !opencode) {
     return { kind: "question", toolUseId: pending.toolUseId, tool: "AskUserQuestion", questions };
   }
   const freeText = pending.freeText;
   // 自由入力の可否は入力欄そのものの差になるので、無い・boolean でない値は options から
   // 補わずに形の不一致として捨てる（BFF は boolean を必ず返す）。
   if (typeof freeText !== "boolean") return undefined;
+  if (opencode) {
+    return {
+      kind: "question",
+      toolUseId: pending.toolUseId,
+      tool: "question",
+      freeText,
+      questions,
+    };
+  }
   return { kind: "question", toolUseId: pending.toolUseId, tool: "ask_user", freeText, questions };
 }
 

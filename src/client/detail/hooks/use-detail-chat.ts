@@ -106,9 +106,9 @@ export function useDetailChat(options: DetailChatOptions): DetailChat {
   const { outputVersion, requestOutputRefresh } = useOutputVersion();
 
   // 要対応の間は端末を見たいので、会話の取得も止める。戻ったらその場で取り直す。
-  // ただし Claude・pi・agy の要対応は質問の待ちで、内容は transcript か ask ファイルにある。
-  // 応答待ちを出すために、blocked の間も 5 秒間隔（chatPollDelay の idle と同じ）で
-  // 読み続ける。
+  // ただし Claude・pi・agy・OpenCode の要対応は質問の待ちで、内容は transcript・ask ファイル・
+  // サービスの form にある。応答待ちを出すために、blocked の間も 5 秒間隔（chatPollDelay の
+  // idle と同じ）で読み続ける。
   const blocked = pane.agentStatus === "blocked";
   const {
     snapshot: serverSnapshot,
@@ -118,7 +118,11 @@ export function useDetailChat(options: DetailChatOptions): DetailChat {
     pane.id,
     pane.chat,
     pane.chat &&
-      (!blocked || pane.agent === "claude" || pane.agent === "pi" || pane.agent === "agy"),
+      (!blocked ||
+        pane.agent === "claude" ||
+        pane.agent === "pi" ||
+        pane.agent === "agy" ||
+        pane.agent === "opencode"),
     pane.agentStatus,
   );
   // 実行中の段階は pi 拡張の sidecar、Claude は transcript の進行行から取る（docs/adr/pi-integration.md / docs/adr/claude-integration.md）。

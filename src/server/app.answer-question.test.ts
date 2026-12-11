@@ -114,8 +114,9 @@ test("an unknown pane is 404", async () => {
   expect((await post(body, "w9:p9")).status).toBe(404);
 });
 
-test.each(["codex", "opencode"] as const)("a %s pane is refused as 400", async (agent) => {
-  const { post, calls } = fixture({ pane: claudePane({ agent }) });
+// OpenCode は別の経路で答える（app.answer-opencode.test.ts）。
+test("a Codex pane is refused as 400", async () => {
+  const { post, calls } = fixture({ pane: claudePane({ agent: "codex" }) });
 
   const response = await post(body);
 

@@ -3,6 +3,7 @@ import type { LaunchNotice } from "../../shared/launch-notice";
 import type { ChatLinkKind, MessageFileKind } from "../../shared/message-files";
 import type { PaneActivity } from "../../shared/activity";
 import type { AgentModel } from "../../shared/agents";
+import type { AnswerRequest } from "../../shared/answer";
 
 // ファイルを指す名前（name と outsideFile）は、このファイルのどの型でも絶対パスにしない。
 export type ChatFile = {
@@ -168,6 +169,16 @@ export type ChatPending =
       tool: "ask_question";
       questions: ChatPendingQuestion[];
     }
+  | {
+      kind: "question";
+      // サービスが保留している form の id。
+      toolUseId: string;
+      // OpenCode の question。サービスの API で答える（docs/adr/opencode-integration.md）。
+      tool: "question";
+      // 全質問が自由入力を受け付けるときだけ true。質問ごとの可否はカードに出さない。
+      freeText: boolean;
+      questions: ChatPendingQuestion[];
+    }
   | { kind: "tool"; toolUseId: string; tool: string; summary: string | null };
 
 export type ChatSnapshot = {
@@ -216,7 +227,13 @@ export type SessionChatClient = {
   // サービスの API でセッションの effort を書き換える。TUI にキーを送らない。OpenCode だけが持つ。
   // 書く直前にセッションのモデルを読み、渡した model と違えば ChatModelChangedError で書かない。
   writeEffort?: (sessionId: string, model: AgentModel, effort: string) => Promise<void>;
+  // 保留中の質問へ、サービスの API で答える。TUI にキーも本文も送らない。OpenCode だけが持つ。
+  // 送る直前に質問を読み直し、toolUseId と回答が合うときだけ送る。サービスに届かなければ投げる。
+  answerQuestion?: (sessionId: string, request: AnswerRequest) => Promise<QuestionReply>;
 };
+
+// not_waiting は、その質問がもう待ちではない（回答済み・取り消し・別の質問に替わった）。
+export type QuestionReply = "answered" | "not_waiting" | "invalid_answer";
 
 // 実行中の段階を導いた結果。claim はターンの範囲を決める BFF の状態が行うので、
 // ここではどの prompt をターンの起点にしたかだけを返す（docs/adr/claude-integration.md）。

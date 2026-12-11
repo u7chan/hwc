@@ -2,6 +2,7 @@ import { attachAttachmentSizes } from "../attachments";
 import { keepLiveQuestion } from "../agy-dialog";
 import { createAgyAnswerer } from "../answer-agy";
 import { createAskAnswerer } from "../answer-ask";
+import { createOpencodeAnswerer } from "../answer-opencode";
 import { createQuestionAnswerer } from "../answer-question";
 import { readActivity } from "../chat/activity";
 import { snapshotOf as claudeSnapshotOf } from "../chat/claude-projection";
@@ -52,6 +53,11 @@ export function createChatHandlers(ctx: AppContext) {
   const askAnswerer = createAskAnswerer();
   // agy の ask_question は、ダイアログをキーで操作して答える（docs/adr/antigravity-integration.md）。
   const agyAnswerer = agy === undefined ? null : createAgyAnswerer({ panes, chat: agy });
+  // OpenCode の question は、サービスの API で答える（docs/adr/opencode-integration.md）。
+  const opencodeAnswerer =
+    opencode?.answerQuestion === undefined
+      ? null
+      : createOpencodeAnswerer({ chat: { answerQuestion: opencode.answerQuestion } });
 
   // If-None-Match は弱比較。W/ と引用符を落として比べ、複数値と * も受ける。
   const matchesEtag = (header: string | undefined, etag: string): boolean => {
@@ -252,7 +258,8 @@ export function createChatHandlers(ctx: AppContext) {
       }
     },
     // 質問への回答。Claude は Esc で閉じて本文で答え、pi はセッションの隣の answer ファイルを
-    // 書く（docs/adr/claude-integration.md / docs/adr/pi-integration.md）。
+    // 書き、OpenCode はサービスの API で答える（docs/adr/claude-integration.md /
+    // docs/adr/pi-integration.md / docs/adr/opencode-integration.md）。
     answerQuestion: async (c: IdContext) => {
       const request = parseAnswerRequest(await c.req.json().catch(() => null));
       if (request === null) return c.json({ error: "invalid_request" }, 400);
@@ -284,6 +291,19 @@ export function createChatHandlers(ctx: AppContext) {
         }
         // Herdr の blocked は見ない。2 ページ目以降や Write-in の入力中は blocked にならない。
         const outcome = await agyAnswerer.answer({
+          paneId,
+          sessionId: source.sessionId,
+          request,
+        });
+        return outcome.ok ? c.json({ ok: true }) : c.json({ error: outcome.error }, outcome.status);
+      }
+
+      if (pane.agent === "opencode") {
+        const source = store.chatSource(paneId);
+        if (!pane.chat || source?.agent !== "opencode" || opencodeAnswerer === null) {
+          return c.json({ error: "not_waiting" }, 409);
+        }
+        const outcome = await opencodeAnswerer.answer({
           paneId,
           sessionId: source.sessionId,
           request,
