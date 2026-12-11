@@ -497,6 +497,8 @@
   position: absolute;
   inset: 0;
   display: grid;
+  /* auto の列は中身の最大幅まで伸び、中の max-width: 100% がその列を基準に解けて枠から出る。 */
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: var(--space-4);
   /* 中央に置くためだけの枠。押した場所を背後へ通し、背景タップで閉じられるようにする。 */
