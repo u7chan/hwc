@@ -131,7 +131,7 @@ export function App() {
   const { moveTo, select, selectFromList, selectFromTab, openActivePane, back } = selection;
   const { pendingSelect, setPendingSelect } = selection;
 
-  const revision = useRevision();
+  const revision = useRevision(connection === "live");
   const { saving: usageSaving, failed: usageSaveFailed, save: saveUsageProvider } = useUsageSave();
   const { refreshing: usageRefreshing, refresh: refreshUsage } = useUsageRefresh(
     connection === "live",
