@@ -123,7 +123,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 - effort は、入力欄の + メニューの「エフォートを変更」から、待機中のペインで切り替えられる（モデルは変えない）。BFF が `/thinking <level>` を送るのは、端末の入力欄が空と画面から確かめられたときだけで、下書きがあれば断る（[入力](adr/agent-input.md)、[pi 連携](adr/pi-integration.md)）
 - プロジェクトの `Trust project folder?` は、既定の `Trust` だけを専用ビューで回答する。`.pi` や `.agents/skills` など信頼対象のリソースがあるフォルダでは、起動がこの確認で止まる。他の選択肢は端末で行う（[pi 連携](adr/pi-integration.md)）。hwc は `--approve` を渡さない
 - モデルが `ask_user` で 1 問だけ質問すると、mypi がセッションの隣に pending を書き、Herdr に `blocked` を報告する。hwc は `blocked` の間だけカードを出し、選択肢か自由入力で答える。回答はキーでも本文でもなく、answer ファイルを置く（[pi 連携](adr/pi-integration.md)）。mypi の無いペインや、`freeText` を持たない pending を書く旧版の拡張ではカードは出ず、会話は端末出力のままになる
-- ツール呼び出しは、セッションの `toolCall` と `toolResult` を突き合わせ、結果が書かれたものだけを会話の塊に出す（上の「会話のツール実行表示」）。`ask_user` の Q&A と `launch_agent` の起動結果の行は塊に出さず、codemode 経由の MCP 呼び出しは `codemode` としか出せない（[会話のツール呼び出し](adr/chat-tool-calls.md)）
+- ツール呼び出しは、セッションの `toolCall` と `toolResult` を突き合わせ、結果が書かれたものだけを会話の塊に出す（上の「会話のツール実行表示」）。`ask_user` の Q&A と `launch_agent` の起動結果の行は塊に出さず、`exec`（コードを渡すツール）は内側の `exec_command` の `cmd`、読めないときは内側のツール名を要約にする（[会話のツール呼び出し](adr/chat-tool-calls.md)）
 - 背景実行の機能が無い（`cmd &` で逃がしても CLI の管理外で、画面にも出ない）。背景実行が入るときは、画面の文字列ではなく Herdr のメタデータ経由で受ける（[#555](https://github.com/u7chan/hwc/issues/555)）
 - Herdr は Pi の信頼確認を `blocked` としないため、一覧の行は `idle` のまま。確認ビューは、開いているペインの画面から出す
 - ライブ activity は pi 拡張の sidecar がある場合だけ（[pi 連携](adr/pi-integration.md)）。Claude は transcript の段階に、hwc 起動時だけ mod の速度を重ねる（[Claude 連携](adr/claude-integration.md)）
