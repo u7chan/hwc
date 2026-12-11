@@ -289,8 +289,6 @@ export function CreatePane(props: CreatePaneProps) {
         <p class="hwc-dialog-text">
           同じ作業ディレクトリに新しいペインを作って起動し、この会話の抜粋と作業ツリーの状態を最初のメッセージとして送ります。
         </p>
-      ) : target.kind === "worktree" ? (
-        <p class="hwc-dialog-text">ブランチ名と保存先は Herdr が自動で決めます。</p>
       ) : target.kind === "space" ? (
         <p class="hwc-dialog-text">
           <span class="hwc-dialog-id">{target.path}</span>{" "}
