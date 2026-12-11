@@ -48,5 +48,9 @@ export function effortFailureNotice(status: number, error: string | null): strin
   if (status === 409) return "今は切り替えられません。応答が終わってから、もう一度お試しください。";
   if (error === "start_too_late")
     return "時間がかかり、切り替えを始められませんでした。もう一度お試しください。";
+  // 状態や画面を確かめられず、何も送っていない。「端末で確かめる」とは言わない。
+  if (error === "herdr_unavailable" || error === "screen_unreadable") {
+    return "状態を確認できず、切り替えを始めていません。もう一度お試しください。";
+  }
   return "切り替えを確認できませんでした。端末で確かめてください。";
 }

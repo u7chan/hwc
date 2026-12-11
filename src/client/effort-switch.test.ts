@@ -117,6 +117,16 @@ describe("effortFailureNotice", () => {
     );
   });
 
+  // 確かめる前の失敗で、何も送っていない。送ったあとの失敗（確認不能）とは案内を分ける。
+  test.each(["herdr_unavailable", "screen_unreadable"])(
+    "says nothing was started when the state or screen could not be read (%s)",
+    (error) => {
+      expect(effortFailureNotice(502, error)).toBe(
+        "状態を確認できず、切り替えを始めていません。もう一度お試しください。",
+      );
+    },
+  );
+
   test.each(["not_idle", "in_progress", null])(
     "a conflict (%s) is retried after the reply",
     (error) => {
