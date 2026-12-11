@@ -6,6 +6,7 @@ import { DragGhost } from "../DragGhost";
 import { GitHubMenu } from "../GitHubMenu";
 import { ArrowUpIcon, ChevronRightIcon, TrashIcon, WorktreeIcon } from "../icons";
 import { ImageViewer } from "../ImageViewer";
+import { shortenSpaceName } from "../labels";
 import { Menu } from "../Menu";
 import { PaneMenu } from "../PaneMenu";
 import { RenamePane } from "../RenamePane";
@@ -128,7 +129,7 @@ export function AppOverlays(props: AppOverlaysProps) {
           {menuWorkspace === null ? null : (
             <>
               <WorkspaceMenuHead
-                label={menuWorkspace.label}
+                label={shortenSpaceName(menuWorkspace)}
                 branch={menuWorkspace.branch ?? null}
                 path={menuWorkspace.path ?? null}
               />
