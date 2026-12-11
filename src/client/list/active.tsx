@@ -23,6 +23,7 @@ import {
   pullRequestTone,
   shortenBranchName,
   shortenPaneName,
+  shortenSpaceName,
   statusLabel,
   statusTone,
 } from "../labels";
@@ -99,7 +100,7 @@ type BandDragProps = {
 
 // 帯の見出し。PR があればタイトルを先頭に置き、名前は矢印の読み上げとツリーに残す。
 function bandHeading(workspace: WorkspaceState, pullRequest: PullRequest | null): string {
-  return pullRequest?.title ?? workspace.label;
+  return pullRequest?.title ?? shortenSpaceName(workspace);
 }
 
 // `すべて` へ移れるのは右端の矢印だけにする。帯の大半は読むための面なので、触れただけで移ると
