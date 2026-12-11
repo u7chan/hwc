@@ -1,9 +1,10 @@
 import { foldContext } from "./context";
 import type { ChatCompaction, ChatMessage, ChatPending, ChatSnapshot, ChatUsage } from "./contract";
-import { limitMessages, pruneOrphanAskAnswers } from "./limit";
+import { limitExecutions, limitMessages, pruneOrphanAskAnswers } from "./limit";
 import { type AskPending, readAsk } from "./pi-ask";
 import type { SessionAskQuestion, SessionAskResult, SessionEntry } from "./pi-entry";
 import { activeBranch, type ChatReader } from "./pi-reader";
+import { type AnchoredCall, callId, pairToolResults, toolExecutions } from "./pi-tool-calls";
 import type { WindowResolver } from "./pi-window";
 
 export async function snapshotOf(
@@ -25,6 +26,11 @@ export async function snapshotOf(
   const keptMessages = pruneOrphanAskAnswers(limited.messages);
   // limitMessages は古い側から落とす。落ちた分だけ区切りの位置も手前へずらす。
   const dropped = history.messages.length - keptMessages.length;
+  const executions = limitExecutions(
+    toolExecutions(history.calls, pairToolResults(branch), history.dedicated),
+    keptMessages,
+    limited.truncated,
+  );
   const compactionIndex =
     history.compaction === null
       ? 0
@@ -39,6 +45,8 @@ export async function snapshotOf(
     ...(latest.usage === null ? {} : { usage: latest.usage }),
     compaction:
       history.compaction === null ? null : { ...history.compaction, index: compactionIndex },
+    executions: executions.executions,
+    ...(executions.dropped ? { executionsTruncated: true } : {}),
     canRewind: reader.canRewind,
     ...(ask === null ? {} : { pending: askPending(ask) }),
     // 追記型なので、最後に読んだエントリが葉。表示に無い entry でも葉になりうる。
@@ -103,12 +111,21 @@ export type FoldedHistory = {
   beforeCompaction: number;
   // 表示する区切り。index は limitMessages で落とした後で決まるので、ここでは持たない。
   compaction: Omit<ChatCompaction, "index"> | null;
+  // 圧縮の窓の中にある toolCall（質問と起動結果を含む）。
+  calls: AnchoredCall[];
+  // Q&A の行を作った呼び出しの id（callId）。ツール呼び出しの塊から除く。
+  dedicated: ReadonlySet<string>;
 };
 
 export function foldMessages(branch: readonly SessionEntry[], pairing: AskPairing): FoldedHistory {
   const messages: ChatMessage[] = [];
   const compacted = compactionWindow(branch);
   const emittedAskKeys = new Set<string>();
+  const calls: AnchoredCall[] = [];
+  const dedicated = new Set<string>();
+  // 塊の位置。実際に並べた、合成でない最後のメッセージ。本文の無い toolCall だけの entry は
+  // 行にならないので、その id を指すと塊が消える。
+  let anchor: string | null = null;
   let beforeCompaction = 0;
   // pi は自動リトライの試行ごとに同じ失敗を書く。同一文言の error が続く間は 1 行に畳み、
   // 試行回数だけを count に残す。行が減るので区切りの位置は畳んだあとの行数で数える。
@@ -130,7 +147,9 @@ export function foldMessages(branch: readonly SessionEntry[], pairing: AskPairin
         // 最初の失敗の id を残す。試行が増えても行の id を変えない。
         retry = message.role === "error" ? { ...message } : null;
         messages.push(retry ?? message);
+        if (message.role !== "launch") anchor = message.id;
       }
+      for (const call of entry.toolCalls) calls.push({ entryId: entry.id, call, afterId: anchor });
       let addedAsk = false;
       for (const ask of entry.askQuestions) {
         const key = pairing.questionKeys.get(ask);
@@ -153,6 +172,7 @@ export function foldMessages(branch: readonly SessionEntry[], pairing: AskPairin
           ...(askOptions === undefined ? {} : { askOptions }),
         });
         emittedAskKeys.add(key);
+        dedicated.add(callId(entry.id, ask.toolCallId));
         addedAsk = true;
       }
       for (const result of entry.askResults) {
@@ -177,7 +197,13 @@ export function foldMessages(branch: readonly SessionEntry[], pairing: AskPairin
     }
   }
 
-  return { messages, beforeCompaction, compaction: compacted?.compaction ?? null };
+  return {
+    messages,
+    beforeCompaction,
+    compaction: compacted?.compaction ?? null,
+    calls,
+    dedicated,
+  };
 }
 
 export type LatestValues = {

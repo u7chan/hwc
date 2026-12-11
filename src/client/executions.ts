@@ -8,9 +8,14 @@ export type ExecutionGroup = {
   // この塊の直前に来るメッセージの id。null は会話の先頭。
   afterId: string | null;
   executions: readonly ChatExecution[];
+  // 上限で古い側の実行を落としたとき、最も古い塊だけ true。件数は直近の分しかない。
+  truncated: boolean;
 };
 
-export function executionGroups(executions: readonly ChatExecution[]): readonly ExecutionGroup[] {
+export function executionGroups(
+  executions: readonly ChatExecution[],
+  truncated: boolean,
+): readonly ExecutionGroup[] {
   const groups: ExecutionGroup[] = [];
   for (const execution of executions) {
     const last = groups.at(-1);
@@ -25,24 +30,40 @@ export function executionGroups(executions: readonly ChatExecution[]): readonly 
       key: `exec:${execution.id}`,
       afterId: execution.afterId,
       executions: [execution],
+      truncated: truncated && groups.length === 0,
     });
   }
   return groups;
 }
 
+// Codex の commandExecution は、ツール名ではなく「実行 N 件」と読ませる。
+export const COMMAND_TOOL = "command";
+
+export type ExecutionTally = {
+  // ツール名ごとの件数。最初に現れた順。
+  counts: string;
+  declined: number;
+  failed: number;
+};
+
 // 失敗と拒否は畳んだままでも数える。開かないと分からないと、自動で走らせた作業の
-// 後始末ができない。
-export function executionSummary(executions: readonly ChatExecution[]): string {
+// 後始末ができない。件数の文字列とは分けて返し、描く側が省略されない欄に置く。
+export function executionTally(group: ExecutionGroup): ExecutionTally {
+  const perTool = new Map<string, number>();
   let failed = 0;
   let declined = 0;
-  for (const execution of executions) {
+  for (const execution of group.executions) {
+    perTool.set(execution.tool, (perTool.get(execution.tool) ?? 0) + 1);
     if (execution.status === "declined") declined += 1;
     else if (execution.status === "failed" || (execution.exitCode ?? 0) !== 0) failed += 1;
   }
-  const parts = [`実行 ${executions.length} 件`];
-  if (declined > 0) parts.push(`拒否 ${declined}`);
-  if (failed > 0) parts.push(`失敗 ${failed}`);
-  return parts.join(" · ");
+  const counts = [...perTool].map(([tool, count]) =>
+    tool === COMMAND_TOOL ? `実行 ${count} 件` : `${tool} ×${count}`,
+  );
+  // 落としたときは、件数が「ここにある分」だと頭で読ませる。件数の欄は末尾から省略されるので、
+  // 後ろに足す印は狭い幅で切れる。
+  const prefix = group.truncated ? "直近 " : "";
+  return { counts: prefix + counts.join(" · "), declined, failed };
 }
 
 export type ExecutionStatusTone = "ok" | "failed" | "declined" | "running" | "unknown";

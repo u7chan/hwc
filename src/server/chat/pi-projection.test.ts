@@ -1,13 +1,22 @@
 import { expect, test } from "bun:test";
 import type { ChatMessage, ChatUsage } from "./contract";
-import type { SessionAskQuestion, SessionAskResult, SessionEntry } from "./pi-entry";
+import type {
+  SessionAskQuestion,
+  SessionAskResult,
+  SessionEntry,
+  SessionToolCall,
+  SessionToolResult,
+} from "./pi-entry";
 import { foldMessages, latestValues, pairAsks } from "./pi-projection";
+import { callId, pairToolResults, toolExecutions } from "./pi-tool-calls";
 
 const entry = (fields: Partial<SessionEntry> & { id: string }): SessionEntry => ({
   parentId: null,
   messages: [],
   askQuestions: [],
   askResults: [],
+  toolCalls: [],
+  toolResults: [],
   model: null,
   provider: null,
   effort: null,
@@ -173,4 +182,131 @@ test("an invalidation after the last usage clears it", () => {
     tokens: null,
     usage: null,
   });
+});
+
+const toolCall = (toolCallId: string, tool = "bash"): SessionToolCall => ({
+  toolCallId,
+  tool,
+  summary: `${tool} ${toolCallId}`,
+  at: 5,
+});
+
+const toolResult = (
+  toolCallId: string,
+  fields: Partial<SessionToolResult> = {},
+): SessionToolResult => ({
+  toolCallId,
+  isError: false,
+  launch: false,
+  ...fields,
+});
+
+test("a tool result pairs only with a call of the same batch", () => {
+  const early = toolCall("call_same");
+  const late = toolCall("call_same");
+  const finished = toolResult("call_same");
+  const paired = pairToolResults([
+    entry({ id: "a1", toolCalls: [early] }),
+    entry({ id: "u2", messages: [message("u2", "user", "続けて")] }),
+    entry({ id: "a2", toolCalls: [late] }),
+    entry({ id: "r2", toolResults: [finished] }),
+  ]);
+
+  expect(paired.has(early)).toBe(false);
+  expect(paired.get(late)).toBe(finished);
+});
+
+test("results with the same id are taken in order, one per call", () => {
+  const first = toolCall("dup");
+  const second = toolCall("dup");
+  const one = toolResult("dup");
+  const two = toolResult("dup", { isError: true });
+  const paired = pairToolResults([
+    entry({ id: "a1", toolCalls: [first, second] }),
+    entry({ id: "r1", toolResults: [one] }),
+    entry({ id: "r2", toolResults: [two] }),
+    entry({ id: "r3", toolResults: [toolResult("dup")] }),
+  ]);
+
+  expect(paired.get(first)).toBe(one);
+  expect(paired.get(second)).toBe(two);
+});
+
+test("the same toolCallId in two entries gives two ids that differ from every row", () => {
+  const first = toolCall("call_1");
+  const second = toolCall("call_1");
+  const branch = [
+    entry({ id: "a1", toolCalls: [first] }),
+    entry({ id: "r1", toolResults: [toolResult("call_1")] }),
+    entry({ id: "a2", toolCalls: [second] }),
+    entry({ id: "r2", toolResults: [toolResult("call_1")] }),
+  ];
+  const history = foldMessages(branch, pairAsks(branch));
+  const executions = toolExecutions(history.calls, pairToolResults(branch), history.dedicated);
+
+  expect(executions.map((execution) => execution.id)).toEqual(["a1:call_1", "a2:call_1"]);
+  expect(callId("a1", "call_1")).toBe(executions[0]?.id);
+});
+
+test("a block never anchors to a launch row, a Q&A row or an entry that made no row", () => {
+  const ask = question("call_ask");
+  const branch = [
+    entry({ id: "u1", messages: [message("u1", "user", "go")] }),
+    entry({
+      id: "a1",
+      messages: [message("a1", "agent", "確認します。")],
+      askQuestions: [ask],
+      toolCalls: [toolCall("call_ask", "ask_user")],
+    }),
+    entry({ id: "r1", askResults: [result("call_ask")], toolResults: [toolResult("call_ask")] }),
+    entry({
+      id: "l1",
+      messages: [
+        {
+          ...message("l1", "launch", ""),
+          launch: {
+            launched: true,
+            agent: "pi",
+            role: null,
+            requested: "x",
+            model: null,
+            effort: null,
+          },
+        },
+      ],
+      toolResults: [toolResult("call_launch", { launch: true })],
+    }),
+    entry({ id: "a2", toolCalls: [toolCall("call_bash")] }),
+  ];
+  const history = foldMessages(branch, pairAsks(branch));
+
+  expect(history.messages.map((item) => item.id)).toEqual([
+    "u1",
+    "a1",
+    "ask:a1:call_ask:0:question",
+    "ask:a1:call_ask:0:answer",
+    "l1",
+  ]);
+  expect(history.calls.map((item) => [item.call.toolCallId, item.afterId])).toEqual([
+    ["call_ask", "a1"],
+    ["call_bash", "a1"],
+  ]);
+  expect([...history.dedicated]).toEqual(["a1:call_ask"]);
+});
+
+test("a call paired with a launch notice or a Q&A row is not an execution", () => {
+  const launch = toolCall("call_launch", "hwc: launch_agent");
+  const bash = toolCall("call_bash");
+  const branch = [
+    entry({ id: "a1", toolCalls: [launch, bash] }),
+    entry({ id: "r1", toolResults: [toolResult("call_launch", { launch: true })] }),
+    entry({ id: "r2", toolResults: [toolResult("call_bash")] }),
+  ];
+  const history = foldMessages(branch, pairAsks(branch));
+
+  expect(
+    toolExecutions(history.calls, pairToolResults(branch), history.dedicated).map(
+      (execution) => execution.id,
+    ),
+  ).toEqual(["a1:call_bash"]);
 });

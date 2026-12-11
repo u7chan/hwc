@@ -89,7 +89,7 @@ export function ChatLog(props: {
     </button>
   );
 
-  // ツール実行だけのターンは会話に残らない。返答待ちの表示だけが動いていることを示す。
+  // ツール実行だけのターンはメッセージを残さない（塊は別に出る）。返答待ちの表示だけが動いていることを示す。
   const rows = chatRows(props.snapshot.messages, props.pending);
   // Claude のモデル名は、起動結果の行が名指ししたときだけ引く。
   const modelLabels = useModelLabels(
@@ -102,7 +102,10 @@ export function ChatLog(props: {
   // CLI の時刻がメッセージの順と一致しないため（src/server/chat/codex.ts）。
   const executionGroupsByAnchor = new Map<string, ReturnType<typeof executionGroups>>();
   let headExecutions: ReturnType<typeof executionGroups> = [];
-  for (const group of executionGroups(props.snapshot.executions ?? [])) {
+  for (const group of executionGroups(
+    props.snapshot.executions ?? [],
+    props.snapshot.executionsTruncated === true,
+  )) {
     if (group.afterId === null) {
       headExecutions = [...headExecutions, group];
       continue;
