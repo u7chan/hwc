@@ -12,8 +12,9 @@ import type {
   SessionChatClient,
 } from "./contract";
 import { foldContext } from "./context";
-import { ChatModelChangedError, ChatUnavailableError } from "./errors";
+import { ChatModelChangedError, ChatServiceStatusError, ChatUnavailableError } from "./errors";
 import { limitMessages } from "./limit";
+import { formAnswerOf, pendingOf, questionFormOf, type QuestionForm } from "./opencode-form";
 
 // opencode の TUI はバックグラウンドサービスと HTTP で会話する。BFF も同じサービスを
 // 読む。サービスが止まっている・別マシンで動いているときは端末出力へフォールバックする。
@@ -93,6 +94,18 @@ export function createOpencodeChatClient(
     return pending;
   };
 
+  const readQuestionForm = async (
+    service: OpencodeService,
+    sessionId: string,
+  ): Promise<QuestionForm | null> =>
+    questionFormOf(
+      await request(
+        service,
+        `/api/session/${encodeURIComponent(sessionId)}/form`,
+        SERVICE_TIMEOUT_MS,
+      ),
+    );
+
   return {
     async selection(sessionId) {
       const service = await loadService();
@@ -122,9 +135,11 @@ export function createOpencodeChatClient(
     async snapshot(sessionId) {
       const service = await loadService();
       const path = `/api/session/${encodeURIComponent(sessionId)}`;
-      const [session, context] = await Promise.all([
+      const [session, context, form] = await Promise.all([
         request(service, path, SERVICE_TIMEOUT_MS),
         request(service, `${path}/context`, SERVICE_TIMEOUT_MS),
+        // 質問が読めなくても会話は出す。読めない間の応答待ちは、端末出力で見せる。
+        readQuestionForm(service, sessionId).catch(() => null),
       ]);
 
       const info = parseSession(session);
@@ -149,9 +164,35 @@ export function createOpencodeChatClient(
         context: foldContext(projected.tokens, contextWindow),
         ...(projected.usage === null ? {} : { usage: projected.usage }),
         compaction: projected.compaction,
+        ...(form === null ? {} : { pending: pendingOf(form) }),
       };
 
       return { ...body, etag: etagOf(sessionId, body) };
+    },
+    async answerQuestion(sessionId, answerRequest) {
+      const service = await loadService();
+      // 送る直前に読み直す。カードを出したあとに、端末で答えられたり別の質問に替わったりする。
+      // 読めなかったことを「待ちではない」と取り違えないよう、失敗は投げる。
+      const form = await readQuestionForm(service, sessionId);
+      if (form === null || form.id !== answerRequest.toolUseId) return "not_waiting";
+      const answer = formAnswerOf(form, answerRequest.answers);
+      if (answer === null) return "invalid_answer";
+      try {
+        await request(
+          service,
+          `/api/session/${encodeURIComponent(sessionId)}/form/${encodeURIComponent(form.id)}/reply`,
+          SERVICE_TIMEOUT_MS,
+          { answer },
+        );
+      } catch (error) {
+        // 読み直してから送るまでに答えられた（404・409）。サービスが答えを拒んだ（400）。
+        if (error instanceof ChatServiceStatusError) {
+          if (error.status === 404 || error.status === 409) return "not_waiting";
+          if (error.status === 400) return "invalid_answer";
+        }
+        throw error;
+      }
+      return "answered";
     },
   };
 }
@@ -235,9 +276,7 @@ export async function requestJson(
     throw new ChatUnavailableError("opencode service did not answer");
   }
 
-  if (!response.ok) {
-    throw new ChatUnavailableError(`opencode service answered ${response.status}`);
-  }
+  if (!response.ok) throw new ChatServiceStatusError(response.status);
   // 204 は本文が無い。JSON として読むと、成功を不正な応答と取り違える。
   if (response.status === 204) return null;
   try {

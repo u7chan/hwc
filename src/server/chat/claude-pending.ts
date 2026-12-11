@@ -54,7 +54,7 @@ export function parsePending(value: unknown): ChatPending | null {
   return null;
 }
 
-function pendingQuestions(input: unknown): ChatPendingQuestion[] | null {
+export function pendingQuestions(input: unknown): ChatPendingQuestion[] | null {
   const record = asRecord(input);
   if (record === null) return null;
   const raw = record.questions;

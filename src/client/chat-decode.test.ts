@@ -152,6 +152,40 @@ test("an Antigravity question is kept with its tool name", () => {
   expect(toChatSnapshot({ ...chatBody, pending: empty })?.pending).toBeUndefined();
 });
 
+test("an OpenCode question is kept with its tool name and free-text flag", () => {
+  const question = {
+    kind: "question" as const,
+    toolUseId: "frm_1",
+    tool: "question" as const,
+    freeText: true,
+    questions: [
+      {
+        question: "技術構成はどうしますか?",
+        header: "技術構成",
+        multiSelect: false,
+        options: [
+          { label: "素の HTML", description: "ビルド不要" },
+          { label: "Vite", description: null },
+        ],
+      },
+    ],
+  };
+  expect(toChatSnapshot({ ...chatBody, pending: question })?.pending).toEqual(question);
+
+  // 自由入力を許さない質問は、そのまま反映する。
+  const optionsOnly = { ...question, freeText: false };
+  expect(toChatSnapshot({ ...chatBody, pending: optionsOnly })?.pending).toEqual(optionsOnly);
+  // 可否は BFF が必ず boolean で返す。無い値は補わず、カードにしない。
+  const { freeText: _ignored, ...withoutFreeText } = question;
+  expect(toChatSnapshot({ ...chatBody, pending: withoutFreeText })?.pending).toBeUndefined();
+  // 選択肢の無い質問は答えを組めない。カードにしない。
+  const empty = { ...question, questions: [{ ...question.questions[0], options: [] }] };
+  expect(toChatSnapshot({ ...chatBody, pending: empty })?.pending).toBeUndefined();
+  // ask_user と違い、複数の質問を持てる。
+  const two = { ...question, questions: [question.questions[0], question.questions[0]] };
+  expect(toChatSnapshot({ ...chatBody, pending: two })?.pending).toEqual(two);
+});
+
 test("a pending prompt that breaks the contract costs the card, not the conversation", () => {
   const questions = [
     { question: "好きな色は？", header: "色", multiSelect: false, options: [{ label: "赤" }] },

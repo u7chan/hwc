@@ -80,6 +80,12 @@ function PendingHead(props: { state: string; who: string; count?: number }) {
   );
 }
 
+function askerOf(pending: Question): "pi" | "agy" | "opencode" | "claude" {
+  if (pending.tool === "ask_user") return "pi";
+  if (pending.tool === "ask_question") return "agy";
+  return pending.tool === "question" ? "opencode" : "claude";
+}
+
 // 送信後は、質問が消える（Claude が受け取って pending が解ける）までカードを残して無効にする。
 // 閉じてしまうと、消える前に同じ質問へ重ねて送れる。失敗したときだけ、入力を残して戻す。
 type Phase = "editing" | "sending" | "sent";
@@ -91,9 +97,9 @@ function QuestionForm(props: {
   const { pending } = props;
   const { questions } = pending;
   const askUser = pending.tool === "ask_user";
-  const asker = askUser ? "pi" : pending.tool === "ask_question" ? "agy" : "claude";
-  // Claude は常に「その他」を出せる。pi は pending の freeText に従う。
-  const freeText = pending.tool === "ask_user" ? pending.freeText : true;
+  const asker = askerOf(pending);
+  // Claude と agy は常に「その他」を出せる。pi と OpenCode は pending の freeText に従う。
+  const freeText = "freeText" in pending ? pending.freeText : true;
   const first = questions[0];
   const optionLabels = askOptionLabelsForQuestions(questions, freeText);
   // 質問が 2 つ以上のときだけ、1 問ずつのページにする。pi の ask_user は常に 1 問。
@@ -230,7 +236,7 @@ function QuestionForm(props: {
         <p class="hwc-pending-note" role="status">
           {askUser
             ? "回答を送りました。応答を待っています。"
-            : "回答を送りました。Claude の応答を待っています。"}
+            : `回答を送りました。${waitingAgentName(asker)} の応答を待っています。`}
         </p>
       ) : failure !== null ? (
         <p class="hwc-pending-error" role="status">

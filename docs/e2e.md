@@ -296,6 +296,16 @@ Antigravity の `ask_question` は、`scratch` の `agy-ask`（`w3:p8`、要対�
 5. 端末側でカーソルやページを先に動かした後（実機では、端末で 1 問目を答えて複数選択の 2 ページ目へ進んだ状態）は、カードから答えると失敗の表示になり、ダイアログは動かない。このとき Herdr の状態は `done` だが、カードは残り、入力欄は閉じたままで、通常の送信は 409 `confirmation_pending` で拒否される。ブラウザからは再現できないので、架空 Herdr のソケット（起動ログの `hwc e2e socket: <path>`）へ `pane.send_keys` で `down` `enter` を送って確かめる。
 6. カードの「端末出力を見る」を押すと、端末のダイアログが読み取り専用で出て、「端末で応答してください。」と「会話に戻る」が出る。入力欄は閉じたままで、「会話に戻る」を押すとカードに戻る。端末出力を読むとダイアログは `terminal` と返るが、カードがある間は会話に戻る導線を消さない。
 
+## OpenCode の質問
+
+OpenCode の `question` は、`scratch` の `opencode-ask`（`w3:p15`、要対応）で確かめる（[OpenCode 連携](adr/opencode-integration.md)）。架空の OpenCode サービス（`e2e/fake-opencode.ts`）が、セッション `ses_e2e_ask` に質問 2 問の form（「どの方針で進めますか?」単一選択、「確認したい観点はどれですか?」複数選択。どちらも自由入力可）を保留で持つ。形は実機（OpenCode 2.5.1）が返す form と同じで、答えが届くと保留の一覧から消える（再度の reply は 409、無い form は 404）。実サービスと同じく、一部だけの回答も受理する。答えが届くと、架空 Herdr は `opencode-ask` を `idle` に戻し、届いた答えを `<root>/opencode/form-answers.json` に書く。
+
+1. `すべて` から `scratch` を開き、`opencode-ask` を開く。会話の末尾に「回答待ち / OpenCode からの質問」のカードが出て、「進め方」「確認する観点」「確認」のタブがある。入力欄は閉じ、「OpenCode の質問です。カードから答えると、入力欄が戻ります。」が出る。端末出力に倒れて「OpenCode の応答待ちです。…」だけが出るなら、会話の取得が `blocked` で止まっている。
+2. 1 問目の「最小の変更 (推奨)」を押すと、2 問目へ自動で進む。2 問目で「表示」と「操作」を押し、「確認へ」を押すと、確認ページに「最小の変更 (推奨)」「表示、操作」が並ぶ。
+3. 「この内容で答える」を押す。カードが消え、入力欄が戻り、ペインが待機に戻る。`form-answers.json` は `[{"q0":"最小の変更 (推奨)","q1":["表示","操作"]}]` になる。選択肢は `label` ではなく `value` で届く（fixture は両方同じ）。
+4. 「その他（自由入力）」で答えると、本文が文字列で届く（複数選択は 1 要素の配列）。
+5. カードの「端末出力を見る」を押すと、端末のダイアログが読み取り専用で出る。入力欄は閉じたままで、カードに戻れる。
+
 ## Antigravity の承認
 
 Antigravity の承認（permission prompt）は、`scratch` の `agy-permission`（`w3:p9`、要対応）で確かめる（[Antigravity 連携](adr/antigravity-integration.md)）。fixture は実機（agy 1.5.20 / Herdr 0.9.5）の画面を写したもので、`Run this command?` の下に `> 1. Yes, run command` と 2〜4 番の選択肢、フッター、status line を置く。架空 Herdr は `pane.send_keys` の `enter` か `esc` を受けるとダイアログを消し、コマンドの実行中の画面に変えて `idle` に戻す。

@@ -62,6 +62,12 @@ test("a blocked Pi pane closes the composer", () => {
   expect(composerDisabled(pane("pi", "blocked"), false)).toBe(true);
 });
 
+test("a blocked OpenCode pane closes the composer", () => {
+  // question の待ち。この間の Enter は TUI のダイアログへ流れ、答えを確定してしまう。
+  expect(composerDisabled(pane("opencode", "blocked"), false)).toBe(true);
+  expect(composerDisabled(pane("opencode", "idle"), false)).toBe(false);
+});
+
 test("a waiting Antigravity question closes the composer whatever Herdr reports", () => {
   // Herdr は 2 ページ目以降を blocked にしないが、ダイアログはキーを受け取っている。
   for (const agentStatus of ["idle", "working", "done", "blocked"] as const) {
@@ -75,11 +81,12 @@ test("a waiting prompt names the agent that asked", () => {
   expect(waitingAgentName("pi")).toBe("pi");
   expect(waitingAgentName("claude")).toBe("Claude");
   expect(waitingAgentName("agy")).toBe("Antigravity");
+  expect(waitingAgentName("opencode")).toBe("OpenCode");
 });
 
 test("other agents keep the composer while they are blocked", () => {
-  // Codex の信頼確認は専用ビューが回答する。OpenCode は blocked を使わない。
-  for (const agent of ["codex", "opencode", null]) {
+  // Codex の信頼確認は専用ビューが回答する。
+  for (const agent of ["codex", null]) {
     expect(composerDisabled(pane(agent, "blocked"), false)).toBe(false);
   }
 });

@@ -24,7 +24,7 @@ export function projectMentionAllowed(match: (query: string) => boolean): boolea
   return !match("(pointer: coarse)");
 }
 
-// blocked の間は TUI のダイアログが入力を受け取る（Claude は質問・承認、pi は質問）。hwc の本文が
+// blocked の間は TUI のダイアログが入力を受け取る（Claude は質問・承認、pi と OpenCode は質問）。hwc の本文が
 // ダイアログへ流れないよう入力欄ごと閉じる。readOnly（folder trust）と違い、本文は端末出力のままにする
 // （docs/adr/pi-integration.md）。agy の質問は Herdr の blocked に頼れないので、カードが出ている間
 // （waiting）で閉じる（docs/adr/antigravity-integration.md）。
@@ -32,14 +32,16 @@ export function composerDisabled(pane: PaneState, readOnly: boolean, waiting = f
   return (
     readOnly ||
     waiting ||
-    ((pane.agent === "claude" || pane.agent === "pi") && pane.agentStatus === "blocked")
+    ((pane.agent === "claude" || pane.agent === "pi" || pane.agent === "opencode") &&
+      pane.agentStatus === "blocked")
   );
 }
 
 // 応答待ちの表示に使うエージェント名。pi は CLI の名前のまま、小文字で出す。
 export function waitingAgentName(agent: PaneState["agent"]): string {
   if (agent === "pi") return "pi";
-  return agent === "agy" ? AGENT_LABELS.agy : AGENT_LABELS.claude;
+  if (agent === "agy") return AGENT_LABELS.agy;
+  return agent === "opencode" ? AGENT_LABELS.opencode : AGENT_LABELS.claude;
 }
 
 // + メニュー・添付（貼り付け・ドロップ）・`@` のプロジェクト候補を使えるか。

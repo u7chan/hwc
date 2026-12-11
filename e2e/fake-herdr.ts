@@ -31,9 +31,18 @@ export async function startFakeHerdr(): Promise<FakeHerdr> {
   const root = await mkdtemp(join(tmpdir(), "hwc-e2e-"));
   const socketPath = join(root, "herdr.sock");
   const scenario = await createScenario(root);
-  const opencode = await startFakeOpencode(root);
+  // サービスは状態の入れ物（ctx）より先に起きる。答えが届いたときの戻し先は、作ったあとで結ぶ。
+  let opencodeAnswered: (sessionId: string) => void = () => {};
+  const opencode = await startFakeOpencode(root, {
+    answered: (sessionId) => opencodeAnswered(sessionId),
+  });
   const ctx = createContext({ root, scenario });
   const workspaces = createWorkspaces(ctx);
+  // 実 OpenCode は、質問に答えが届くとターンを続ける。架空はすぐ待機に戻す。
+  opencodeAnswered = (sessionId) => {
+    const pane = ctx.snapshot.panes?.find((item) => item.agent_session?.value === sessionId);
+    if (pane !== undefined) workspaces.setAgentStatus(pane.pane_id, "idle");
+  };
   const pi = createPi(ctx, workspaces.setAgentStatus);
   const claude = createClaude(ctx, workspaces.setAgentStatus);
   const agy = createAgy(ctx, workspaces.setAgentStatus);

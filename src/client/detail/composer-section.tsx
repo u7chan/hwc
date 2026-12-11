@@ -76,7 +76,9 @@ export function ComposerSection(props: {
                 ? "pi の応答待ちです。回答は Herdr のターミナルで行ってください。"
                 : pane.agent === "agy"
                   ? "Antigravity の質問です。回答は Herdr のターミナルで行ってください。"
-                  : "Claude の応答待ちです。承認と、カードに出ない質問への回答は Herdr のターミナルで行ってください。"}
+                  : pane.agent === "opencode"
+                    ? "OpenCode の応答待ちです。承認と、カードに出ない質問への回答は Herdr のターミナルで行ってください。"
+                    : "Claude の応答待ちです。承認と、カードに出ない質問への回答は Herdr のターミナルで行ってください。"}
           </p>
           {props.view.handoff?.available ? (
             <button type="button" class="hwc-launch-action" onClick={props.view.handoff.run}>

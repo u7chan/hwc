@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ChatModelChangedError, ChatUnavailableError } from "./errors";
+import { ChatModelChangedError, ChatServiceStatusError, ChatUnavailableError } from "./errors";
 import {
   createOpencodeChatClient,
   defaultServicePath,
@@ -551,4 +551,173 @@ test("writeEffort checks the session only and never reads the context", async ()
   await client.writeEffort?.("ses_1", { provider: "opencode-go", id: "beam-free" }, "high");
 
   expect(seen.map((call) => call.path)).toEqual(["/api/session/ses_1", "/api/session/ses_1/model"]);
+});
+
+const questionForm = {
+  id: "frm_1",
+  sessionID: "ses_1",
+  title: "Questions",
+  metadata: { kind: "question" },
+  fields: [
+    {
+      key: "q0",
+      title: "技術構成",
+      description: "技術構成はどうしますか?",
+      type: "string",
+      options: [
+        { value: "plain", label: "素の HTML" },
+        { value: "vite", label: "Vite" },
+      ],
+      custom: true,
+    },
+  ],
+};
+
+const answerBody = {
+  toolUseId: "frm_1",
+  answers: [{ question: "技術構成はどうしますか?", labels: ["Vite"] }],
+};
+
+type FormCall = { path: string; body: unknown };
+
+// 質問の form を返し、reply への POST を記録する。reply の結果は replyError で差し替える。
+function formClient(options: { forms?: unknown; replyError?: Error; formsError?: Error } = {}) {
+  const calls: FormCall[] = [];
+  const client = createOpencodeChatClient({
+    loadService: async () => service,
+    request: async (_service, path, _timeout, body) => {
+      calls.push({ path, body });
+      if (path === "/api/session/ses_1/form") {
+        if (options.formsError) throw options.formsError;
+        return options.forms ?? { data: [questionForm] };
+      }
+      if (path.endsWith("/reply")) {
+        if (options.replyError) throw options.replyError;
+        return null;
+      }
+      if (path === "/api/session/ses_1") return session;
+      if (path === "/api/session/ses_1/context") return contextOf();
+      if (path.startsWith("/api/model")) return models;
+      throw new Error(`unexpected path: ${path}`);
+    },
+  });
+  const replies = () => calls.filter((call) => call.path.endsWith("/reply"));
+  return { client, replies };
+}
+
+test("a pending question form is returned as the pending question of the conversation", async () => {
+  const { client } = formClient();
+
+  const snapshot = await client.snapshot("ses_1");
+
+  expect(snapshot.pending).toMatchObject({
+    kind: "question",
+    toolUseId: "frm_1",
+    tool: "question",
+    questions: [{ question: "技術構成はどうしますか?", header: "技術構成" }],
+  });
+});
+
+test("a conversation without a pending form has no pending question", async () => {
+  const { client } = formClient({ forms: { data: [] } });
+
+  expect((await client.snapshot("ses_1")).pending).toBeUndefined();
+});
+
+test("the conversation is still shown when the question form cannot be read", async () => {
+  const { client } = formClient({ formsError: new ChatUnavailableError("down") });
+
+  const snapshot = await client.snapshot("ses_1");
+
+  expect(snapshot.model).toBe("beam-free");
+  expect(snapshot.pending).toBeUndefined();
+});
+
+test("a pending question changes the etag so the card appears without a new message", async () => {
+  const waiting = await formClient().client.snapshot("ses_1");
+  const settled = await formClient({ forms: { data: [] } }).client.snapshot("ses_1");
+
+  expect(waiting.etag).not.toBe(settled.etag);
+});
+
+test("answering posts the option values to the form's reply", async () => {
+  const { client, replies } = formClient();
+
+  const reply = await client.answerQuestion?.("ses_1", answerBody);
+
+  expect(reply).toBe("answered");
+  expect(replies()).toEqual([
+    { path: "/api/session/ses_1/form/frm_1/reply", body: { answer: { q0: "vite" } } },
+  ]);
+});
+
+test("answering a question that is no longer pending posts nothing", async () => {
+  const gone = formClient({ forms: { data: [] } });
+  const replaced = formClient({ forms: { data: [{ ...questionForm, id: "frm_2" }] } });
+
+  expect(await gone.client.answerQuestion?.("ses_1", answerBody)).toBe("not_waiting");
+  expect(await replaced.client.answerQuestion?.("ses_1", answerBody)).toBe("not_waiting");
+  expect(gone.replies()).toEqual([]);
+  expect(replaced.replies()).toEqual([]);
+});
+
+test("an answer that does not fit the form is refused before anything is posted", async () => {
+  const { client, replies } = formClient();
+
+  const reply = await client.answerQuestion?.("ses_1", {
+    toolUseId: "frm_1",
+    answers: [{ question: "技術構成はどうしますか?", labels: ["存在しない"] }],
+  });
+
+  expect(reply).toBe("invalid_answer");
+  expect(replies()).toEqual([]);
+});
+
+// 読み直してから送るまでの間に、端末で答えられることがある。
+test("a form settled while answering is reported as no longer pending", async () => {
+  for (const status of [404, 409]) {
+    const { client } = formClient({ replyError: new ChatServiceStatusError(status) });
+
+    expect(await client.answerQuestion?.("ses_1", answerBody)).toBe("not_waiting");
+  }
+});
+
+test("an answer the service rejects is reported as invalid", async () => {
+  const { client } = formClient({ replyError: new ChatServiceStatusError(400) });
+
+  expect(await client.answerQuestion?.("ses_1", answerBody)).toBe("invalid_answer");
+});
+
+// 届いたか分からない失敗を「待ちではない」や成功にすると、答えられていない質問が消えたように見える。
+test("a service that cannot be reached is not mistaken for an answered question", async () => {
+  const unreadable = formClient({ formsError: new ChatUnavailableError("down") });
+  const failing = formClient({ replyError: new ChatServiceStatusError(500) });
+
+  await expect(unreadable.client.answerQuestion?.("ses_1", answerBody)).rejects.toBeInstanceOf(
+    ChatUnavailableError,
+  );
+  await expect(failing.client.answerQuestion?.("ses_1", answerBody)).rejects.toBeInstanceOf(
+    ChatServiceStatusError,
+  );
+});
+
+test("an HTTP failure from the service carries its status", async () => {
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch: () => new Response(null, { status: 409 }),
+  });
+  try {
+    const failure = await requestJson(
+      { url: server.url, authorization: "Basic eA==" },
+      "/x",
+      1_000,
+      {},
+    ).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ChatServiceStatusError);
+    expect((failure as ChatServiceStatusError).status).toBe(409);
+  } finally {
+    await server.stop(true);
+  }
 });

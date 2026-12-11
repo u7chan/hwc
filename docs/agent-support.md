@@ -33,8 +33,8 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 | 過去の発言の編集                         | ○（mypi 拡張）           | ×                       | ×                            | ×                | ×                |
 | `/new` `/compact` の候補                 | ○                        | △                       | △                            | △                | △（`/new` のみ） |
 | 起動時の信頼確認                         | ○                        | ○                       | ○                            | –                | ○                |
-| 応答待ち（質問・承認）の表示             | △（mypi 拡張、質問のみ） | ○（hwc 起動）           | △（承認のみ）                | ×                | ○（質問と承認）  |
-| 質問への回答                             | ○（mypi 拡張）           | ○（hwc 起動）           | ×                            | ×                | ○（質問のみ）    |
+| 応答待ち（質問・承認）の表示             | △（mypi 拡張、質問のみ） | ○（hwc 起動）           | △（承認のみ）                | △（質問のみ）    | ○（質問と承認）  |
+| 質問への回答                             | ○（mypi 拡張）           | ○（hwc 起動）           | ×                            | 未確認           | ○（質問のみ）    |
 | ライブ activity                          | △（pi 拡張）             | △（hwc 起動は速度付き） | ×                            | ×                | ×                |
 | 別のエージェントへの引継ぎ（送信先）     | 未確認                   | 未確認                  | 未確認                       | 未確認           | 未確認           |
 
@@ -89,6 +89,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 
 - 会話はローカルサービスの HTTP API から読む（[OpenCode 連携](adr/opencode-integration.md)）。`service.json` が無い、loopback でない、API が失敗するときは端末出力へフォールバックする。ツール呼び出しは会話に出さない（未対応。[会話のツール呼び出し](adr/chat-tool-calls.md)）
 - 停止は Esc を 2 回送る。OpenCode は 1 回目で「esc again to interrupt」の中断確認になる
+- 質問（`question` ツール）は、サービスが保留している form から読み、会話の質問カードで答える。回答はサービスの API で送り、端末にキーも本文も送らない。承認（permission）は対象外で、`blocked` の間は入力欄を閉じ、端末で答える。カードにできない質問（数値・真偽値の項目、選択肢の無い入力、4 問・10 択を超える form）も端末で答える（[OpenCode 連携](adr/opencode-integration.md)）
 - `/new` `/compact` は、TUI の候補メニューを開く Enter と、選んだ項目を確定する Enter の 2 回が必要。hwc は文字列を送った後に少し待って 2 回目を送る（[入力](adr/agent-input.md)）
 - effort は、入力欄の + メニューの「エフォートを変更」から、待機中のペインで切り替えられる（モデルは変えない）。サービスの API で `variant` を書くので、端末の入力欄には触れない（[OpenCode 連携](adr/opencode-integration.md)）
 - モデルと effort はサービス API の model と variants から選ぶ。サービスが未起動なら、候補を読むときに hwc が `opencode service start` で起動する。起動できなければ候補が出ず、再取得で起動し直す（[起動](adr/agent-launch.md)、[OpenCode 連携](adr/opencode-integration.md)）
