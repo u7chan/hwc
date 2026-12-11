@@ -54,7 +54,7 @@ transcript だけでは足りないものがある。
 ### フォルダ信頼確認
 
 - 信頼確認（`Accessing workspace:`）は、Herdr がセッションを報告する前（会話が無い間）にだけ出る。Claude はこの間 `blocked` を報告する。会話を読めるペインでは、信頼確認のために画面を読まない（Claude Code 2.1.335 と Herdr 0.9.5 の実機で確かめた）
-- 判定は `pane.read` の `detection` で行う。最後に現れた `Accessing workspace:` の次の行に完全なパスがあり、`Quick safety check: …` と `Claude Code'll be able to read, edit, and execute files here.` の本文（ホームフォルダでは `This is your home folder, so Yes lasts for this session only.` が続く）、`Security guide`、`❯ No, exit`、`Yes, I trust this folder`、`Enter to confirm · Esc to cancel` が揃い、フッターが画面の最後の行のときだけ答える。本文は端末幅で折り返されるので、空白を畳んで照合する
+- 判定は `pane.read` の `detection` で行う。最後に現れた `Accessing workspace:` の次の行に完全なパスがあり、`Quick safety check: …` と `Claude Code'll be able to read, edit, and execute files here.` の本文（ホームフォルダでは `This is your home folder, so Yes lasts for this session only.` が続く）、`Security guide`、`❯ No, exit`、`Yes, I trust this folder`、`Enter to confirm · Esc to cancel`（2.1.341 では小文字の `enter to confirm · esc to cancel`）が揃い、フッターが画面の最後の行のときだけ答える。本文は端末幅で折り返されるので、空白を畳んで照合する
 - 別のリポジトリの中（git worktree を含む）では、`Security guide` と選択肢の間に `This folder is part of the repository at:`・リポジトリの完全なパス・`Saying yes trusts that whole repository, …` が入り、選択肢は `Yes, I trust this folder and its repository` になる。この形も答え、カードにはリポジトリのパスを信頼の範囲として出す
 - 本文に事前許可・hooks・MCP などの警告やファイルの一覧、別の場所の設定の注記が足された確認と、パスが折り返された・切り詰められた確認、カーソルが動いている確認は答えず、端末に倒す。カードに出せない内容を伴うため
 - カーソルは常に `No, exit` から始まり、文字キーは効かない。答え方は [入力](agent-input.md) に従い、`down` を送ってから、2 秒まで画面を読み直して同じ範囲の確認で `❯ Yes, …` に移ったと確かめ、Enter を 1 回だけ送る。確かめられなければ Enter は送らず 502 を返す。CLI は確認を開いてから 150ms 以内のキーを捨てるが、hwc がカードを出して押されるまでにはそれより長くかかる
