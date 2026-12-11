@@ -7,8 +7,13 @@ const FOOTER = [
   "0.0%/1.0M (auto)                                             (example) model-a • low",
 ];
 
-// Pi 1.8.0 の実機の画面から、パスとモデル名を架空のものに替えて写した。
-function screen(editor: string[], below: string[] = FOOTER, top: string = RULE): string {
+// Pi 1.8.0 の実機の画面から、パスとモデル名を架空のものに替えて写した。枠線は端末幅（100 桁）いっぱい。
+function screen(
+  editor: string[],
+  below: string[] = FOOTER,
+  top: string = RULE,
+  bottom: string = RULE,
+): string {
   return [
     "",
     "",
@@ -16,10 +21,16 @@ function screen(editor: string[], below: string[] = FOOTER, top: string = RULE):
     "",
     top,
     ...editor,
-    RULE,
+    bottom,
     ...below,
     "",
   ].join("\n");
+}
+
+// ラベルを中央に置き、全体を端末幅にそろえた枠線。
+function labeled(label: string): string {
+  const side = (100 - label.length - 2) / 2;
+  return `${"─".repeat(Math.floor(side))} ${label} ${"─".repeat(Math.ceil(side))}`;
 }
 
 describe("isPiEditorEmpty", () => {
@@ -28,7 +39,8 @@ describe("isPiEditorEmpty", () => {
   });
 
   test("is empty while the agent works, whose top rule carries a label", () => {
-    const top = `── ⠏ Working ${"─".repeat(80)}`;
+    const label = "── ⠼ Working (0s) ";
+    const top = `${label}${"─".repeat(100 - label.length)}`;
     expect(isPiEditorEmpty(screen([""], FOOTER, top))).toBe(true);
   });
 
@@ -49,6 +61,33 @@ describe("isPiEditorEmpty", () => {
 
   test("is not empty with a draft that spans lines", () => {
     expect(isPiEditorEmpty(screen(["first line", "", "third line"]))).toBe(false);
+  });
+
+  // 下書きが表示の高さを超えると、本文は枠の外へ隠れ、見えるのは空行だけになる（Pi 1.8.0）。
+  test("is not empty when the top rule says a draft is scrolled out of view", () => {
+    const hidden = screen(["", "", "", "", ""], FOOTER, labeled("↑ 2 more"));
+    expect(isPiEditorEmpty(hidden)).toBe(false);
+    const oneLine = screen([""], FOOTER, labeled("↑ 1 more"));
+    expect(isPiEditorEmpty(oneLine)).toBe(false);
+  });
+
+  test("is not empty when the bottom rule says a draft continues below", () => {
+    expect(isPiEditorEmpty(screen([""], FOOTER, RULE, labeled("↓ 1 more")))).toBe(false);
+  });
+
+  // 下書きの罫線は枠線に見える。入力欄の中の行は端末幅より 1 桁狭く、枠線と長さが揃わない。
+  test.each([
+    ["a short rule after the first line", ["first line", "─".repeat(4), ""]],
+    ["a rule that is the whole draft", ["─".repeat(4)]],
+    ["the widest rule a line can hold", ["─".repeat(99), ""]],
+    ["a rule that wrapped onto a second line", ["─".repeat(99), "─"]],
+  ])("is not empty when the draft holds %s", (_, editor) => {
+    expect(isPiEditorEmpty(screen(editor))).toBe(false);
+  });
+
+  // 空行だけの下書きに足すと、先頭が空白の本文になり、コマンドとして読まれない恐れがある。
+  test("is not empty with a draft of blank lines only", () => {
+    expect(isPiEditorEmpty(screen(["", ""]))).toBe(false);
   });
 
   test("is not empty with only a slash that opens the command menu", () => {

@@ -1,6 +1,10 @@
 import type { ChatSnapshot } from "../../server/chat/contract";
 import type { AnswerRequest } from "../../shared/answer";
-import type { EffortChoices, EffortSwitchRequest } from "../../shared/effort-switch";
+import {
+  EFFORT_SWITCH_TIMEOUT_MS,
+  type EffortChoices,
+  type EffortSwitchRequest,
+} from "../../shared/effort-switch";
 import type { ModelSwitchRequest } from "../../shared/model-switch";
 import { parsePaneActivity, type PaneActivity } from "../../shared/activity";
 import {
@@ -125,9 +129,6 @@ export function switchModel(
   );
 }
 
-// BFF は pi の `/thinking` が会話に載るまでを最大 5 秒待つ。その上限と通信を覆う。
-export const SWITCH_EFFORT_TIMEOUT_MS = 15_000;
-
 // 失敗の理由は 409 の中で分かれる（入力欄に文字が残っているなど）ので、本文の error も返す。
 export type SwitchEffortResult = { ok: true } | { ok: false; status: number; error: string | null };
 
@@ -138,7 +139,7 @@ export async function switchEffort(
   try {
     const response = await client.api.panes[":id"]["switch-effort"].$post(
       withJson(paneParam(paneId), request),
-      { init: { signal: AbortSignal.timeout(SWITCH_EFFORT_TIMEOUT_MS) } },
+      { init: { signal: AbortSignal.timeout(EFFORT_SWITCH_TIMEOUT_MS) } },
     );
     if (response.ok) return { ok: true };
     const body: unknown = await response.json().catch(() => null);

@@ -101,18 +101,36 @@ export function createChatHandlers(ctx: AppContext) {
   const effortTarget = async (c: IdContext) => {
     const resolved = await resolvePane(c);
     if (!resolved.ok) return { ok: false as const, response: resolved.response };
-    const { paneId, pane } = resolved;
+    const { state, paneId, pane } = resolved;
     if (!supportsEffortSwitch(pane.agent)) {
       return { ok: false as const, response: c.json({ error: "not_supported" }, 400) };
     }
+    newSessions.retain(state);
     const source = store.chatSource(paneId);
     const sessionId = source?.agent === "pi" ? source.path : source?.sessionId;
     if (!pane.chat || source?.agent !== pane.agent || sessionId === undefined) {
       return { ok: false as const, response: c.json({ error: "not_available" }, 409) };
     }
+    // `/new` のあと、最初の発言までは Herdr が旧セッションの ID を返す。会話ビューと同じく空として
+    // 扱い、旧セッションを切り替えない。
+    if (newSessions.waiting(paneId, source)) {
+      return { ok: false as const, response: c.json({ error: "not_available" }, 409) };
+    }
     if (effortSwitcher === null) {
       return { ok: false as const, response: c.json({ error: "not_available" }, 409) };
     }
+    // 候補の取得の間に、別の端末から発言されたり、セッションが替わったりしうる。送信・書き込みの
+    // 直前に、その時点の状態で確かめ直す。
+    const ready = () => {
+      const latest = store.get();
+      const now = latest === null ? null : findPane(latest, paneId);
+      const status = now?.agentStatus;
+      return (
+        (status === "idle" || status === "done") &&
+        sameChatSource(source, store.chatSource(paneId)) &&
+        !newSessions.waiting(paneId, source)
+      );
+    };
     try {
       const directory = await panes.directory({ paneId });
       return {
@@ -120,9 +138,9 @@ export function createChatHandlers(ctx: AppContext) {
         switcher: effortSwitcher,
         agent: pane.agent,
         paneId,
-        pane,
         sessionId,
         directory,
+        ready,
       };
     } catch (error) {
       return { ok: false as const, response: paneFailure(c, error) };
@@ -346,14 +364,14 @@ export function createChatHandlers(ctx: AppContext) {
       if (request === null) return c.json({ error: "invalid_request" }, 400);
       const target = await effortTarget(c);
       if (!target.ok) return target.response;
-      const { agent, paneId, sessionId, directory, pane } = target;
+      const { agent, paneId, sessionId, directory, ready } = target;
 
       const outcome = await target.switcher.switch({
         agent,
         paneId,
         sessionId,
         directory,
-        idle: pane.agentStatus === "idle" || pane.agentStatus === "done",
+        ready,
         request,
       });
       return outcome.ok ? c.json({ ok: true }) : c.json({ error: outcome.error }, outcome.status);

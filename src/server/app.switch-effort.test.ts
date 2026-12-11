@@ -41,6 +41,8 @@ function fixture(
     source?: boolean;
     screen?: string;
     withModels?: boolean;
+    // 候補を読んでいる間に起きることを差し込む。
+    whileReadingEfforts?: (store: ReturnType<typeof createFakeStore>) => void;
   } = {},
 ) {
   const target = options.pane ?? agentPane("pi");
@@ -72,6 +74,7 @@ function fixture(
   const models: AgentModelsClient = {
     efforts: async (kind, model, directory) => {
       calls.push(`efforts:${kind}:${model.provider}/${model.id}:${directory}`);
+      options.whileReadingEfforts?.(store);
       return ["low", "high", "max"];
     },
   } as AgentModelsClient;
@@ -106,7 +109,13 @@ function fixture(
       body: JSON.stringify(payload),
     });
   const choices = (id = target.id) => app.request(`/api/panes/${id}/effort-choices`);
-  return { post, choices, calls };
+  const input = (body: unknown, id = target.id) =>
+    app.request(`/api/panes/${id}/input`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  return { post, choices, input, store, calls };
 }
 
 test("an idle pi pane is switched by sending /thinking, with no keys", async () => {
@@ -230,4 +239,60 @@ test("the choices carry the model the session uses and its effort candidates", a
     effort: "low",
     efforts: ["low", "high", "max"],
   });
+});
+
+// `/new` のあと、最初の発言までは Herdr が旧セッションの ID を返す。旧セッションを切り替えない。
+test("an OpenCode pane right after /new has no session to switch until the next one is reported", async () => {
+  const { post, choices, input, store, calls } = fixture({ pane: agentPane("opencode") });
+  expect((await input({ text: "/new", submit: true })).status).toBe(200);
+
+  expect((await choices()).status).toBe(409);
+  const refused = await post({ effort: "high" });
+  expect(refused.status).toBe(409);
+  expect(await refused.json()).toEqual({ error: "not_available" });
+  expect(calls.some((call) => call.startsWith("write:"))).toBe(false);
+
+  store.setChatSource("w1:p1", { agent: "opencode", sessionId: "ses_2" });
+  expect((await choices()).status).toBe(200);
+  expect((await post({ effort: "high" })).status).toBe(200);
+  expect(calls).toContain("write:example/model-a:high");
+});
+
+// 候補の取得の間に、別の端末から発言されうる。要求の先頭で見た状態を、書く直前まで信じない。
+test("an OpenCode pane that started working while the candidates were read is not written", async () => {
+  const target = agentPane("opencode");
+  const { post, calls } = fixture({
+    pane: target,
+    whileReadingEfforts: (store) =>
+      store.push(stateWith({ ...target, agentStatus: "working" }), true),
+  });
+
+  const response = await post({ effort: "high" });
+
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ error: "not_idle" });
+  expect(calls.some((call) => call.startsWith("write:"))).toBe(false);
+});
+
+test("a pi pane that started working while the candidates were read is not typed into", async () => {
+  const target = agentPane("pi");
+  const { post, calls } = fixture({
+    pane: target,
+    whileReadingEfforts: (store) =>
+      store.push(stateWith({ ...target, agentStatus: "working" }), true),
+  });
+
+  expect((await post({ effort: "high" })).status).toBe(409);
+  expect(calls.some((call) => call.startsWith("send:"))).toBe(false);
+});
+
+test("a pane whose session was replaced while the candidates were read is not written", async () => {
+  const { post, calls } = fixture({
+    pane: agentPane("opencode"),
+    whileReadingEfforts: (store) =>
+      store.setChatSource("w1:p1", { agent: "opencode", sessionId: "ses_2" }),
+  });
+
+  expect((await post({ effort: "high" })).status).toBe(409);
+  expect(calls.some((call) => call.startsWith("write:"))).toBe(false);
 });

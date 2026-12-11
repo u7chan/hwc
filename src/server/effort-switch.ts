@@ -1,4 +1,5 @@
 import {
+  EFFORT_SWITCH_TIMEOUT_MS,
   type EffortChoices,
   type EffortSwitchAgent,
   type EffortSwitchRequest,
@@ -13,11 +14,14 @@ import { isPiEditorEmpty } from "./pi-editor";
 // 書かれなければ、入力が別の画面に取られたなどで、変わっていない。
 const PI_TIMEOUT_MS = 5_000;
 const POLL_INTERVAL_MS = 100;
+// ブラウザが諦めたあとに始めると、結果が届かないまま端末だけが変わる。確認の待ちと通信の余裕
+// （2 秒）を残せる間だけ、送信・書き込みを始める。
+const START_BUDGET_MS = EFFORT_SWITCH_TIMEOUT_MS - PI_TIMEOUT_MS - 2_000;
 
 export type EffortOutcome =
   | { ok: true }
-  // 400: 候補に無い。409: 待機中でない・入力欄が空でない・処理中。502: Herdr・会話・候補の
-  // 取得に失敗した、または切り替えが済んだと確かめられなかった。
+  // 400: 候補に無い。409: 待機中でない・入力欄が空でない・処理中・モデルが変わった。502: Herdr・
+  // 会話・候補の取得に失敗した、始めるのが遅れた、または切り替えが済んだと確かめられなかった。
   | { ok: false; status: 400 | 409 | 502; error: string };
 
 export type ChoicesOutcome =
@@ -34,8 +38,9 @@ export type EffortInput = {
 
 export type EffortSwitchInput = EffortInput & {
   paneId: string;
-  // Herdr の状態が idle か done のときだけ切り替える。
-  idle: boolean;
+  // 今も切り替えてよい（Herdr の状態が idle か done で、宛先のセッションが同じ）か。要求の先頭に
+  // 加えて、送信・書き込みの直前にも呼ぶ。候補の取得の間に、別の端末から発言されうる。
+  ready: () => boolean;
   request: EffortSwitchRequest;
 };
 
@@ -85,8 +90,17 @@ export function createEffortSwitcher(
     }
   };
 
+  // 端末やサービスを変える直前の確かめ。時間がかかっていたり、状態が変わっていたりしたら、何も変えない。
+  const refuseChange = (input: EffortSwitchInput, startedAt: number): EffortOutcome | null => {
+    if (now() - startedAt > START_BUDGET_MS) return failure("start_too_late");
+    return input.ready() ? null : conflict("not_idle");
+  };
+
   // 入力欄の下書きに足すと、全体が 1 本のプロンプトになる。空と確かめられたときだけ送る。
-  const sendThinking = async (input: EffortSwitchInput): Promise<EffortOutcome | null> => {
+  const sendThinking = async (
+    input: EffortSwitchInput,
+    startedAt: number,
+  ): Promise<EffortOutcome | null> => {
     const chat = clients.chats.pi!;
     const command = thinkingCommand(input.request.effort);
     if (command === null) return { ok: false, status: 400, error: "effort_not_available" };
@@ -97,6 +111,8 @@ export function createEffortSwitcher(
       return failure("screen_unreadable");
     }
     if (!isPiEditorEmpty(screen)) return conflict("input_not_empty");
+    const refused = refuseChange(input, startedAt);
+    if (refused !== null) return refused;
 
     const sentAt = now();
     try {
@@ -119,9 +135,27 @@ export function createEffortSwitcher(
 
   const writeVariant = async (
     input: EffortSwitchInput,
+    startedAt: number,
     selection: ChatSelection,
   ): Promise<EffortOutcome | null> => {
     const chat = clients.chats.opencode!;
+    // サービスの書き込みはモデルも指す。候補を読んだあとに別のモデルへ変わっていたら、読んだ側の
+    // モデルを書き戻してしまうので、書く直前に読み直して、候補を確かめたモデルと同じときだけ書く。
+    let current: ChatSelection | null;
+    try {
+      current = await chat.selection!(input.sessionId);
+    } catch {
+      return failure("chat_unavailable");
+    }
+    if (
+      current?.model.provider !== selection.model.provider ||
+      current.model.id !== selection.model.id
+    ) {
+      return conflict("model_changed");
+    }
+    const refused = refuseChange(input, startedAt);
+    if (refused !== null) return refused;
+
     try {
       await chat.writeEffort!(input.sessionId, selection.model, input.request.effort);
     } catch {
@@ -136,7 +170,8 @@ export function createEffortSwitcher(
   };
 
   const run = async (input: EffortSwitchInput): Promise<EffortOutcome> => {
-    if (!input.idle) return conflict("not_idle");
+    const startedAt = now();
+    if (!input.ready()) return conflict("not_idle");
 
     const read = await choices(input);
     if (!read.ok) return read;
@@ -148,7 +183,9 @@ export function createEffortSwitcher(
     if (selection.effort === input.request.effort) return { ok: true };
 
     const failed =
-      input.agent === "pi" ? await sendThinking(input) : await writeVariant(input, selection);
+      input.agent === "pi"
+        ? await sendThinking(input, startedAt)
+        : await writeVariant(input, startedAt, selection);
     return failed ?? { ok: true };
   };
 

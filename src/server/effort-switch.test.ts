@@ -10,6 +10,7 @@ const DRAFT = ["", RULE, "my draft", RULE, ...FOOTER].join("\n");
 
 const piModel: AgentModel = { provider: "example", id: "model-a" };
 const ocModel: AgentModel = { provider: "example", id: "model-b" };
+const otherModel: AgentModel = { provider: "example", id: "model-c" };
 
 // 時計を進めるのは sleep だけ。待つ時間を実際には待たずに、期限を試せる。
 function clock() {
@@ -27,6 +28,14 @@ type Setup = {
   sendError?: boolean;
   writeError?: boolean;
   selectionError?: boolean;
+  // 送信や書き込みのあとの読み取りだけが失敗する。
+  selectionErrorAfterChange?: boolean;
+  // 最初の読み取りのあと、別のモデルに変わる。
+  modelChangesAfterFirstRead?: boolean;
+  // この回数目（1 始まり）の読み取りだけが失敗する。
+  selectionFailsOnCall?: number;
+  // 候補を読むのにかかる時間。
+  effortsTakeMs?: number;
   withoutSelection?: boolean;
 };
 
@@ -37,6 +46,7 @@ function setup(options: Setup = {}) {
   let effort = options.current === undefined ? "low" : (options.current?.effort ?? null);
   let applied = false;
   let reads = 0;
+  let selectionCalls = 0;
   const appliesAfterReads = options.appliesAfterReads === undefined ? 1 : options.appliesAfterReads;
   let target = "";
 
@@ -54,11 +64,16 @@ function setup(options: Setup = {}) {
       : {
           selection: async () => {
             if (options.selectionError) throw new Error("unreadable");
+            if (applied && options.selectionErrorAfterChange) throw new Error("unreadable");
+            selectionCalls += 1;
+            if (selectionCalls === options.selectionFailsOnCall) throw new Error("unreadable");
             if (applied && appliesAfterReads !== null) {
               reads += 1;
               if (reads >= appliesAfterReads) effort = target;
             }
-            return options.current === null ? null : { model, effort };
+            const used =
+              options.modelChangesAfterFirstRead && selectionCalls > 1 ? otherModel : model;
+            return options.current === null ? null : { model: used, effort };
           },
           ...(agent === "opencode"
             ? {
@@ -94,18 +109,19 @@ function setup(options: Setup = {}) {
       models: {
         efforts: async (kind, selected, directory) => {
           log.push(`efforts:${kind}:${selected.provider}/${selected.id}:${directory}`);
+          if (options.effortsTakeMs !== undefined) await sleep(options.effortsTakeMs);
           return efforts;
         },
       },
     },
     { now, sleep },
   );
-  const input = (effort: string, idle = true) => ({
+  const input = (effort: string, ready: () => boolean = () => true) => ({
     agent,
     paneId: "p1",
     sessionId: "s1",
     directory: "/work",
-    idle,
+    ready,
     request: { effort },
   });
   return { switcher, input, log };
@@ -190,7 +206,7 @@ describe("pi", () => {
   test("does not touch a pane that is not waiting", async () => {
     const { switcher, input, log } = setup();
 
-    expect(await switcher.switch(input("high", false))).toEqual({
+    expect(await switcher.switch(input("high", () => false))).toEqual({
       ok: false,
       status: 409,
       error: "not_idle",
@@ -249,14 +265,57 @@ describe("pi", () => {
     });
   });
 
-  test("fails when the session cannot be read while waiting", async () => {
-    const { switcher, input } = setup({ selectionError: true });
+  // 先頭の読み取りは通り、`/thinking` を送ったあとの確認だけが失敗する。
+  test("fails when the session cannot be read after the command was sent", async () => {
+    const { switcher, input, log } = setup({ selectionErrorAfterChange: true });
 
     expect(await switcher.switch(input("high"))).toEqual({
       ok: false,
       status: 502,
       error: "chat_unavailable",
     });
+    expect(log.filter((line) => line.startsWith("send:"))).toEqual(["send:true:/thinking high"]);
+  });
+
+  test("fails when the session cannot be read before anything is sent", async () => {
+    const { switcher, input, log } = setup({ selectionError: true });
+
+    expect(await switcher.switch(input("high"))).toEqual({
+      ok: false,
+      status: 502,
+      error: "chat_unavailable",
+    });
+    expect(log.some((line) => line.startsWith("send:"))).toBe(false);
+  });
+
+  // 画面を読んでいる間に、別の端末から発言されうる。送る直前に状態を見直す。
+  test("does not send when the pane stopped waiting while the screen was read", async () => {
+    const { switcher, input, log } = setup();
+    const answers = [true, false];
+
+    expect(await switcher.switch(input("high", () => answers.shift() ?? false))).toEqual({
+      ok: false,
+      status: 409,
+      error: "not_idle",
+    });
+    expect(log.some((line) => line.startsWith("send:"))).toBe(false);
+  });
+
+  // ブラウザが諦めたあとに送ると、結果が届かないまま入力欄だけが変わる。
+  test("does not start after the browser would have given up", async () => {
+    const { switcher, input, log } = setup({ effortsTakeMs: 9_000 });
+
+    expect(await switcher.switch(input("high"))).toEqual({
+      ok: false,
+      status: 502,
+      error: "start_too_late",
+    });
+    expect(log.some((line) => line.startsWith("send:"))).toBe(false);
+  });
+
+  test("still starts when the candidates arrive within the budget", async () => {
+    const { switcher, input } = setup({ effortsTakeMs: 7_000, appliesAfterReads: 1 });
+    expect(await switcher.switch(input("high"))).toEqual({ ok: true });
   });
 
   test("takes one request per pane at a time", async () => {
@@ -323,10 +382,57 @@ describe("opencode", () => {
     expect(log).toContain("write:example/model-b:じっくり review");
   });
 
+  // サービスの書き込みはモデルも指す。候補を読んだあとに別のモデルへ変わったら、戻してしまう。
+  test("does not write when the session switched to another model after the candidates were read", async () => {
+    const { switcher, input, log } = setup({ agent: "opencode", modelChangesAfterFirstRead: true });
+
+    expect(await switcher.switch(input("high"))).toEqual({
+      ok: false,
+      status: 409,
+      error: "model_changed",
+    });
+    expect(log.some((line) => line.startsWith("write:"))).toBe(false);
+  });
+
+  test("does not write when the pane stopped waiting while the candidates were read", async () => {
+    const { switcher, input, log } = setup({ agent: "opencode" });
+    const answers = [true, false];
+
+    expect(await switcher.switch(input("high", () => answers.shift() ?? false))).toEqual({
+      ok: false,
+      status: 409,
+      error: "not_idle",
+    });
+    expect(log.some((line) => line.startsWith("write:"))).toBe(false);
+  });
+
+  test("does not write after the browser would have given up", async () => {
+    const { switcher, input, log } = setup({ agent: "opencode", effortsTakeMs: 9_000 });
+
+    expect(await switcher.switch(input("high"))).toEqual({
+      ok: false,
+      status: 502,
+      error: "start_too_late",
+    });
+    expect(log.some((line) => line.startsWith("write:"))).toBe(false);
+  });
+
+  // 1 回目は候補のための読み取り、2 回目が書く直前の読み直し。
+  test("does not write when the session cannot be read again right before the write", async () => {
+    const { switcher, input, log } = setup({ agent: "opencode", selectionFailsOnCall: 2 });
+
+    expect(await switcher.switch(input("high"))).toEqual({
+      ok: false,
+      status: 502,
+      error: "chat_unavailable",
+    });
+    expect(log.some((line) => line.startsWith("write:"))).toBe(false);
+  });
+
   test("does not write while the pane is not waiting", async () => {
     const { switcher, input, log } = setup({ agent: "opencode" });
 
-    expect(await switcher.switch(input("high", false))).toEqual({
+    expect(await switcher.switch(input("high", () => false))).toEqual({
       ok: false,
       status: 409,
       error: "not_idle",

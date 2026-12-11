@@ -8,6 +8,10 @@ export function supportsEffortSwitch(agent: unknown): agent is EffortSwitchAgent
   return agent === "pi" || agent === "opencode";
 }
 
+// ブラウザが切り替えの応答を待つ上限。BFF は、この中に確認の待ちが収まる間だけ、送信・書き込みを
+// 始める。ブラウザが諦めたあとに始めると、結果を取り違える。
+export const EFFORT_SWITCH_TIMEOUT_MS = 15_000;
+
 // 切り替える先。モデルは BFF がセッションから引くので、クライアントからは受けない。
 export type EffortSwitchRequest = { effort: string };
 

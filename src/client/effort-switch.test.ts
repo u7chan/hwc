@@ -103,6 +103,20 @@ describe("effortFailureNotice", () => {
     );
   });
 
+  // 候補はダイアログを開いたときのモデルのもの。別のモデルへ書くと、モデルまで戻してしまう。
+  test("asks to reopen the dialog when the model changed under it", () => {
+    expect(effortFailureNotice(409, "model_changed")).toBe(
+      "モデルが変わっていました。開き直してから、もう一度お試しください。",
+    );
+  });
+
+  // 何も送っていないので、「端末で確かめる」とは言わない。
+  test("says nothing was started when the request took too long to begin", () => {
+    expect(effortFailureNotice(502, "start_too_late")).toBe(
+      "時間がかかり、切り替えを始められませんでした。もう一度お試しください。",
+    );
+  });
+
   test.each(["not_idle", "in_progress", null])(
     "a conflict (%s) is retried after the reply",
     (error) => {

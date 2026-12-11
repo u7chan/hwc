@@ -41,6 +41,12 @@ export function effortFailureNotice(status: number, error: string | null): strin
   if (status === 409 && error === "input_not_empty") {
     return "端末の入力欄に文字が残っています。消してから、もう一度お試しください。";
   }
+  // 候補はダイアログを開いたときのモデルのもの。選び直しは開き直して読み直す。
+  if (status === 409 && error === "model_changed") {
+    return "モデルが変わっていました。開き直してから、もう一度お試しください。";
+  }
   if (status === 409) return "今は切り替えられません。応答が終わってから、もう一度お試しください。";
+  if (error === "start_too_late")
+    return "時間がかかり、切り替えを始められませんでした。もう一度お試しください。";
   return "切り替えを確認できませんでした。端末で確かめてください。";
 }
