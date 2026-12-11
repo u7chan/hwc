@@ -79,6 +79,15 @@ export async function startFakeOpencode(root: string) {
       }
       const id = path.split("/")[3] ?? "";
       const session = sessions.get(id);
+      // 実 API（2.5.1）は本文を `model` で包み、variant を検証せずに保存する。
+      if (session && request.method === "POST" && path.endsWith("/model")) {
+        const body = (await request.json().catch(() => null)) as { model?: unknown } | null;
+        if (typeof body?.model !== "object" || body.model === null) {
+          return Response.json({ _tag: "InvalidRequestError" }, { status: 400 });
+        }
+        session.model = body.model;
+        return new Response(null, { status: 204 });
+      }
       if (session) return Response.json({ data: path.endsWith("/context") ? [] : session });
       return new Response(null, { status: 404 });
     },

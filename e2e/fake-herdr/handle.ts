@@ -69,7 +69,11 @@ export function createHandle(
     appendCompaction,
     appendRewindMarker,
     appendUserEntry,
+    applyThinking,
     clearPiActivity,
+    drafts,
+    editorScreen,
+    isPiPane,
     startCodexThread,
     startPiActivity,
   } = pi;
@@ -113,7 +117,11 @@ export function createHandle(
             type: "pane_read",
             read: {
               pane_id: paneId,
-              text: outputs.get(paneId) ?? "",
+              // Herdr が agent の検出に使う画面。会話のある pi は TUI の画面になる。
+              text:
+                (params.source === "detection" ? await editorScreen(paneId) : null) ??
+                outputs.get(paneId) ??
+                "",
               truncated: false,
               revision: revisions.get(paneId) ?? 0,
             },
@@ -226,6 +234,22 @@ export function createHandle(
         if (await codexLive.input(paneId, text, typedKeys)) {
           send(socket, { id, result: { type: "ok" } });
           return;
+        }
+        // 会話のある pi の入力欄。Enter なしの本文は下書きに残し、会話にも画面にも足さない。
+        if (isPiPane(paneId) && !text.includes(ATTACHED_FILES_OPEN)) {
+          if (!typedKeys.includes("enter")) {
+            drafts.set(paneId, `${drafts.get(paneId) ?? ""}${text}`);
+            send(socket, { id, result: { type: "ok" } });
+            return;
+          }
+          // `/thinking <level>` は発言にならない。下書きがあれば実 pi では下書きの続きになるが、
+          // hwc は送らないので、ここでは扱わない。
+          if (!drafts.has(paneId) && (await applyThinking(paneId, text))) {
+            send(socket, { id, result: { type: "ok" } });
+            broadcast("pane.updated", { pane_id: paneId });
+            return;
+          }
+          drafts.delete(paneId);
         }
         outputs.set(paneId, `${outputs.get(paneId) ?? ""}${text}\n`);
         revisions.set(paneId, (revisions.get(paneId) ?? 0) + 1);

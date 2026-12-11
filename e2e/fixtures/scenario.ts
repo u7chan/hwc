@@ -767,6 +767,14 @@ export const PI_EXTRA_MODELS = [
   { provider: "workshop", id: "draft-large", efforts: [] },
 ];
 
+// demo セッション（w1:p1）が使うモデル。会話の effort を切り替えるときに、BFF がセッションの
+// モデルで候補を引く。設定や起動の一覧には出さず、架空 pi の RPC だけが知る。
+export const PI_SESSION_MODEL = {
+  provider: "anthropic",
+  id: "claude-sonnet-4-5",
+  efforts: ["low", "medium", "high"],
+};
+
 // モデルを指定せずに pi を起動したときの既定。架空 Herdr の agent.start と、
 // 既定モデルを遅延して読む架空 pi の get_state で同じ値を使う。
 export const DEFAULT_PI_MODEL = STARTUP_MODELS[0]!;

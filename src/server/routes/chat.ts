@@ -15,6 +15,7 @@ import {
   supportsModelSelection,
 } from "../../shared/agents";
 import { parseAnswerRequest } from "../../shared/answer";
+import { parseEffortSwitchRequest, supportsEffortSwitch } from "../../shared/effort-switch";
 import { parseModelSwitchRequest } from "../../shared/model-switch";
 import { findPane } from "../herdr/state";
 import type { AppContext, IdContext, PlainContext } from "./context";
@@ -39,6 +40,7 @@ export function createChatHandlers(ctx: AppContext) {
     piDefaults,
     newSessions,
     modelSwitcher,
+    effortSwitcher,
     resolvePane,
     paneFailure,
   } = ctx;
@@ -91,6 +93,39 @@ export function createChatHandlers(ctx: AppContext) {
       return c.json({ efforts: await models.efforts(agent, model, await directory()) });
     } catch {
       return c.json({ error: "efforts_unavailable" }, 502);
+    }
+  };
+
+  // effort を扱うペインの、エージェントとセッション、候補を読む作業ディレクトリ。セッションの
+  // 在り処はクライアントから受け取らず、BFF がペイン id から引く。
+  const effortTarget = async (c: IdContext) => {
+    const resolved = await resolvePane(c);
+    if (!resolved.ok) return { ok: false as const, response: resolved.response };
+    const { paneId, pane } = resolved;
+    if (!supportsEffortSwitch(pane.agent)) {
+      return { ok: false as const, response: c.json({ error: "not_supported" }, 400) };
+    }
+    const source = store.chatSource(paneId);
+    const sessionId = source?.agent === "pi" ? source.path : source?.sessionId;
+    if (!pane.chat || source?.agent !== pane.agent || sessionId === undefined) {
+      return { ok: false as const, response: c.json({ error: "not_available" }, 409) };
+    }
+    if (effortSwitcher === null) {
+      return { ok: false as const, response: c.json({ error: "not_available" }, 409) };
+    }
+    try {
+      const directory = await panes.directory({ paneId });
+      return {
+        ok: true as const,
+        switcher: effortSwitcher,
+        agent: pane.agent,
+        paneId,
+        pane,
+        sessionId,
+        directory,
+      };
+    } catch (error) {
+      return { ok: false as const, response: paneFailure(c, error) };
     }
   };
 
@@ -289,6 +324,36 @@ export function createChatHandlers(ctx: AppContext) {
           const state = store.get();
           return (state && findPane(state, paneId)?.agentStatus) === "blocked";
         },
+        request,
+      });
+      return outcome.ok ? c.json({ ok: true }) : c.json({ error: outcome.error }, outcome.status);
+    },
+    // pi と OpenCode のペインで、モデルを変えずに選べる effort。クライアントは提供元を持たないので、
+    // セッションのモデルは BFF が引いて返す（docs/adr/agent-input.md）。
+    effortChoices: async (c: IdContext) => {
+      const target = await effortTarget(c);
+      if (!target.ok) return target.response;
+      c.header("cache-control", "no-store");
+      const { agent, sessionId, directory } = target;
+      const outcome = await target.switcher.choices({ agent, sessionId, directory });
+      return outcome.ok
+        ? c.json(outcome.choices)
+        : c.json({ error: outcome.error }, outcome.status);
+    },
+    // pi と OpenCode のモデルは変えず、effort だけを切り替える（docs/adr/agent-input.md）。
+    switchEffort: async (c: IdContext) => {
+      const request = parseEffortSwitchRequest(await c.req.json().catch(() => null));
+      if (request === null) return c.json({ error: "invalid_request" }, 400);
+      const target = await effortTarget(c);
+      if (!target.ok) return target.response;
+      const { agent, paneId, sessionId, directory, pane } = target;
+
+      const outcome = await target.switcher.switch({
+        agent,
+        paneId,
+        sessionId,
+        directory,
+        idle: pane.agentStatus === "idle" || pane.agentStatus === "done",
         request,
       });
       return outcome.ok ? c.json({ ok: true }) : c.json({ error: outcome.error }, outcome.status);

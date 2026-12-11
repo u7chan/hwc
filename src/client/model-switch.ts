@@ -7,6 +7,11 @@ import type { EffortCandidates, ModelCandidates } from "./launch-choice";
 // `/model` を重ねない。応答待ち（blocked）は、答えるまでほかの操作を受け付けない。
 export function modelSwitchBlockReason(pane: PaneState): string | null {
   if (pane.agent !== "claude" || !pane.chat) return "このペインでは使えません";
+  return waitingBlockReason(pane);
+}
+
+// 待機中（idle / done）だけが切り替えの対象。
+export function waitingBlockReason(pane: PaneState): string | null {
   if (pane.agentStatus === "working") return "実行中は使えません";
   if (pane.agentStatus === "blocked") return "応答待ちの間は使えません";
   if (pane.agentStatus !== "idle" && pane.agentStatus !== "done") return "状態を確認できません";

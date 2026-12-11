@@ -36,7 +36,12 @@ export type OpencodeService = {
   authorization: string;
 };
 
-type Requester = (service: OpencodeService, path: string, timeoutMs: number) => Promise<unknown>;
+type Requester = (
+  service: OpencodeService,
+  path: string,
+  timeoutMs: number,
+  body?: unknown,
+) => Promise<unknown>;
 
 type ModelRef = {
   id: string;
@@ -89,6 +94,26 @@ export function createOpencodeChatClient(
   };
 
   return {
+    async selection(sessionId) {
+      const service = await loadService();
+      const path = `/api/session/${encodeURIComponent(sessionId)}`;
+      const [session, context] = await Promise.all([
+        request(service, path, SERVICE_TIMEOUT_MS),
+        request(service, `${path}/context`, SERVICE_TIMEOUT_MS),
+      ]);
+      const model = parseSession(session).model ?? parseContext(context).model;
+      if (model === null || model.providerID === null) return null;
+      return { model: { provider: model.providerID, id: model.id }, effort: model.variant };
+    },
+    async writeEffort(sessionId, model, effort) {
+      const service = await loadService();
+      await request(
+        service,
+        `/api/session/${encodeURIComponent(sessionId)}/model`,
+        SERVICE_TIMEOUT_MS,
+        { model: { providerID: model.provider, id: model.id, variant: effort } },
+      );
+    },
     async snapshot(sessionId) {
       const service = await loadService();
       const path = `/api/session/${encodeURIComponent(sessionId)}`;

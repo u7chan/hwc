@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import type { AgentInstalls, AgentModel, ChatAgentKind, ModelLabels } from "../shared/agents";
+import { type EffortChoicesRead, readEffortChoices } from "./requests/chat";
 import {
   type AgentModelsRead,
   readAgentEfforts,
@@ -110,4 +111,9 @@ export function useEffortCandidates(
     (signal) =>
       model === null ? Promise.resolve(null) : readAgentEfforts(paneId, agent, model, signal),
   );
+}
+
+// pi と OpenCode のペインで、いまのモデルと選べる effort。取得中は undefined。
+export function useEffortChoices(paneId: string): Candidates<EffortChoicesRead | undefined> {
+  return useCandidates<EffortChoicesRead>([paneId], (signal) => readEffortChoices(paneId, signal));
 }

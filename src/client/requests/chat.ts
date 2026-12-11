@@ -1,5 +1,6 @@
 import type { ChatSnapshot } from "../../server/chat/contract";
 import type { AnswerRequest } from "../../shared/answer";
+import type { EffortChoices, EffortSwitchRequest } from "../../shared/effort-switch";
 import type { ModelSwitchRequest } from "../../shared/model-switch";
 import { parsePaneActivity, type PaneActivity } from "../../shared/activity";
 import {
@@ -12,6 +13,7 @@ import {
   type PostStatusResult,
 } from "../api";
 import { toChatSnapshot } from "../chat-decode";
+import { toEffortChoices } from "../effort-switch";
 import { toModelInfo, type ModelInfo } from "./panes-decode";
 
 // 実行中は返答が届き続けるので短く、待機中は追記が無いので長く寝かせる。
@@ -121,6 +123,51 @@ export function switchModel(
       }),
     SWITCH_MODEL_TIMEOUT_MS,
   );
+}
+
+// BFF は pi の `/thinking` が会話に載るまでを最大 5 秒待つ。その上限と通信を覆う。
+export const SWITCH_EFFORT_TIMEOUT_MS = 15_000;
+
+// 失敗の理由は 409 の中で分かれる（入力欄に文字が残っているなど）ので、本文の error も返す。
+export type SwitchEffortResult = { ok: true } | { ok: false; status: number; error: string | null };
+
+export async function switchEffort(
+  paneId: string,
+  request: EffortSwitchRequest,
+): Promise<SwitchEffortResult> {
+  try {
+    const response = await client.api.panes[":id"]["switch-effort"].$post(
+      withJson(paneParam(paneId), request),
+      { init: { signal: AbortSignal.timeout(SWITCH_EFFORT_TIMEOUT_MS) } },
+    );
+    if (response.ok) return { ok: true };
+    const body: unknown = await response.json().catch(() => null);
+    return { ok: false, status: response.status, error: toErrorText(body, null) };
+  } catch {
+    return { ok: false, status: 0, error: null };
+  }
+}
+
+// 選べる effort は、セッションのモデルから BFF が引く。読めなかった理由は status で分かれる
+// （409 は会話にまだモデルが無い。0 は通信の失敗）。
+export type EffortChoicesRead =
+  | { ok: true; choices: EffortChoices }
+  | { ok: false; status: number };
+
+export async function readEffortChoices(
+  paneId: string,
+  signal: AbortSignal,
+): Promise<EffortChoicesRead> {
+  try {
+    const response = await client.api.panes[":id"]["effort-choices"].$get(paneParam(paneId), {
+      init: { signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) },
+    });
+    if (!response.ok) return { ok: false, status: response.status };
+    const choices = toEffortChoices(await response.json());
+    return choices === null ? { ok: false, status: 0 } : { ok: true, choices };
+  } catch {
+    return { ok: false, status: 0 };
+  }
 }
 
 // 会話にモデルが載るまでの表示の補い。エンドポイントと、その意味だけが違う。

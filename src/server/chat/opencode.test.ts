@@ -437,3 +437,63 @@ test("an OpenCode timeout is not mislabeled as a stopped service", async () => {
     server.stop(true);
   }
 });
+
+test("selection returns the session model with its provider and variant", async () => {
+  expect(await createClient({}).selection?.("ses_1")).toEqual({
+    model: { provider: "opencode-go", id: "beam-free" },
+    effort: "low",
+  });
+});
+
+test("selection falls back to the model of the last response when the session has none", async () => {
+  const client = createOpencodeChatClient({
+    loadService: async () => service,
+    request: async (_service, path) => {
+      if (path === "/api/session/ses_1") return { data: { location: { directory: "/repo" } } };
+      if (path === "/api/session/ses_1/context") {
+        return contextOf(
+          assistant("a1", [text("hi")], {
+            model: { id: "beam-free", providerID: "opencode-go", variant: "max" },
+          }),
+        );
+      }
+      throw new Error(`unexpected path: ${path}`);
+    },
+  });
+
+  expect(await client.selection?.("ses_1")).toEqual({
+    model: { provider: "opencode-go", id: "beam-free" },
+    effort: "max",
+  });
+});
+
+// モデルの組を作れないまま書くと、別のプロバイダの同名モデルへ変えてしまう。
+test("selection is null when the provider is unknown", async () => {
+  const client = createClient({
+    request: async (path) =>
+      path.endsWith("/context")
+        ? contextOf()
+        : { data: { model: { id: "beam-free" }, location: { directory: "/repo" } } },
+  });
+  expect(await client.selection?.("ses_1")).toBeNull();
+});
+
+test("writeEffort posts the same provider and model with the new variant", async () => {
+  const seen: { path: string; body: unknown }[] = [];
+  const client = createOpencodeChatClient({
+    loadService: async () => service,
+    request: async (_service, path, _timeoutMs, body) => {
+      seen.push({ path, body });
+      return null;
+    },
+  });
+
+  await client.writeEffort?.("ses_1", { provider: "opencode-go", id: "beam-free" }, "high");
+
+  expect(seen).toEqual([
+    {
+      path: "/api/session/ses_1/model",
+      body: { model: { providerID: "opencode-go", id: "beam-free", variant: "high" } },
+    },
+  ]);
+});

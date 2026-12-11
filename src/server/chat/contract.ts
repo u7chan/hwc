@@ -2,6 +2,7 @@ import type { DelegateInfo } from "../../shared/delegate-message";
 import type { LaunchNotice } from "../../shared/launch-notice";
 import type { ChatLinkKind, MessageFileKind } from "../../shared/message-files";
 import type { PaneActivity } from "../../shared/activity";
+import type { AgentModel } from "../../shared/agents";
 
 // ファイルを指す名前（name と outsideFile）は、このファイルのどの型でも絶対パスにしない。
 export type ChatFile = {
@@ -195,6 +196,9 @@ export type ChatSnapshot = {
   leafId?: string;
 };
 
+// セッションで選ばれているモデル（提供元つき）と effort。
+export type ChatSelection = { model: AgentModel; effort: string | null };
+
 // BFF がペイン id から解決した会話の読み取り口。セッション id や path はクライアントへ渡さない。
 export type SessionChatClient = {
   snapshot: (sessionId: string) => Promise<ChatSnapshot>;
@@ -206,6 +210,11 @@ export type SessionChatClient = {
   // `since`（ミリ秒）以降に、CLI のローカルコマンド（`/effort` など）が書いた結果の本文。
   // 会話の行にはならない記録なので、スナップショットとは別に読む。
   localCommandOutputs?: (sessionId: string, since: number) => Promise<string[]>;
+  // いま選ばれているモデルと effort。スナップショットのモデルは提供元を持たないので、
+  // effort の候補を引くモデルと、切り替えの要否は、ここから引く。
+  selection?: (sessionId: string) => Promise<ChatSelection | null>;
+  // サービスの API でセッションの effort を書き換える。TUI にキーを送らない。OpenCode だけが持つ。
+  writeEffort?: (sessionId: string, model: AgentModel, effort: string) => Promise<void>;
 };
 
 // 実行中の段階を導いた結果。claim はターンの範囲を決める BFF の状態が行うので、

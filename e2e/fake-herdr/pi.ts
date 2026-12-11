@@ -195,6 +195,103 @@ export function createPi(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
     await appendFile(path, `${JSON.stringify(entry)}\n`);
   };
 
+  // 実 pi の入力欄。Enter なしで打った本文は下書きとして残り、Enter で送られて消える。
+  const drafts = new Map<string, string>();
+
+  const piSessionPath = (paneId: string): string | null => {
+    const session = findPane(paneId)?.agent_session ?? null;
+    return session?.agent === "pi" && session.kind === "path" && session.value
+      ? session.value
+      : null;
+  };
+
+  // セッションがまだ書かれていない（最初の発言の前）ときは null。
+  const readEntries = async (path: string): Promise<Record<string, unknown>[] | null> => {
+    let raw: string;
+    try {
+      raw = await readFile(path, "utf8");
+    } catch {
+      return null;
+    }
+    return raw
+      .split("\n")
+      .filter((line) => line.trim() !== "")
+      .flatMap((line) => {
+        try {
+          return [JSON.parse(line) as Record<string, unknown>];
+        } catch {
+          return [];
+        }
+      });
+  };
+
+  // 最新のモデルと thinking level。model_change か assistant の最後が、pi の表示するモデルになる。
+  const currentSelection = (entries: Record<string, unknown>[]) => {
+    let provider = "";
+    let model = "";
+    let effort: string | null = null;
+    for (const entry of entries) {
+      if (entry.type === "model_change") {
+        provider = String(entry.provider ?? "");
+        model = String(entry.modelId ?? "");
+      } else if (entry.type === "thinking_level_change") {
+        effort = String(entry.thinkingLevel ?? "");
+      } else if (entry.type === "message") {
+        const message = entry.message as Record<string, unknown> | undefined;
+        if (message?.role === "assistant" && typeof message.model === "string") {
+          provider = String(message.provider ?? provider);
+          model = message.model;
+        }
+      }
+    }
+    return { provider, model, effort };
+  };
+
+  // 実 pi の TUI の画面（1.8.0）。上下の枠線に挟まれた入力欄の下に、作業ディレクトリと
+  // 使用量・モデルのフッターが続く。最初の発言の前は会話が無く、起動の出力のまま（null）。
+  const editorScreen = async (paneId: string): Promise<string | null> => {
+    const path = piSessionPath(paneId);
+    const entries = path === null ? null : await readEntries(path);
+    if (entries === null) return null;
+    const { provider, model, effort } = currentSelection(entries);
+    const rule = "─".repeat(100);
+    return [
+      "",
+      " Press ctrl+o to show full startup help",
+      "",
+      rule,
+      drafts.get(paneId) ?? "",
+      rule,
+      findPane(paneId)?.cwd ?? "/work",
+      `0.0%/200K (auto)${" ".repeat(40)}(${provider}) ${model}${effort === null ? "" : ` • ${effort}`}`,
+      "",
+    ].join("\n");
+  };
+
+  // `/thinking <level>` は、実 pi と同じく発言にならず、変わったときだけ thinking_level_change を書く。
+  const applyThinking = async (paneId: string, text: string): Promise<boolean> => {
+    if (text.includes(ATTACHED_FILES_OPEN)) return false;
+    const level = /^\/thinking (\S+)$/.exec(text.trim())?.[1];
+    const path = piSessionPath(paneId);
+    if (level === undefined || path === null) return false;
+    const entries = await readEntries(path);
+    if (entries === null) return true;
+    if (currentSelection(entries).effort === level) return true;
+    sendCount += 1;
+    const last = entries.at(-1)?.id;
+    await appendFile(
+      path,
+      `${JSON.stringify({
+        type: "thinking_level_change",
+        id: `e2e-thinking-${sendCount}`,
+        parentId: typeof last === "string" ? last : null,
+        timestamp: new Date().toISOString(),
+        thinkingLevel: level,
+      })}\n`,
+    );
+    return true;
+  };
+
   // pi 拡張がセッションの隣に書く live の段階（docs/adr/pi-integration.md）。実物はターン中に上書きし続けるが、
   // E2E では phase の切り替わりと末尾の描画だけを確かめるため、2 回書いて短時間で消す。
   const piActivityPath = (paneId: string): string | null => {
@@ -517,6 +614,10 @@ export function createPi(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
     startCodexThread,
     appendRewindMarker,
     appendUserEntry,
+    applyThinking,
+    drafts,
+    editorScreen,
+    isPiPane: (paneId: string): boolean => piSessionPath(paneId) !== null,
     appendAbort,
     startAsk,
     cancelAsk,

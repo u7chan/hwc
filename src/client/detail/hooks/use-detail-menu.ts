@@ -10,7 +10,9 @@ import {
   supportsCommand,
   type CommandId,
 } from "../../commands";
+import { effortSwitchBlockReason } from "../../effort-switch";
 import { modelSwitchBlockReason } from "../../model-switch";
+import { supportsEffortSwitch } from "../../../shared/effort-switch";
 import type { DetailChat } from "./use-detail-chat";
 import type { DetailComposer } from "./use-detail-composer";
 
@@ -70,9 +72,12 @@ export function useDetailMenu(options: DetailMenuOptions): DetailMenu {
   };
 
   // モデルと effort の切り替えは、メニューの項目から開くダイアログで行う。コマンド文字列を
-  // 入力欄から送る /new・/compact とは違い、選んだ内容を BFF へ渡す。
+  // 入力欄から送る /new・/compact とは違い、選んだ内容を BFF へ渡す。pi と OpenCode は、
+  // モデルは変えずに effort だけを切り替える。
+  const effortOnly = supportsEffortSwitch(pane.agent);
+  const switchable = pane.agent === "claude" || effortOnly;
   const modelSwitchReason =
-    pane.agent === "claude" &&
+    switchable &&
     (composer.edit !== null ||
       inputDisabled ||
       launchBlocked ||
@@ -80,18 +85,19 @@ export function useDetailMenu(options: DetailMenuOptions): DetailMenu {
       replying ||
       compactionRun !== null)
       ? "操作中は使えません"
-      : modelSwitchBlockReason(pane);
-  const modelSwitch =
-    pane.agent === "claude"
-      ? {
-          label: "モデルとエフォートを変更",
-          available: modelSwitchReason === null,
-          hint: modelSwitchReason ?? "会話を保ったまま、次の応答から切り替える",
-          run: () => {
-            if (modelSwitchReason === null) setSwitchOpen(true);
-          },
-        }
-      : null;
+      : effortOnly
+        ? effortSwitchBlockReason(pane)
+        : modelSwitchBlockReason(pane);
+  const modelSwitch = switchable
+    ? {
+        label: effortOnly ? "エフォートを変更" : "モデルとエフォートを変更",
+        available: modelSwitchReason === null,
+        hint: modelSwitchReason ?? "会話を保ったまま、次の応答から切り替える",
+        run: () => {
+          if (modelSwitchReason === null) setSwitchOpen(true);
+        },
+      }
+    : null;
 
   // 会話ビューの要件は引継ぎ元だけに課す。Codex と Antigravity の新しいペインは、最初の送信まで
   // 会話 ID が無い。無効化は案内で、送る直前の照合は BFF が行う。

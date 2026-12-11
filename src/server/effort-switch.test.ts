@@ -1,0 +1,336 @@
+import { describe, expect, test } from "bun:test";
+import type { AgentModel } from "../shared/agents";
+import type { ChatSelection, SessionChatClient } from "./chat/contract";
+import { createEffortSwitcher } from "./effort-switch";
+
+const RULE = "─".repeat(100);
+const FOOTER = ["/work/example", "0.0%/1.0M (auto)      (example) model-a • low"];
+const EMPTY = ["", RULE, "", RULE, ...FOOTER].join("\n");
+const DRAFT = ["", RULE, "my draft", RULE, ...FOOTER].join("\n");
+
+const piModel: AgentModel = { provider: "example", id: "model-a" };
+const ocModel: AgentModel = { provider: "example", id: "model-b" };
+
+// 時計を進めるのは sleep だけ。待つ時間を実際には待たずに、期限を試せる。
+function clock() {
+  let at = 1_000;
+  return { now: () => at, sleep: async (ms: number) => void (at += ms) };
+}
+
+type Setup = {
+  agent?: "pi" | "opencode";
+  screen?: string | Error;
+  efforts?: string[];
+  current?: ChatSelection | null;
+  // 送信や書き込みのあと、何回目の読み取りから effort が変わるか。null は変わらない。
+  appliesAfterReads?: number | null;
+  sendError?: boolean;
+  writeError?: boolean;
+  selectionError?: boolean;
+  withoutSelection?: boolean;
+};
+
+function setup(options: Setup = {}) {
+  const agent = options.agent ?? "pi";
+  const model = agent === "pi" ? piModel : ocModel;
+  const log: string[] = [];
+  let effort = options.current === undefined ? "low" : (options.current?.effort ?? null);
+  let applied = false;
+  let reads = 0;
+  const appliesAfterReads = options.appliesAfterReads === undefined ? 1 : options.appliesAfterReads;
+  let target = "";
+
+  const apply = () => {
+    applied = true;
+    reads = 0;
+  };
+
+  const chat: SessionChatClient = {
+    snapshot: async () => {
+      throw new Error("not used");
+    },
+    ...(options.withoutSelection
+      ? {}
+      : {
+          selection: async () => {
+            if (options.selectionError) throw new Error("unreadable");
+            if (applied && appliesAfterReads !== null) {
+              reads += 1;
+              if (reads >= appliesAfterReads) effort = target;
+            }
+            return options.current === null ? null : { model, effort };
+          },
+          ...(agent === "opencode"
+            ? {
+                writeEffort: async (_id: string, written: AgentModel, value: string) => {
+                  if (options.writeError) throw new Error("rejected");
+                  log.push(`write:${written.provider}/${written.id}:${value}`);
+                  target = value;
+                  apply();
+                },
+              }
+            : {}),
+        }),
+  };
+
+  const { now, sleep } = clock();
+  const efforts = options.efforts ?? ["low", "high", "max"];
+  const switcher = createEffortSwitcher(
+    {
+      panes: {
+        read: async ({ source }) => {
+          log.push(`read:${source}`);
+          if (options.screen instanceof Error) throw options.screen;
+          return { paneId: "p1", text: options.screen ?? EMPTY, truncated: false, revision: 1 };
+        },
+        send: async ({ text, submit }) => {
+          if (options.sendError) throw new Error("herdr down");
+          log.push(`send:${submit}:${text}`);
+          target = /^\/thinking (\w+)$/.exec(text)?.[1] ?? "";
+          apply();
+        },
+      },
+      chats: { [agent]: chat },
+      models: {
+        efforts: async (kind, selected, directory) => {
+          log.push(`efforts:${kind}:${selected.provider}/${selected.id}:${directory}`);
+          return efforts;
+        },
+      },
+    },
+    { now, sleep },
+  );
+  const input = (effort: string, idle = true) => ({
+    agent,
+    paneId: "p1",
+    sessionId: "s1",
+    directory: "/work",
+    idle,
+    request: { effort },
+  });
+  return { switcher, input, log };
+}
+
+describe("choices", () => {
+  test("reads the effort candidates for the model the session uses, in the pane's directory", async () => {
+    const { switcher, log } = setup();
+
+    const outcome = await switcher.choices({ agent: "pi", sessionId: "s1", directory: "/work" });
+
+    expect(outcome).toEqual({
+      ok: true,
+      choices: { model: piModel, effort: "low", efforts: ["low", "high", "max"] },
+    });
+    expect(log).toEqual(["efforts:pi:example/model-a:/work"]);
+  });
+
+  test("is unavailable for a chat that cannot say which model it uses", async () => {
+    const { switcher } = setup({ withoutSelection: true });
+    expect(await switcher.choices({ agent: "pi", sessionId: "s1", directory: "/work" })).toEqual({
+      ok: false,
+      status: 409,
+      error: "not_available",
+    });
+  });
+
+  test("is unavailable while the model is not known yet", async () => {
+    const { switcher } = setup({ current: null });
+    expect(await switcher.choices({ agent: "pi", sessionId: "s1", directory: "/work" })).toEqual({
+      ok: false,
+      status: 409,
+      error: "model_unknown",
+    });
+  });
+
+  test("fails when the conversation cannot be read", async () => {
+    const { switcher } = setup({ selectionError: true });
+    expect(await switcher.choices({ agent: "pi", sessionId: "s1", directory: "/work" })).toEqual({
+      ok: false,
+      status: 502,
+      error: "chat_unavailable",
+    });
+  });
+});
+
+describe("pi", () => {
+  test("sends /thinking when the editor is empty and waits for the session to show it", async () => {
+    const { switcher, input, log } = setup({ appliesAfterReads: 3 });
+
+    expect(await switcher.switch(input("high"))).toEqual({ ok: true });
+    expect(log).toEqual([
+      "efforts:pi:example/model-a:/work",
+      "read:detection",
+      "send:true:/thinking high",
+    ]);
+  });
+
+  // 下書きの末尾に連結され、全体が 1 本のプロンプトとしてモデルへ渡る（Pi 1.8.0）。
+  test("does not send over a draft", async () => {
+    const { switcher, input, log } = setup({ screen: DRAFT });
+
+    expect(await switcher.switch(input("high"))).toEqual({
+      ok: false,
+      status: 409,
+      error: "input_not_empty",
+    });
+    expect(log.some((line) => line.startsWith("send:"))).toBe(false);
+  });
+
+  test("does not send when the screen cannot be read", async () => {
+    const { switcher, input, log } = setup({ screen: new Error("herdr down") });
+
+    expect(await switcher.switch(input("high"))).toEqual({
+      ok: false,
+      status: 502,
+      error: "screen_unreadable",
+    });
+    expect(log.some((line) => line.startsWith("send:"))).toBe(false);
+  });
+
+  test("does not touch a pane that is not waiting", async () => {
+    const { switcher, input, log } = setup();
+
+    expect(await switcher.switch(input("high", false))).toEqual({
+      ok: false,
+      status: 409,
+      error: "not_idle",
+    });
+    expect(log).toEqual([]);
+  });
+
+  test("refuses an effort the model does not offer", async () => {
+    const { switcher, input, log } = setup({ efforts: ["off", "high", "max"] });
+
+    expect(await switcher.switch(input("low"))).toEqual({
+      ok: false,
+      status: 400,
+      error: "effort_not_available",
+    });
+    expect(log.some((line) => line.startsWith("send:"))).toBe(false);
+  });
+
+  // pi は同じ値の `/thinking` をセッションに書かない。送っても確かめられない。
+  test("succeeds without sending when the effort is already set", async () => {
+    const { switcher, input, log } = setup();
+
+    expect(await switcher.switch(input("low"))).toEqual({ ok: true });
+    expect(log.some((line) => line.startsWith("send:"))).toBe(false);
+  });
+
+  test("does not report success when the session never shows the new level", async () => {
+    const { switcher, input } = setup({ appliesAfterReads: null });
+
+    expect(await switcher.switch(input("high"))).toEqual({
+      ok: false,
+      status: 502,
+      error: "switch_unconfirmed",
+    });
+  });
+
+  // 候補は CLI が返した値だが、コマンドの文字列に混ぜてよい形でなければ打たない。
+  test("does not type a candidate that is not a single word", async () => {
+    const { switcher, input, log } = setup({ efforts: ["low", "deep review"] });
+
+    expect(await switcher.switch(input("deep review"))).toEqual({
+      ok: false,
+      status: 400,
+      error: "effort_not_available",
+    });
+    expect(log.some((line) => line.startsWith("send:"))).toBe(false);
+  });
+
+  test("fails when the command cannot be sent", async () => {
+    const { switcher, input } = setup({ sendError: true });
+
+    expect(await switcher.switch(input("high"))).toEqual({
+      ok: false,
+      status: 502,
+      error: "send_failed",
+    });
+  });
+
+  test("fails when the session cannot be read while waiting", async () => {
+    const { switcher, input } = setup({ selectionError: true });
+
+    expect(await switcher.switch(input("high"))).toEqual({
+      ok: false,
+      status: 502,
+      error: "chat_unavailable",
+    });
+  });
+
+  test("takes one request per pane at a time", async () => {
+    const { switcher, input } = setup({ appliesAfterReads: 3 });
+
+    const [first, second] = await Promise.all([
+      switcher.switch(input("high")),
+      switcher.switch(input("max")),
+    ]);
+
+    expect(first).toEqual({ ok: true });
+    expect(second).toEqual({ ok: false, status: 409, error: "in_progress" });
+  });
+});
+
+describe("opencode", () => {
+  test("writes the variant through the service for the same model, without reading or typing into the pane", async () => {
+    const { switcher, input, log } = setup({ agent: "opencode" });
+
+    expect(await switcher.switch(input("high"))).toEqual({ ok: true });
+    expect(log).toEqual(["efforts:opencode:example/model-b:/work", "write:example/model-b:high"]);
+  });
+
+  test("does not report success when the service keeps the old variant", async () => {
+    const { switcher, input } = setup({ agent: "opencode", appliesAfterReads: null });
+
+    expect(await switcher.switch(input("high"))).toEqual({
+      ok: false,
+      status: 502,
+      error: "switch_unconfirmed",
+    });
+  });
+
+  test("fails when the service rejects the write", async () => {
+    const { switcher, input } = setup({ agent: "opencode", writeError: true });
+
+    expect(await switcher.switch(input("high"))).toEqual({
+      ok: false,
+      status: 502,
+      error: "write_failed",
+    });
+  });
+
+  // サービスは未知の variant もそのまま保存する（OpenCode 2.5.1）。候補との照合は BFF の仕事。
+  test("refuses a variant the model does not offer before writing", async () => {
+    const { switcher, input, log } = setup({ agent: "opencode", efforts: ["low", "high"] });
+
+    expect(await switcher.switch(input("max"))).toEqual({
+      ok: false,
+      status: 400,
+      error: "effort_not_available",
+    });
+    expect(log.some((line) => line.startsWith("write:"))).toBe(false);
+  });
+
+  // 日本語や空白を含む variant も、JSON で送るだけなので通る。
+  test("writes a variant that is not a single word", async () => {
+    const { switcher, input, log } = setup({
+      agent: "opencode",
+      efforts: ["fast", "じっくり review"],
+    });
+
+    expect(await switcher.switch(input("じっくり review"))).toEqual({ ok: true });
+    expect(log).toContain("write:example/model-b:じっくり review");
+  });
+
+  test("does not write while the pane is not waiting", async () => {
+    const { switcher, input, log } = setup({ agent: "opencode" });
+
+    expect(await switcher.switch(input("high", false))).toEqual({
+      ok: false,
+      status: 409,
+      error: "not_idle",
+    });
+    expect(log).toEqual([]);
+  });
+});

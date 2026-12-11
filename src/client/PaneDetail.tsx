@@ -319,6 +319,7 @@ export function PaneDetail(props: PaneDetailProps) {
       </div>
       <DialogsSection
         paneId={pane.id}
+        agent={pane.agent}
         composer={composer.composer}
         info={info}
         onSwitched={chat.refreshChat}

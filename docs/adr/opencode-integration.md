@@ -17,6 +17,7 @@ Herdr は OpenCode のペインに `agent_session: { agent: "opencode", source: 
 - 出すのは user と assistant の `text` パートだけ。reasoning・tool・shell・system・synthetic は出さない
 - 入力の送信は Herdr の `pane.send_input` を使う。サービスの API からメッセージを送らない
 - モデル候補は `GET /api/model?location[directory]=...` の `enabled: true` のモデル、effort 候補はそのモデルの `variants[].id` から読む。無料かどうかは `cost` の全項目が 0 かで判定して候補に印を付ける（`-free` の名前は慣習で、0 円でも付かないモデルがある）。モデルを指定した起動は `POST /api/session` で新しいセッションを作り、`--session <id>` で開く
+- effort だけの切り替えは、入力欄ではなくサービスの API で書く。`POST /api/session/<id>/model` に、セッションの provider と model の ID を変えず、変更後の `variant` を `{ model: { providerID, id, variant } }` の形で送る（`model` で包まないと 400。2.5.1 で確認）。サービスは `variant` を検証せず保存する（存在しない値も 204）ので、BFF が候補の `variants[].id` と照合する。省略すると `default` に戻る。完了は `GET /api/session/<id>` の `model.variant` で確かめる。稼働中の TUI は 2 秒以内に表示が追従し、次のターンも書いた `variant` で動く（2.5.1 で確認）。`variant` は候補の語のまま、起動時の選択と同じく effort として扱う。入力欄に触れないので下書きの誤爆は無い（[入力](agent-input.md)）
 - hwc から起動する OpenCode には、Herdr ペインでの作法を書いたノートを、新しいセッションの指示エントリ（`PUT /api/experimental/session/<id>/instructions/entries/hwc-herdr`）で足す（[MCP](mcp-server.md)）。モデルを指定しない起動も、モデルなしで新しいセッションを作って足し、`--session <id>` で開く。足せなくても起動は続ける。モデルを指定した起動でセッションを作れないときだけは、指定を守るために起動を失敗にする。実験的な API なので、変わると知識が無いまま動く。委譲ロールで起動した OpenCode は、ロールの指示を同じエントリにノートの前へ連結して置き、置けなければ起動を失敗にする。`/new` のあとのセッションにはロールの指示も付かない（[MCP](mcp-server.md)）
 - 委譲された OpenCode が結果を返す経路は、shell から hwc の入口へ `delegate_reply` を送るヘルパーで、依頼の前置きがコマンドを案内する。OpenCode のシェルツールは共有サービスの環境で動くため、返す側のペイン ID はコマンドの引数で渡す。承認を求められる設定の利用者は、返却が承認待ちで止まる（[MCP](mcp-server.md)）
 - 候補を読む操作でサービスが未起動と分かったら（`service.json` が無い、または接続が拒否された）、BFF が `opencode service start` を 1 回実行して読み直す。同時に来た読み取りは 1 回の起動を待ち合わせる。起動はホームディレクトリで、`HERDR_*` を除いて行う。会話の読み取りからは起動しない
@@ -28,6 +29,7 @@ Herdr は OpenCode のペインに `agent_session: { agent: "opencode", source: 
 - 会話の表示は `/api` と `service.json` の形に依存する。`/api` は experimental と明記されている。変わったら端末出力に戻る
 - BFF と OpenCode が同じユーザー・同じマシンで動く前提になる
 - 圧縮前のトークン数は API から取れないので、圧縮の区切りに数字は出ない
+- サービスの起動直後は、場所ごとの最初のモデル一覧が空で返ることがある（2.5.1 で確認）。effort の候補が読めなかったときは、再取得で読み直す
 - OpenCode を開かない限りサービスは起動しない。起動したサービスは hwc を止めても残る
 
 ## Alternatives
