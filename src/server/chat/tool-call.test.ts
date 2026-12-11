@@ -72,6 +72,36 @@ test("Pi's own tools show the field that names what they touched, and never a bo
   expect(toolSummaryOf("exec", { code: "secret" })).toBe("");
 });
 
+test("a code tool shows the command it runs inside, not the code", () => {
+  const run = (code: string) => toolSummaryOf("exec", { code });
+  expect(
+    run('const r = await tools.exec_command({ cmd: "git status", max_output_tokens: 1 });'),
+  ).toBe("git status");
+  expect(run("await tools.exec_command({ max_output_tokens: 1, cmd: 'ls -la' })")).toBe("ls -la");
+  expect(run("await tools.exec_command({ cmd: `cat ${base}/${f}` })")).toBe("cat ${base}/${f}");
+  expect(run('await tools.exec_command({ cmd: "echo \\"hi\\"\\nls" })')).toBe('echo "hi" ls');
+  // 最初に呼ぶ exec_command だけを出す。
+  expect(
+    run('await tools.exec_command({ cmd: "a" }); await tools.exec_command({ cmd: "b" });'),
+  ).toBe("a");
+  expect(toolSummaryOf("codemode", { code: 'tools.exec_command({ cmd: "pwd" })' })).toBe("pwd");
+  expect(Array.from(run(`tools.exec_command({ cmd: "${"😀".repeat(300)}" })`))).toHaveLength(
+    TOOL_SUMMARY_MAX,
+  );
+});
+
+test("a code tool without a readable command names the tools it calls", () => {
+  const run = (code: string) => toolSummaryOf("exec", { code });
+  expect(run("const r = await tools.mcp__hwc({ tool: 'list_roles' }); text(r);")).toBe("mcp__hwc");
+  expect(
+    run("await tools.apply_patch({}); await tools.view_image({}); await tools.apply_patch({})"),
+  ).toBe("apply_patch, view_image");
+  expect(run("const cmd = 'ls'; await tools.exec_command({ cmd });")).toBe("exec_command");
+  expect(run("text(ALL_TOOLS.map((tool) => tool.name).join('\\n'));")).toBe("");
+  expect(toolSummaryOf("exec", { code: 3 })).toBe("");
+  expect(toolSummaryOf("exec", {})).toBe("");
+});
+
 test("an MCP tool folds to server: tool and anything else keeps its name", () => {
   expect(toolDisplayName("mcp__hwc__delegate")).toBe("hwc: delegate");
   expect(toolDisplayName("mcp__a__b__c")).toBe("a: b__c");

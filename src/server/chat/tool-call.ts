@@ -7,7 +7,8 @@ export const TOOL_SUMMARY_MAX = 200;
 
 // ツール名から、要約と帯の対象にする input の欄を引く唯一の表。キーは小文字で、版の差
 // （task は agent の旧名）はここに並べる。ここに無いツールは要約も対象も持たない。
-// content・old_string・patch・prompt のように本文を運ぶ欄は載せない。
+// content・old_string・patch・prompt のように本文を運ぶ欄は載せない。引数がコードだけのツールは
+// 欄を持たないので、下の CODE_TOOLS が受ける。
 type ToolArgs = {
   // 承認待ちのカードと会話の 1 行要約に使う欄。CLI で欄の名前が違う同名のツール（read の
   // file_path と path）は、並べた順に最初の空でない欄を採る。
@@ -53,7 +54,29 @@ function fieldOf(input: unknown, field: string | undefined): string {
   return typeof value === "string" ? value : "";
 }
 
+// 引数が JS のコード 1 本だけのツール（codemode は旧名）。コードは載せず、字面から内側の呼び出しを
+// 拾う。JS として構文解析はしない。変数で組んだ cmd は拾えず、内側のツール名か空になる。
+const CODE_TOOLS: ReadonlySet<string> = new Set(["exec", "codemode"]);
+// モデルが書いた長いコードを、毎回なめ回さないための上限。
+const CODE_SCAN_MAX = 10_000;
+const INNER_COMMAND = /tools\.exec_command\(\s*\{[^}]*?\bcmd:\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1/s;
+const INNER_TOOL = /\btools\.([A-Za-z_]\w*)\s*\(/g;
+
+function codeSummaryOf(code: string): string {
+  const scanned = code.slice(0, CODE_SCAN_MAX);
+  const command = INNER_COMMAND.exec(scanned)?.[2];
+  if (command !== undefined) {
+    return oneLine(
+      command.replace(/\\([\s\S])/g, (_, char: string) => (/[ntr]/.test(char) ? " " : char)),
+      TOOL_SUMMARY_MAX,
+    );
+  }
+  const names = new Set(Array.from(scanned.matchAll(INNER_TOOL), (match) => match[1]));
+  return oneLine(Array.from(names).join(", "), TOOL_SUMMARY_MAX);
+}
+
 export function toolSummaryOf(name: string, input: unknown): string {
+  if (CODE_TOOLS.has(name.toLowerCase())) return codeSummaryOf(fieldOf(input, "code"));
   const fields = argsOf(name)?.summary;
   for (const field of typeof fields === "string" ? [fields] : (fields ?? [])) {
     const value = oneLine(fieldOf(input, field), TOOL_SUMMARY_MAX);
