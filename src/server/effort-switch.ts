@@ -38,9 +38,11 @@ export type EffortInput = {
 
 export type EffortSwitchInput = EffortInput & {
   paneId: string;
+  // 要求を受けた時刻（now と同じ時計）。ブラウザの期限はここから数える。
+  startedAt: number;
   // 今も切り替えてよい（Herdr の状態が idle か done で、宛先のセッションが同じ）か。要求の先頭に
   // 加えて、送信・書き込みの直前にも呼ぶ。候補の取得の間に、別の端末から発言されうる。
-  ready: () => boolean;
+  ready: () => Promise<boolean>;
   request: EffortSwitchRequest;
 };
 
@@ -91,16 +93,14 @@ export function createEffortSwitcher(
   };
 
   // 端末やサービスを変える直前の確かめ。時間がかかっていたり、状態が変わっていたりしたら、何も変えない。
-  const refuseChange = (input: EffortSwitchInput, startedAt: number): EffortOutcome | null => {
-    if (now() - startedAt > START_BUDGET_MS) return failure("start_too_late");
-    return input.ready() ? null : conflict("not_idle");
+  const refuseChange = async (input: EffortSwitchInput): Promise<EffortOutcome | null> => {
+    if (!(await input.ready())) return conflict("not_idle");
+    // 状態の取り直しにも時間がかかる。期限は、変える直前の時刻で見る。
+    return now() - input.startedAt > START_BUDGET_MS ? failure("start_too_late") : null;
   };
 
   // 入力欄の下書きに足すと、全体が 1 本のプロンプトになる。空と確かめられたときだけ送る。
-  const sendThinking = async (
-    input: EffortSwitchInput,
-    startedAt: number,
-  ): Promise<EffortOutcome | null> => {
+  const sendThinking = async (input: EffortSwitchInput): Promise<EffortOutcome | null> => {
     const chat = clients.chats.pi!;
     const command = thinkingCommand(input.request.effort);
     if (command === null) return { ok: false, status: 400, error: "effort_not_available" };
@@ -111,7 +111,7 @@ export function createEffortSwitcher(
       return failure("screen_unreadable");
     }
     if (!isPiEditorEmpty(screen)) return conflict("input_not_empty");
-    const refused = refuseChange(input, startedAt);
+    const refused = await refuseChange(input);
     if (refused !== null) return refused;
 
     const sentAt = now();
@@ -135,7 +135,6 @@ export function createEffortSwitcher(
 
   const writeVariant = async (
     input: EffortSwitchInput,
-    startedAt: number,
     selection: ChatSelection,
   ): Promise<EffortOutcome | null> => {
     const chat = clients.chats.opencode!;
@@ -153,7 +152,7 @@ export function createEffortSwitcher(
     ) {
       return conflict("model_changed");
     }
-    const refused = refuseChange(input, startedAt);
+    const refused = await refuseChange(input);
     if (refused !== null) return refused;
 
     try {
@@ -170,8 +169,7 @@ export function createEffortSwitcher(
   };
 
   const run = async (input: EffortSwitchInput): Promise<EffortOutcome> => {
-    const startedAt = now();
-    if (!input.ready()) return conflict("not_idle");
+    if (!(await input.ready())) return conflict("not_idle");
 
     const read = await choices(input);
     if (!read.ok) return read;
@@ -183,9 +181,7 @@ export function createEffortSwitcher(
     if (selection.effort === input.request.effort) return { ok: true };
 
     const failed =
-      input.agent === "pi"
-        ? await sendThinking(input, startedAt)
-        : await writeVariant(input, startedAt, selection);
+      input.agent === "pi" ? await sendThinking(input) : await writeVariant(input, selection);
     return failed ?? { ok: true };
   };
 

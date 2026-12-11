@@ -17,7 +17,7 @@ import {
 import { parseAnswerRequest } from "../../shared/answer";
 import { parseEffortSwitchRequest, supportsEffortSwitch } from "../../shared/effort-switch";
 import { parseModelSwitchRequest } from "../../shared/model-switch";
-import { findPane } from "../herdr/state";
+import { chatSourceOf, findPane } from "../herdr/state";
 import type { AppContext, IdContext, PlainContext } from "./context";
 import { sameChatSource } from "../new-session";
 
@@ -120,16 +120,18 @@ export function createChatHandlers(ctx: AppContext) {
       return { ok: false as const, response: c.json({ error: "not_available" }, 409) };
     }
     // 候補の取得の間に、別の端末から発言されたり、セッションが替わったりしうる。送信・書き込みの
-    // 直前に、その時点の状態で確かめ直す。
-    const ready = () => {
-      const latest = store.get();
-      const now = latest === null ? null : findPane(latest, paneId);
-      const status = now?.agentStatus;
-      return (
-        (status === "idle" || status === "done") &&
-        sameChatSource(source, store.chatSource(paneId)) &&
-        !newSessions.waiting(paneId, source)
-      );
+    // 直前に、Herdr の今の状態で確かめ直す。BFF の状態（store）は git の読み取りで公開が遅れる。
+    const ready = async () => {
+      try {
+        const latest = await panes.agentState({ paneId });
+        return (
+          (latest.status === "idle" || latest.status === "done") &&
+          sameChatSource(source, chatSourceOf(latest.session)) &&
+          !newSessions.waiting(paneId, source)
+        );
+      } catch {
+        return false;
+      }
     };
     try {
       const directory = await panes.directory({ paneId });
@@ -360,6 +362,8 @@ export function createChatHandlers(ctx: AppContext) {
     },
     // pi と OpenCode のモデルは変えず、effort だけを切り替える（docs/adr/agent-input.md）。
     switchEffort: async (c: IdContext) => {
+      // ブラウザの期限は、要求を受けたときから数える。作業ディレクトリの取得も含む。
+      const startedAt = Date.now();
       const request = parseEffortSwitchRequest(await c.req.json().catch(() => null));
       if (request === null) return c.json({ error: "invalid_request" }, 400);
       const target = await effortTarget(c);
@@ -371,6 +375,7 @@ export function createChatHandlers(ctx: AppContext) {
         paneId,
         sessionId,
         directory,
+        startedAt,
         ready,
         request,
       });

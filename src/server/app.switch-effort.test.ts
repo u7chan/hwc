@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { createFakeStore, createTestApp, emptyChat, pane, state } from "./app.test-helpers";
 import type { AgentModelsClient } from "./agent-models";
 import type { SessionChatClient } from "./chat/contract";
+import type { HerdrAgentSession } from "./herdr/contract";
 import type { AppState, PaneState } from "./herdr/state";
 
 const RULE = "─".repeat(100);
@@ -18,6 +19,8 @@ const DRAFT = [
 ].join("\n");
 
 type Agent = "pi" | "opencode";
+
+type Live = { status: PaneState["agentStatus"]; session: HerdrAgentSession };
 
 function agentPane(agent: Agent | "claude", overrides: Partial<PaneState> = {}): PaneState {
   return { ...pane, agent, agentStatus: "idle", chat: true, ...overrides };
@@ -41,8 +44,14 @@ function fixture(
     source?: boolean;
     screen?: string;
     withModels?: boolean;
-    // 候補を読んでいる間に起きることを差し込む。
-    whileReadingEfforts?: (store: ReturnType<typeof createFakeStore>) => void;
+    // 候補を読んでいる間に起きることを差し込む。BFF の状態（store）は触らずに、Herdr の今の
+    // 状態（live）だけを変えられる。公開が遅れて、store が古いままのときと同じ。
+    whileReadingEfforts?: (world: {
+      live: Live;
+      store: ReturnType<typeof createFakeStore>;
+    }) => void;
+    // Herdr に今の状態を聞けない。
+    herdrDown?: boolean;
   } = {},
 ) {
   const target = options.pane ?? agentPane("pi");
@@ -58,6 +67,13 @@ function fixture(
   }
 
   const calls: string[] = [];
+  const live: Live = {
+    status: target.agentStatus,
+    session:
+      target.agent === "pi"
+        ? { agent: "pi", source: "herdr:pi", kind: "path", value: "/tmp/s.jsonl" }
+        : { agent: "opencode", source: "herdr:opencode", kind: "id", value: "ses_1" },
+  };
   let effort = "low";
   const chat: SessionChatClient = {
     snapshot: async () => ({ ...emptyChat }),
@@ -74,7 +90,7 @@ function fixture(
   const models: AgentModelsClient = {
     efforts: async (kind, model, directory) => {
       calls.push(`efforts:${kind}:${model.provider}/${model.id}:${directory}`);
-      options.whileReadingEfforts?.(store);
+      options.whileReadingEfforts?.({ live, store });
       return ["low", "high", "max"];
     },
   } as AgentModelsClient;
@@ -86,6 +102,10 @@ function fixture(
     opencode: agent === "opencode" ? chat : undefined,
     panes: {
       directory: async () => "/work",
+      agentState: async () => {
+        if (options.herdrDown) throw new Error("herdr down");
+        return { status: live.status, session: live.session };
+      },
       read: async ({ paneId }) => ({
         paneId,
         text: options.screen ?? EMPTY,
@@ -115,7 +135,7 @@ function fixture(
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     });
-  return { post, choices, input, store, calls };
+  return { post, choices, input, store, live, calls };
 }
 
 test("an idle pi pane is switched by sending /thinking, with no keys", async () => {
@@ -243,7 +263,7 @@ test("the choices carry the model the session uses and its effort candidates", a
 
 // `/new` のあと、最初の発言までは Herdr が旧セッションの ID を返す。旧セッションを切り替えない。
 test("an OpenCode pane right after /new has no session to switch until the next one is reported", async () => {
-  const { post, choices, input, store, calls } = fixture({ pane: agentPane("opencode") });
+  const { post, choices, input, store, live, calls } = fixture({ pane: agentPane("opencode") });
   expect((await input({ text: "/new", submit: true })).status).toBe(200);
 
   expect((await choices()).status).toBe(409);
@@ -253,6 +273,7 @@ test("an OpenCode pane right after /new has no session to switch until the next 
   expect(calls.some((call) => call.startsWith("write:"))).toBe(false);
 
   store.setChatSource("w1:p1", { agent: "opencode", sessionId: "ses_2" });
+  live.session = { ...live.session, value: "ses_2" };
   expect((await choices()).status).toBe(200);
   expect((await post({ effort: "high" })).status).toBe(200);
   expect(calls).toContain("write:example/model-a:high");
@@ -263,8 +284,9 @@ test("an OpenCode pane that started working while the candidates were read is no
   const target = agentPane("opencode");
   const { post, calls } = fixture({
     pane: target,
-    whileReadingEfforts: (store) =>
-      store.push(stateWith({ ...target, agentStatus: "working" }), true),
+    whileReadingEfforts: ({ live }) => {
+      live.status = "working";
+    },
   });
 
   const response = await post({ effort: "high" });
@@ -278,8 +300,9 @@ test("a pi pane that started working while the candidates were read is not typed
   const target = agentPane("pi");
   const { post, calls } = fixture({
     pane: target,
-    whileReadingEfforts: (store) =>
-      store.push(stateWith({ ...target, agentStatus: "working" }), true),
+    whileReadingEfforts: ({ live }) => {
+      live.status = "working";
+    },
   });
 
   expect((await post({ effort: "high" })).status).toBe(409);
@@ -289,10 +312,35 @@ test("a pi pane that started working while the candidates were read is not typed
 test("a pane whose session was replaced while the candidates were read is not written", async () => {
   const { post, calls } = fixture({
     pane: agentPane("opencode"),
-    whileReadingEfforts: (store) =>
-      store.setChatSource("w1:p1", { agent: "opencode", sessionId: "ses_2" }),
+    whileReadingEfforts: ({ live }) => {
+      live.session = { ...live.session, value: "ses_2" };
+    },
   });
 
   expect((await post({ effort: "high" })).status).toBe(409);
+  expect(calls.some((call) => call.startsWith("write:"))).toBe(false);
+});
+
+// BFF の状態は、git の読み取りで公開が遅れる。Herdr の今の状態を聞けないまま送らない。
+test("nothing is sent or written when Herdr cannot say the current state", async () => {
+  for (const agent of ["pi", "opencode"] as const) {
+    const { post, calls } = fixture({ pane: agentPane(agent), herdrDown: true });
+
+    expect((await post({ effort: "high" })).status).toBe(409);
+    expect(calls.some((call) => call.startsWith("send:") || call.startsWith("write:"))).toBe(false);
+  }
+});
+
+// store は idle のまま、Herdr は working に変わった。公開待ちの間の切り替えを止める。
+test("a stale idle in the BFF state does not let a working pane be switched", async () => {
+  const { post, store, calls } = fixture({
+    pane: agentPane("opencode"),
+    whileReadingEfforts: ({ live }) => {
+      live.status = "working";
+    },
+  });
+
+  expect((await post({ effort: "high" })).status).toBe(409);
+  expect(store.get()?.workspaces[0]?.tabs[0]?.panes[0]?.agentStatus).toBe("idle");
   expect(calls.some((call) => call.startsWith("write:"))).toBe(false);
 });

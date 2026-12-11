@@ -97,11 +97,12 @@ export function createOpencodeChatClient(
     async selection(sessionId) {
       const service = await loadService();
       const path = `/api/session/${encodeURIComponent(sessionId)}`;
-      const [session, context] = await Promise.all([
-        request(service, path, SERVICE_TIMEOUT_MS),
-        request(service, `${path}/context`, SERVICE_TIMEOUT_MS),
-      ]);
-      const model = parseSession(session).model ?? parseContext(context).model;
+      // 書く直前の照合にも使う。セッションが持つモデルが正で、/context を並べて待つと、その待ちの
+      // 間のモデル変更を見逃す。
+      const info = parseSession(await request(service, path, SERVICE_TIMEOUT_MS));
+      const model =
+        info.model ??
+        parseContext(await request(service, `${path}/context`, SERVICE_TIMEOUT_MS)).model;
       if (model === null || model.providerID === null) return null;
       return { model: { provider: model.providerID, id: model.id }, effort: model.variant };
     },

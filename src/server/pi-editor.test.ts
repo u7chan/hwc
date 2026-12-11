@@ -85,6 +85,16 @@ describe("isPiEditorEmpty", () => {
     expect(isPiEditorEmpty(screen(editor))).toBe(false);
   });
 
+  // 結合文字や全角を含む見出しは、コードポイント数と表示桁が食い違う。罫線の長さを枠線と同じに
+  // 見せかけられるので、枠線と読まない。
+  test.each([
+    ["a combining accent", `${"─".repeat(48)} e\u0301 ${"─".repeat(48)}`],
+    ["a wide character", `${"─".repeat(48)} あ ${"─".repeat(49)}`],
+  ])("is not empty when a draft rule has a label with %s", (_, rule) => {
+    expect([...rule]).toHaveLength(100);
+    expect(isPiEditorEmpty(screen(["body", rule, ""]))).toBe(false);
+  });
+
   // 空行だけの下書きに足すと、先頭が空白の本文になり、コマンドとして読まれない恐れがある。
   test("is not empty with a draft of blank lines only", () => {
     expect(isPiEditorEmpty(screen(["", ""]))).toBe(false);

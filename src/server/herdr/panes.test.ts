@@ -691,6 +691,45 @@ test.each([
   await expect(createPaneClient({ call }).directory({ paneId: "w1:p3" })).rejects.toThrow();
 });
 
+test("agentState reads the status and session of the requested pane straight from Herdr", async () => {
+  const { calls, call } = recordingCaller({
+    "pane.get": {
+      type: "pane_info",
+      pane: {
+        pane_id: "w1:p3",
+        agent_status: "working",
+        agent_session: { agent: "opencode", source: "herdr:opencode", kind: "id", value: "ses_1" },
+      },
+    },
+  });
+
+  expect(await createPaneClient({ call }).agentState({ paneId: "w1:p3" })).toEqual({
+    status: "working",
+    session: { agent: "opencode", source: "herdr:opencode", kind: "id", value: "ses_1" },
+  });
+  expect(calls[0]?.method).toBe("pane.get");
+});
+
+// 読めない状態は idle とみなさない。
+test("agentState reads a missing status as unknown and a missing session as none", async () => {
+  const { call } = recordingCaller({
+    "pane.get": { type: "pane_info", pane: { pane_id: "w1:p3" } },
+  });
+
+  expect(await createPaneClient({ call }).agentState({ paneId: "w1:p3" })).toEqual({
+    status: "unknown",
+    session: null,
+  });
+});
+
+test.each([
+  { type: "ok", pane: { pane_id: "w1:p3", agent_status: "idle" } },
+  { type: "pane_info", pane: { pane_id: "w1:p4", agent_status: "idle" } },
+])("agentState rejects an answer about another pane: %j", async (reply) => {
+  const { call } = recordingCaller({ "pane.get": reply });
+  await expect(createPaneClient({ call }).agentState({ paneId: "w1:p3" })).rejects.toThrow();
+});
+
 test("startAgent forwards the argument array without a shell command string", async () => {
   const { calls, call } = recordingCaller();
   await createPaneClient({ call }).startAgent({

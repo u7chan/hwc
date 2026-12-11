@@ -1,5 +1,7 @@
-// 作業中は上の枠線に「⠼ Working (0s)」のようなラベルが入る。
-const RULE = /^─{2,}(?: .* ─{2,})?$/u;
+// 作業中は上の枠線に「⠼ Working (0s)」のようなラベルが入る。ラベルは、1 文字がちょうど 1 桁の
+// 文字（ASCII・点字のスピナー・矢印）に限る。結合文字や全角を許すと、コードポイント数と表示桁が
+// ずれ、下書きの罫線の長さを枠線と同じに見せられる。
+const RULE = /^─{2,}(?: [ -~\u2800-\u28ff↑↓]* ─{2,})?$/u;
 // 入力欄が表示の高さに収まらないと、枠線のラベルに「↑ 2 more」「↓ 1 more」が出て、本文が隠れる。
 const OVERFLOW = /[↑↓]/u;
 // 作業ディレクトリ、使用量とモデルの行。端末幅が狭いと折り返す。
@@ -22,7 +24,7 @@ export function isPiEditorEmpty(text: string): boolean {
 
   // 下書きの中の罫線も枠線に見える。枠線は端末幅いっぱいで、入力欄の中の行は 1 桁狭い（1.8.0 は
   // 100 桁の罫線を 99 桁と 1 桁に折り返す）。長さが揃わなければ、枠線を取り違えている。
-  if ([...topRule].length !== [...bottomRule].length) return false;
+  if (topRule.length !== bottomRule.length) return false;
   if (bottom - top !== 2 || lines[top + 1] !== "") return false;
 
   const footer = lines.slice(bottom + 1);

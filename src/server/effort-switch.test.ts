@@ -116,11 +116,17 @@ function setup(options: Setup = {}) {
     },
     { now, sleep },
   );
-  const input = (effort: string, ready: () => boolean = () => true) => ({
+  // arrivedAgoMs は、要求を受けてから切り替えに入るまでに過ぎていた時間（作業ディレクトリの取得など）。
+  const input = (
+    effort: string,
+    ready: () => Promise<boolean> = async () => true,
+    arrivedAgoMs = 0,
+  ) => ({
     agent,
     paneId: "p1",
     sessionId: "s1",
     directory: "/work",
+    startedAt: now() - arrivedAgoMs,
     ready,
     request: { effort },
   });
@@ -206,7 +212,7 @@ describe("pi", () => {
   test("does not touch a pane that is not waiting", async () => {
     const { switcher, input, log } = setup();
 
-    expect(await switcher.switch(input("high", () => false))).toEqual({
+    expect(await switcher.switch(input("high", async () => false))).toEqual({
       ok: false,
       status: 409,
       error: "not_idle",
@@ -293,7 +299,7 @@ describe("pi", () => {
     const { switcher, input, log } = setup();
     const answers = [true, false];
 
-    expect(await switcher.switch(input("high", () => answers.shift() ?? false))).toEqual({
+    expect(await switcher.switch(input("high", async () => answers.shift() ?? false))).toEqual({
       ok: false,
       status: 409,
       error: "not_idle",
@@ -306,6 +312,18 @@ describe("pi", () => {
     const { switcher, input, log } = setup({ effortsTakeMs: 9_000 });
 
     expect(await switcher.switch(input("high"))).toEqual({
+      ok: false,
+      status: 502,
+      error: "start_too_late",
+    });
+    expect(log.some((line) => line.startsWith("send:"))).toBe(false);
+  });
+
+  // 作業ディレクトリの取得は切り替えの外にある。そこで過ぎた時間も、ブラウザの待ちから引く。
+  test("counts the budget from when the request arrived, not from when the switch began", async () => {
+    const { switcher, input, log } = setup();
+
+    expect(await switcher.switch(input("high", async () => true, 9_000))).toEqual({
       ok: false,
       status: 502,
       error: "start_too_late",
@@ -398,10 +416,21 @@ describe("opencode", () => {
     const { switcher, input, log } = setup({ agent: "opencode" });
     const answers = [true, false];
 
-    expect(await switcher.switch(input("high", () => answers.shift() ?? false))).toEqual({
+    expect(await switcher.switch(input("high", async () => answers.shift() ?? false))).toEqual({
       ok: false,
       status: 409,
       error: "not_idle",
+    });
+    expect(log.some((line) => line.startsWith("write:"))).toBe(false);
+  });
+
+  test("does not write when the request already spent the budget before the switch began", async () => {
+    const { switcher, input, log } = setup({ agent: "opencode" });
+
+    expect(await switcher.switch(input("high", async () => true, 9_000))).toEqual({
+      ok: false,
+      status: 502,
+      error: "start_too_late",
     });
     expect(log.some((line) => line.startsWith("write:"))).toBe(false);
   });
@@ -432,7 +461,7 @@ describe("opencode", () => {
   test("does not write while the pane is not waiting", async () => {
     const { switcher, input, log } = setup({ agent: "opencode" });
 
-    expect(await switcher.switch(input("high", () => false))).toEqual({
+    expect(await switcher.switch(input("high", async () => false))).toEqual({
       ok: false,
       status: 409,
       error: "not_idle",

@@ -258,6 +258,22 @@ export function parseWorkspaceCreated(value: unknown): SpaceCreated {
   return parseSpaceCreated(value, "workspace_created");
 }
 
+// 状態の公開を待たずに、今の状態と宛先のセッションを読む。公開は git の読み取りで止まりうる。
+export function parsePaneAgent(
+  value: unknown,
+  paneId: string,
+): { status: AgentStatus; session: HerdrAgentSession | null } {
+  const record = expectRecord(value, "pane_info");
+  const pane = expectRecord(record.pane, "pane_info.pane");
+  if (record.type !== "pane_info" || pane.pane_id !== paneId) {
+    throw new Error("pane_info must contain the requested pane");
+  }
+  return {
+    status: optionalStatus(pane.agent_status),
+    session: optionalAgentSession(pane.agent_session),
+  };
+}
+
 export function parsePaneDirectory(value: unknown, paneId: string): string {
   const record = expectRecord(value, "pane_info");
   const pane = expectRecord(record.pane, "pane_info.pane");

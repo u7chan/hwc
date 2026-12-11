@@ -445,6 +445,25 @@ test("selection returns the session model with its provider and variant", async 
   });
 });
 
+// 書く直前の照合に使う。/context を並べて待つと、その間に端末で変えられたモデルを見逃す。
+test("selection does not wait for the context when the session already has a model", async () => {
+  const paths: string[] = [];
+  const client = createOpencodeChatClient({
+    loadService: async () => service,
+    request: async (_service, path) => {
+      paths.push(path);
+      if (path === "/api/session/ses_1") return session;
+      throw new Error(`unexpected path: ${path}`);
+    },
+  });
+
+  expect(await client.selection?.("ses_1")).toEqual({
+    model: { provider: "opencode-go", id: "beam-free" },
+    effort: "low",
+  });
+  expect(paths).toEqual(["/api/session/ses_1"]);
+});
+
 test("selection falls back to the model of the last response when the session has none", async () => {
   const client = createOpencodeChatClient({
     loadService: async () => service,
