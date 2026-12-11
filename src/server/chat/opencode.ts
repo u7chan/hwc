@@ -12,7 +12,7 @@ import type {
   SessionChatClient,
 } from "./contract";
 import { foldContext } from "./context";
-import { ChatUnavailableError } from "./errors";
+import { ChatModelChangedError, ChatUnavailableError } from "./errors";
 import { limitMessages } from "./limit";
 
 // opencode の TUI はバックグラウンドサービスと HTTP で会話する。BFF も同じサービスを
@@ -36,7 +36,12 @@ export type OpencodeService = {
   authorization: string;
 };
 
-type Requester = (service: OpencodeService, path: string, timeoutMs: number) => Promise<unknown>;
+type Requester = (
+  service: OpencodeService,
+  path: string,
+  timeoutMs: number,
+  body?: unknown,
+) => Promise<unknown>;
 
 type ModelRef = {
   id: string;
@@ -89,6 +94,31 @@ export function createOpencodeChatClient(
   };
 
   return {
+    async selection(sessionId) {
+      const service = await loadService();
+      const path = `/api/session/${encodeURIComponent(sessionId)}`;
+      // 書く直前の照合にも使う。セッションが持つモデルが正で、/context を並べて待つと、その待ちの
+      // 間のモデル変更を見逃す。
+      const info = parseSession(await request(service, path, SERVICE_TIMEOUT_MS));
+      const model =
+        info.model ??
+        parseContext(await request(service, `${path}/context`, SERVICE_TIMEOUT_MS)).model;
+      if (model === null || model.providerID === null) return null;
+      return { model: { provider: model.providerID, id: model.id }, effort: model.variant };
+    },
+    async writeEffort(sessionId, model, effort) {
+      const service = await loadService();
+      const path = `/api/session/${encodeURIComponent(sessionId)}`;
+      // 書き込みはモデルも指す。候補を確かめたあとに端末でモデルが変わっていたら、戻してしまう。
+      // 照合は表示用の selection と分け、/context に頼らない。読んですぐ書くので間に何も挟まない。
+      const held = parseSession(await request(service, path, SERVICE_TIMEOUT_MS)).model;
+      if (held !== null && (held.providerID !== model.provider || held.id !== model.id)) {
+        throw new ChatModelChangedError();
+      }
+      await request(service, `${path}/model`, SERVICE_TIMEOUT_MS, {
+        model: { providerID: model.provider, id: model.id, variant: effort },
+      });
+    },
     async snapshot(sessionId) {
       const service = await loadService();
       const path = `/api/session/${encodeURIComponent(sessionId)}`;

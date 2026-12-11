@@ -352,6 +352,7 @@ export function createFakePanes(overrides: Partial<PaneClient> = {}): PaneClient
     close: async () => {},
     exit: async () => {},
     directory: async () => "/project",
+    agentState: async () => ({ status: "idle", session: null }),
     createTab: async ({ workspaceId }) => ({ paneId: `${workspaceId}:p2` }),
     startAgent: async () => {},
     rename: async () => {},

@@ -2110,3 +2110,46 @@ test("the result of launching an agent through hwc is a row of its own", async (
   ]);
   expect(snapshot.messages).toHaveLength(2);
 });
+
+test("selection returns the model with its provider and the latest thinking level", async () => {
+  const path = await writeSession(
+    header(),
+    entry("model_change", "m1", null, { provider: "example", modelId: "model-a" }),
+    entry("thinking_level_change", "l1", "m1", { thinkingLevel: "high" }),
+    entry("thinking_level_change", "l2", "l1", { thinkingLevel: "low" }),
+  );
+
+  expect(await createChatClient().selection?.(path)).toEqual({
+    model: { provider: "example", id: "model-a" },
+    effort: "low",
+  });
+});
+
+test("selection follows a thinking level appended after it was first read", async () => {
+  const path = await writeSession(
+    header(),
+    entry("model_change", "m1", null, { provider: "example", modelId: "model-a" }),
+    entry("thinking_level_change", "l1", "m1", { thinkingLevel: "high" }),
+  );
+  const client = createChatClient();
+  expect((await client.selection?.(path))?.effort).toBe("high");
+
+  await writeFile(
+    path,
+    [
+      header(),
+      entry("model_change", "m1", null, { provider: "example", modelId: "model-a" }),
+      entry("thinking_level_change", "l1", "m1", { thinkingLevel: "high" }),
+      entry("thinking_level_change", "l2", "l1", { thinkingLevel: "max" }),
+    ]
+      .map((line) => `${line}\n`)
+      .join(""),
+  );
+
+  expect((await client.selection?.(path))?.effort).toBe("max");
+});
+
+test("selection is null when the session has no model with a provider", async () => {
+  const path = await writeSession(header());
+  expect(await createChatClient().selection?.(path)).toBeNull();
+});

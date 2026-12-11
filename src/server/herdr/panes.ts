@@ -2,7 +2,15 @@ import { asRecord } from "../../shared/json";
 import { IDLE_PANE_PROCESS, type PaneProcess } from "../../shared/panes";
 import { listeningPorts } from "../ports";
 import type { AgentKind } from "../../shared/agents";
-import { type PaneRead, parsePaneDirectory, parsePaneRead, parseTabCreated } from "./contract";
+import {
+  type AgentStatus,
+  type HerdrAgentSession,
+  type PaneRead,
+  parsePaneAgent,
+  parsePaneDirectory,
+  parsePaneRead,
+  parseTabCreated,
+} from "./contract";
 import { HerdrError, REQUEST_TIMEOUT_MS, request } from "./socket";
 
 export const READ_SOURCES = ["visible", "recent", "recent_unwrapped", "detection"] as const;
@@ -102,6 +110,11 @@ export type PaneClient = {
   close: (options: CloseOptions) => Promise<void>;
   exit: (options: CloseOptions) => Promise<void>;
   directory: (options: { paneId: string }) => Promise<string>;
+  // Herdr の今の状態と宛先のセッション。BFF の状態は git の読み取りで公開が遅れるので、
+  // 送る直前の見直しには、こちらを使う。
+  agentState: (options: {
+    paneId: string;
+  }) => Promise<{ status: AgentStatus; session: HerdrAgentSession | null }>;
   createTab: (options: CreateTabOptions) => Promise<{ paneId: string }>;
   startAgent: (options: AgentStartOptions) => Promise<void>;
   rename: (options: RenameOptions) => Promise<void>;
@@ -363,6 +376,10 @@ export function createPaneClient(
     async directory({ paneId }) {
       const result = await call<unknown>("pane.get", { pane_id: paneId }, { path });
       return parsePaneDirectory(result, paneId);
+    },
+    async agentState({ paneId }) {
+      const result = await call<unknown>("pane.get", { pane_id: paneId }, { path });
+      return parsePaneAgent(result, paneId);
     },
     async createTab({ workspaceId }) {
       // focus は既定の false のまま。TUI を見ている人のフォーカスを奪わない。

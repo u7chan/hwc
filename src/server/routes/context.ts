@@ -41,6 +41,7 @@ import { defaultPreviewRoots } from "../message-files";
 import { type AgentInstallReader, createAgentInstallReader } from "../agent-installs";
 import type { AgentModelsClient } from "../agent-models";
 import type { ClaudeModelLabelsReader } from "../claude-model-labels";
+import { createEffortSwitcher } from "../effort-switch";
 import { createModelSwitcher, hasLocalCommandOutputs } from "../model-switch";
 import type {
   AgyMcpProvider,
@@ -270,6 +271,11 @@ export function createAppContext(options: CreateAppOptions) {
     hasLocalCommandOutputs(claude) && models !== undefined && claudeSwitchRoot !== undefined
       ? createModelSwitcher({ panes, chat: claude, models, launchModels, root: claudeSwitchRoot })
       : null;
+  // pi と OpenCode は、モデルを変えずに effort だけを切り替える。候補の読み取りが要る。
+  const effortSwitcher =
+    models === undefined
+      ? null
+      : createEffortSwitcher({ panes, chats: { pi: chat, opencode }, models });
   const piDefaults = createPiDefaults(readPiDefaults);
   const newSessions = createNewSessions(Date.now, (listener) => store.onChange(listener));
 
@@ -348,6 +354,7 @@ export function createAppContext(options: CreateAppOptions) {
     piDefaults,
     newSessions,
     modelSwitcher,
+    effortSwitcher,
     paneFailure,
     scheduleRestart,
   };

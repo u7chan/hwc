@@ -1,5 +1,10 @@
 import { createInterface } from "node:readline";
-import { DEFAULT_PI_EFFORT, PI_EXTRA_MODELS, STARTUP_MODELS } from "./fixtures/scenario";
+import {
+  DEFAULT_PI_EFFORT,
+  PI_EXTRA_MODELS,
+  PI_SESSION_MODEL,
+  STARTUP_MODELS,
+} from "./fixtures/scenario";
 
 // 一覧・RPC・起動の引数で同じ候補を見る。extra は Pi の候補にだけ足す別プロバイダー。
 const MODELS = [
@@ -23,10 +28,11 @@ if (args.join(" ") === "--offline --list-models") {
 }
 if (args.slice(0, 4).join(" ") !== "--offline --mode rpc --no-session") process.exit(2);
 const requested = args[4] === "--model" ? args[5] : undefined;
+// セッションのモデルは `--model` で引けるだけで、一覧（`--list-models`）には出さない。
 const selected =
   requested === undefined
     ? undefined
-    : MODELS.find((item) => `${item.provider}/${item.id}` === requested);
+    : [...MODELS, PI_SESSION_MODEL].find((item) => `${item.provider}/${item.id}` === requested);
 if (requested !== undefined && selected === undefined) process.exit(2);
 const model = selected ?? DEFAULT_MODEL;
 for await (const line of createInterface({ input: process.stdin })) {

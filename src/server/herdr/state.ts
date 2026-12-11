@@ -56,7 +56,7 @@ export type ChatSource =
   | { agent: "pi"; path: string }
   | { agent: "claude" | "codex" | "opencode" | "agy"; sessionId: string };
 
-function chatSourceOf(session: HerdrAgentSession | null | undefined): ChatSource | null {
+export function chatSourceOf(session: HerdrAgentSession | null | undefined): ChatSource | null {
   if (!session) return null;
   const value = session.value;
   if (value === null || value === "") return null;

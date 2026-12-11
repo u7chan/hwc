@@ -6,6 +6,9 @@ export class ChatUnavailableError extends Error {}
 // これにあたる。読めない・壊れているとは違うので、呼び出し側は空の会話として扱える。
 export class ChatMissingError extends ChatUnavailableError {}
 
+// セッションのモデルが、切り替えの候補を確かめたモデルと違う。書くと、別のモデルへ戻してしまう。
+export class ChatModelChangedError extends Error {}
+
 // ファイルが無いこと（ENOENT）だけを「未作成」として扱う。権限や I/O の失敗は読めない側。
 export function isEnoent(error: unknown): boolean {
   return (

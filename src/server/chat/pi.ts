@@ -2,8 +2,16 @@ import { type FileHandle, open, readFile } from "node:fs/promises";
 import type { ChatSnapshot, SessionChatClient } from "./contract";
 import { isEnoent } from "./errors";
 import { loadPiModelWindows, type PiModelWindow } from "./pi-models";
-import { snapshotOf } from "./pi-projection";
-import { consume, createReader, forget, readHeader, reset, type ChatReader } from "./pi-reader";
+import { latestValues, snapshotOf } from "./pi-projection";
+import {
+  activeBranch,
+  consume,
+  createReader,
+  forget,
+  readHeader,
+  reset,
+  type ChatReader,
+} from "./pi-reader";
 import { createWindowResolver, type WindowResolver } from "./pi-window";
 
 export type ChatClient = SessionChatClient;
@@ -42,7 +50,7 @@ export function createChatClient(
     return reader;
   };
 
-  return {
+  const client: ChatClient = {
     snapshot(path) {
       // 追記の途中で複数の要求が重なると、同じ範囲を何度も読むことになる。1 回に畳む。
       const inFlight = running.get(path);
@@ -54,7 +62,15 @@ export function createChatClient(
       running.set(path, settled);
       return settled;
     },
+    async selection(path) {
+      // 追記分を読み込んでから、読んだ枝の最後の値を引く。
+      await client.snapshot(path);
+      const latest = latestValues(activeBranch(readerFor(path)));
+      if (latest.model === null || latest.provider === null) return null;
+      return { model: { provider: latest.provider, id: latest.model }, effort: latest.effort };
+    },
   };
+  return client;
 }
 
 async function readSessionFile(
