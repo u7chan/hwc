@@ -3,6 +3,7 @@ import { parseDelegateMessage } from "../../shared/delegate-message";
 import { asRecord, nonEmptyText } from "../../shared/json";
 import { LAUNCH_AGENT_TOOL, parseLaunchResult } from "../../shared/launch-notice";
 import type { ChatMessage, ChatUsage } from "./contract";
+import { toolDisplayName, toolSummaryOf } from "./tool-call";
 
 export type SessionCompaction = {
   summary: string;
@@ -31,6 +32,22 @@ export type SessionAskResult = {
   at: number;
 };
 
+// 引数の全文は持たない。40MB のセッションを読むあいだ、write の本文などを抱え続けないため、
+// 要約は読み込み時に 1 行にする。
+export type SessionToolCall = {
+  toolCallId: string;
+  // 履歴の名前を `server: tool` に畳んだ表示名。
+  tool: string;
+  summary: string;
+  at: number;
+};
+export type SessionToolResult = {
+  toolCallId: string;
+  isError: boolean;
+  // hwc が起動結果の行に変えた戻り値。呼び出しは、その行と二重になるので塊から除く。
+  launch: boolean;
+};
+
 export type SessionEntry = {
   id: string;
   parentId: string | null;
@@ -39,6 +56,8 @@ export type SessionEntry = {
   // ask_user の tool call と result。表示用の Q&A を合成する材料で、messages には含めない。
   askQuestions: SessionAskQuestion[];
   askResults: SessionAskResult[];
+  toolCalls: SessionToolCall[];
+  toolResults: SessionToolResult[];
   model: string | null;
   provider: string | null;
   effort: string | null;
@@ -258,6 +277,42 @@ export function askQuestionsFromContent(content: unknown, at: number): SessionAs
     questions.push({ toolCallId, ...askOptionsFromArgs(args), question, at });
   }
   return questions;
+}
+
+// toolCallId の無い呼び出しは、結果と突き合わせられないので拾わない。
+export function toolCallsFromContent(content: unknown, at: number): SessionToolCall[] {
+  if (!Array.isArray(content)) return [];
+  const calls: SessionToolCall[] = [];
+  for (const block of content) {
+    const record = asRecord(block);
+    if (record?.type !== "toolCall") continue;
+    const toolCallId = nonEmptyText(record.id);
+    const name = nonEmptyText(record.name);
+    if (toolCallId === null || name === null) continue;
+    calls.push({
+      toolCallId,
+      tool: toolDisplayName(name),
+      summary: toolSummaryOf(name, record.arguments),
+      at,
+    });
+  }
+  return calls;
+}
+
+export function toolResultsFromMessage(
+  message: Record<string, unknown>,
+  messages: readonly ChatMessage[],
+): SessionToolResult[] {
+  if (message.role !== "toolResult") return [];
+  const toolCallId = nonEmptyText(message.toolCallId);
+  if (toolCallId === null) return [];
+  return [
+    {
+      toolCallId,
+      isError: message.isError === true,
+      launch: messages.some((row) => row.role === "launch"),
+    },
+  ];
 }
 
 function toolResultText(content: unknown): string {

@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { oneLine, TOOL_SUMMARY_MAX, toolSummaryOf, toolTargetOf } from "./tool-call";
+import {
+  oneLine,
+  TOOL_SUMMARY_MAX,
+  toolDisplayName,
+  toolSummaryOf,
+  toolTargetOf,
+} from "./tool-call";
 
 test("a summary is one line and never longer than 200 code points", () => {
   expect(oneLine("a\n\n  b\tc\u0000", 10)).toBe("a b c");
@@ -40,4 +46,36 @@ test("the activity target takes the base name of a path and never the search pat
   expect(toolTargetOf("Bash", { command: "rm -rf /", description: "clean up" })).toBe("clean up");
   // task は agent の旧名。
   expect(toolTargetOf("Task", { description: "research" })).toBe("research");
+});
+
+test("a tool whose CLIs name the field differently takes the first one that is set", () => {
+  // Pi の read / edit / write は path、Claude は file_path。同じ行で引く。
+  expect(toolSummaryOf("read", { path: "docs/a.md", offset: 1 })).toBe("docs/a.md");
+  expect(toolSummaryOf("Edit", { path: "docs/a.md", edits: [{ oldText: "x" }] })).toBe("docs/a.md");
+  expect(toolSummaryOf("write", { path: "docs/a.md", content: "body" })).toBe("docs/a.md");
+  expect(toolSummaryOf("Read", { file_path: "/work/a.ts", path: "ignored" })).toBe("/work/a.ts");
+  expect(toolSummaryOf("Read", { file_path: "", path: "docs/a.md" })).toBe("docs/a.md");
+  // 活動帯の対象は Claude の欄のまま。Pi の path は拾わない。
+  expect(toolTargetOf("read", { path: "docs/a.md" })).toBe("");
+});
+
+test("Pi's own tools show the field that names what they touched, and never a body", () => {
+  expect(toolSummaryOf("exec_command", { cmd: "git status", workdir: "/work" })).toBe("git status");
+  expect(toolSummaryOf("bash", { command: "ls", timeout: 5 })).toBe("ls");
+  expect(toolSummaryOf("fetch_content", { url: "https://example.com", prompt: "secret" })).toBe(
+    "https://example.com",
+  );
+  expect(toolSummaryOf("find", { pattern: "*.ts", path: "src" })).toBe("*.ts");
+  expect(toolSummaryOf("ls", { path: "src" })).toBe("src");
+  expect(toolSummaryOf("view_image", { path: "shot.png" })).toBe("shot.png");
+  expect(toolSummaryOf("apply_patch", { input: "*** Begin Patch" })).toBe("");
+  expect(toolSummaryOf("exec", { code: "secret" })).toBe("");
+});
+
+test("an MCP tool folds to server: tool and anything else keeps its name", () => {
+  expect(toolDisplayName("mcp__hwc__delegate")).toBe("hwc: delegate");
+  expect(toolDisplayName("mcp__a__b__c")).toBe("a: b__c");
+  expect(toolDisplayName("codemode")).toBe("codemode");
+  expect(toolDisplayName("mcp__broken")).toBe("mcp__broken");
+  expect(Array.from(toolDisplayName("x".repeat(300)))).toHaveLength(100);
 });

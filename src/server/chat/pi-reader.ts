@@ -10,6 +10,8 @@ import {
   project,
   projectCompaction,
   type SessionEntry,
+  toolCallsFromContent,
+  toolResultsFromMessage,
 } from "./pi-entry";
 
 // 40MB のセッションを一度に読まないよう、追記分はチャンクに分けて読む。
@@ -137,6 +139,8 @@ function applyLine(reader: ChatReader, line: string): void {
     messages: [],
     askQuestions: [],
     askResults: [],
+    toolCalls: [],
+    toolResults: [],
     model: null,
     provider: null,
     effort: null,
@@ -161,6 +165,9 @@ function applyLine(reader: ChatReader, line: string): void {
       const at = messageAt(message.timestamp, record.timestamp);
       entry.askQuestions = askQuestionsFromContent(message.content, at);
       entry.askResults = askResultsFromMessage(message, at);
+      entry.toolCalls =
+        message.role === "assistant" ? toolCallsFromContent(message.content, at) : [];
+      entry.toolResults = toolResultsFromMessage(message, projected.messages);
     }
   } else if (record.type === "model_change") {
     entry.model = nonEmptyText(record.modelId);

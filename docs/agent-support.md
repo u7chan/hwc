@@ -120,6 +120,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 - デフォルトモデルで起動したペインは、チャット画面を開いたときと `/new` で会話が空に戻ったときに pi の既定モデルと effort を読む。hwc の画面はモデルを指定して起動するので（[起動](adr/agent-launch.md)）、これはモデル未指定の起動 API を直接呼んだ場合だけ。モデルを指定して起動したペインは起動時の指定で補う。どちらも会話にモデルが載っている間はセッションの値を使う。hwc 以外から起動したペインは対象外（[起動](adr/agent-launch.md)）
 - プロジェクトの `Trust project folder?` は、既定の `Trust` だけを専用ビューで回答する。`.pi` や `.agents/skills` など信頼対象のリソースがあるフォルダでは、起動がこの確認で止まる。他の選択肢は端末で行う（[pi 連携](adr/pi-integration.md)）。hwc は `--approve` を渡さない
 - モデルが `ask_user` で 1 問だけ質問すると、mypi がセッションの隣に pending を書き、Herdr に `blocked` を報告する。hwc は `blocked` の間だけカードを出し、選択肢か自由入力で答える。回答はキーでも本文でもなく、answer ファイルを置く（[pi 連携](adr/pi-integration.md)）。mypi の無いペインや、`freeText` を持たない pending を書く旧版の拡張ではカードは出ず、会話は端末出力のままになる
+- ツール呼び出しは、セッションの `toolCall` と `toolResult` を突き合わせ、結果が書かれたものだけを会話の塊に出す（上の「会話のツール実行表示」）。`ask_user` の Q&A と `launch_agent` の起動結果の行は塊に出さず、codemode 経由の MCP 呼び出しは `codemode` としか出せない（[会話のツール呼び出し](adr/chat-tool-calls.md)）
 - 背景実行の機能が無い（`cmd &` で逃がしても CLI の管理外で、画面にも出ない）。背景実行が入るときは、画面の文字列ではなく Herdr のメタデータ経由で受ける（[#555](https://github.com/u7chan/hwc/issues/555)）
 - Herdr は Pi の信頼確認を `blocked` としないため、一覧の行は `idle` のまま。確認ビューは、開いているペインの画面から出す
 - ライブ activity は pi 拡張の sidecar がある場合だけ（[pi 連携](adr/pi-integration.md)）。Claude は transcript の段階に、hwc 起動時だけ mod の速度を重ねる（[Claude 連携](adr/claude-integration.md)）
@@ -148,7 +149,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 | ライブ activity                                       | `src/server/chat/activity.ts`（pi）、`src/server/chat/claude.ts`、`src/server/chat/claude-live.ts`（Claude）                                                                                           |
 | フォルダ信頼確認（Codex / Pi / Antigravity / Claude） | `src/client/confirmation.ts`、`src/server/folder-trust.ts`                                                                                                                                             |
 | 承認（permission prompt）のカード                     | `src/server/permission-prompt.ts`、`src/client/PanePermission.tsx`                                                                                                                                     |
-| ツール呼び出し・実行したコマンドの記録                | `src/server/chat/codex.ts`、`src/server/chat/tool-call.ts`、`src/client/executions.ts`、`src/client/pane/executions.tsx`                                                                               |
+| ツール呼び出し・実行したコマンドの記録                | `src/server/chat/codex.ts`、`src/server/chat/pi-tool-calls.ts`、`src/server/chat/tool-call.ts`、`src/client/executions.ts`、`src/client/pane/executions.tsx`                                           |
 | 過去の発言の編集                                      | `src/server/routes/edit-message.ts`、`src/client/edit.ts`、`src/shared/rewind.ts`                                                                                                                      |
 | 別のエージェントへの引継ぎ                            | `src/server/handoff.ts`、`src/server/handoff-text.ts`、`src/shared/handoff.ts`、`src/client/handoff.ts`                                                                                                |
 | 添付・引用・activity の UI 分岐                       | `src/client/PaneDetail.tsx`                                                                                                                                                                            |
