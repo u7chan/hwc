@@ -191,7 +191,9 @@ const IDLE_TIMEOUT_SECONDS = 200;
 const server = Bun.serve({
   port: Number(process.env.PORT ?? 30000),
   hostname: process.env.HOST ?? "0.0.0.0",
-  development: true,
+  // 開発モードは ETag を付けても 304 を返さず、Cache-Control も無いので、リロードのたびに
+  // 数 MB を取り直す。既定は起動時に 1 回だけ組む本番モードで、HMR は `bun run dev` だけが使う。
+  development: process.env.HWC_DEV === "1",
   idleTimeout: IDLE_TIMEOUT_SECONDS,
   routes: {
     "/": index,

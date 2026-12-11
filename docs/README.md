@@ -9,7 +9,7 @@
 - [CI](ci.md) - GitHub Actions の workflow、action の固定、Dependabot
 - [コメントの検査](comments.md) - 長いコメントの検査と予算、返済の手順
 - [E2E](e2e.md) - 架空 Herdr で実データを混ぜずに画面を確認する
-- [反映](deploy.md) - 常駐サーバーへの main の取り込みと、古いバンドルを配ったときの判定・復旧
+- [反映](deploy.md) - 常駐サーバーへの main の取り込みと、再起動による反映
 
 ## 外部
 

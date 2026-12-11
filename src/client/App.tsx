@@ -33,6 +33,7 @@ import { useListScope } from "./app/hooks/use-list-scope";
 import { useLiveUpdate } from "./app/hooks/use-live-update";
 import { useLiveUpdateTick } from "./app/hooks/use-live-update-tick";
 import { useOpenGroups } from "./app/hooks/use-open-groups";
+import { useReloadOnNewBundle } from "./app/hooks/use-reload-on-new-bundle";
 import { useRevision } from "./app/hooks/use-revision";
 import { useUsageDirection } from "./app/hooks/use-usage-direction";
 import { useUsageRefresh } from "./app/hooks/use-usage-refresh";
@@ -132,6 +133,7 @@ export function App() {
   const { pendingSelect, setPendingSelect } = selection;
 
   const revision = useRevision();
+  useReloadOnNewBundle(connection === "live");
   const { saving: usageSaving, failed: usageSaveFailed, save: saveUsageProvider } = useUsageSave();
   const { refreshing: usageRefreshing, refresh: refreshUsage } = useUsageRefresh(
     connection === "live",
