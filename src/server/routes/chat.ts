@@ -122,16 +122,12 @@ export function createChatHandlers(ctx: AppContext) {
     // 候補の取得の間に、別の端末から発言されたり、セッションが替わったりしうる。送信・書き込みの
     // 直前に、Herdr の今の状態で確かめ直す。BFF の状態（store）は git の読み取りで公開が遅れる。
     const ready = async () => {
-      try {
-        const latest = await panes.agentState({ paneId });
-        return (
-          (latest.status === "idle" || latest.status === "done") &&
-          sameChatSource(source, chatSourceOf(latest.session)) &&
-          !newSessions.waiting(paneId, source)
-        );
-      } catch {
-        return false;
-      }
+      const latest = await panes.agentState({ paneId });
+      return (
+        (latest.status === "idle" || latest.status === "done") &&
+        sameChatSource(source, chatSourceOf(latest.session)) &&
+        !newSessions.waiting(paneId, source)
+      );
     };
     try {
       const directory = await panes.directory({ paneId });

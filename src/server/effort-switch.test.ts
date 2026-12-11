@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentModel } from "../shared/agents";
 import type { ChatSelection, SessionChatClient } from "./chat/contract";
+import { ChatModelChangedError } from "./chat/errors";
 import { createEffortSwitcher } from "./effort-switch";
 
 const RULE = "─".repeat(100);
@@ -10,7 +11,6 @@ const DRAFT = ["", RULE, "my draft", RULE, ...FOOTER].join("\n");
 
 const piModel: AgentModel = { provider: "example", id: "model-a" };
 const ocModel: AgentModel = { provider: "example", id: "model-b" };
-const otherModel: AgentModel = { provider: "example", id: "model-c" };
 
 // 時計を進めるのは sleep だけ。待つ時間を実際には待たずに、期限を試せる。
 function clock() {
@@ -30,10 +30,8 @@ type Setup = {
   selectionError?: boolean;
   // 送信や書き込みのあとの読み取りだけが失敗する。
   selectionErrorAfterChange?: boolean;
-  // 最初の読み取りのあと、別のモデルに変わる。
-  modelChangesAfterFirstRead?: boolean;
-  // この回数目（1 始まり）の読み取りだけが失敗する。
-  selectionFailsOnCall?: number;
+  // 書く直前に、セッションのモデルが候補を確かめたモデルと違っていた。
+  writeFindsAnotherModel?: boolean;
   // 候補を読むのにかかる時間。
   effortsTakeMs?: number;
   withoutSelection?: boolean;
@@ -46,7 +44,6 @@ function setup(options: Setup = {}) {
   let effort = options.current === undefined ? "low" : (options.current?.effort ?? null);
   let applied = false;
   let reads = 0;
-  let selectionCalls = 0;
   const appliesAfterReads = options.appliesAfterReads === undefined ? 1 : options.appliesAfterReads;
   let target = "";
 
@@ -65,20 +62,17 @@ function setup(options: Setup = {}) {
           selection: async () => {
             if (options.selectionError) throw new Error("unreadable");
             if (applied && options.selectionErrorAfterChange) throw new Error("unreadable");
-            selectionCalls += 1;
-            if (selectionCalls === options.selectionFailsOnCall) throw new Error("unreadable");
             if (applied && appliesAfterReads !== null) {
               reads += 1;
               if (reads >= appliesAfterReads) effort = target;
             }
-            const used =
-              options.modelChangesAfterFirstRead && selectionCalls > 1 ? otherModel : model;
-            return options.current === null ? null : { model: used, effort };
+            return options.current === null ? null : { model, effort };
           },
           ...(agent === "opencode"
             ? {
                 writeEffort: async (_id: string, written: AgentModel, value: string) => {
                   if (options.writeError) throw new Error("rejected");
+                  if (options.writeFindsAnotherModel) throw new ChatModelChangedError();
                   log.push(`write:${written.provider}/${written.id}:${value}`);
                   target = value;
                   apply();
@@ -331,6 +325,25 @@ describe("pi", () => {
     expect(log.some((line) => line.startsWith("send:"))).toBe(false);
   });
 
+  // 空欄の確認のあとに Herdr への問い合わせを挟むと、その待ちの間に書かれた下書きを送る。
+  // 状態の取り直しは画面を読む前、画面の確認と送信の間には何も待たない。
+  test("asks Herdr for the state before reading the screen, and sends right after the screen check", async () => {
+    const { switcher, input, log } = setup();
+    const ready = async () => {
+      log.push("ready");
+      return true;
+    };
+
+    expect(await switcher.switch(input("high", ready))).toEqual({ ok: true });
+    expect(log).toEqual([
+      "ready",
+      "efforts:pi:example/model-a:/work",
+      "ready",
+      "read:detection",
+      "send:true:/thinking high",
+    ]);
+  });
+
   test("still starts when the candidates arrive within the budget", async () => {
     const { switcher, input } = setup({ effortsTakeMs: 7_000, appliesAfterReads: 1 });
     expect(await switcher.switch(input("high"))).toEqual({ ok: true });
@@ -400,9 +413,10 @@ describe("opencode", () => {
     expect(log).toContain("write:example/model-b:じっくり review");
   });
 
-  // サービスの書き込みはモデルも指す。候補を読んだあとに別のモデルへ変わったら、戻してしまう。
-  test("does not write when the session switched to another model after the candidates were read", async () => {
-    const { switcher, input, log } = setup({ agent: "opencode", modelChangesAfterFirstRead: true });
+  // サービスの書き込みはモデルも指す。候補を確かめたあとに別のモデルへ変わったら、戻してしまう。
+  // 照合は書き込みの中で行うので、状態の取り直しとの間には挟まらない（effort-switch.ts の順序）。
+  test("reports a model that changed under it, and does not call it a failed write", async () => {
+    const { switcher, input, log } = setup({ agent: "opencode", writeFindsAnotherModel: true });
 
     expect(await switcher.switch(input("high"))).toEqual({
       ok: false,
@@ -410,6 +424,23 @@ describe("opencode", () => {
       error: "model_changed",
     });
     expect(log.some((line) => line.startsWith("write:"))).toBe(false);
+  });
+
+  // 状態の取り直しのあとに別の待ちを挟むと、その間のモデル変更を上書きする。書き込みが最後。
+  test("asks Herdr for the state right before the write", async () => {
+    const { switcher, input, log } = setup({ agent: "opencode" });
+    const ready = async () => {
+      log.push("ready");
+      return true;
+    };
+
+    expect(await switcher.switch(input("high", ready))).toEqual({ ok: true });
+    expect(log).toEqual([
+      "ready",
+      "efforts:opencode:example/model-b:/work",
+      "ready",
+      "write:example/model-b:high",
+    ]);
   });
 
   test("does not write when the pane stopped waiting while the candidates were read", async () => {
@@ -446,18 +477,6 @@ describe("opencode", () => {
     expect(log.some((line) => line.startsWith("write:"))).toBe(false);
   });
 
-  // 1 回目は候補のための読み取り、2 回目が書く直前の読み直し。
-  test("does not write when the session cannot be read again right before the write", async () => {
-    const { switcher, input, log } = setup({ agent: "opencode", selectionFailsOnCall: 2 });
-
-    expect(await switcher.switch(input("high"))).toEqual({
-      ok: false,
-      status: 502,
-      error: "chat_unavailable",
-    });
-    expect(log.some((line) => line.startsWith("write:"))).toBe(false);
-  });
-
   test("does not write while the pane is not waiting", async () => {
     const { switcher, input, log } = setup({ agent: "opencode" });
 
@@ -468,4 +487,43 @@ describe("opencode", () => {
     });
     expect(log).toEqual([]);
   });
+});
+
+describe("when Herdr cannot say the current state", () => {
+  // 待機中でないと確かめられたのとは違う。待てば直るとは言えないので、409 にしない。
+  test.each(["pi", "opencode"] as const)(
+    "%s: refuses with 502 at the start, before anything is read or sent",
+    async (agent) => {
+      const { switcher, input, log } = setup({ agent });
+
+      expect(
+        await switcher.switch(
+          input("high", async () => {
+            throw new Error("herdr down");
+          }),
+        ),
+      ).toEqual({ ok: false, status: 502, error: "herdr_unavailable" });
+      expect(log).toEqual([]);
+    },
+  );
+
+  test.each(["pi", "opencode"] as const)(
+    "%s: refuses with 502 when it fails right before the change",
+    async (agent) => {
+      const { switcher, input, log } = setup({ agent });
+      let calls = 0;
+      const ready = async () => {
+        calls += 1;
+        if (calls > 1) throw new Error("herdr down");
+        return true;
+      };
+
+      expect(await switcher.switch(input("high", ready))).toEqual({
+        ok: false,
+        status: 502,
+        error: "herdr_unavailable",
+      });
+      expect(log.some((line) => line.startsWith("send:") || line.startsWith("write:"))).toBe(false);
+    },
+  );
 });

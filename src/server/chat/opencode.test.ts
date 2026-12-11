@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ChatUnavailableError } from "./errors";
+import { ChatModelChangedError, ChatUnavailableError } from "./errors";
 import {
   createOpencodeChatClient,
   defaultServicePath,
@@ -497,22 +497,58 @@ test("selection is null when the provider is unknown", async () => {
   expect(await client.selection?.("ses_1")).toBeNull();
 });
 
-test("writeEffort posts the same provider and model with the new variant", async () => {
+function writeClient(sessionData: unknown) {
   const seen: { path: string; body: unknown }[] = [];
   const client = createOpencodeChatClient({
     loadService: async () => service,
     request: async (_service, path, _timeoutMs, body) => {
       seen.push({ path, body });
-      return null;
+      if (body === undefined && path === "/api/session/ses_1") return sessionData;
+      if (body !== undefined) return null;
+      throw new Error(`unexpected path: ${path}`);
     },
   });
+  return { client, seen };
+}
+
+test("writeEffort posts the same provider and model with the new variant", async () => {
+  const { client, seen } = writeClient(session);
 
   await client.writeEffort?.("ses_1", { provider: "opencode-go", id: "beam-free" }, "high");
 
   expect(seen).toEqual([
+    { path: "/api/session/ses_1", body: undefined },
     {
       path: "/api/session/ses_1/model",
       body: { model: { providerID: "opencode-go", id: "beam-free", variant: "high" } },
     },
   ]);
+});
+
+// 書き込みはモデルも指す。端末でモデルが変わっていたら、戻してしまう。
+test("writeEffort refuses to write when the session now holds another model", async () => {
+  const { client, seen } = writeClient(session);
+
+  await expect(
+    client.writeEffort?.("ses_1", { provider: "opencode-go", id: "other-model" }, "high"),
+  ).rejects.toBeInstanceOf(ChatModelChangedError);
+  expect(seen.some((call) => call.path.endsWith("/model"))).toBe(false);
+});
+
+test("writeEffort refuses a model with the same id under another provider", async () => {
+  const { client, seen } = writeClient(session);
+
+  await expect(
+    client.writeEffort?.("ses_1", { provider: "other-provider", id: "beam-free" }, "high"),
+  ).rejects.toBeInstanceOf(ChatModelChangedError);
+  expect(seen.some((call) => call.path.endsWith("/model"))).toBe(false);
+});
+
+// 照合は表示用の selection と分ける。/context を待つと、その間のモデル変更を見逃す。
+test("writeEffort checks the session only and never reads the context", async () => {
+  const { client, seen } = writeClient({ data: { location: { directory: "/repo" } } });
+
+  await client.writeEffort?.("ses_1", { provider: "opencode-go", id: "beam-free" }, "high");
+
+  expect(seen.map((call) => call.path)).toEqual(["/api/session/ses_1", "/api/session/ses_1/model"]);
 });

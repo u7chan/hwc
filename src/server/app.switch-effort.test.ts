@@ -326,7 +326,9 @@ test("nothing is sent or written when Herdr cannot say the current state", async
   for (const agent of ["pi", "opencode"] as const) {
     const { post, calls } = fixture({ pane: agentPane(agent), herdrDown: true });
 
-    expect((await post({ effort: "high" })).status).toBe(409);
+    const response = await post({ effort: "high" });
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: "herdr_unavailable" });
     expect(calls.some((call) => call.startsWith("send:") || call.startsWith("write:"))).toBe(false);
   }
 });

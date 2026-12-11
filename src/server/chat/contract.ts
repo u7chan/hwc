@@ -214,6 +214,7 @@ export type SessionChatClient = {
   // effort の候補を引くモデルと、切り替えの要否は、ここから引く。
   selection?: (sessionId: string) => Promise<ChatSelection | null>;
   // サービスの API でセッションの effort を書き換える。TUI にキーを送らない。OpenCode だけが持つ。
+  // 書く直前にセッションのモデルを読み、渡した model と違えば ChatModelChangedError で書かない。
   writeEffort?: (sessionId: string, model: AgentModel, effort: string) => Promise<void>;
 };
 

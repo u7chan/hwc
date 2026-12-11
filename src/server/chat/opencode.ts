@@ -12,7 +12,7 @@ import type {
   SessionChatClient,
 } from "./contract";
 import { foldContext } from "./context";
-import { ChatUnavailableError } from "./errors";
+import { ChatModelChangedError, ChatUnavailableError } from "./errors";
 import { limitMessages } from "./limit";
 
 // opencode の TUI はバックグラウンドサービスと HTTP で会話する。BFF も同じサービスを
@@ -108,12 +108,16 @@ export function createOpencodeChatClient(
     },
     async writeEffort(sessionId, model, effort) {
       const service = await loadService();
-      await request(
-        service,
-        `/api/session/${encodeURIComponent(sessionId)}/model`,
-        SERVICE_TIMEOUT_MS,
-        { model: { providerID: model.provider, id: model.id, variant: effort } },
-      );
+      const path = `/api/session/${encodeURIComponent(sessionId)}`;
+      // 書き込みはモデルも指す。候補を確かめたあとに端末でモデルが変わっていたら、戻してしまう。
+      // 照合は表示用の selection と分け、/context に頼らない。読んですぐ書くので間に何も挟まない。
+      const held = parseSession(await request(service, path, SERVICE_TIMEOUT_MS)).model;
+      if (held !== null && (held.providerID !== model.provider || held.id !== model.id)) {
+        throw new ChatModelChangedError();
+      }
+      await request(service, `${path}/model`, SERVICE_TIMEOUT_MS, {
+        model: { providerID: model.provider, id: model.id, variant: effort },
+      });
     },
     async snapshot(sessionId) {
       const service = await loadService();
