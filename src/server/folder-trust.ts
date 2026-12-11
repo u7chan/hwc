@@ -72,7 +72,11 @@ const CLAUDE_REPOSITORY_NOTE =
 const CLAUDE_EXIT = "No, exit";
 const CLAUDE_TRUST = "Yes, I trust this folder";
 const CLAUDE_TRUST_REPOSITORY = "Yes, I trust this folder and its repository";
-const CLAUDE_FOOTER = "Enter to confirm · Esc to cancel";
+// 2.1.335 は Enter / Esc、2.1.341 では小文字の enter / esc になった。
+const CLAUDE_FOOTERS = new Set([
+  "Enter to confirm · Esc to cancel",
+  "enter to confirm · esc to cancel",
+]);
 const CLAUDE_CURSOR = "❯ ";
 
 const FOCUS_POLL_INTERVAL_MS = 100;
@@ -189,7 +193,7 @@ function readClaudeFolderTrust(text: string): { directory: string; trustFocused:
   if (prompt !== CLAUDE_DISCLOSURE && prompt !== `${CLAUDE_DISCLOSURE} ${CLAUDE_HOME}`) return null;
 
   // フッターより下に出力が続くなら、回答済みの確認が残っているだけ。
-  if (lines.length < guide + 4 || lines.at(-1) !== CLAUDE_FOOTER) return null;
+  if (lines.length < guide + 4 || !CLAUDE_FOOTERS.has(lines.at(-1) ?? "")) return null;
   const between = lines.slice(guide + 1, -3);
   let scope = directory;
   let label = CLAUDE_TRUST;
@@ -236,7 +240,7 @@ const AGY_OPTION_HINT = /> Yes, I trust this folder|No, exit|↑\/↓ Navigate �
 // 始まる前（会話が無いとき）にだけ出るので、起動時だけは汎用のフッターも手掛かりにする。
 const PI_DIALOG_HINT = /↑↓ navigate/;
 const CLAUDE_HINTS =
-  /Accessing workspace:|Quick safety check: Is this a project|Yes, I trust this folder|Enter to confirm · Esc to cancel/;
+  /Accessing workspace:|Quick safety check: Is this a project|Yes, I trust this folder|Enter to confirm · Esc to cancel|enter to confirm · esc to cancel/;
 
 function looksLikeFolderTrust(agent: FolderTrustAgent, text: string, chat: boolean): boolean {
   if (agent === "codex") return CODEX_HINTS.test(text);

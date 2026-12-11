@@ -621,6 +621,17 @@ test("inside another repository, the Claude prompt's trust scope is the whole re
   });
 });
 
+test("a Claude prompt with the lowercase footer is also approvable", () => {
+  const lower = (screen: string) =>
+    screen.replace("Enter to confirm · Esc to cancel", "enter to confirm · esc to cancel");
+  expect(parseFolderTrust("claude", lower(CLAUDE_TRUST_SCREEN))).toEqual({
+    directory: "/workspace/acme-dashboard",
+  });
+  expect(parseFolderTrust("claude", lower(CLAUDE_REPOSITORY_SCREEN))).toEqual({
+    directory: "/workspace/acme",
+  });
+});
+
 test("a Claude prompt wrapped by a narrow terminal is still approvable", () => {
   const screen = CLAUDE_TRUST_SCREEN.replace("(Like your own", "(Like\n your own").replace(
     "and execute files",
@@ -672,13 +683,15 @@ test("a Claude pane is read for trust only before its conversation starts", asyn
 test("a Claude trust prompt that cannot be read stays read-only, and a ready Claude does not", async () => {
   const { client, setScreen } = setup({}, CLAUDE_TRUST_FOCUSED_SCREEN);
   expect(await client.inspect(claudePane)).toEqual({ kind: "terminal" });
+  setScreen(" enter to confirm · esc to cancel\n");
+  expect(await client.inspect(claudePane)).toEqual({ kind: "terminal" });
   setScreen('❯ Try "edit app.css to…"\n  ⏵⏵ auto mode on (shift+tab to cycle)\n');
   expect(await client.inspect(claudePane)).toBeNull();
 });
 
 // ↓ を受けると、moved の画面に変わる架空の Claude。
-function claudeSetup(moved: string | null) {
-  let screen = CLAUDE_TRUST_SCREEN;
+function claudeSetup(moved: string | null, initial = CLAUDE_TRUST_SCREEN) {
+  let screen = initial;
   const calls: unknown[] = [];
   const client = createFolderTrust(
     {
@@ -715,6 +728,15 @@ test("Claude trust moves the cursor to Yes and sends Enter only after the screen
   // 送った後の画面は、カーソルが Yes にある確認として読み、もう答えさせない。
   expect(await client.inspect(claudePane)).toEqual({ kind: "terminal" });
   expect(await client.accept(claudePane, first.id)).toBe("changed");
+});
+
+test("Claude trust with the lowercase footer also confirms after moving focus", async () => {
+  const lower = (screen: string) =>
+    screen.replace("Enter to confirm · Esc to cancel", "enter to confirm · esc to cancel");
+  const { client } = claudeSetup(lower(CLAUDE_TRUST_FOCUSED_SCREEN), lower(CLAUDE_TRUST_SCREEN));
+  const first = await client.inspect(claudePane);
+  if (first?.kind !== "folder-trust") throw new Error("missing confirmation");
+  expect(await client.accept(claudePane, first.id)).toBe("done");
 });
 
 test.each([
