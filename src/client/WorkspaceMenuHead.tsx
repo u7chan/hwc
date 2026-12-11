@@ -10,8 +10,8 @@ type WorkspaceMenuHeadProps = {
 
 // コピーされるのはパスだけなので、コピーボタンはパスの行に付ける。見出し全体の縦中央に置くと、
 // ブランチの行の横に来て、ブランチがコピーされるように読める。押してもメニューは閉じない。
-// ブランチは一覧の帯とツリーでは省略か非表示になるので、全文を読める面はここだけ。
-// 帯の `worktree/` を落とす省略は幅の都合なので、ここでは全文を出す。
+// 見出しは一覧と同じ短縮名（呼び出し側が渡す）。ブランチとパスは全文を読める面がここだけなので、
+// 帯の `worktree/` を落とす省略は幅の都合として、ここでは全文を出す。
 export function WorkspaceMenuHead(props: WorkspaceMenuHeadProps) {
   const { copiedId, copy } = useCopy();
   const path = props.path;

@@ -22,7 +22,7 @@ import {
 } from "../order";
 import { useOrderDrag, useOrderDropGuide } from "../order-drag";
 import { ParentMark } from "../ParentMark";
-import { agentGlyph, paneDisplayName, pullRequestTone } from "../labels";
+import { agentGlyph, paneDisplayName, pullRequestTone, shortenSpaceName } from "../labels";
 import {
   countTabAgents,
   countWorkspaceAgents,
@@ -116,6 +116,8 @@ export function TreePaneList(props: TreePaneListProps) {
     depth: number;
     icon: ComponentChildren;
     label: string;
+    // 先頭アイコンの読み上げに使うフルの名前。label を省略しているときだけ渡す。
+    fullLabel?: string;
     sub: ComponentChildren;
     title?: string;
     status: PaneState["agentStatus"];
@@ -167,7 +169,7 @@ export function TreePaneList(props: TreePaneListProps) {
           <button
             type="button"
             class="hwc-space-icon"
-            aria-label={`${props2.label} のメニュー`}
+            aria-label={`${props2.fullLabel ?? props2.label} のメニュー`}
             aria-haspopup="menu"
             aria-expanded={props.openWorkspaceMenuId === workspaceId}
             aria-controls={MENU_ID}
@@ -359,7 +361,8 @@ export function TreePaneList(props: TreePaneListProps) {
               id: workspace.id,
               depth,
               icon: <WorkspaceGlyph worktree={workspace.worktree} />,
-              label: header?.label ?? workspace.label,
+              label: header?.label ?? shortenSpaceName(workspace),
+              fullLabel: header?.label === undefined ? workspace.label : undefined,
               sub: header?.sub ?? (
                 <PullRequestSummary
                   pullRequest={pullRequest}
