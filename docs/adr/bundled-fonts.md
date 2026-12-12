@@ -1,4 +1,4 @@
-# UI の日本語フォントと Nerd Font の記号を同梱する
+# UI の日本語フォントと Nerd Fonts の記号を同梱する
 
 - Status: Accepted
 
@@ -6,7 +6,7 @@
 
 hwc の画面は iOS Chrome と Windows のブラウザが主になる。日本語の UI フォントを OS 任せにすると、iOS は Hiragino Sans、Windows は Yu Gothic UI になり、字幅と字形が変わる。
 
-Herdr のペイン出力は Nerd Font 由来のアイコンを PUA（`U+E000-F8FF` と `U+F0001-F1AF0`、ほかに `U+23FB` 付近の数点）で含む。ブラウザの等幅フォントはこれらを持たず、ペイン出力とラベルが `▯` になる。hwc は WSL2 で動き、画面は Windows 側のブラウザで開くので、WSL2 側にフォントを入れても参照できない。ブラウザには fontconfig 相当のフォールバック設定も無い。
+Herdr のペイン出力は Nerd Fonts 由来のアイコンを PUA（`U+E000-F8FF` と `U+F0001-F1AF0`、ほかに `U+23FB` 付近の数点）で含む。ブラウザの等幅フォントはこれらを持たず、ペイン出力とラベルが `▯` になる。hwc は WSL2 で動き、画面は Windows 側のブラウザで開くので、WSL2 側にフォントを入れても参照できない。ブラウザには fontconfig 相当のフォールバック設定も無い。
 
 ## Decision
 
@@ -19,7 +19,7 @@ Herdr のペイン出力は Nerd Font 由来のアイコンを PUA（`U+E000-F8F
 
 - 初回の取得が増える（Noto Sans JP は約 4.2MB、記号フォントは約 1.1MB）。LAN 内の配信とブラウザのキャッシュを前提に許容する
 - 記号フォントは Mono 版で全グリフが 1em 幅になり、アイコン同士の幅は揃うが、本文の等幅（約 0.6em）とは揃わない
-- `--font-ui` の面（利用者が付けたラベルなど）に PUA が入っても記号フォントでは描かない
+- `--font-ui` を使う箇所（利用者が付けたラベルなど）に PUA が入っても記号フォントでは描かない
 
 ## Alternatives
 

@@ -23,7 +23,7 @@ Herdr の状態変化は画面へ即時反映したい。ポーリングでは�
 - 型共有は JSON エンドポイントに限られる。SSE と生バイトは別の規則で扱う
 - `hc` は実行時検証をしない。BFF が受け取る Herdr などの JSON は手書きの型ガードで検証し、client も壊れた応答に備えるガードを必要に応じて残す
 - `hc` は validator の無い query / body を入力型に含めない。route 内で手書きの検証をしているため、client は request の形をローカル型で補う
-- `hc` は path param をエスケープしないため、ペイン id は client で `encodeURIComponent` してから渡す
+- `hc` は path param をエスケープしないため、ペイン ID は client で `encodeURIComponent` してから渡す
 - 例外の設定は、ほかの端末の変更が開き直すまで届かない。一覧を丸ごと置き換える保存は、後勝ちになる
 
 ## Alternatives

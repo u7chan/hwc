@@ -18,12 +18,12 @@ Bun を runtime、package manager、bundler、サーバー、test runner とし�
 - Node.js との互換性は部分的で、Bun 固有 API に寄る箇所ができる
 - `bun install` は未信頼の依存の postinstall を既定で実行せず、サプライチェーン上は有利（ただし Bun が許可する組み込みのパッケージは例外）
 - 本番モードのバンドルは minify され、JS・CSS・フォントはハッシュ付き URL を `immutable` で配る。HTML だけ `no-cache` で毎回確かめるので、反映は再起動（[再起動コマンド](restart-command.md)）で足りる
-- 本番モードには HMR が無い。再起動のあとに開いている画面は、配られる HTML の JS・CSS の URL（ハッシュ入り）が読み込んだものと違えば、自分で読み直す。版の文字列は基準にしない。最初の取得に失敗したまま再起動をまたぐと、古い画面を新しい版と取り違えるため
+- 本番モードには HMR が無い。再起動前から開いたままの画面は、配られる HTML の JS・CSS の URL（ハッシュ入り）が読み込んだものと違えば、自分で読み直す。版の文字列は基準にしない。最初の取得に失敗したまま再起動をまたぐと、古い画面を新しい版と取り違えるため
 - 本番モードのスタックトレースは minify された名前になる。ソースの名前で追うときは `bun run dev` で起動する
 
 ## Alternatives
 
-- **Node.js + Vite + vitest**: HMR と Fast Refresh は得られるが、推移依存が大きく増える
+- **Node.js + Vite + Vitest**: HMR と Fast Refresh は得られるが、推移依存が大きく増える
 
 ## References
 
