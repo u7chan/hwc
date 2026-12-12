@@ -13,13 +13,13 @@
 - `src/client/styles/tokens.css`: トークン宣言。`:root`、テーマ別の `:root[data-theme="..."]`、画面幅で上書きする `--text-*`、同梱フォントの `@font-face` を置く。色リテラルを書いてよい唯一の場所
 - `src/client/styles/app.css`: `parts/` の CSS を `@import` でまとめる。リセット・レイアウト・コンポーネントは `parts/` に置き、`:root` ブロックは置かない
 
-`src/client/main.tsx` は tokens.css → app.css の順に import する。
+`src/client/main.tsx` は `tokens.css` → `app.css` の順に import する。
 
 ## Consequences
 
 - CSS Modules によるスコープは得られないため、命名で衝突を避ける必要がある
 - バンドラの挙動に依存せず、開発サーバーとビルドで同じ見た目になる
-- トークンは tokens.css、画面は `parts/` を見る。2 ファイルの読み込み順に依存する規則は置かない
+- トークンは `tokens.css`、画面は `parts/` を見る。2 ファイルの読み込み順に依存する規則は置かない
 
 ## Alternatives
 

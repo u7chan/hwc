@@ -4,7 +4,7 @@
 
 ## 検査
 
-`bun run test` が `scripts/comment-check.ts` の検査を通す。次のどちらかで落ちる。
+`bun run test` が `scripts/comment-check.ts` の検査を実行する。次のどちらかで落ちる。
 
 - 本文が `MIN_BODY_LINES` 行以上のコメントの件数が、`LONG_COMMENT_BUDGET` を超えた
 - `/**` で始まるコメントがある（ドキュメントコメントは書かない）
@@ -24,7 +24,7 @@ bun run comment:check --list   # 返済対象の file:line と行数
 
 `LONG_COMMENT_BUDGET` は、閾値を超えて置いてよいコメントの件数。0 のときは 1 件も置けない。
 
-- 予算が 0 でないときは、返済した PR が同じ PR で予算を実測まで下げる。下回ると `comment:check` が、下げられる値を知らせる
+- 予算が 0 でないときは、返済した同じ PR で予算を実測まで下げる。下回ると `comment:check` が、下げられる値を知らせる
 - 予算を上げる・検査から外すのは、レビューで合意したときだけにする
 
 ## 返済

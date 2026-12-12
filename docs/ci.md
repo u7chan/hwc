@@ -15,11 +15,11 @@ gh actions-lock --verify # CI と同じ検証
 
 - action / workflow を追加・変更したら、同じ PR で lockfile も更新する
 - `ci.yml` の `actions-lock` job が `--verify` で stale な lockfile を fail させる。固定漏れは PR 時点でここが検出する
-- `actions-lock` は required status check のため、fail すると merge はブロックされる
+- `actions-lock` は required status check のため、fail するとマージはブロックされる
 - lockfile に載っている workflow では、lockfile に pin が無い `uses:` は実行時に落ちる。未 pin の `uses:` を足すと workflow は起動時点で失敗し、job が走らないため `actions-lock` の check も報告されない（PR は BLOCKED のままになる）。lockfile に未登録の新しい workflow は、リポジトリの Require lockfile ポリシーが Active でない限り実行時には止まらない
-- Dependabot（`.github/dependabot.yml`）が action 更新の PR で lockfile も同じ PR で更新する。lockfile に未登録の workflow は Dependabot では onboard されない
+- Dependabot（`.github/dependabot.yml`）が action 更新と同じ PR で lockfile も更新する。lockfile に未登録の workflow は Dependabot では onboard されない
 - ref は narrow される（`@v4` → `@v4.4.0`）。再生成だけでは新しい patch / minor を追わない。追従は Dependabot の更新 PR で行う
-- lockfile の差分は依存更新として review する。`commit` は実際に実行されるコード、`owner_id` / `repo_id` は参照先リポジトリの同一性を表す
+- lockfile の差分は依存更新としてレビューする。`commit` は実際に実行されるコード、`owner_id` / `repo_id` は参照先リポジトリの同一性を表す
 
 ## 対象外
 

@@ -11,8 +11,8 @@ BFF はエージェントと同じユーザー・同じホストで動くので�
 ## Decision
 
 - 添付は状態ディレクトリの `attachments/<pane-id>/` に保存する（[状態の置き場所](state-storage.md)）。種別でディレクトリを分けない
-- アップロードは生バイトのまま受け、元のファイル名を `X-HWC-Filename`（UTF-8 を percent-encode）で受ける。名前の sanitize と検証は `src/shared/attachments.ts` の 1 か所に置く。パス区切り・注記の区切り・制御文字を落とし、sanitize しても変わらない名前だけをパスへ連結する。同名は上書きせず連番を足す
-- ペイン id もディレクトリ名になるため、`..`・区切り文字・制御文字を含む id は連結する前に弾く
+- アップロードは生バイトのまま受け、元のファイル名を `X-HWC-Filename`（UTF-8 を percent-encode）で受ける。名前の sanitize と検証は `src/shared/attachments.ts` の 1 箇所に置く。パス区切り・注記の区切り・制御文字を落とし、sanitize しても変わらない名前だけをパスへ連結する。同名は上書きせず連番を足す
+- ペイン ID もディレクトリ名になるため、`..`・区切り文字・制御文字を含む ID は連結する前に弾く
 - 型と上限は拡張子で決め、`Content-Type` は見ない（zip や Office 文書は `application/octet-stream` や空で来る）。上限は画像と非画像で分け、件数は合計で数える
 - 本文の末尾に `<attached_files>` 注記で絶対パスだけを載せる。種別やサイズは書かない。マルチモーダル注入はしない
 - 会話の履歴では BFF が注記を取り除き、ファイル名だけを返す。絶対パスは client へ渡さない
