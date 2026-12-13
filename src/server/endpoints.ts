@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   apiKeyHint,
@@ -24,10 +25,26 @@ type StoredEndpoint = Endpoint & { key: SealedKey };
 
 export type EndpointsFiles = { data: StateFile; secret: StateFile };
 
+// createStateFile の read はどの失敗も「無い」にする。鍵をそう扱うと、一時的に読めないだけで新しい鍵が
+// 古い鍵を上書きし、保存済みのキーが二度と開けなくなる。
+function createSecretFile(path: string): StateFile {
+  return {
+    ...createStateFile(path, { mode: 0o600 }),
+    read: () => {
+      try {
+        return readFileSync(path, "utf8");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw error;
+      }
+    },
+  };
+}
+
 export function createEndpointsFiles(root: string): EndpointsFiles {
   return {
     data: createStateFile(join(root, "endpoints.json"), { mode: 0o600 }),
-    secret: createStateFile(join(root, "endpoints.key"), { mode: 0o600 }),
+    secret: createSecretFile(join(root, "endpoints.key")),
   };
 }
 
@@ -119,6 +136,16 @@ export function createEndpointsStore(files: EndpointsFiles): EndpointsStore {
     return secret === null ? null : unseal(secret, endpoint);
   };
 
+  // 一覧は、鍵を読めなくても出す。
+  const hintOf = (endpoint: StoredEndpoint): string | null => {
+    try {
+      const key = reveal(endpoint);
+      return key === null ? null : apiKeyHint(key);
+    } catch {
+      return null;
+    }
+  };
+
   const conflict = (input: EndpointInput, id: string | null): EndpointWriteError | null => {
     const others = stored.get().filter((endpoint) => endpoint.id !== id);
     if (others.some((endpoint) => endpoint.name === input.name)) return "duplicate_name";
@@ -137,8 +164,7 @@ export function createEndpointsStore(files: EndpointsFiles): EndpointsStore {
     list: () =>
       stored.get().map((item) => {
         const { key: _, ...endpoint } = item;
-        const key = reveal(item);
-        return { ...endpoint, keyHint: key === null ? null : apiKeyHint(key) };
+        return { ...endpoint, keyHint: hintOf(item) };
       }),
     create: (input) => {
       if (stored.get().length >= MAX_ENDPOINTS) return "too_many";

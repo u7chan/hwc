@@ -64,6 +64,7 @@ test("接続先の追加・更新・削除は一覧を返し、キーは返さ�
 
 test.each([
   [{ ...BODY, url: "http://api.example.com" }, 400, "invalid_url"],
+  [{ ...BODY, url: `https://api.example.com/${"あ".repeat(60)}` }, 400, "invalid_url"],
   [{ ...BODY, key: null }, 400, "key_required"],
   [[], 400, "invalid_request"],
 ])("条件を満たさない追加は理由を返し、キーを含めない", async (body, status, error) => {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type EndpointInput, OPENCODE_GO_URL } from "../shared/endpoints";
@@ -40,7 +40,10 @@ describe("接続先の保存", () => {
     const secret = readFileSync(join(root, "endpoints.key"), "utf8");
     expect(saved()).not.toContain(KEY);
     expect(saved()).not.toContain(Buffer.from(KEY).toString("base64"));
-    expect(saved()).not.toContain("0001");
+    // 末尾を別の項目で持たない。
+    const [record] = JSON.parse(saved()) as Record<string, object>[];
+    expect(Object.keys(record!)).toEqual(["id", "name", "url", "models", "key"]);
+    expect(Object.keys(record!.key!)).toEqual(["iv", "data", "tag"]);
     expect(Buffer.from(secret, "base64")).toHaveLength(32);
     expect(statSync(join(root, "endpoints.json")).mode & 0o777).toBe(0o600);
     expect(statSync(join(root, "endpoints.key")).mode & 0o777).toBe(0o600);
@@ -90,6 +93,42 @@ describe("接続先の保存", () => {
     files.data.write(JSON.stringify(records));
 
     expect(open().list()[0]!.keyHint).toBeNull();
+  });
+
+  test("鍵ファイルを一時的に読めないときは、鍵を作り直さず保存を断る", () => {
+    const { files } = setup();
+    let unreadable = false;
+    const store = createEndpointsStore({
+      data: files.data,
+      secret: {
+        read: () => {
+          if (unreadable) throw new Error("EIO");
+          return files.secret.read();
+        },
+        write: files.secret.write,
+      },
+    });
+    store.create(INPUT);
+    const id = store.list()[0]!.id;
+    const secret = files.secret.read();
+
+    unreadable = true;
+    expect(store.list()[0]!.keyHint).toBeNull();
+    expect(() => store.update(id, { ...INPUT, key: null })).toThrow();
+    expect(() => store.update(id, INPUT)).toThrow();
+    expect(() => store.create({ ...INPUT, name: "もう 1 つ" })).toThrow();
+
+    unreadable = false;
+    expect(files.secret.read()).toBe(secret);
+    expect(store.list()[0]!.keyHint).toBe("…0001");
+  });
+
+  test("鍵ファイルは、無いときだけ空として読み、ほかの失敗は投げる", () => {
+    const { root, files } = setup();
+
+    expect(files.secret.read()).toBeNull();
+    mkdirSync(join(root, "endpoints.key"));
+    expect(() => files.secret.read()).toThrow();
   });
 
   test("鍵ファイルが壊れたら開けず、キーを入れ直すと使えるようになる", () => {

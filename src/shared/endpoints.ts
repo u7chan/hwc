@@ -52,7 +52,9 @@ export function normalizeEndpointUrl(value: unknown): string | null {
   const secure =
     url.protocol === "https:" || (url.protocol === "http:" && isLoopbackHost(url.hostname));
   if (!secure || url.username !== "" || url.password !== "") return null;
-  return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+  const normalized = `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+  // 保存するのは変換後の形。非 ASCII はパーセント表記で伸びるので、超えたまま保存すると次に読めない。
+  return normalized.length > MAX_ENDPOINT_URL_LENGTH ? null : normalized;
 }
 
 // 利用枠の取得も同じキーを使うので、OpenCode Go の接続先は 1 つだけにする。

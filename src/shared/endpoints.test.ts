@@ -40,6 +40,17 @@ describe("接続先の URL", () => {
   });
 });
 
+test("変換して上限を超える URL は受け付けない", () => {
+  // 非 ASCII は 1 文字が 9 文字のパーセント表記になる。
+  expect(normalizeEndpointUrl(`https://api.example.com/${"あ".repeat(60)}`)).toBeNull();
+});
+
+test("受け付けた URL は、もう一度通しても同じ形になる", () => {
+  const saved = normalizeEndpointUrl(`https://api.example.com/${"あ".repeat(50)}/`)!;
+
+  expect(normalizeEndpointUrl(saved)).toBe(saved);
+});
+
 describe("キー", () => {
   test("前後の空白は落とす", () => {
     expect(normalizeApiKey("  sk-example-0001\n")).toBe("sk-example-0001");
