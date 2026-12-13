@@ -6,6 +6,7 @@ import {
   modelKey,
   supportsMcpCaller,
 } from "../shared/agents";
+import type { EndpointView } from "../shared/endpoints";
 import type { LaunchDefault } from "../shared/launch-defaults";
 import { enabledPrompts, initialPromptId, type SystemPromptList } from "../shared/system-prompts";
 import type { AgentModelsRead } from "./requests/settings";
@@ -45,18 +46,40 @@ export function chooseAgent(installs: AgentInstalls | null, chosen: AgentKind | 
   return AGENT_KINDS.find((kind) => isAgentInstalled(installs, kind)) ?? AGENT_KINDS[0];
 }
 
-// 選んだモデルと effort は、選んだエージェントと一緒に持つ。入っている CLI から導くエージェントが
+// 選んだ接続先・モデル・effort は、選んだエージェントと一緒に持つ。入っている CLI から導くエージェントが
 // 後から変わっても持ち越さない。effort の語彙はエージェントをまたいで同じなので、持ち越すと切替先の
 // 既定を上書きして作成できてしまう。
-export type Picked = { agent: AgentKind; model: AgentModel | null; effort: string | null };
+export type Picked = {
+  agent: AgentKind;
+  // 接続先の id。null は指定なし。
+  endpoint: string | null;
+  model: AgentModel | null;
+  effort: string | null;
+};
 
-export function pickedFor(
-  agent: AgentKind,
-  picked: Picked | null,
-): { model: AgentModel | null; effort: string | null } {
+export function pickedFor(agent: AgentKind, picked: Picked | null): Omit<Picked, "agent"> {
   return picked?.agent === agent
-    ? { model: picked.model, effort: picked.effort }
-    : { model: null, effort: null };
+    ? { endpoint: picked.endpoint, model: picked.model, effort: picked.effort }
+    : { endpoint: null, model: null, effort: null };
+}
+
+// 接続先は Claude の起動だけが使う。一覧から消えたもの・キーを読めないものは、指定なしに戻す。
+export function chooseEndpoint(
+  agent: AgentKind,
+  endpoints: readonly EndpointView[] | null | undefined,
+  chosen: string | null,
+): EndpointView | null {
+  if (agent !== "claude") return null;
+  const found = endpoints?.find((endpoint) => endpoint.id === chosen);
+  return found === undefined || found.keyHint === null ? null : found;
+}
+
+export function endpointModels(endpoint: EndpointView): AgentModel[] {
+  return endpoint.models.map((model) => ({ provider: "claude", id: model.id }));
+}
+
+export function endpointEfforts(endpoint: EndpointView, model: AgentModel | null): string[] {
+  return [...(endpoint.models.find((item) => item.id === model?.id)?.efforts ?? [])];
 }
 
 export function sameModel(a: AgentModel, b: AgentModel): boolean {

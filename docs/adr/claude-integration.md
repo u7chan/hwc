@@ -49,7 +49,7 @@ transcript だけでは足りないものがある。
 - モデル候補は CLI のエイリアス（`fable` / `opus` / `sonnet` / `haiku`）に固定し、effort は `--effort` が受ける 5 段階に固定する。候補の取得では CLI を起動しない。起動引数は `--model <alias>` と、effort を選んだときだけ `--effort <level>`
 - システムプロンプトの末尾へは、Herdr ペインでの作法を書いたノートを `--append-system-prompt-file` で足す。その起動で hwc の MCP を `--mcp-config` で差し込むときだけ、委譲の案内をノートに含める。委譲ロールで起動するときは、ロールのプロンプトの後ろにノートを連結した 1 つのファイルを渡す。ノートを書けないときは、ノートなしで起動を続ける（ベストエフォート）（2.1.336 の対話モードで確認。[MCP](mcp-server.md)）
 - 候補の表示名だけは、CLI の control protocol の `list_models` から読む（`--safe-mode --print --verbose --input-format stream-json --output-format stream-json --no-session-persistence` の一時プロセス。推論リクエストは送らず、transcript も残らない。cwd はホームで、`HERDR_*` は継がない）。BFF のメモリに短く持ち、CLI の realpath / mtime / size が変わったら捨てる。読めなくても候補と起動は止めない
-- hwc から起動するときは、状態ディレクトリの `claude/settings.json`（hwc 所有）を `--settings` で、同梱の `claude-mod/` を `--plugin-dir` で渡す。ユーザーの `~/.claude` の設定は書き換えない。どちらも用意できなければ、渡さずに起動を続ける
+- hwc から起動するときは、状態ディレクトリの `claude/settings.json`（hwc 所有）を `--settings` で、同梱の `claude-mod/` を `--plugin-dir` で渡す。ユーザーの `~/.claude` の設定は書き換えない。どちらも用意できなければ、渡さずに起動を続ける。[接続先](model-endpoints.md)を指定した起動は別の設定ファイルを渡し、用意できなければ起動を失敗にする
 
 ### フォルダ信頼確認
 
@@ -69,7 +69,7 @@ transcript だけでは足りないものがある。
 
 ### モデルと effort の切り替え
 
-- 会話を読める、待機中（`idle` / `done`）の Claude のペインだけ。hook を持つのは hwc から起動したペインだけで、それ以外（hwc 外で起動した Claude など）にも項目は出るが、キャッシュが温かいと確認ダイアログで止まり、確かめられずに失敗する（Consequences）。`POST /api/panes/:id/switch-model` が `{ model, effort }` を受け、BFF は起動のときと同じ候補（エイリアスと 5 段階）にあることを確かめてから、入力欄へ `/model <alias>` と `/effort <level>` を通常の送信として送る。コマンドに混ぜる値は候補にあるものだけで、キーは送らない
+- 会話を読める、待機中（`idle` / `done`）の Claude のペインだけ。[接続先](model-endpoints.md)で起動したセッションは除く。hook を持つのは hwc から起動したペインだけで、それ以外（hwc 外で起動した Claude など）にも項目は出るが、キャッシュが温かいと確認ダイアログで止まり、確かめられずに失敗する（Consequences）。`POST /api/panes/:id/switch-model` が `{ model, effort }` を受け、BFF は起動のときと同じ候補（エイリアスと 5 段階）にあることを確かめてから、入力欄へ `/model <alias>` と `/effort <level>` を通常の送信として送る。コマンドに混ぜる値は候補にあるものだけで、キーは送らない
 - 現在のモデルと同じ系統なら `/model` は送らない。モデルを変えるときは、effort が保存値へ動かないよう、画面に見えていた値でも必ず `/effort` を送る。順序はモデルが先
 - モデルの確認ダイアログは、hwc の画面で確かめたものだけ hook が許可する。BFF が `claude/model-switch/<session id>.allow.json` に頼むエイリアスと期限（15 秒）を置いてから送り、`PreModelSwitch` の hook が `source` が `command` で `requested_model` が印と一致するときだけ `allow` を返す。印の無い切り替え（端末で打った `/model`、ピッカー、自動）は何も返さず、CLI の確認に任せる。ダイアログを閉じるために Enter は送らない
 - モデルの完了は `PostModelSwitch` の hook が `<session id>.done.json` に解決済みのモデル id を書いて知らせる。すでにそのモデルのセッション（BFF の再起動や端末での切り替えで、transcript の画面とセッションのモデルがずれたとき）では、CLI は切り替えず hook も呼ばないが、`Set model to ...` は書くので、transcript のローカルコマンドの結果でも確かめる（取り消しの `Kept model as ...` は成功にしない）。effort の完了は同じく `Set effort level to <level>` で確かめる。どちらも 100ms 間隔で、モデルは 8 秒、effort は 5 秒まで待つ。確かめられなければ成功にしない

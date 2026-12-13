@@ -41,6 +41,7 @@ export function createChatHandlers(ctx: AppContext) {
     piDefaults,
     newSessions,
     modelSwitcher,
+    isEndpointSession,
     effortSwitcher,
     resolvePane,
     paneFailure,
@@ -229,10 +230,15 @@ export function createChatHandlers(ctx: AppContext) {
         piDefaults.dropResolved(paneId, live.model);
         const launched = launchModels.apply(paneId, source.agent, live);
         // 切り替えた値は、次の応答が transcript に載るまで表示を補う（docs/adr/claude-integration.md）。
-        const snapshot =
+        const switched =
           source.agent === "claude" && modelSwitcher !== null
             ? modelSwitcher.apply(paneId, source.sessionId, launched)
             : launched;
+        // etag も変える。印が付く前の etag を持ったクライアントに 304 を返さない。
+        const snapshot =
+          source.agent === "claude" && (await isEndpointSession(source.sessionId))
+            ? { ...switched, etag: `${switched.etag}+endpoint`, endpointSession: true as const }
+            : switched;
         // 添付のチップに出すサイズは保存済みファイルの実バイト数。名前から引く。
         const withSizes = await attachAttachmentSizes(snapshot, {
           root: attachmentsRoot,
@@ -340,7 +346,13 @@ export function createChatHandlers(ctx: AppContext) {
 
       // セッションの在り処はクライアントから受け取らず、BFF がペイン id から引く。
       const source = store.chatSource(paneId);
-      if (!pane.chat || source?.agent !== "claude" || modelSwitcher === null) {
+      // 接続先のペインは、起動で選んだモデルとエフォートのまま使う（docs/adr/model-endpoints.md）。
+      if (
+        !pane.chat ||
+        source?.agent !== "claude" ||
+        modelSwitcher === null ||
+        (await isEndpointSession(source.sessionId))
+      ) {
         return c.json({ error: "not_available" }, 409);
       }
 

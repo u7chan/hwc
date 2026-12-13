@@ -424,6 +424,8 @@ export type TestAppOptions = {
     | "replyShell"
     | "claude"
     | "claudeSwitchRoot"
+    | "claudeEndpointRoot"
+    | "claudeSettings"
     | "pullRequests"
     | "git"
     | "projects"

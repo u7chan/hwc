@@ -33,6 +33,7 @@ const launch = (overrides: Partial<PaneLaunch> = {}): PaneLaunch => ({
   request: "started",
   waitForShell: true,
   handoffFrom: null,
+  endpoint: null,
   error: null,
   ...overrides,
 });

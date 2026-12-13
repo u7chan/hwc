@@ -75,7 +75,7 @@ export function useDetailMenu(options: DetailMenuOptions): DetailMenu {
   // 入力欄から送る /new・/compact とは違い、選んだ内容を BFF へ渡す。pi と OpenCode は、
   // モデルは変えずに effort だけを切り替える。
   const effortOnly = supportsEffortSwitch(pane.agent);
-  const switchable = pane.agent === "claude" || effortOnly;
+  const switchable = (pane.agent === "claude" && snapshot?.endpointSession !== true) || effortOnly;
   const modelSwitchReason =
     switchable &&
     (composer.edit !== null ||

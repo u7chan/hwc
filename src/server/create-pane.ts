@@ -9,6 +9,7 @@ import {
 import { type AgentKind, type AgentModel, supportsModelSelection } from "../shared/agents";
 import type { AgentModelsClient } from "./agent-models";
 import type { ClaudeLaunch } from "./claude-settings";
+import type { EndpointLaunch } from "./endpoint-launch";
 import { agentLineBytes, codexArgs, MAX_AGENT_LINE_BYTES } from "./codex-launch";
 import { isInsideCheckout } from "./folder-trust";
 import { herdrNoteText } from "./herdr-note";
@@ -33,6 +34,9 @@ export type CreateTabRequest = {
   // 委譲ロールの指示の本文。Codex・OpenCode が受け取る。ファイルで渡す口が無いので本文のまま持ち、
   // 渡せないときは起動を失敗にする（指示の無いまま起動させない）。
   rolePrompt?: string | null;
+  // Claude を向ける接続先。モデルとエフォートはここが持つ値で起動し、model と effort の候補照合は
+  // しない。設定を用意できないときは起動を失敗にする（docs/adr/model-endpoints.md）。
+  endpoint?: EndpointLaunch | null;
 };
 
 // 既存のシェルペインで起動する要求。ペインは作らず名前も変えない。
@@ -46,6 +50,7 @@ export type StartRequest = {
   // 利用者が選んだシステムプロンプトの渡し方。CreateTabRequest の同名の項目と同じ。
   systemPromptFile?: string | null;
   rolePrompt?: string | null;
+  endpoint?: EndpointLaunch | null;
   // 作成直後の起動だけ true。シェルが agent.start を受け付けるまで待つ。
   waitForShell: boolean;
 };
@@ -66,7 +71,7 @@ type CreationClient = Pick<PaneClient, "createTab" | "startAgent" | "rename" | "
 export type SetupClient = Pick<PaneClient, "startAgent" | "rename" | "directory">;
 
 // hwc が所有する Claude の設定ファイルと mod を用意する。ユーザーの設定は触らない。
-export type ClaudeSettingsProvider = () => Promise<ClaudeLaunch>;
+export type ClaudeSettingsProvider = (endpoint?: EndpointLaunch | null) => Promise<ClaudeLaunch>;
 
 // hwc が所有する Pi の MCP 拡張ファイルを用意する。MCP が無効のときは null を返す。
 export type PiMcpProvider = () => Promise<string | null>;
@@ -150,6 +155,7 @@ export async function startAgentInPane(
       trustedCheckout: request.trustedCheckout,
       systemPromptFile: request.systemPromptFile,
       rolePrompt: request.rolePrompt,
+      endpoint: request.endpoint,
     },
     models,
     piDefaults,
@@ -196,7 +202,11 @@ export async function setupPane(
         request.agent === "opencode" && request.rolePrompt != null
           ? herdrNoteText(request.rolePrompt, false)
           : undefined;
-      if (request.model != null) {
+      const endpoint = request.agent === "claude" ? (request.endpoint ?? null) : null;
+      if (endpoint !== null) {
+        // エフォートは起動設定の env が持つ。
+        args = ["--model", endpoint.model];
+      } else if (request.model != null) {
         if (!models || !supportsModelSelection(request.agent))
           throw new Error("Model selection is unavailable");
         const directory = await paneDirectory();
@@ -239,10 +249,15 @@ export async function setupPane(
         }
       }
       let mcpArgs: string[] = [];
-      if (request.agent === "claude" && claudeSettings !== undefined) {
+      if (request.agent === "claude" && (claudeSettings !== undefined || endpoint !== null)) {
         // 応答待ちを読むための hook と、生成中の速度・使用量を書く mod。足せなくても起動は続け、
-        // カードと速度が出ず端末出力のままになる。
-        const launch = await claudeSettings().catch(() => null);
+        // カードと速度が出ず端末出力のままになる。接続先の起動は、設定が無いと Anthropic へ
+        // 向くので、足せなければ失敗にする。
+        if (claudeSettings === undefined) throw new Error("Endpoint settings are unavailable");
+        const launch =
+          endpoint === null
+            ? await claudeSettings().catch(() => null)
+            : await claudeSettings(endpoint);
         if (launch !== null) {
           // 値は可変長の引数なので、次のフラグで閉じられるよう --settings の前に置く。
           if (launch.mcpConfig !== null) mcpArgs = ["--mcp-config", launch.mcpConfig];

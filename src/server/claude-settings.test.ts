@@ -164,3 +164,121 @@ test("the launch carries the MCP config only while the MCP is on, and the file f
     await rm(stateRoot, { recursive: true, force: true });
   }
 });
+
+const endpoint = {
+  endpointId: "abc",
+  url: "https://api.example.com",
+  model: "deepseek-v4.1-flash",
+  effort: "high" as string | null,
+  keyScript: "/srv/hwc/src/server/endpoint-key.ts",
+  stateRoot: "/var/state/hwc",
+  sessions: "/var/state/hwc/claude/endpoint-sessions",
+};
+
+function endpointSettings(overrides: Partial<typeof endpoint> = {}) {
+  return JSON.parse(
+    claudeSettingsJson({
+      runtime: "/opt/bun/bin/bun",
+      script: "/srv/hwc/src/server/claude-hook.ts",
+      root: "/var/state/hwc/claude/pending",
+      switches: "/var/state/hwc/claude/model-switch",
+      live: "/var/state/hwc/claude/live",
+      endpoint: { ...endpoint, ...overrides },
+    }),
+  );
+}
+
+test("an endpoint launch points Claude at the endpoint and reads the key from the helper", () => {
+  const settings = endpointSettings();
+
+  expect(settings.env.ANTHROPIC_BASE_URL).toBe("https://api.example.com");
+  expect(settings.apiKeyHelper).toBe(
+    "cd '/var/state/hwc' && '/opt/bun/bin/bun' '/srv/hwc/src/server/endpoint-key.ts' '/var/state/hwc' 'abc' 'https://api.example.com'",
+  );
+});
+
+test("credentials and routing left in the shell are blanked for an endpoint launch", () => {
+  const { env } = endpointSettings();
+
+  for (const name of [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_CUSTOM_HEADERS",
+    "CLAUDE_CODE_EXTRA_BODY",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "CLAUDE_CODE_USE_FOUNDRY",
+  ]) {
+    expect(env[name]).toBe("");
+  }
+});
+
+test("every model slot of an endpoint launch is the chosen model", () => {
+  const { env } = endpointSettings();
+
+  for (const name of [
+    "ANTHROPIC_MODEL",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    "ANTHROPIC_SMALL_FAST_MODEL",
+    "CLAUDE_CODE_SUBAGENT_MODEL",
+    "CLAUDE_CODE_AUTO_MODE_MODEL",
+  ]) {
+    expect(env[name]).toBe("deepseek-v4.1-flash");
+  }
+  expect(env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE).toBe("1");
+});
+
+test("the chosen effort is pinned, and a model without efforts sends none", () => {
+  expect(endpointSettings().env.CLAUDE_CODE_EFFORT_LEVEL).toBe("high");
+  expect(endpointSettings().env.CLAUDE_CODE_SUBAGENT_EFFORT).toBe("high");
+  expect(endpointSettings({ effort: null }).env.CLAUDE_CODE_EFFORT_LEVEL).toBe("unset");
+  expect(endpointSettings({ effort: null }).env.CLAUDE_CODE_SUBAGENT_EFFORT).toBe("");
+});
+
+test("only endpoint launches record their sessions", () => {
+  const settings = endpointSettings();
+
+  expect(settings.hooks.SessionStart[0].hooks[0].command).toEndWith(
+    "'/var/state/hwc/claude/endpoint-sessions'",
+  );
+});
+
+test("each endpoint selection gets its own settings file and leaves the shared one alone", async () => {
+  const stateRoot = await mkdtemp(join(tmpdir(), "hwc-claude-endpoint-"));
+  try {
+    const shared = await ensureClaudeSettings(stateRoot);
+    const before = await readFile(shared.settings, "utf8");
+    const { endpointId, url, model } = endpoint;
+
+    const high = await ensureClaudeSettings(stateRoot, null, {
+      endpointId,
+      url,
+      model,
+      effort: "high",
+    });
+    const low = await ensureClaudeSettings(stateRoot, null, {
+      endpointId,
+      url,
+      model,
+      effort: "low",
+    });
+    const again = await ensureClaudeSettings(stateRoot, null, {
+      endpointId,
+      url,
+      model,
+      effort: "high",
+    });
+
+    expect(high.settings).not.toBe(low.settings);
+    expect(again.settings).toBe(high.settings);
+    expect((await stat(high.settings)).mode & 0o777).toBe(0o600);
+    expect(await readFile(shared.settings, "utf8")).toBe(before);
+    expect(before).not.toContain("apiKeyHelper");
+    expect(before).not.toContain("SessionStart");
+  } finally {
+    await rm(stateRoot, { recursive: true, force: true });
+  }
+});

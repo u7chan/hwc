@@ -128,11 +128,15 @@ export function parseEndpointInput(value: unknown): EndpointInputRead | null {
   return { input: { name, url, models, key } };
 }
 
+export function isEndpointId(value: unknown): value is string {
+  return typeof value === "string" && /^[a-z0-9]{1,32}$/.test(value);
+}
+
 // 保存ファイルと応答の両方で使う。keyHint やキーの欄は見ない。
 export function parseEndpoint(value: unknown): Endpoint | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const raw = value as { id?: unknown; name?: unknown; url?: unknown; models?: unknown };
-  if (typeof raw.id !== "string" || !/^[a-z0-9]{1,32}$/.test(raw.id)) return null;
+  if (!isEndpointId(raw.id)) return null;
   const name = normalizeName(raw.name);
   const url = normalizeEndpointUrl(raw.url);
   const models = parseEndpointModels(raw.models);

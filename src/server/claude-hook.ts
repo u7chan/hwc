@@ -1,4 +1,5 @@
 import { isAbsolute } from "node:path";
+import { recordEndpointSession } from "./chat/claude-endpoint";
 import { applyHook } from "./chat/claude-sidecar";
 import { applySwitchHook } from "./chat/claude-switch";
 
@@ -6,7 +7,7 @@ import { applySwitchHook } from "./chat/claude-switch";
 // （docs/adr/claude-integration.md）。hook の失敗は Claude の操作を止めない。どんな入力でも 0 で
 // 終わる。stdout に JSON を出すと hook の判定として解釈されるので、許可を返す PreModelSwitch
 // 以外では何も書かない。
-const [root, switches] = process.argv.slice(2);
+const [root, switches, endpointSessions] = process.argv.slice(2);
 
 try {
   if (root !== undefined && isAbsolute(root)) {
@@ -15,6 +16,9 @@ try {
     if (switches !== undefined && isAbsolute(switches)) {
       const output = await applySwitchHook(switches, input, Date.now());
       if (output !== null) process.stdout.write(output);
+    }
+    if (endpointSessions !== undefined && isAbsolute(endpointSessions)) {
+      await recordEndpointSession(endpointSessions, input);
     }
   }
 } catch {
