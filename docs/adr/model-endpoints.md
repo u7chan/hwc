@@ -8,6 +8,8 @@ Claude Code を Claude 以外のモデルで動かすには、接続先の URL �
 
 Claude Code は、シェルに残った `ANTHROPIC_API_KEY` と `ANTHROPIC_AUTH_TOKEN` を `apiKeyHelper` より優先して送り、`CLAUDE_CODE_EFFORT_LEVEL` を起動の指定より優先する（2.1.346 で確かめた）。起動設定の `env` は同じ名前のシェルの変数を上書きできるが、消すことはできない。
 
+Herdr はサーバーの再起動後、Claude のペインを `claude --resume <id>` だけで起こし直す（`resume_agents_on_restore`、既定で有効。0.9.5 で確かめた）。起動時の `--settings` は付かない。エージェントが復元コマンドを `resume_argv` で渡すと、Herdr はそれを優先する。
+
 ## Decision
 
 ### 保存
@@ -31,6 +33,7 @@ Claude Code は、シェルに残った `ANTHROPIC_API_KEY` と `ANTHROPIC_AUTH_
 - 権限モードは渡さず、利用者の設定を引き継ぐ
 - 起動できるのは、登録にあるモデルとエフォートだけで、近い値に置き換えない。画面も、選んだ接続先を使えない間は指定なしに戻さない。モデルの許可リストは CLI の候補に対するもので、接続先には適用しない
 - 起動後はモデルとエフォートを切り替えない。接続先の起動設定だけが登録する SessionStart の hook がセッションの印（`claude/endpoint-sessions/`）を置き、印のあるペインでは hwc の切り替えを出さず、API も断る。印はファイルなので、BFF を再起動しても残る
+- Herdr の復元にも起動設定を付ける。同じ SessionStart の hook が、`--settings` と `--model` を付けた `resume_argv` を `pane.report_agent` で Herdr へ渡す（付けないと、復元した会話が Anthropic へ向く）。圧縮では渡さない（ターンの途中に idle を報告すると、Herdr は完了の扱いにする。会話の id は変わらない）。会話の id の欄は送らず、公式の Herdr 統合の報告に触れない
 
 ## Consequences
 
@@ -41,7 +44,9 @@ Claude Code は、シェルに残った `ANTHROPIC_API_KEY` と `ANTHROPIC_AUTH_
 - Claude Code は Claude 以外のモデルを公式にはサポートしないので、CLI の版で壊れ得る。知らないモデルの context window は 1M とみなす
 - 自動モードの安全判定も、接続先の同じモデルへ送る。CLI の通知では、この形の判定は 2027-02-16 までに終わり、以後は確認が必要な操作を先に尋ねるか実行しない。hwc は Claude の承認に Web から答えられないので、それまでに見直す
 - 誤ったキーは起動では分からない。最初の要求で Claude Code が再試行を繰り返した後に失敗する
-- 端末の `/resume` で接続先のセッションを通常の Claude へ持ち込むと、印が残り、hwc の切り替えが出ないままになる
+- 端末の `/resume` で接続先のセッションを通常の Claude へ持ち込むと、印が残り、hwc の切り替えが出ないままになる。宛先も通常の Claude のものになる
+- Herdr は、対応済みのエージェント名（`claude`）を独自の送り主が使うことを勧めていない。版で扱いが変わると、差し替えが効かなくなり得る。届かなくても Claude は止めず、理由は出ないので、その場合は再起動後に起動設定なしで復元される（0.9.2 より古い Herdr も同じ）
+- 復元で付くのは起動設定とモデルだけで、MCP・mod・システムプロンプトは通常の起動と同じく戻らない
 - `ANTHROPIC_UNIX_SOCKET`（`claude ssh` の中継が使う変数）が立ったシェルでは、接続先のキーが Anthropic へ送られる。起動設定の `env` で空にしても防げない（2.1.346）。hwc のペインでは通常立たないので、対処しない
 
 ## Alternatives
