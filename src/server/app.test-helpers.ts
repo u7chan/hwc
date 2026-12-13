@@ -439,6 +439,7 @@ export type TestAppOptions = {
     | "launchDefaults"
     | "modelAllowlist"
     | "delegateRoles"
+    | "endpoints"
     | "rolePromptFile"
     | "systemPrompt"
     | "usageProviders"

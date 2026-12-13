@@ -10,6 +10,7 @@ import {
   isAgentModel,
 } from "../../shared/agents";
 import { type DelegateRole, parseRoles } from "../../shared/delegate-roles";
+import { type EndpointInput, type EndpointView, parseEndpointViews } from "../../shared/endpoints";
 import { parseSystemPromptList, type SystemPromptList } from "../../shared/system-prompts";
 import {
   type LaunchDefault,
@@ -27,7 +28,7 @@ import { parseRestartSettings, type RestartSettings } from "../../shared/restart
 import { parseTemplates, type Template } from "../../shared/templates";
 import type { UsageRefreshMode } from "../../shared/usage";
 import type { UsageAgent } from "../../shared/usage-providers";
-import { asRecord, type BodyResponse, client, paneParam, toErrorText } from "../api";
+import { asRecord, type BodyResponse, client, paneParam, toErrorText, withJson } from "../api";
 
 // 画面が使うのは provider・id と無料の印だけ。ほかのフィールドは BFF から漏らさない。
 export function toAgentModels(value: unknown): AgentModel[] | null {
@@ -498,6 +499,46 @@ export async function saveDelegateRoles(roles: DelegateRole[]): Promise<Delegate
   } catch {
     return { ok: false, error: null };
   }
+}
+
+export async function fetchEndpoints(signal?: AbortSignal): Promise<EndpointView[] | null> {
+  try {
+    const response = await client.api.endpoints.$get({}, { init: { signal } });
+    return response.ok ? parseEndpointViews(await response.json()) : null;
+  } catch {
+    return null;
+  }
+}
+
+export type EndpointSaveResult =
+  | { ok: true; endpoints: EndpointView[] }
+  | { ok: false; error: string | null };
+
+async function toEndpointSaveResult(
+  request: () => Promise<BodyResponse>,
+): Promise<EndpointSaveResult> {
+  try {
+    const response = await request();
+    const body: unknown = await response.json().catch(() => null);
+    if (!response.ok) return { ok: false, error: toErrorText(body, null) };
+    const endpoints = parseEndpointViews(body);
+    return endpoints === null ? { ok: false, error: null } : { ok: true, endpoints };
+  } catch {
+    return { ok: false, error: null };
+  }
+}
+
+// id が null なら追加する。
+export function saveEndpoint(id: string | null, input: EndpointInput): Promise<EndpointSaveResult> {
+  return toEndpointSaveResult(() =>
+    id === null
+      ? client.api.endpoints.$post({ json: input })
+      : client.api.endpoints[":id"].$put(withJson({ param: { id } }, input)),
+  );
+}
+
+export function removeEndpoint(id: string): Promise<EndpointSaveResult> {
+  return toEndpointSaveResult(() => client.api.endpoints[":id"].$delete({ param: { id } }));
 }
 
 export async function fetchSystemPrompts(signal?: AbortSignal): Promise<SystemPromptList | null> {

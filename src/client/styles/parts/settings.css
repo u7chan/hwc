@@ -619,6 +619,45 @@ html:not([data-input-modality="pointer"])
   color: var(--color-attention);
 }
 
+/* 接続先。モデルは 1 件ずつ枠で区切り、エフォートは複数を選べる札にする。 */
+.hwc-endpoint-model {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+}
+
+.hwc-endpoint-model-head {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.hwc-endpoint-model-head > .hwc-setting-input {
+  flex: 1;
+}
+
+/* スマホの幅で 5 段階を 1 行に収める。 */
+.hwc-endpoint-efforts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
+.hwc-endpoint-effort {
+  padding: 0;
+  font-size: 0.6875rem;
+}
+
+.hwc-endpoint-effort[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.hwc-endpoint-effort[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: var(--color-accent);
+}
+
 /* 書き出しと取り込みは JSON をそのまま読み書きする。行の折り返しで横スクロールを
    出さず、スマホでも全体を読めるようにする。 */
 .hwc-role-transfer-text {

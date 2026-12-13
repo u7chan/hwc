@@ -36,6 +36,7 @@ import { createRestartSettingsFile, createRestartSettingsStore } from "./server/
 import { createTemplatesFile, createTemplatesStore } from "./server/templates";
 import { createLaunchDefaultsFile, createLaunchDefaultsStore } from "./server/launch-defaults";
 import { createDelegateRolesFile, createDelegateRolesStore } from "./server/delegate-roles";
+import { createEndpointsFiles, createEndpointsStore } from "./server/endpoints";
 import { createModelAllowlistFile, createModelAllowlistStore } from "./server/model-allowlist";
 import { createSystemPromptsFile, createSystemPromptsStore } from "./server/system-prompts";
 import { ensureRolePromptFile } from "./server/role-prompt-file";
@@ -104,6 +105,7 @@ const restartSettings = createRestartSettingsStore(createRestartSettingsFile(sta
 const templates = createTemplatesStore(createTemplatesFile(stateRoot));
 const launchDefaults = createLaunchDefaultsStore(createLaunchDefaultsFile(stateRoot));
 const delegateRoles = createDelegateRolesStore(createDelegateRolesFile(stateRoot));
+const endpoints = createEndpointsStore(createEndpointsFiles(stateRoot));
 const modelAllowlist = createModelAllowlistStore(createModelAllowlistFile(stateRoot));
 const systemPrompts = createSystemPromptsStore(createSystemPromptsFile(stateRoot));
 
@@ -170,6 +172,7 @@ const app = createApp({
   launchDefaults,
   modelAllowlist,
   delegateRoles,
+  endpoints,
   systemPrompts,
   launchLog: console.log,
   rolePromptFile: (prompt) => ensureRolePromptFile(stateRoot, prompt),

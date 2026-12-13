@@ -938,6 +938,16 @@ export function ClockIcon({ size = 20 }: IconProps) {
   );
 }
 
+export function ServerIcon({ size = 20 }: IconProps) {
+  return (
+    <Svg size={size}>
+      <rect x="4" y="4.5" width="16" height="6.5" rx="1.5" />
+      <rect x="4" y="13" width="16" height="6.5" rx="1.5" />
+      <path d="M7.5 7.75h.01M7.5 16.25h.01" />
+    </Svg>
+  );
+}
+
 // 足元の Usage の 1 行と同じ、上下 2 本の棒。
 export function UsageIcon({ size = 20 }: IconProps) {
   return (

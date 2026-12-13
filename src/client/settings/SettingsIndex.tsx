@@ -16,6 +16,7 @@ import {
   PlugIcon,
   SplitIcon,
   ReloadIcon,
+  ServerIcon,
   TemplateIcon,
   ThemeIcon,
   UsageIcon,
@@ -74,6 +75,8 @@ function CategoryIcon(props: { id: SettingsCategoryId }) {
       return <AgentIcon size={20} />;
     case "prompts":
       return <PencilIcon size={20} />;
+    case "endpoints":
+      return <ServerIcon size={20} />;
     case "connection":
       return <LinkIcon size={20} />;
     case "build":
@@ -143,6 +146,7 @@ export function SettingsIndex(props: SettingsIndexProps) {
     restart: summary.restart,
     mcp: props.mcp,
     delegateRoles: summary.delegateRoles,
+    endpoints: summary.endpoints,
     systemPrompts: summary.systemPrompts,
     usage: props.usage,
     launchDefaults: summary.launchDefaults,
