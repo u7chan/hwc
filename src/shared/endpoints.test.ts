@@ -46,8 +46,9 @@ test("変換して上限を超える URL は受け付けない", () => {
 });
 
 test("受け付けた URL は、もう一度通しても同じ形になる", () => {
-  const saved = normalizeEndpointUrl(`https://api.example.com/${"あ".repeat(50)}/`)!;
+  const saved = normalizeEndpointUrl(`https://api.example.com/${"あ".repeat(50)}/`);
 
+  expect(saved).not.toBeNull();
   expect(normalizeEndpointUrl(saved)).toBe(saved);
 });
 
