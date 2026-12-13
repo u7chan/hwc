@@ -5,6 +5,7 @@ import {
   modelKey,
   supportsMcpCaller,
 } from "../shared/agents";
+import type { EndpointSelectionError, EndpointView } from "../shared/endpoints";
 import { isModelAllowed } from "../shared/model-allowlist";
 import type { AgentModelsClient } from "./agent-models";
 import {
@@ -16,6 +17,8 @@ import {
   type PiMcpProvider,
   type SystemPromptProvider,
 } from "./create-pane";
+import { type EndpointLaunch, resolveEndpointLaunch } from "./endpoint-launch";
+import type { EndpointsStore } from "./endpoints";
 import { agentLineBytes, codexArgs, codexModelArgs, MAX_AGENT_LINE_BYTES } from "./codex-launch";
 import { trustedCheckoutOnLaunch } from "./folder-trust";
 import type { PaneClient } from "./herdr/panes";
@@ -34,6 +37,7 @@ export type LaunchDeps = {
   panes: Pick<PaneClient, "createTab" | "startAgent" | "rename" | "directory">;
   launchDefaults: Pick<LaunchDefaultsStore, "get">;
   roles: Pick<DelegateRolesStore, "get">;
+  endpoints: Pick<EndpointsStore, "list">;
   // 本文を書き出したファイルのパスを返す。書けなければ投げる。
   rolePromptFile: (prompt: string) => string;
   launchModels: Pick<ReturnType<typeof createLaunchModels>, "select">;
@@ -58,6 +62,7 @@ export type LaunchCode =
   | "prompt_unavailable"
   | "prompt_too_long"
   | "model_not_allowed"
+  | EndpointSelectionError
   | "rejected"
   | "unknown_outcome"
   | "agent_start_failed"
@@ -73,6 +78,8 @@ export type LaunchOutcome =
       role: string | null;
       model: AgentModel | null;
       effort: string | null;
+      // 接続先の名前。指定なしの起動では載せない。
+      endpoint?: string;
       requested?: string;
       note?: string;
     }
@@ -89,6 +96,24 @@ const fail = (code: LaunchCode, message: string, target?: string): LaunchOutcome
   message,
   ...(target === undefined ? {} : { target }),
 });
+
+function endpointRefusal(
+  error: EndpointSelectionError,
+  role: string | null,
+  endpoint: EndpointView | undefined,
+  model: string,
+  effort: string | null,
+): string {
+  const target = `ロール「${role}」の接続先`;
+  if (error === "endpoint_not_found" || endpoint === undefined) {
+    return `${target}が登録に無いので、起動していません。hwc の設定でロールを直してください。`;
+  }
+  if (error === "endpoint_key_unavailable") {
+    return `${target}「${endpoint.name}」のキーを読めないので、起動していません。hwc の設定でキーを入れ直してください。`;
+  }
+  const picked = effort === null ? `${model}・エフォートなし` : `${model}・エフォート ${effort}`;
+  return `${target}「${endpoint.name}」は、${picked} の指定に対応していないので、起動していません。hwc の設定でロールを直してください。`;
+}
 
 type LaunchInput = { name: string | null; role: string | null };
 
@@ -161,14 +186,33 @@ export function createLaunchAgent(deps: LaunchDeps) {
       );
     }
 
-    const { agent, model, effort, systemPrompt, role, note } = resolveRoleLaunch(
+    const resolved = resolveRoleLaunch(
       callerAgent,
       input.role,
       deps.roles.get(),
       deps.launchDefaults.get(),
     );
+    const { agent, model, effort, systemPrompt, role, note } = resolved;
     // タブを作る前に断る。作ったあとで断ると、何も動かないシェルのタブが残る。
+    let endpoint: EndpointLaunch | null = null;
+    let endpointName: string | null = null;
+    if (resolved.endpoint !== null && model !== null) {
+      const registered = deps.endpoints.list();
+      const found = registered.find((item) => item.id === resolved.endpoint);
+      const match = resolveEndpointLaunch(registered, {
+        endpointId: resolved.endpoint,
+        model: model.id,
+        effort,
+      });
+      if ("error" in match) {
+        return stop(match.error, endpointRefusal(match.error, role, found, model.id, effort));
+      }
+      endpoint = match.endpoint;
+      endpointName = found?.name ?? null;
+    }
+    // 接続先のモデルは CLI の候補に無いので、許可リストの対象にしない（docs/adr/model-endpoints.md）。
     if (
+      endpoint === null &&
       model !== null &&
       deps.allowlist !== undefined &&
       !isModelAllowed(deps.allowlist.allowed(agent), model)
@@ -227,6 +271,7 @@ export function createLaunchAgent(deps: LaunchDeps) {
           systemPromptFile,
           rolePrompt,
           trustedCheckout: trustedCheckoutOnLaunch(from.workspace),
+          endpoint,
         },
         deps.models,
         deps.piDefaults,
@@ -248,6 +293,7 @@ export function createLaunchAgent(deps: LaunchDeps) {
           role,
           model,
           effort,
+          ...(endpointName === null ? {} : { endpoint: endpointName }),
           ...(role === null && input.role !== null ? { requested: input.role } : {}),
           ...(note === null ? {} : { note }),
         };

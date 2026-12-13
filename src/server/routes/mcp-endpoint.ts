@@ -19,6 +19,7 @@ export function createMcpEndpointHandlers(ctx: AppContext) {
     ...deps,
     launchDefaults: ctx.launchDefaults,
     roles: ctx.delegateRoles,
+    endpoints: ctx.endpoints,
     rolePromptFile: ctx.rolePromptFile,
     launchModels: ctx.launchModels,
     allowlist: ctx.modelAllowlist,

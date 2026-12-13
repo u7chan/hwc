@@ -19,23 +19,27 @@ import {
   presetRole,
   ROLE_PROVIDERS,
 } from "../../shared/delegate-roles";
+import type { EndpointView } from "../../shared/endpoints";
 import type { LaunchDefaults } from "../../shared/launch-defaults";
 import { characterCount } from "../../shared/templates";
 import { Confirm } from "../Confirm";
+import { CreatePaneEndpoint } from "../CreatePaneEndpoint";
 import { CreatePaneSelect } from "../CreatePaneSelect";
 import {
   defaultEffortName,
   defaultModelName,
   isEffortSettled,
+  isEndpointSettled,
   isSameRole,
   providerChoiceNote,
   roleEffort,
+  roleEndpointError,
   roleNameError,
   withProvider,
 } from "../delegate-roles";
 import { AgentGlyphIcon } from "../icons";
 import { useEffortCandidates, useModelCandidates } from "../launch-candidates";
-import { isAgentInstalled, sameModel } from "../launch-choice";
+import { endpointEfforts, endpointModels, isAgentInstalled, sameModel } from "../launch-choice";
 import { modelOptions } from "../model-options";
 import { Segmented } from "../Segmented";
 
@@ -47,6 +51,9 @@ type RoleFormProps = {
   defaults: LaunchDefaults;
   labels: ModelLabels | null;
   installs: AgentInstalls | null;
+  // undefined は取得中、null は取得失敗。
+  endpoints: EndpointView[] | null | undefined;
+  onReloadEndpoints: () => void;
   busy: boolean;
   message: string | null;
   onSave: (role: DelegateRole) => void;
@@ -63,22 +70,29 @@ export function RoleForm(props: RoleFormProps) {
 
   // 設定画面にはペインが無いので、候補は BFF がホームディレクトリで読む。
   const models = useModelCandidates(null, draft.provider);
-  const efforts = useEffortCandidates(null, draft.provider, draft.model);
-  const effort = roleEffort(efforts.read, draft.model, saved, draft.effort);
+  // 接続先を選んでいる間は、候補を CLI でなく登録から引く。
+  const custom = draft.endpoint !== null;
+  const efforts = useEffortCandidates(null, draft.provider, custom ? null : draft.model);
+  const endpoint = props.endpoints?.find((item) => item.id === draft.endpoint) ?? null;
+  // 接続先の指定は、登録から外れても別の値に置き換えない。
+  const effort = custom ? draft.effort : roleEffort(efforts.read, draft.model, saved, draft.effort);
   const next = normalizeRole({ ...draft, effort });
   const nameError = roleNameError(props.roles, draft.name, editing);
   const canSave =
     !props.busy &&
     next !== null &&
     nameError === null &&
-    isEffortSettled(efforts.read, next, props.role) &&
+    (custom
+      ? isEndpointSettled(props.endpoints, next, props.role)
+      : isEffortSettled(efforts.read, next, props.role)) &&
     (props.isNew || !isSameRole(next, props.role));
 
-  const candidates = Array.isArray(models.read) ? models.read : [];
+  const cliCandidates = Array.isArray(models.read) ? models.read : [];
+  const candidates = !custom ? cliCandidates : endpoint === null ? [] : endpointModels(endpoint);
   const model = draft.model;
   // 保存済みのモデルは、候補に無くても選んだままにする。黙って別の値にしない。
   const missing = model !== null && !candidates.some((candidate) => sameModel(candidate, model));
-  const modelNote =
+  const cliModelNote =
     models.read === null
       ? "モデルを取得できませんでした。"
       : missing && Array.isArray(models.read)
@@ -86,16 +100,32 @@ export function RoleForm(props: RoleFormProps) {
         : model === null && saved === null
           ? `エージェント画面の「${AGENT_LABELS[draft.provider]}」に既定がありません。CLI の既定で起動します。`
           : `既定は、エージェント画面の「${AGENT_LABELS[draft.provider]}」の既定に合わせます。`;
+  const endpointModelNote =
+    missing && endpoint !== null ? "このモデルは、接続先の登録にありません。" : null;
+  const modelNote = custom ? endpointModelNote : cliModelNote;
 
-  const effortCandidates = Array.isArray(efforts.read) ? efforts.read : [];
-  const effortNote =
-    model === null
+  const efficient = endpoint === null ? [] : endpointEfforts(endpoint, model);
+  const effortCandidates = custom ? efficient : Array.isArray(efforts.read) ? efforts.read : [];
+  // まだ選んでいないエフォートは、合わない指定として扱わない。
+  const unfit =
+    custom && props.endpoints != null && model !== null && effort !== null
+      ? roleEndpointError(props.endpoints, { ...draft, effort }) === "endpoint_model_unavailable"
+      : false;
+  const effortNote = custom
+    ? unfit && !missing
+      ? "接続先の登録に合わないエフォートです。選び直してください。"
+      : null
+    : model === null
       ? "モデルが既定のときは、エフォートも既定に合わせます。"
       : efforts.read === null
         ? "エフォートを取得できませんでした。"
         : efforts.read?.length === 0
           ? "このモデルはエフォート指定に対応していません。"
           : null;
+  // 接続先のモデルがエフォートを持たないときは、欄ごと出さない。
+  const effortless = custom && model !== null && effort === null && effortCandidates.length === 0;
+  // 対応をやめたモデルに残ったエフォートは、「なし」を選んで外せるようにする。
+  const clearable = endpoint !== null && effort !== null && effortCandidates.length === 0;
 
   const name = collapseRoleName(draft.name);
   const hintLength = characterCount(draft.hint);
@@ -193,15 +223,30 @@ export function RoleForm(props: RoleFormProps) {
             onChange={(provider) => setDraft(withProvider(draft, provider))}
           />
 
+          {draft.provider === "claude" ? (
+            <CreatePaneEndpoint
+              endpoints={props.endpoints}
+              selected={draft.endpoint}
+              unavailable={
+                custom &&
+                props.endpoints != null &&
+                (endpoint === null || endpoint.keyHint === null)
+              }
+              disabled={props.busy}
+              onChange={(next) => setDraft({ ...draft, endpoint: next, model: null, effort: null })}
+              onRetry={props.onReloadEndpoints}
+            />
+          ) : null}
+
           <div class="hwc-create-model">
             <CreatePaneSelect
               label="モデル"
               noteId="hwc-role-model-note"
               note={modelNote}
-              loading={models.read === undefined}
+              loading={custom ? props.endpoints === undefined : models.read === undefined}
               value={model === null ? "" : modelKey(model)}
               disabled={props.busy}
-              onRetry={models.read === null && !props.busy ? models.reload : undefined}
+              onRetry={!custom && models.read === null && !props.busy ? models.reload : undefined}
               onChange={(value) => {
                 const selected = candidates.find((candidate) => modelKey(candidate) === value);
                 if (value !== "" && selected === undefined) return;
@@ -216,58 +261,70 @@ export function RoleForm(props: RoleFormProps) {
               }}
             >
               <option value="">
-                既定（{defaultModelName(draft.provider, props.defaults, props.labels)}）
+                {custom
+                  ? "モデルを選択"
+                  : `既定（${defaultModelName(draft.provider, props.defaults, props.labels)}）`}
               </option>
               {missing ? (
                 <option value={modelKey(model)}>
-                  {modelLabel(draft.provider, model, props.labels)}
+                  {modelLabel(draft.provider, model, custom ? null : props.labels)}
                 </option>
               ) : null}
-              {modelOptions(draft.provider, candidates, props.labels).map((option) => (
-                <option key={modelKey(option.model)} value={modelKey(option.model)}>
-                  {option.label}
-                </option>
-              ))}
-            </CreatePaneSelect>
-          </div>
-
-          <div class="hwc-create-effort">
-            <CreatePaneSelect
-              label="エフォート"
-              noteId="hwc-role-effort-note"
-              note={effortNote}
-              loading={model !== null && efforts.read === undefined}
-              value={effort ?? ""}
-              disabled={props.busy || effortCandidates.length === 0 || model === null}
-              onRetry={
-                model !== null && efforts.read === null && !props.busy ? efforts.reload : undefined
-              }
-              onChange={(value) => {
-                if (effortCandidates.includes(value)) setDraft({ ...draft, effort: value });
-              }}
-            >
-              {model === null ? (
-                <option value="">
-                  既定（{defaultEffortName(draft.provider, props.defaults)}）
-                </option>
-              ) : (
-                <>
-                  {effort === null ? (
-                    <option value="">
-                      {efforts.read?.length === 0 ? "なし" : "エフォートを選択"}
-                    </option>
-                  ) : effortCandidates.includes(effort) ? null : (
-                    <option value={effort}>{effort}</option>
-                  )}
-                  {effortCandidates.map((candidate) => (
-                    <option key={candidate} value={candidate}>
-                      {candidate}
-                    </option>
-                  ))}
-                </>
+              {modelOptions(draft.provider, candidates, custom ? null : props.labels).map(
+                (option) => (
+                  <option key={modelKey(option.model)} value={modelKey(option.model)}>
+                    {option.label}
+                  </option>
+                ),
               )}
             </CreatePaneSelect>
           </div>
+
+          {effortless ? null : (
+            <div class="hwc-create-effort">
+              <CreatePaneSelect
+                label="エフォート"
+                noteId="hwc-role-effort-note"
+                note={effortNote}
+                loading={!custom && model !== null && efforts.read === undefined}
+                value={effort ?? ""}
+                disabled={
+                  props.busy || model === null || (effortCandidates.length === 0 && !clearable)
+                }
+                onRetry={
+                  !custom && model !== null && efforts.read === null && !props.busy
+                    ? efforts.reload
+                    : undefined
+                }
+                onChange={(value) => {
+                  if (clearable && value === "") setDraft({ ...draft, effort: null });
+                  else if (effortCandidates.includes(value)) setDraft({ ...draft, effort: value });
+                }}
+              >
+                {model === null && !custom ? (
+                  <option value="">
+                    既定（{defaultEffortName(draft.provider, props.defaults)}）
+                  </option>
+                ) : (
+                  <>
+                    {effort === null ? (
+                      <option value="">
+                        {!custom && efforts.read?.length === 0 ? "なし" : "エフォートを選択"}
+                      </option>
+                    ) : effortCandidates.includes(effort) ? null : (
+                      <option value={effort}>{effort}</option>
+                    )}
+                    {clearable ? <option value="">なし</option> : null}
+                    {effortCandidates.map((candidate) => (
+                      <option key={candidate} value={candidate}>
+                        {candidate}
+                      </option>
+                    ))}
+                  </>
+                )}
+              </CreatePaneSelect>
+            </div>
+          )}
 
           <label class="hwc-template-label hwc-role-label" for="hwc-role-prompt">
             差し込むプロンプト（任意）

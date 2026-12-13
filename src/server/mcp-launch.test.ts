@@ -4,9 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentModel } from "../shared/agents";
 import { type DelegateRole, presetRole, presetRoles } from "../shared/delegate-roles";
+import type { EndpointView } from "../shared/endpoints";
 import type { LaunchDefaults } from "../shared/launch-defaults";
 import { state as baseState } from "./app.test-helpers";
-import type { AgyMcpProvider, CodexReplyLaunch, SystemPromptProvider } from "./create-pane";
+import type {
+  AgyMcpProvider,
+  ClaudeSettingsProvider,
+  CodexReplyLaunch,
+  SystemPromptProvider,
+} from "./create-pane";
 import { agentLineBytes, codexArgs, codexModelArgs, MAX_AGENT_LINE_BYTES } from "./codex-launch";
 import { herdrNoteText } from "./herdr-note";
 import { tomlBasicString } from "./toml-string";
@@ -65,6 +71,8 @@ function setup(
     openCodeSession?: (directory: string, instructions?: string) => Promise<string[]>;
     allowlist?: Pick<ModelAllowlistStore, "allowed">;
     directory?: string;
+    endpoints?: EndpointView[];
+    claudeSettings?: ClaudeSettingsProvider;
   } = {},
 ) {
   const calls: string[] = [];
@@ -134,6 +142,8 @@ function setup(
     launchDefaults: { get: () => options.defaults ?? {} },
     roles: { get: () => options.roles ?? presetRoles() },
     allowlist: options.allowlist,
+    endpoints: { list: () => options.endpoints ?? [] },
+    claudeSettings: options.claudeSettings,
     rolePromptFile: options.rolePromptFile ?? (() => "/state/role-prompts/review.md"),
     launchModels,
     models,
@@ -506,6 +516,7 @@ const RESEARCH_ON_PI: DelegateRole = {
   name: "調査",
   hint: "調べものを別のエージェントに任せるとき。",
   provider: "pi",
+  endpoint: null,
   model: null,
   effort: null,
   prompt: "",
@@ -517,6 +528,7 @@ const REVIEW_ON_AGY: DelegateRole = {
   name: "AGYレビュー",
   hint: "Antigravity にレビューを任せるとき。",
   provider: "agy",
+  endpoint: null,
   model: AGY_MODEL,
   effort: "high",
   prompt: "コードは変更せず、指摘だけを返してください。",
@@ -764,6 +776,7 @@ const RESEARCH_ON_CODEX: DelegateRole = {
   name: "Codex調査",
   hint: "Codex に調べものを任せるとき。",
   provider: "codex",
+  endpoint: null,
   model: CODEX_MODEL,
   effort: "high",
   prompt: "根拠を 3 行で返す。引用符 \" と 'a' と \\ を含む。",
@@ -773,6 +786,7 @@ const RESEARCH_ON_OPENCODE: DelegateRole = {
   name: "OpenCode調査",
   hint: "OpenCode に調べものを任せるとき。",
   provider: "opencode",
+  endpoint: null,
   model: OPENCODE_MODEL,
   effort: null,
   prompt: "根拠を 3 行で返す。",
@@ -1045,4 +1059,103 @@ test("refuses a role that is not a string and creates nothing", async () => {
 
   expect(outcome).toMatchObject({ launched: false, code: "invalid_arguments" });
   expect(panes.createTab).not.toHaveBeenCalled();
+});
+
+const ENDPOINT: EndpointView = {
+  id: "abc",
+  name: "テスト接続先",
+  url: "https://api.example.com",
+  keyHint: "…0001",
+  models: [{ id: "beam-code", efforts: ["low", "high"] }],
+};
+
+const ENDPOINT_ROLE: DelegateRole = {
+  ...presetRole("実装"),
+  endpoint: "abc",
+  model: { provider: "claude", id: "beam-code" },
+  effort: "high",
+};
+
+function endpointSetup(endpoints: EndpointView[], role: DelegateRole = ENDPOINT_ROLE) {
+  const claudeSettings = mock<ClaudeSettingsProvider>(async () => ({
+    settings: "/state/claude/endpoint-settings/a.json",
+    pluginDir: null,
+    mcpConfig: null,
+  }));
+  return {
+    claudeSettings,
+    ...setup({
+      endpoints,
+      claudeSettings,
+      roles: [role, presetRole("レビュー")],
+      // 接続先のモデルは CLI の候補に無いので、許可リストで絞っていても起動する。
+      allowlist: { allowed: () => ["opus"] },
+    }),
+  };
+}
+
+test("a role with an endpoint starts Claude against it, and names the endpoint in the result", async () => {
+  const { launchAgent, panes, models, launchModels, claudeSettings } = endpointSetup([ENDPOINT]);
+
+  const { outcome } = await launchAgent("w1:p1", { role: "実装" });
+
+  expect(claudeSettings).toHaveBeenCalledWith({
+    endpointId: "abc",
+    model: "beam-code",
+    effort: "high",
+    url: "https://api.example.com",
+  });
+  expect(panes.startAgent).toHaveBeenCalledWith({
+    paneId: "w1:p3",
+    kind: "claude",
+    name: "hwc-w1-p3",
+    args: ["--settings", "/state/claude/endpoint-settings/a.json", "--model", "beam-code"],
+  });
+  // エフォートは起動設定が持つので、CLI の候補とは照合しない。
+  expect(models.startArgs).not.toHaveBeenCalled();
+  expect(launchModels.read("w1:p3", "claude")).toMatchObject({
+    model: "beam-code",
+    effort: "high",
+  });
+  expect(outcome).toMatchObject({
+    launched: true,
+    endpoint: "テスト接続先",
+    model: { provider: "claude", id: "beam-code" },
+    effort: "high",
+  });
+});
+
+test.each([
+  ["the endpoint was removed", [], "endpoint_not_found"],
+  ["its key cannot be read", [{ ...ENDPOINT, keyHint: null }], "endpoint_key_unavailable"],
+  [
+    "the model no longer takes the role's effort",
+    [{ ...ENDPOINT, models: [{ id: "beam-code", efforts: ["low" as const] }] }],
+    "endpoint_model_unavailable",
+  ],
+  [
+    "the model was removed",
+    [{ ...ENDPOINT, models: [{ id: "other", efforts: [] }] }],
+    "endpoint_model_unavailable",
+  ],
+])("refuses before making a tab when %s", async (_name, endpoints, code) => {
+  const { launchAgent, panes } = endpointSetup(endpoints);
+
+  const { outcome } = await launchAgent("w1:p1", { role: "実装" });
+
+  expect(outcome).toMatchObject({ launched: false, code });
+  expect(panes.createTab).not.toHaveBeenCalled();
+});
+
+test("does not start Claude when the endpoint settings cannot be written", async () => {
+  const { launchAgent, panes, claudeSettings } = endpointSetup([ENDPOINT]);
+  claudeSettings.mockImplementation(async () => {
+    throw new Error("disk full");
+  });
+
+  const { outcome } = await launchAgent("w1:p1", { role: "実装" });
+
+  // 設定の無い Claude は Anthropic へ向く。
+  expect(outcome).toMatchObject({ launched: false, code: "agent_start_failed" });
+  expect(panes.startAgent).not.toHaveBeenCalled();
 });

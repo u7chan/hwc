@@ -9,7 +9,8 @@ import {
 } from "../../codex-launch";
 import { createPane, startAgentInPane, type StartRequest } from "../../create-pane";
 import { findLaunchPrompt } from "../../../shared/system-prompts";
-import { type EndpointSelection, resolveEndpointLaunch } from "../../endpoint-launch";
+import type { EndpointSelection } from "../../../shared/endpoints";
+import { resolveEndpointLaunch } from "../../endpoint-launch";
 import { trustedCheckoutOnLaunch } from "../../folder-trust";
 import type { AppState, WorkspaceState } from "../../herdr/state";
 import { HerdrError } from "../../herdr/socket";

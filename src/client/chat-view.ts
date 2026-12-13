@@ -183,9 +183,10 @@ export function launchView(launch: LaunchNotice, labels: ModelLabels | null): La
     const title = LAUNCH_FAILURE_TITLES[launch.code] ?? "起動できませんでした";
     return { title, lines: [launch.message], tone: "attention" };
   }
-  const { agent, model, effort, role, requested } = launch;
+  const { agent, model, effort, role, requested, endpoint } = launch;
   const config = [
     AGENT_LABELS[agent],
+    ...(endpoint === undefined ? [] : [endpoint]),
     model === null ? "CLI の既定" : modelLabel(agent, model, labels),
     ...(effort === null ? [] : [effort]),
   ].join(" · ");

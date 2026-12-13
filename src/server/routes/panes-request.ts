@@ -12,7 +12,7 @@ import {
 import { isPromptId } from "../../shared/system-prompts";
 import { READ_SOURCES, type ReadOptions, type ReadSource } from "../herdr/panes";
 import type { CreateTabRequest, StartRequest } from "../create-pane";
-import type { EndpointSelection } from "../endpoint-launch";
+import type { EndpointSelection } from "../../shared/endpoints";
 
 // Herdr の `lines` は uint32。上限を超える値は Herdr 側で弾かれるので、こちらで 400 にする。
 const MAX_LINES = 4_294_967_295;

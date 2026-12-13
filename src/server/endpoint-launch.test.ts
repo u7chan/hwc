@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { EndpointView } from "../shared/endpoints";
-import { type EndpointSelection, resolveEndpointLaunch } from "./endpoint-launch";
+import type { EndpointSelection, EndpointView } from "../shared/endpoints";
+import { resolveEndpointLaunch } from "./endpoint-launch";
 
 const endpoint: EndpointView = {
   id: "abc",
