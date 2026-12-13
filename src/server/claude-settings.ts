@@ -35,29 +35,32 @@ export async function ensureClaudeSettings(
   endpoint: EndpointLaunch | null = null,
 ): Promise<ClaudeLaunch> {
   const live = claudeLiveRoot(stateRoot);
-  const content = claudeSettingsJson({
-    runtime: process.execPath,
-    script: join(import.meta.dir, "claude-hook.ts"),
-    root: sidecarRoot(stateRoot),
-    switches: switchRoot(stateRoot),
-    live,
-    mcp: mcp !== null,
-    ...(endpoint === null
-      ? {}
-      : {
-          endpoint: {
-            ...endpoint,
-            keyScript: join(import.meta.dir, "endpoint-key.ts"),
-            stateRoot,
-            sessions: endpointSessionRoot(stateRoot),
-          },
-        }),
-  });
+  // settingsPath は接続先の起動設定だけが使う。
+  const render = (settingsPath: string) =>
+    claudeSettingsJson({
+      runtime: process.execPath,
+      script: join(import.meta.dir, "claude-hook.ts"),
+      root: sidecarRoot(stateRoot),
+      switches: switchRoot(stateRoot),
+      live,
+      mcp: mcp !== null,
+      ...(endpoint === null
+        ? {}
+        : {
+            endpoint: {
+              ...endpoint,
+              keyScript: join(import.meta.dir, "endpoint-key.ts"),
+              stateRoot,
+              sessions: endpointSessionRoot(stateRoot),
+              settingsPath,
+            },
+          }),
+    });
   await mkdir(join(stateRoot, "claude"), { recursive: true, mode: 0o700 });
   const path =
     endpoint === null
-      ? await writeSharedSettings(stateRoot, content)
-      : writeEndpointSettings(stateRoot, content);
+      ? await writeSharedSettings(stateRoot, render(""))
+      : writeEndpointSettings(stateRoot, render);
   // mod は親ディレクトリを作らない。起動前に空の置き場を用意する。作れなくても、
   // 速度と使用量が出ないだけで hook は使えるようにする。
   await mkdir(live, { recursive: true, mode: 0o700 }).catch(() => {});
@@ -79,11 +82,12 @@ async function writeSharedSettings(stateRoot: string, content: string): Promise<
 }
 
 // 接続先の起動設定は、内容ごとに別のファイルにする。1 本を書き換えると、動いているペインの宛先が、
-// 後から起動したペインのものに変わる。
-function writeEndpointSettings(stateRoot: string, content: string): string {
-  const name = createHash("sha256").update(content).digest("hex").slice(0, 32);
+// 後から起動したペインのものに変わる。復元コマンドのために内容が自分のパスを持つので、名前は
+// パスを空にした内容から決める。
+function writeEndpointSettings(stateRoot: string, render: (path: string) => string): string {
+  const name = createHash("sha256").update(render("")).digest("hex").slice(0, 32);
   const path = join(stateRoot, "claude", "endpoint-settings", `${name}.json`);
-  ensureStateFileOnce(path, content, 0o600);
+  ensureStateFileOnce(path, render(path), 0o600);
   return path;
 }
 
@@ -97,6 +101,8 @@ type EndpointSettings = EndpointLaunch & {
   keyScript: string;
   stateRoot: string;
   sessions: string;
+  // この起動設定自身のパス。
+  settingsPath: string;
 };
 
 export function claudeSettingsJson(props: {
@@ -115,7 +121,7 @@ export function claudeSettingsJson(props: {
     props.script,
     props.root,
     props.switches,
-    ...(endpoint === undefined ? [] : [endpoint.sessions]),
+    ...(endpoint === undefined ? [] : [endpoint.sessions, endpoint.settingsPath, endpoint.model]),
   ]
     .map(shellQuote)
     .join(" ");

@@ -173,6 +173,7 @@ const endpoint = {
   keyScript: "/srv/hwc/src/server/endpoint-key.ts",
   stateRoot: "/var/state/hwc",
   sessions: "/var/state/hwc/claude/endpoint-sessions",
+  settingsPath: "/var/state/hwc/claude/endpoint-settings/0123.json",
 };
 
 function endpointSettings(overrides: Partial<typeof endpoint> = {}) {
@@ -238,11 +239,11 @@ test("the chosen effort is pinned, and a model without efforts sends none", () =
   expect(endpointSettings({ effort: null }).env.CLAUDE_CODE_SUBAGENT_EFFORT).toBe("");
 });
 
-test("only endpoint launches record their sessions", () => {
+test("only endpoint launches record their sessions and how to resume them", () => {
   const settings = endpointSettings();
 
   expect(settings.hooks.SessionStart[0].hooks[0].command).toEndWith(
-    "'/var/state/hwc/claude/endpoint-sessions'",
+    "'/var/state/hwc/claude/endpoint-sessions' '/var/state/hwc/claude/endpoint-settings/0123.json' 'deepseek-v4.1-flash'",
   );
 });
 
@@ -274,6 +275,9 @@ test("each endpoint selection gets its own settings file and leaves the shared o
 
     expect(high.settings).not.toBe(low.settings);
     expect(again.settings).toBe(high.settings);
+    // 復元で同じ起動設定を読み直せるように、hook は自分が入っているファイルを指す。
+    const written = JSON.parse(await readFile(high.settings, "utf8"));
+    expect(written.hooks.SessionStart[0].hooks[0].command).toContain(`'${high.settings}'`);
     expect((await stat(high.settings)).mode & 0o777).toBe(0o600);
     expect(await readFile(shared.settings, "utf8")).toBe(before);
     expect(before).not.toContain("apiKeyHelper");
