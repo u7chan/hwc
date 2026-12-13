@@ -6,7 +6,6 @@ import {
   type Endpoint,
   type EndpointInput,
   type EndpointView,
-  isOpencodeGoUrl,
   MAX_ENDPOINTS,
   parseEndpoint,
 } from "../shared/endpoints";
@@ -48,12 +47,7 @@ export function createEndpointsFiles(root: string): EndpointsFiles {
   };
 }
 
-export type EndpointWriteError =
-  | "not_found"
-  | "key_required"
-  | "duplicate_name"
-  | "duplicate_opencode_go"
-  | "too_many";
+export type EndpointWriteError = "not_found" | "key_required" | "duplicate_name" | "too_many";
 
 const readSecretKey = (file: StateFile): Buffer | null => {
   const raw = file.read();
@@ -160,11 +154,7 @@ export function createEndpointsStore(files: EndpointsFiles): EndpointsStore {
 
   const conflict = (input: EndpointInput, id: string | null): EndpointWriteError | null => {
     const others = stored.get().filter((endpoint) => endpoint.id !== id);
-    if (others.some((endpoint) => endpoint.name === input.name)) return "duplicate_name";
-    if (isOpencodeGoUrl(input.url) && others.some((endpoint) => isOpencodeGoUrl(endpoint.url))) {
-      return "duplicate_opencode_go";
-    }
-    return null;
+    return others.some((endpoint) => endpoint.name === input.name) ? "duplicate_name" : null;
   };
 
   const sealed = (id: string, input: EndpointInput, key: string): StoredEndpoint => {

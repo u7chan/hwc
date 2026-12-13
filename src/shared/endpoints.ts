@@ -26,8 +26,6 @@ export const MAX_ENDPOINT_URL_LENGTH = 512;
 export const MIN_API_KEY_LENGTH = 8;
 export const MAX_API_KEY_LENGTH = 1024;
 
-export const OPENCODE_GO_URL = "https://opencode.ai/inference/go";
-
 export function isLoopbackHost(hostname: string): boolean {
   return (
     hostname === "localhost" ||
@@ -55,11 +53,6 @@ export function normalizeEndpointUrl(value: unknown): string | null {
   const normalized = `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
   // 保存するのは変換後の形。非 ASCII はパーセント表記で伸びるので、超えたまま保存すると次に読めない。
   return normalized.length > MAX_ENDPOINT_URL_LENGTH ? null : normalized;
-}
-
-// 利用枠の取得も同じキーを使うので、OpenCode Go の接続先は 1 つだけにする。
-export function isOpencodeGoUrl(url: string): boolean {
-  return url === OPENCODE_GO_URL || url.startsWith(`${OPENCODE_GO_URL}/`);
 }
 
 // ヘッダーにそのまま載るので、空白や制御文字を含むものは受けない。
