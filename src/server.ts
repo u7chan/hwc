@@ -7,6 +7,7 @@ import { createAgyChatClient } from "./server/chat/agy";
 import { createCodexChatClient } from "./server/chat/codex";
 import { createClaudeChatClient } from "./server/chat/claude";
 import { sidecarRoot } from "./server/chat/claude-sidecar";
+import { endpointSessionRoot } from "./server/chat/claude-endpoint";
 import { claudeLiveRoot } from "./server/chat/claude-live";
 import { switchRoot } from "./server/chat/claude-switch";
 import { ensureAgyLaunchArgs } from "./server/agy-mcp";
@@ -155,13 +156,14 @@ const app = createApp({
     allowlist: () => modelAllowlist.get(),
   }),
   modelLabels: createClaudeModelLabels(),
-  claudeSettings: () => ensureClaudeSettings(stateRoot, enabledMcp()),
+  claudeSettings: (endpoint) => ensureClaudeSettings(stateRoot, enabledMcp(), endpoint),
   piMcp: () => ensurePiMcpExtension(stateRoot, enabledMcp()),
   agyMcp: (rolePromptFile, systemPrompt, trustedWorkspace) =>
     ensureAgyLaunchArgs(stateRoot, enabledMcp(), rolePromptFile, systemPrompt, trustedWorkspace),
   codexMcp: () => codexReplyArgs(enabledMcp()),
   replyShell: async (paneId) => ensureReplyCommand(stateRoot, enabledMcp(), paneId),
   claudeSwitchRoot: switchRoot(stateRoot),
+  claudeEndpointRoot: endpointSessionRoot(stateRoot),
   pullRequests,
   git,
   revision,

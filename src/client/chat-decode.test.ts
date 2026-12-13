@@ -743,3 +743,11 @@ test("a tool without an argument summary is kept, and the drop flag is passed th
     toChatSnapshot({ ...chatBody, executions: [{ ...execution, summary: 1 }, execution] }),
   ).toEqual({ ...chatBody, executions: [execution] });
 });
+
+test("the mark of an endpoint session survives decoding", () => {
+  expect(toChatSnapshot({ ...chatBody, endpointSession: true })).toHaveProperty(
+    "endpointSession",
+    true,
+  );
+  expect(toChatSnapshot(chatBody)).not.toHaveProperty("endpointSession");
+});

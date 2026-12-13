@@ -19,6 +19,8 @@ export type CreatePaneRequest = {
   effort: string | null;
   // 起動は後続の /agent に任せる。BFF はこの印があっても、選んだモデルの検査だけを行う。
   deferStart?: boolean;
+  // Claude を向ける接続先の id。省くと指定なし。
+  endpoint?: string;
 };
 
 // 既存のシェルペインで起動する要求。ペインは作らず名前も変えない。
@@ -32,6 +34,8 @@ export type StartAgentRequest = {
   handoffFrom: string | null;
   // 選んだシステムプロンプトの id。選ばなかったら null。
   promptId: string | null;
+  // Claude を向ける接続先の id。指定なしは null。
+  endpoint: string | null;
 };
 
 // handoff は引継ぎ元を指定したときだけ持つ。

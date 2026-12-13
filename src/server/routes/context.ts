@@ -31,6 +31,7 @@ import { createTemplatesStore, type TemplatesStore } from "../templates";
 import { createLaunchDefaultsStore, type LaunchDefaultsStore } from "../launch-defaults";
 import { createModelAllowlistStore, type ModelAllowlistStore } from "../model-allowlist";
 import { createDelegateRolesStore, type DelegateRolesStore } from "../delegate-roles";
+import { isEndpointSession } from "../chat/claude-endpoint";
 import { createEndpointsStore, type EndpointsStore } from "../endpoints";
 import { createSystemPromptsStore, type SystemPromptsStore } from "../system-prompts";
 import { createUsageService, type UsageService } from "../usage/service";
@@ -105,6 +106,8 @@ export type CreateAppOptions = {
   // モデルの切り替えで hook と受け渡す置き場（docs/adr/claude-integration.md）。無い構成では
   // 切り替えない。
   claudeSwitchRoot?: string;
+  // 接続先へ向けて起動したセッションの印の置き場。無い構成では、切り替えを拒まない。
+  claudeEndpointRoot?: string;
   // pi の既定モデルは、チャット画面を開いたときに読む。
   loadPiDefaults?: PiDefaultsReader;
   // PR は gh の起動を伴うので、状態の取得経路には載せない。求めたときだけ引く。
@@ -179,6 +182,7 @@ export function createAppContext(options: CreateAppOptions) {
     codexMcp,
     replyShell = async () => null,
     claudeSwitchRoot,
+    claudeEndpointRoot,
     pullRequests,
     git,
     projects = createProjectLister(),
@@ -362,6 +366,8 @@ export function createAppContext(options: CreateAppOptions) {
     piDefaults,
     newSessions,
     modelSwitcher,
+    isEndpointSession: async (sessionId: string) =>
+      claudeEndpointRoot !== undefined && isEndpointSession(claudeEndpointRoot, sessionId),
     effortSwitcher,
     paneFailure,
     scheduleRestart,

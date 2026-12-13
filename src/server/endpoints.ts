@@ -55,6 +55,23 @@ export type EndpointWriteError =
   | "duplicate_opencode_go"
   | "too_many";
 
+const readSecretKey = (file: StateFile): Buffer | null => {
+  const raw = file.read();
+  if (raw === null) return null;
+  const secret = Buffer.from(raw.trim(), "base64");
+  return secret.length === SECRET_BYTES ? secret : null;
+};
+
+// 起動した Claude のキー取り出し役が呼ぶ。何も書かない。URL も一致を求めるので、接続先の URL が
+// 変わった後に、古い起動設定のペインへ新しいキーを渡さない。
+export function readEndpointKey(files: EndpointsFiles, id: string, url: string): string | null {
+  const stored = createJsonStore<StoredEndpoint[]>(files.data, [], parseStored).get();
+  const endpoint = stored.find((item) => item.id === id && item.url === url);
+  if (endpoint === undefined) return null;
+  const secret = readSecretKey(files.secret);
+  return secret === null ? null : unseal(secret, endpoint);
+}
+
 // 書き込めなかったときは投げる。
 export type EndpointsStore = {
   list: () => EndpointView[];
@@ -115,12 +132,7 @@ function parseStored(value: unknown): StoredEndpoint[] {
 export function createEndpointsStore(files: EndpointsFiles): EndpointsStore {
   const stored = createJsonStore<StoredEndpoint[]>(files.data, [], parseStored);
 
-  const readSecret = (): Buffer | null => {
-    const raw = files.secret.read();
-    if (raw === null) return null;
-    const secret = Buffer.from(raw.trim(), "base64");
-    return secret.length === SECRET_BYTES ? secret : null;
-  };
+  const readSecret = (): Buffer | null => readSecretKey(files.secret);
 
   // 鍵ファイルが壊れていれば、保存済みのキーはどれも開けないので作り直す。
   const ensureSecret = (): Buffer => {

@@ -2,6 +2,7 @@ import type { PaneRead } from "../../server/herdr/contract";
 import type { HandoffResult, HandoffSkip } from "../../shared/handoff";
 import { type FolderTrustInteraction, type PaneInteraction } from "../../shared/confirmation";
 import { isAgentEffort, supportsFolderTrust, supportsPermission } from "../../shared/agents";
+import type { ENDPOINT_NOTICES } from "../failure-text";
 import { asRecord, toCreationFailure, toId, toKnownError } from "../api";
 
 export type OutputRead = PaneRead & { interaction: PaneInteraction | null };
@@ -94,7 +95,17 @@ export function toModelInfo(value: unknown): ModelInfo | null {
   return { model, effort, autoReview: auto };
 }
 
+// 接続先を指定した起動を BFF が断った理由。
+export type EndpointLaunchFailure = keyof typeof ENDPOINT_NOTICES;
+
+const ENDPOINT_FAILURES: readonly EndpointLaunchFailure[] = [
+  "endpoint_not_found",
+  "endpoint_key_unavailable",
+  "endpoint_model_unavailable",
+];
+
 export type StartAgentFailure =
+  | EndpointLaunchFailure
   | "agent_start_failed"
   | "model_not_allowed"
   | "pane_busy"
@@ -115,6 +126,7 @@ const START_FAILURES: readonly StartAgentFailure[] = [
   "invalid_request",
   "prompt_unavailable",
   "prompt_too_long",
+  ...ENDPOINT_FAILURES,
 ];
 
 export function toStartError(value: unknown): StartAgentFailure {
@@ -132,6 +144,7 @@ export function toHandoffResult(value: unknown): HandoffResult {
 }
 
 export type CreatePaneFailure =
+  | EndpointLaunchFailure
   | "agent_start_failed"
   | "model_not_allowed"
   | "pane_rename_failed"
@@ -146,6 +159,7 @@ export function toCreatedPane(value: unknown): string | null {
 }
 
 const CREATE_FAILURES: readonly CreatePaneFailure[] = [
+  ...ENDPOINT_FAILURES,
   "agent_start_failed",
   "model_not_allowed",
   "pane_rename_failed",

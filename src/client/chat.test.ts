@@ -224,6 +224,10 @@ test("a new session can be displayed before any conversation has loaded", () => 
   });
 });
 
+test("a new session in an endpoint pane is still an endpoint conversation", () => {
+  expect(newSessionSnapshot({ ...snapshot, endpointSession: true }).endpointSession).toBe(true);
+});
+
 test("unchanged or unavailable history cannot bring back the previous conversation", () => {
   const reset = newSessionReset(snapshot, 2_000);
   expect(newSessionPending(reset, snapshot)).toBe(true);
