@@ -196,16 +196,18 @@ export function createLaunchAgent(deps: LaunchDeps) {
     // タブを作る前に断る。作ったあとで断ると、何も動かないシェルのタブが残る。
     let endpoint: EndpointLaunch | null = null;
     let endpointName: string | null = null;
-    if (resolved.endpoint !== null && model !== null) {
+    if (resolved.endpoint !== null) {
       const registered = deps.endpoints.list();
       const found = registered.find((item) => item.id === resolved.endpoint);
+      // モデルの無い指定もここで断る。指定なしの起動へ落とすと、会話が通常の接続先へ向く。
       const match = resolveEndpointLaunch(registered, {
         endpointId: resolved.endpoint,
-        model: model.id,
+        model: model?.id ?? "",
         effort,
       });
       if ("error" in match) {
-        return stop(match.error, endpointRefusal(match.error, role, found, model.id, effort));
+        const picked = model?.id ?? "モデルなし";
+        return stop(match.error, endpointRefusal(match.error, role, found, picked, effort));
       }
       endpoint = match.endpoint;
       endpointName = found?.name ?? null;

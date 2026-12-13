@@ -1159,3 +1159,17 @@ test("does not start Claude when the endpoint settings cannot be written", async
   expect(outcome).toMatchObject({ launched: false, code: "agent_start_failed" });
   expect(panes.startAgent).not.toHaveBeenCalled();
 });
+
+test("refuses an endpoint role without a model instead of starting a plain Claude", async () => {
+  const { launchAgent, panes } = endpointSetup([ENDPOINT], {
+    ...ENDPOINT_ROLE,
+    model: null,
+    effort: null,
+  });
+
+  const { outcome } = await launchAgent("w1:p1", { role: "実装" });
+
+  // 保存時の検証は通らない形でも、指定なしの起動へは落とさない。
+  expect(outcome).toMatchObject({ launched: false, code: "endpoint_model_unavailable" });
+  expect(panes.createTab).not.toHaveBeenCalled();
+});
