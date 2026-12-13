@@ -18,6 +18,7 @@ import type { UsageDirection } from "../usage-direction";
 import { BuildSettings } from "./BuildSettings";
 import { ConnectionSettings } from "./ConnectionSettings";
 import { DisplaySettings } from "./DisplaySettings";
+import { EndpointSettings } from "./EndpointSettings";
 import { LiveUpdateSettings } from "./LiveUpdateSettings";
 import { McpSettings } from "./McpSettings";
 import { NotificationSettings } from "./NotificationSettings";
@@ -138,6 +139,13 @@ function section(
           onSaved={callbacks.onSaved}
         />
       );
+    case "endpoints":
+      return (
+        <EndpointSettings
+          onEditingTitleChange={callbacks.onEditingTitleChange}
+          onSaved={callbacks.onSaved}
+        />
+      );
     case "connection":
       return <ConnectionSettings connection={props.connection} />;
     case "build":
@@ -194,7 +202,7 @@ export function Settings(props: SettingsProps) {
   const active = sideBySide ? shown : opened;
 
   // カテゴリを常設している間の見出しは、画面の名前である「設定」にする。どのカテゴリを
-  // 出しているかは左の列が示す。定型文と委譲ロールのフォームだけは、開いている段の名前を出す。
+  // 出しているかは左の列が示す。一覧から開いたフォームだけは、開いている段の名前を出す。
   const title =
     editingTitle ?? (opened === null || sideBySide ? "設定" : settingsCategoryLabel(opened));
 

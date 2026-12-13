@@ -20,6 +20,7 @@ const loaded = {
   restart: true,
   mcp: { hwc: false },
   delegateRoles: 3,
+  endpoints: 2,
   systemPrompts: { enabled: 2, total: 3 },
   usage: { claude: true, codex: false, opencode: true, agy: true },
   modelLabels: null,
@@ -48,6 +49,7 @@ test("each row shows the current value without opening the screen", () => {
   expect(settingsCategoryValue("mcp", loaded)).toBe("オフ");
   expect(settingsCategoryValue("mcp", { ...loaded, mcp: { hwc: true } })).toBe("オン");
   expect(settingsCategoryValue("roles", loaded)).toBe("3 件");
+  expect(settingsCategoryValue("endpoints", loaded)).toBe("2 件");
   expect(settingsCategoryValue("prompts", loaded)).toBe("2 / 3 件オン");
   expect(settingsCategoryValue("connection", loaded)).toBe("接続済み");
   expect(settingsCategoryValue("connection", { ...loaded, connection: "unavailable" })).toBe(
@@ -117,6 +119,7 @@ test("rows are split into the settings you change, the agents, and the app state
     "mcp",
     "roles",
     "prompts",
+    "endpoints",
     "agent-claude",
     "agent-codex",
     "agent-agy",
@@ -125,7 +128,7 @@ test("rows are split into the settings you change, the agents, and the app state
     "connection",
     "build",
   ]);
-  expect(SETTINGS_CATEGORIES.filter((category) => category.group === "settings")).toHaveLength(10);
+  expect(SETTINGS_CATEGORIES.filter((category) => category.group === "settings")).toHaveLength(11);
   expect(SETTINGS_CATEGORIES.filter((category) => category.group === "agents")).toHaveLength(5);
   expect(SETTINGS_CATEGORIES.filter((category) => category.group === "app")).toHaveLength(2);
 });

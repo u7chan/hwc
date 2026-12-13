@@ -14,6 +14,7 @@ import { createTemplatesHandlers } from "./routes/templates";
 import { createLaunchDefaultsHandlers } from "./routes/launch-defaults";
 import { createModelAllowlistHandlers } from "./routes/model-allowlist";
 import { createDelegateRolesHandlers } from "./routes/delegate-roles";
+import { createEndpointsHandlers } from "./routes/endpoints";
 import { createSystemPromptsHandlers } from "./routes/system-prompts";
 import { createMcpHandlers } from "./routes/mcp";
 import { createMcpEndpointHandlers } from "./routes/mcp-endpoint";
@@ -49,6 +50,7 @@ export function createApp(options: CreateAppOptions) {
   const launchDefaultsHandlers = createLaunchDefaultsHandlers(ctx);
   const modelAllowlistHandlers = createModelAllowlistHandlers(ctx);
   const delegateRolesHandlers = createDelegateRolesHandlers(ctx);
+  const endpointsHandlers = createEndpointsHandlers(ctx);
   const systemPromptsHandlers = createSystemPromptsHandlers(ctx);
   const usageProvidersHandlers = createUsageProvidersHandlers(ctx);
   const mcpHandlers = createMcpHandlers(ctx);
@@ -88,6 +90,10 @@ export function createApp(options: CreateAppOptions) {
       .put("/api/model-allowlist", requireJson, modelAllowlistHandlers.put)
       .get("/api/delegate-roles", delegateRolesHandlers.get)
       .put("/api/delegate-roles", requireJson, delegateRolesHandlers.put)
+      .get("/api/endpoints", endpointsHandlers.get)
+      .post("/api/endpoints", requireJson, endpointsHandlers.post)
+      .put("/api/endpoints/:id", requireJson, endpointsHandlers.put)
+      .delete("/api/endpoints/:id", endpointsHandlers.delete)
       .get("/api/system-prompts", systemPromptsHandlers.get)
       .put("/api/system-prompts", requireJson, systemPromptsHandlers.put)
       .put("/api/usage-providers", requireJson, usageProvidersHandlers.put)
