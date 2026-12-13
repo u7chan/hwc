@@ -132,6 +132,32 @@ export function isEndpointId(value: unknown): value is string {
   return typeof value === "string" && /^[a-z0-9]{1,32}$/.test(value);
 }
 
+// 起動と委譲ロールが持つ、接続先の指定。
+export type EndpointSelection = { endpointId: string; model: string; effort: string | null };
+
+export type EndpointSelectionError =
+  | "endpoint_not_found"
+  | "endpoint_key_unavailable"
+  | "endpoint_model_unavailable";
+
+// 登録に無いモデルやエフォートは、黙って近いものに置き換えない。エフォートを持つモデルは指定が必要で、
+// 持たないモデルは指定を受けない。
+export function matchEndpoint(
+  endpoints: readonly EndpointView[],
+  selection: EndpointSelection,
+): { endpoint: EndpointView } | { error: EndpointSelectionError } {
+  const found = endpoints.find((endpoint) => endpoint.id === selection.endpointId);
+  if (found === undefined) return { error: "endpoint_not_found" };
+  if (found.keyHint === null) return { error: "endpoint_key_unavailable" };
+  const model = found.models.find((item) => item.id === selection.model);
+  const effortFits =
+    model !== undefined &&
+    (model.efforts.length === 0
+      ? selection.effort === null
+      : (model.efforts as readonly string[]).includes(selection.effort ?? ""));
+  return effortFits ? { endpoint: found } : { error: "endpoint_model_unavailable" };
+}
+
 // 保存ファイルと応答の両方で使う。keyHint やキーの欄は見ない。
 export function parseEndpoint(value: unknown): Endpoint | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;

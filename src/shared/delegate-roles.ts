@@ -6,6 +6,7 @@ import {
   isAgentEffort,
   isAgentModel,
 } from "./agents";
+import { isEndpointId } from "./endpoints";
 import { characterCount } from "./templates";
 
 // MCP の launch_agent が起動する構成を、名前付きで持つ（docs/adr/mcp-server.md）。BFF が正で、
@@ -16,11 +17,13 @@ export const ROLE_PROVIDERS: readonly RoleProvider[] = DELEGATION_AGENTS;
 
 // model が null なら、起動のたびにエージェント画面の既定を読む。値を写すと、既定を変えても
 // ロールに届かない。effort はモデルの候補に依存するので、model が null の間は必ず null にする。
-// hint と prompt は空文字で「無し」を表す。
+// hint と prompt は空文字で「無し」を表す。endpoint は接続先の id で、null は指定なし。指定できるのは
+// Claude だけで、そのとき model は接続先のモデル（docs/adr/model-endpoints.md）。
 export type DelegateRole = {
   name: string;
   hint: string;
   provider: RoleProvider;
+  endpoint: string | null;
   model: AgentModel | null;
   effort: string | null;
   prompt: string;
@@ -52,6 +55,7 @@ export function presetRole(name: (typeof PRESET_ROLE_NAMES)[number]): DelegateRo
     name,
     hint: hintFromName(name),
     provider: "claude",
+    endpoint: null,
     model: null,
     effort: null,
     prompt: "",
@@ -122,18 +126,32 @@ function readRole(value: unknown): RoleRead {
     const names = ROLE_PROVIDERS.map((provider) => AGENT_LABELS[provider]).join("・");
     return { error: `プロバイダーが ${names} のいずれかではありません。` };
   }
+  // 接続先を持つ前に保存したロールには、欄が無い。
+  const endpoint = raw.endpoint ?? null;
+  if (endpoint !== null && !isEndpointId(endpoint)) return { error: "接続先の形が違います。" };
+  if (endpoint !== null && raw.provider !== "claude") {
+    return { error: `接続先を指定できるのは ${AGENT_LABELS.claude} だけです。` };
+  }
   if (raw.model === null) {
+    if (endpoint !== null) return { error: "接続先を指定するときは、モデルが必要です。" };
     if (raw.effort !== null) {
       return { error: "モデルが既定のときは、エフォートを指定できません。" };
     }
-    return { role: { name, hint, provider: raw.provider, model: null, effort: null, prompt } };
+    return {
+      role: { name, hint, provider: raw.provider, endpoint, model: null, effort: null, prompt },
+    };
   }
   if (!isAgentModel(raw.model)) return { error: "モデルの形が違います。" };
   if (raw.effort !== null && !isAgentEffort(raw.effort)) {
     return { error: "エフォートの値が違います。" };
   }
+  if (endpoint !== null && raw.model.provider !== "claude") {
+    return { error: "モデルの形が違います。" };
+  }
   const model = { provider: raw.model.provider, id: raw.model.id };
-  return { role: { name, hint, provider: raw.provider, model, effort: raw.effort, prompt } };
+  return {
+    role: { name, hint, provider: raw.provider, endpoint, model, effort: raw.effort, prompt },
+  };
 }
 
 export function normalizeRole(value: unknown): DelegateRole | null {
@@ -244,6 +262,7 @@ export function isPresetUnchanged(role: DelegateRole): boolean {
   return (
     role.hint === preset.hint &&
     role.provider === preset.provider &&
+    role.endpoint === null &&
     role.model === null &&
     role.effort === null &&
     role.prompt === preset.prompt

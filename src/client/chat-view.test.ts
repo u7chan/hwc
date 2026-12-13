@@ -323,6 +323,23 @@ test("a launch with a role names the role and what it started", () => {
   });
 });
 
+test("a launch against an endpoint names where the conversation goes", () => {
+  const view = launchView(
+    {
+      launched: true,
+      agent: "claude",
+      role: "実装",
+      requested: null,
+      endpoint: "テスト接続先",
+      model: { provider: "claude", id: "beam-code" },
+      effort: "high",
+    },
+    null,
+  );
+
+  expect(view.lines).toEqual(["Claude · テスト接続先 · beam-code · high"]);
+});
+
 test.each([
   [null, "ロールの指定がありません。"],
   ["設計", "「設計」というロールがありません。"],

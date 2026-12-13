@@ -14,6 +14,7 @@ import {
   ROLE_PROVIDERS,
   type RoleProvider,
 } from "../shared/delegate-roles";
+import { type EndpointSelectionError, type EndpointView, matchEndpoint } from "../shared/endpoints";
 import type { LaunchDefault, LaunchDefaults } from "../shared/launch-defaults";
 import { characterCount } from "../shared/templates";
 import {
@@ -40,17 +41,56 @@ export function defaultEffortName(provider: RoleProvider, defaults: LaunchDefaul
   return saved.effort ?? "なし";
 }
 
+// ロールが指す接続先を、いまの登録で起動できるか。指定なしと、起動できるロールは null。
+export function roleEndpointError(
+  endpoints: readonly EndpointView[],
+  role: Pick<DelegateRole, "endpoint" | "model" | "effort">,
+): EndpointSelectionError | null {
+  if (role.endpoint === null) return null;
+  const match = matchEndpoint(endpoints, {
+    endpointId: role.endpoint,
+    model: role.model?.id ?? "",
+    effort: role.effort,
+  });
+  return "error" in match ? match.error : null;
+}
+
+// 起動できない指定は保存させない。ただし接続先の欄を変えていなければ、本文だけの修正は通す。
+export function isEndpointSettled(
+  endpoints: readonly EndpointView[] | null | undefined,
+  draft: Pick<DelegateRole, "endpoint" | "model" | "effort">,
+  original: Pick<DelegateRole, "endpoint" | "model" | "effort">,
+): boolean {
+  if (draft.endpoint === null) return true;
+  if (endpoints != null && roleEndpointError(endpoints, draft) === null) return true;
+  return (
+    original.endpoint === draft.endpoint &&
+    original.model?.id === draft.model?.id &&
+    original.effort === draft.effort
+  );
+}
+
+// endpoints が null か undefined（読めていない）の間は、接続先の名前を出せない。
 export function roleSummary(
   role: DelegateRole,
   defaults: LaunchDefaults,
   labels: ModelLabels | null,
+  endpoints: readonly EndpointView[] | null | undefined,
 ): { text: string; effort: string | null; hasPrompt: boolean } {
   const model =
     role.model === null
       ? `既定（${defaultModelName(role.provider, defaults, labels)}）`
-      : modelLabel(role.provider, role.model, labels);
+      : modelLabel(role.provider, role.model, role.endpoint === null ? labels : null);
+  const endpoint =
+    role.endpoint === null
+      ? []
+      : [
+          endpoints == null
+            ? "接続先"
+            : (endpoints.find((item) => item.id === role.endpoint)?.name ?? "登録に無い接続先"),
+        ];
   return {
-    text: `${AGENT_LABELS[role.provider]} · ${model}`,
+    text: [AGENT_LABELS[role.provider], ...endpoint, model].join(" · "),
     effort: role.model === null ? (defaults[role.provider]?.effort ?? null) : role.effort,
     hasPrompt: role.prompt !== "",
   };
@@ -81,7 +121,7 @@ export function roleNameError(
 export function newRole(installs: AgentInstalls | null): DelegateRole {
   const provider =
     ROLE_PROVIDERS.find((candidate) => isAgentInstalled(installs, candidate)) ?? "claude";
-  return { name: "", hint: "", provider, model: null, effort: null, prompt: "" };
+  return { name: "", hint: "", provider, endpoint: null, model: null, effort: null, prompt: "" };
 }
 
 // 初期のロールは、初期値のプロバイダーに印を付ける。切り替えた後も元がどちらか分かるように。
@@ -97,9 +137,11 @@ export function providerChoiceNote(
   return initial ? "初期値" : null;
 }
 
-// モデルとエフォートはプロバイダーごとのものなので、切り替えたら既定に戻す。
+// 接続先・モデル・エフォートはプロバイダーごとのものなので、切り替えたら既定に戻す。
 export function withProvider(draft: DelegateRole, provider: RoleProvider): DelegateRole {
-  return provider === draft.provider ? draft : { ...draft, provider, model: null, effort: null };
+  return provider === draft.provider
+    ? draft
+    : { ...draft, provider, endpoint: null, model: null, effort: null };
 }
 
 // 候補を読めるまでは、選んである値のままにする。
@@ -137,6 +179,7 @@ export function isSameRole(a: DelegateRole, b: DelegateRole): boolean {
     a.name === b.name &&
     a.hint === b.hint &&
     a.provider === b.provider &&
+    a.endpoint === b.endpoint &&
     a.effort === b.effort &&
     a.prompt === b.prompt
   );
@@ -175,7 +218,8 @@ export function rolesWithoutCandidateModels(
 ): DelegateRole[] {
   return roles.filter((role) => {
     const model = role.model;
-    if (model === null) return false;
+    // 接続先のモデルは CLI の候補に無い。登録と突き合わせる（roleEndpointError）。
+    if (model === null || role.endpoint !== null) return false;
     const list = candidates[role.provider];
     return Array.isArray(list) && !list.some((candidate) => sameModel(candidate, model));
   });

@@ -12,6 +12,7 @@ const RESEARCH: DelegateRole = {
   name: "調査",
   hint: "",
   provider: "pi",
+  endpoint: null,
   model: null,
   effort: null,
   prompt: "",

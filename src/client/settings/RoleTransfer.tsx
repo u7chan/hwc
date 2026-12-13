@@ -7,7 +7,8 @@ import {
   type RoleProvider,
 } from "../../shared/delegate-roles";
 import { useCopy } from "../copy";
-import { diffRoles, rolesWithoutCandidateModels } from "../delegate-roles";
+import type { EndpointView } from "../../shared/endpoints";
+import { diffRoles, roleEndpointError, rolesWithoutCandidateModels } from "../delegate-roles";
 import { CopyGlyph } from "../icons";
 import { useModelCandidatesFor } from "../launch-candidates";
 
@@ -59,7 +60,8 @@ export function RoleExport(props: { roles: DelegateRole[]; onClose: () => void }
       </div>
       <p class="hwc-section-note">
         ファイルに保存すると、控えや別の PC
-        への移行に使えます。テキストをコピーして貼り付けることもできます。モデルとエフォートも含みます。
+        への移行に使えます。テキストをコピーして貼り付けることもできます。モデルとエフォートも含みます。接続先の登録とキーは含まないので、別の
+        PC では接続先を選び直してください。
       </p>
     </section>
   );
@@ -83,6 +85,8 @@ function modelLists(
 export function RoleImport(props: {
   current: DelegateRole[];
   labels: ModelLabels | null;
+  // undefined は取得中、null は取得失敗。
+  endpoints: EndpointView[] | null | undefined;
   busy: boolean;
   failure: string | null;
   onImport: (roles: DelegateRole[]) => void;
@@ -93,7 +97,9 @@ export function RoleImport(props: {
   const [preview, setPreview] = useState<DelegateRole[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const providers = preview === null ? [] : [...new Set(preview.map((role) => role.provider))];
+  // 接続先を使うロールは、CLI の候補でなく接続先の登録と突き合わせる。
+  const cliRoles = preview?.filter((role) => role.endpoint === null) ?? [];
+  const providers = [...new Set(cliRoles.map((role) => role.provider))];
   const candidates = useModelCandidatesFor(null, providers);
   const lists = modelLists(candidates.read);
   const missing = preview === null ? [] : rolesWithoutCandidateModels(preview, lists);
@@ -101,13 +107,13 @@ export function RoleImport(props: {
   const changed =
     diff !== null &&
     (diff.added.length > 0 || diff.updated.length > 0 || diff.removed.length > 0 || diff.reordered);
-  const checking =
-    preview !== null &&
-    preview.some((role) => role.model !== null) &&
-    candidates.read === undefined;
-  const unavailable =
-    preview !== null &&
-    preview.some((role) => role.model !== null && lists[role.provider] === null);
+  const checking = cliRoles.some((role) => role.model !== null) && candidates.read === undefined;
+  const unavailable = cliRoles.some((role) => role.model !== null && lists[role.provider] === null);
+  const endpoints = props.endpoints;
+  const unlaunchable =
+    preview === null || endpoints == null
+      ? []
+      : preview.filter((role) => roleEndpointError(endpoints, role) !== null);
 
   const showPreview = (value: string) => {
     const result = parseRoleExport(value);
@@ -240,6 +246,12 @@ export function RoleImport(props: {
           {checking ? <p class="hwc-role-note">モデルを確認しています。</p> : null}
           {unavailable ? (
             <p class="hwc-role-note">モデルを確認できませんでした。値は変えずに取り込みます。</p>
+          ) : null}
+          {unlaunchable.length > 0 ? (
+            <p class="hwc-role-note" data-tone="attention">
+              いまの接続先の登録では起動できないロール: {roleNames(unlaunchable)}
+              は、そのまま取り込みます。取り込んだ後に選び直してください。
+            </p>
           ) : null}
           {missing.length > 0 ? (
             <p class="hwc-role-note" data-tone="attention">

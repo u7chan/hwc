@@ -15,6 +15,8 @@ export type LaunchNotice =
       // null は CLI の既定。
       model: AgentModel | null;
       effort: string | null;
+      // 接続先の名前。指定なしの起動には無い。
+      endpoint?: string;
     }
   | { launched: false; code: string; message: string };
 
@@ -34,6 +36,7 @@ export function toLaunchNotice(value: unknown): LaunchNotice | null {
   const model = asRecord(record.model);
   const provider = nonEmptyText(model?.provider);
   const id = nonEmptyText(model?.id);
+  const endpoint = nonEmptyText(record.endpoint);
   return {
     launched: true,
     agent,
@@ -41,6 +44,7 @@ export function toLaunchNotice(value: unknown): LaunchNotice | null {
     requested: nonEmptyText(record.requested),
     model: provider === null || id === null ? null : { provider, id },
     effort: nonEmptyText(record.effort),
+    ...(endpoint === null ? {} : { endpoint }),
   };
 }
 

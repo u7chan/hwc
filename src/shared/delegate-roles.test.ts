@@ -17,6 +17,7 @@ const RESEARCH: DelegateRole = {
   name: "調査",
   hint: "調べものを別のエージェントに任せるとき。例: 別で調べて",
   provider: "pi",
+  endpoint: null,
   model: null,
   effort: null,
   prompt: "ファイルは変更せず、調べた結果だけを返してください。",
@@ -44,6 +45,7 @@ describe("初期のロール", () => {
         name: "実装",
         hint: hintFromName("実装"),
         provider: "claude",
+        endpoint: null,
         model: null,
         effort: null,
         prompt: "",
@@ -52,6 +54,7 @@ describe("初期のロール", () => {
         name: "レビュー",
         hint: hintFromName("レビュー"),
         provider: "claude",
+        endpoint: null,
         model: null,
         effort: null,
         prompt: "",
@@ -93,6 +96,7 @@ describe("画面からの保存", () => {
       name: "AGYレビュー",
       hint: "Antigravity にレビューを任せるとき。",
       provider: "agy",
+      endpoint: null,
       model: { provider: "agy", id: "gemini-4-neon" },
       effort: "high",
       prompt: "コードは変更せず、指摘だけを返してください。",
@@ -229,5 +233,33 @@ describe("書き出しと取り込み", () => {
       ok: false,
       error: "3 件目のロール: 名前が空か、20 文字を超えています。",
     });
+  });
+});
+
+describe("接続先を使うロール", () => {
+  const role: DelegateRole = {
+    ...presetRole("実装"),
+    endpoint: "abc",
+    model: { provider: "claude", id: "beam-code" },
+    effort: "high",
+  };
+
+  test("Claude のロールは、接続先とそのモデルを持てる", () => {
+    expect(parseRoles([role, presetRole("レビュー")])?.[0]).toEqual(role);
+  });
+
+  test("接続先の欄が無い保存済みのロールは、指定なしで読む", () => {
+    const { endpoint: _, ...saved } = presetRole("実装");
+
+    expect(parseStoredRoles([saved, presetRole("レビュー")])[0]).toEqual(presetRole("実装"));
+  });
+
+  test.each([
+    ["Claude 以外のロール", { provider: "pi" }],
+    ["モデルが既定のロール", { model: null, effort: null }],
+    ["接続先の id の形でない値", { endpoint: "../abc" }],
+    ["Claude 以外のモデル", { model: { provider: "example", id: "beam" } }],
+  ])("%sは、接続先を持てない", (_name, patch) => {
+    expect(parseRoles([{ ...role, ...patch }, presetRole("レビュー")])).toBeNull();
   });
 });
