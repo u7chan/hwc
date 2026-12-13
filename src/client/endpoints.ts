@@ -53,7 +53,6 @@ const ERROR_TEXTS = new Map<string, string>([
   ["invalid_key", `キーは、空白を含まない ${MIN_API_KEY_LENGTH} 文字以上で入力してください。`],
   ["key_required", "キーを入力してください。"],
   ["duplicate_name", "同じ名前の接続先があります。"],
-  ["duplicate_opencode_go", "OpenCode Go の接続先は 1 つだけです。"],
   ["too_many", `接続先は ${MAX_ENDPOINTS} 件までです。`],
   ["not_found", "この接続先は削除されています。"],
 ]);

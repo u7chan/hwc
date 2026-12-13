@@ -55,7 +55,7 @@ test("モデル ID の前後の空白は落とす", () => {
 });
 
 test("知らないエラーは、保存できなかったと出す", () => {
-  expect(endpointErrorText("duplicate_opencode_go")).toBe("OpenCode Go の接続先は 1 つだけです。");
+  expect(endpointErrorText("duplicate_name")).toBe("同じ名前の接続先があります。");
   expect(endpointErrorText("constructor")).toBe("保存できませんでした。");
   expect(endpointErrorText(null)).toBe("保存できませんでした。");
 });

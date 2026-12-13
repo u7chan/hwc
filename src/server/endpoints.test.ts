@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type EndpointInput, OPENCODE_GO_URL } from "../shared/endpoints";
+import type { EndpointInput } from "../shared/endpoints";
 import { createEndpointsFiles, createEndpointsStore } from "./endpoints";
 
 const KEY = "sk-example-plaintext-0001";
@@ -171,13 +171,11 @@ describe("接続先の追加・更新・削除", () => {
     expect(store.create({ ...INPUT, url: "https://other.example.com" })).toBe("duplicate_name");
   });
 
-  test("OpenCode Go の接続先は 1 つだけ", () => {
+  test("同じ URL の接続先は、名前を変えれば複数登録できる", () => {
     const { store } = setup();
-    store.create({ ...INPUT, url: OPENCODE_GO_URL });
+    store.create(INPUT);
 
-    expect(store.create({ ...INPUT, name: "もう 1 つ", url: `${OPENCODE_GO_URL}/openai` })).toBe(
-      "duplicate_opencode_go",
-    );
+    expect(store.create({ ...INPUT, name: "もう 1 つ" })).toBeNull();
   });
 
   test("上限を超えて追加できない", () => {
