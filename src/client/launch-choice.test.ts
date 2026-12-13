@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentInstalls } from "../shared/agents";
+import type { EndpointView } from "../shared/endpoints";
 import type { LaunchDefault } from "../shared/launch-defaults";
 import type { SystemPromptList } from "../shared/system-prompts";
 import {
@@ -218,9 +219,15 @@ describe("the endpoint of a launch", () => {
     expect(chooseEndpoint("claude", [endpoint], "abc")).toBe(endpoint);
     expect(chooseEndpoint("pi", [endpoint], "abc")).toBeNull();
     expect(chooseEndpoint("claude", [endpoint], null)).toBeNull();
-    expect(chooseEndpoint("claude", [], "abc")).toBeNull();
-    expect(chooseEndpoint("claude", [{ ...endpoint, keyHint: null }], "abc")).toBeNull();
-    expect(chooseEndpoint("claude", undefined, "abc")).toBeNull();
+    expect(chooseEndpoint("claude", undefined, null)).toBeNull();
+  });
+
+  test("a chosen endpoint that cannot be used never turns into a launch without one", () => {
+    const deleted: EndpointView[] = [];
+    const unreadableKey = [{ ...endpoint, keyHint: null }];
+    for (const endpoints of [deleted, unreadableKey, undefined, null]) {
+      expect(chooseEndpoint("claude", endpoints, "abc")).toBe("unavailable");
+    }
   });
 
   test("the candidates are the registered models and their efforts", () => {

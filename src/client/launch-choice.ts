@@ -63,15 +63,16 @@ export function pickedFor(agent: AgentKind, picked: Picked | null): Omit<Picked,
     : { endpoint: null, model: null, effort: null };
 }
 
-// 接続先は Claude の起動だけが使う。一覧から消えたもの・キーを読めないものは、指定なしに戻す。
+// 接続先は Claude の起動だけが使う。null は指定なし。選んだ接続先をいま使えないときは null に
+// しない。指定なしへ倒すと、会話が通常の接続先へ向く。
 export function chooseEndpoint(
   agent: AgentKind,
   endpoints: readonly EndpointView[] | null | undefined,
   chosen: string | null,
-): EndpointView | null {
-  if (agent !== "claude") return null;
+): EndpointView | "unavailable" | null {
+  if (agent !== "claude" || chosen === null) return null;
   const found = endpoints?.find((endpoint) => endpoint.id === chosen);
-  return found === undefined || found.keyHint === null ? null : found;
+  return found === undefined || found.keyHint === null ? "unavailable" : found;
 }
 
 export function endpointModels(endpoint: EndpointView): AgentModel[] {

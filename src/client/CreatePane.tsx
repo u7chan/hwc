@@ -187,12 +187,19 @@ export function CreatePane(props: CreatePaneProps) {
     effort: chosenEffort,
   } = pickedFor(agent, picked);
   const agentInstalled = isAgentInstalled(installs, agent);
-  const endpoint = chooseEndpoint(agent, endpoints, chosenEndpoint);
+  const resolved = chooseEndpoint(agent, endpoints, chosenEndpoint);
+  const unavailable = resolved === "unavailable";
+  const endpoint = resolved === "unavailable" ? null : resolved;
   // 既定のモデルは CLI の候補から選んだもので、接続先には持ち越さない。
-  const saved = endpoint === null ? (defaults[agent] ?? null) : null;
+  const saved = resolved === null ? (defaults[agent] ?? null) : null;
   const models = useModelCandidates(props.paneId, agent);
   const labels = useModelLabels(agent === "claude");
-  const candidates = endpoint === null ? models.read : endpointModels(endpoint);
+  // 使えない接続先を選んでいる間は、候補を持たせない。起動できるモデルが決まらない。
+  const candidates = unavailable
+    ? undefined
+    : endpoint === null
+      ? models.read
+      : endpointModels(endpoint);
   const model = chooseModel(candidates, saved, chosenModel);
   const efforts = useEffortCandidates(props.paneId, agent, endpoint === null ? model : null);
   const effortCandidates = endpoint === null ? efforts.read : endpointEfforts(endpoint, model);
@@ -402,7 +409,8 @@ export function CreatePane(props: CreatePaneProps) {
               {agent === "claude" ? (
                 <CreatePaneEndpoint
                   endpoints={endpoints}
-                  selected={endpoint?.id ?? null}
+                  selected={chosenEndpoint}
+                  unavailable={unavailable}
                   disabled={busy || settled}
                   onChange={(next) =>
                     setPicked({ agent, endpoint: next, model: null, effort: null })
@@ -410,30 +418,39 @@ export function CreatePane(props: CreatePaneProps) {
                   onRetry={() => setEndpointsAttempt((attempt) => attempt + 1)}
                 />
               ) : null}
-              <CreatePaneModel
-                agent={agent}
-                candidates={candidates}
-                model={model}
-                labels={endpoint === null ? labels : null}
-                saved={saved}
-                disabled={busy || settled}
-                onChange={(selected) =>
-                  setPicked({ agent, endpoint: chosenEndpoint, model: selected, effort: null })
-                }
-                onRetry={models.reload}
-              />
-              {effortless ? null : (
-                <CreatePaneEffort
-                  model={model}
-                  candidates={effortCandidates}
-                  effort={effort}
-                  savedEffort={savedEffortFor(model, saved)}
-                  disabled={busy || settled}
-                  onChange={(next) =>
-                    setPicked({ agent, endpoint: chosenEndpoint, model: chosenModel, effort: next })
-                  }
-                  onRetry={efforts.reload}
-                />
+              {unavailable ? null : (
+                <>
+                  <CreatePaneModel
+                    agent={agent}
+                    candidates={candidates}
+                    model={model}
+                    labels={endpoint === null ? labels : null}
+                    saved={saved}
+                    disabled={busy || settled}
+                    onChange={(selected) =>
+                      setPicked({ agent, endpoint: chosenEndpoint, model: selected, effort: null })
+                    }
+                    onRetry={models.reload}
+                  />
+                  {effortless ? null : (
+                    <CreatePaneEffort
+                      model={model}
+                      candidates={effortCandidates}
+                      effort={effort}
+                      savedEffort={savedEffortFor(model, saved)}
+                      disabled={busy || settled}
+                      onChange={(next) =>
+                        setPicked({
+                          agent,
+                          endpoint: chosenEndpoint,
+                          model: chosenModel,
+                          effort: next,
+                        })
+                      }
+                      onRetry={efforts.reload}
+                    />
+                  )}
+                </>
               )}
               {nothingToChoose ? null : (
                 <CreatePaneSelect
