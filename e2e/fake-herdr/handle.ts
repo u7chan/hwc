@@ -386,7 +386,7 @@ export function createHandle(
           return;
         }
         // 実 Codex は最初のターンで thread を書く。ここでセッションが付き、次の取り直しで
-        // 会話ビューに切り替わる（docs/adr/codex-integration.md）。`/new` の後は、BFF の待ちが
+        // 会話ビューに切り替わる（docs/adr/codex-integration.md）。`/clear` の後は、BFF の待ちが
         // 解けるまで Herdr が旧 thread を返す（docs/adr/agent-input.md）。
         if (startNewCodexSession(paneId, text)) {
           send(socket, { id, result: { type: "ok" } });

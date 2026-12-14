@@ -15,6 +15,11 @@ export function isNewSessionCommand(text: string): boolean {
   return text.trim() === commandText("new");
 }
 
+// Codex の `/new` は Git リポジトリで実行先を尋ね、hwc からは答えられない。確認の無い `/clear` で始める。
+export function agentInputText(agent: string | null, text: string): string {
+  return agent === "codex" && isNewSessionCommand(text) ? "/clear" : text;
+}
+
 // 直接入力の /compact を、チップを通さない経路でも圧縮として扱うための判定。
 // pi は trim 後に `/compact` と完全一致するか、`/compact `（半角空白）で始まるときだけ
 // コマンドにする。改行で指示を続けた本文や、添付注記が後ろに付く本文はコマンドにならない。

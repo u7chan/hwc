@@ -279,7 +279,7 @@ Antigravity の会話は、`scratch` の `agy-chat`（`w3:p6`、待機）で確�
 
 ## Codex の会話
 
-`review`（`w1:p3`、待機、`thread_demo`）の `/new` は、架空 Herdr でも実機（Codex CLI 0.177.4 / Herdr 0.9.5、2026-12-14）と同じく、最初の発言まで旧 thread を返す。架空の Codex は `/new` で画面だけを空にし、次の発言で新しい thread を書いて会話 ID を報告する（[Codex 連携](adr/codex-integration.md)、[入力](adr/agent-input.md)）。
+`review`（`w1:p3`、待機、`thread_demo`）の `/new` は、BFF が `/clear` にして架空 Herdr へ送る。架空 Herdr でも実機（Codex CLI 0.177.4 / Herdr 0.9.5、2026-12-14）と同じく、最初の発言まで旧 thread を返す。架空の Codex は `/clear` で画面だけを空にし、次の発言で新しい thread を書いて会話 ID を報告する（[Codex 連携](adr/codex-integration.md)、[入力](adr/agent-input.md)）。
 
 1. `review` に `/new` を直接送る。会話と送信中の控えが消え、「まだ会話はありません」が出る。別のペインを開いて戻る、ブラウザを再読み込みする、60 秒以上待つ、のいずれでも旧会話は戻らない。
 2. 「新しい会話です」を送る。旧会話と `/new` のバブルは戻らず、送った発言と架空の応答（`E2E: Codex の返答です。`）だけが並ぶ。架空 Herdr はここで新しい thread を書き、その ID を報告する。`thread_demo` の fixture は古い履歴のまま残る。

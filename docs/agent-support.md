@@ -76,7 +76,7 @@ hwc が各エージェント CLI のどこまでを Web から扱えるかを 1 
 - 会話は App Server の `thread/read` と `thread/turns/list` から読む（[Codex 連携](adr/codex-integration.md)）。hwc から `--no-daemon` で起動し、SessionStart hook が会話 ID を報告できたペインが対象。既存の Codex や hwc 外で起動した Codex は端末出力になる
 - 読み取り API がコンテキスト使用量を返さないため、使用量は `null`。圧縮は `contextCompaction` の item を区切りにし、要約と圧縮前のトークン数は出さない。モデルと effort は表示できる
 - 起動直後は SessionStart hook がまだ会話 ID を報告しないため、最初のメッセージを送るまで会話は読めない。hwc が起動したペインは空の会話を出し、hwc 外で起動したペインは端末出力のまま
-- `/new` は新しい会話を始めるが、Herdr が新しい会話 ID を報告するのは次のターンの SessionStart hook。hwc はその間、全端末に空の会話を出し、最初の発言で新しい会話 ID に追従する（[入力](adr/agent-input.md)）
+- `/new` は新しい会話を始める。CLI の `/new` は実行先の確認を出すので、hwc は Codex に `/clear` を送る（端末の画面も消える。[Codex 連携](adr/codex-integration.md)）。Herdr が新しい会話 ID を報告するのは次のターンの SessionStart hook。hwc はその間、全端末に空の会話を出し、最初の発言で新しい会話 ID に追従する（[入力](adr/agent-input.md)）
 - 生成中は、会話の下に「生成中の端末出力」が自動で開く。出力はターンが終わるまで保存されないので、画面の発言 `›` と進捗行（`• <見出し> (… esc to interrupt)`。見出しは推論の要約に差し替わる）の間だけを出す。保留メッセージの節、起動画面、古いターン、入力欄、ステータス行は出さない。出力が画面を埋めて進捗行が消えたときは、見えている末尾を出す。ツールの実行結果などは混ざり得るが、履歴には載らない。完了や停止で閉じる
 - 背景ターミナルが走っている間、入力欄の上に `N background terminal running · /ps to view · /stop to close` が出る。hwc はその N を読み、一覧・アクティブ一覧・タブ列で「背景で実行中」と出す（[Codex 連携](adr/codex-integration.md)）
 - フォルダ信頼確認は専用ビューへ切り替える。会話中のコマンドの承認（`Would you like to run the following command?`）は、画面を読めれば会話の末尾のカードから「承認」（Enter）か「拒否」（Esc）を答える。「今後は確認しない」は端末で選ぶ（[Codex 連携](adr/codex-integration.md)）

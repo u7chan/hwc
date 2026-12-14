@@ -14,7 +14,7 @@ Herdr は最後のタブの最後のペインを閉じると、スペースご�
 
 ## Decision
 
-- 入力欄の文字列は解釈せず、そのまま Herdr の送信で送る。hwc は各 CLI の TUI コマンドの一覧を持たない。例外は hwc が存在を知っている会話コマンド `/new` と `/compact` だけで、送る文字列は `src/shared/agent-commands.ts` の表に固定する。OpenCode は入力した `/` を候補メニューにするため、文字列を送った後に候補が開くのを待って Enter をもう 1 回送る。もう 1 つの例外はモデルと effort の切り替えで、BFF が候補にある値だけからコマンドを組み立てて、同じ送信で送る。Claude は `/model <alias>` と `/effort <level>`（[Claude](claude-integration.md)）、pi は `/thinking <level>`（effort だけ。[pi](pi-integration.md)）。OpenCode の effort は入力欄を使わず、サービスの API で書く（[OpenCode](opencode-integration.md)）
+- 入力欄の文字列は解釈せず、そのまま Herdr の送信で送る。hwc は各 CLI の TUI コマンドの一覧を持たない。例外は hwc が存在を知っている会話コマンド `/new` と `/compact` だけで、送る文字列は `src/shared/agent-commands.ts` の表に固定する。Codex の `/new` だけは、BFF が `/clear` に置き換えて送る（[Codex](codex-integration.md)）。OpenCode は入力した `/` を候補メニューにするため、文字列を送った後に候補が開くのを待って Enter をもう 1 回送る。もう 1 つの例外はモデルと effort の切り替えで、BFF が候補にある値だけからコマンドを組み立てて、同じ送信で送る。Claude は `/model <alias>` と `/effort <level>`（[Claude](claude-integration.md)）、pi は `/thinking <level>`（effort だけ。[pi](pi-integration.md)）。OpenCode の effort は入力欄を使わず、サービスの API で書く（[OpenCode](opencode-integration.md)）
 - Antigravity・Codex・OpenCode は `/new` の後、最初の発言まで新しい会話 ID を Herdr に報告しない。BFF は `/new` の送信が通ったときだけ旧 ID を一時的に預かり、ID が変わるまで全端末へ空の会話を返す。CLI のコマンド実行自体は確認できないので、次の入力から 60 秒経っても ID が変わらなければ旧 ID の会話へ戻す。預かりは BFF のプロセス内だけに置き、ペインが消えるか別のエージェントに変われば捨てる（[Antigravity](antigravity-integration.md)、[Codex](codex-integration.md)、[OpenCode](opencode-integration.md)）
 - 任意のキーを送る機能は持たない。hwc が送るキーは次に限り、いずれも BFF が直前の状態を確かめてから送る
   - 停止: エージェントには Esc を、`agentStatus === "working"` のときだけ送る。OpenCode は 1 回目の Esc で「esc again to interrupt」の中断確認になるため、2 回送る。シェルには Ctrl+C を、前景プロセスがシェルと別のときだけ送る。条件を満たさない要求はキーを送らずに成功として返す

@@ -1,3 +1,4 @@
+import { agentInputText } from "../../../shared/agent-commands";
 import { composeInputText } from "../../../shared/attachments";
 import { isAgentKind } from "../../../shared/agents";
 import { attachmentExists, attachmentFilePath } from "../../attachments";
@@ -119,7 +120,13 @@ export function createInputHandlers(ctx: AppContext, deps: PanesDeps) {
         ) {
           await panes.sendCommand({ paneId, text });
         } else {
-          await panes.send({ paneId, text, submit: input.value.submit });
+          const { submit } = input.value;
+          // 添付注記の付いた本文はコマンドではないので、書き換えない。
+          await panes.send({
+            paneId,
+            text: submit && paths.length === 0 ? agentInputText(agent, text) : text,
+            submit,
+          });
         }
       } catch (error) {
         return paneFailure(c, error);
