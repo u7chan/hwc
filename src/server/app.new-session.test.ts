@@ -65,6 +65,30 @@ test.each(["agy", "codex", "opencode"] as const)(
   },
 );
 
+test.each([
+  ["codex", "/new", true, "/clear"],
+  ["codex", "/new", false, "/new"],
+  ["codex", "/new topic", true, "/new topic"],
+  ["agy", "/new", true, "/new"],
+] as const)("%s receives %s (submit: %p) as %s", async (agent, text, submit, expected) => {
+  const sent: string[] = [];
+  const { app } = createTestApp({
+    store: createFakeStore(agentState(agent)),
+    panes: {
+      send: async (params) => {
+        sent.push(params.text);
+      },
+    },
+  });
+  const response = await app.request("/api/panes/w1:p1/input", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text, submit }),
+  });
+  expect(response.status).toBe(200);
+  expect(sent).toEqual([expected]);
+});
+
 test("an unsuccessful or unsubmitted input does not clear the shared conversation", async () => {
   const agent = "agy";
   const store = createFakeStore(agentState(agent));

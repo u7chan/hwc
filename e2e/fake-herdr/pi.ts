@@ -19,7 +19,7 @@ export function createPi(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
   let sendCount = 0;
   let compactionCount = 0;
   let abortCount = 0;
-  // `/new` を受けた Codex のペイン。次のターンで会話 ID を付け替える。
+  // `/clear` を受けた Codex のペイン。次のターンで会話 ID を付け替える。
   const restartedCodexSessions = new Set<string>();
 
   // 最初の user メッセージでセッションを作る。実 pi と同じく、起動時の model_change と
@@ -66,7 +66,7 @@ export function createPi(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
   };
 
   // 実 Codex は最初のターンで thread を作り、SessionStart フックがそこで会話 ID を報告する。
-  // `/new` の後の最初のターンも同じで、会話 ID はそこで付け替わる。対象は Codex が動いている
+  // `/clear` の後の最初のターンも同じで、会話 ID はそこで付け替わる。対象は Codex が動いている
   // ペインだけ。会話を持たないシェルや他のエージェントの入力で thread を作ると、実機に無い
   // 会話が生まれる。モデルと effort は、直前の thread か起動時に預かった指定を引き継ぐ。
   const startCodexThread = async (paneId: string): Promise<void> => {
@@ -100,12 +100,13 @@ export function createPi(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
     };
   };
 
-  // 実 Codex は `/new` で画面だけを空にし、新しい会話 ID を Herdr へ報告するのは次のターン。
+  // 実 Codex は `/clear` で画面だけを空にし、新しい会話 ID を Herdr へ報告するのは次のターン。
   // ここでも、最初の発言まで旧 ID を返す（docs/adr/codex-integration.md）。
   const startNewCodexSession = (paneId: string, text: string): boolean => {
-    const session = findPane(paneId)?.agent_session ?? null;
-    if (text.trim() !== "/new" || session?.agent !== "codex" || session.kind !== "id") return false;
-    restartedCodexSessions.add(paneId);
+    const agent = ctx.snapshot.agents?.find((item) => item.pane_id === paneId)?.agent;
+    if (text.trim() !== "/clear" || agent !== "codex") return false;
+    // 会話 ID が付く前の `/clear` は、ターンを始めないので thread を作らない。
+    if (findPane(paneId)?.agent_session?.kind === "id") restartedCodexSessions.add(paneId);
     outputs.set(paneId, CODEX_START_SCREEN);
     revisions.set(paneId, (revisions.get(paneId) ?? 0) + 1);
     return true;
