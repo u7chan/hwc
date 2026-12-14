@@ -2,7 +2,12 @@ import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isAgentNameForPane } from "../../src/server/herdr/panes";
 import { ATTACHED_FILES_OPEN } from "../../src/shared/attachments";
-import { type CodexFixture, STARTUP_MODELS, writeCodexThread } from "../fixtures/scenario";
+import {
+  CODEX_START_SCREEN,
+  type CodexFixture,
+  STARTUP_MODELS,
+  writeCodexThread,
+} from "../fixtures/scenario";
 import type { FakeContext } from "./context";
 import type { SetAgentStatus } from "./workspaces";
 
@@ -10,10 +15,12 @@ import type { SetAgentStatus } from "./workspaces";
 const COMMAND_TEXT = /^\/(?:new|compact|hwc-rewind)(?: |$)/;
 
 export function createPi(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
-  const { root, pendingPiSessions, pendingCodexThreads, findPane, later } = ctx;
+  const { root, outputs, revisions, pendingPiSessions, pendingCodexThreads, findPane, later } = ctx;
   let sendCount = 0;
   let compactionCount = 0;
   let abortCount = 0;
+  // `/new` を受けた Codex のペイン。次のターンで会話 ID を付け替える。
+  const restartedCodexSessions = new Set<string>();
 
   // 最初の user メッセージでセッションを作る。実 pi と同じく、起動時の model_change と
   // thinking_level_change もこの時点でまとめて書く。
@@ -51,25 +58,39 @@ export function createPi(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
     );
   };
 
+  const codexThreadOf = async (sessionId: string): Promise<CodexFixture | null> => {
+    const path = join(root, "codex", "threads", `${sessionId}.json`);
+    return (await Bun.file(path)
+      .json()
+      .catch(() => null)) as CodexFixture | null;
+  };
+
   // 実 Codex は最初のターンで thread を作り、SessionStart フックがそこで会話 ID を報告する。
-  // 対象は Codex が動いているペインだけ。会話を持たないシェルや他のエージェントの入力で
-  // thread を作ると、実機に無い会話が生まれる。モデルは起動時に預かった指定を使う。
+  // `/new` の後の最初のターンも同じで、会話 ID はそこで付け替わる。対象は Codex が動いている
+  // ペインだけ。会話を持たないシェルや他のエージェントの入力で thread を作ると、実機に無い
+  // 会話が生まれる。モデルと effort は、直前の thread か起動時に預かった指定を引き継ぐ。
   const startCodexThread = async (paneId: string): Promise<void> => {
     const pane = findPane(paneId);
     const entry = ctx.snapshot.agents?.find((item) => item.pane_id === paneId);
     const pending = pendingCodexThreads.get(paneId);
     pendingCodexThreads.delete(paneId);
-    if (pane === null || entry?.agent !== "codex" || pane.agent_session) return;
+    const restarted = restartedCodexSessions.delete(paneId);
+    if (pane === null || entry?.agent !== "codex") return;
+    if (pane.agent_session && !restarted) return;
     // 実 Codex が会話 ID を報告するのは、hwc が --no-daemon で起動したときだけ。名前が hwc の
     // ものでない架空のエージェントは、外で起動した Codex として報告しない。名前の無い fixture は従来どおり。
     if (entry.name != null && !isAgentNameForPane(paneId, entry.name)) return;
-    const sessionId = `thread_${paneId.replaceAll(":", "_")}`;
+    const previousId = pane.agent_session?.kind === "id" ? pane.agent_session.value : null;
+    const previous = restarted && previousId !== null ? await codexThreadOf(previousId) : null;
+    const sessionId = restarted
+      ? `thread_${crypto.randomUUID()}`
+      : `thread_${paneId.replaceAll(":", "_")}`;
     await writeCodexThread(
       root,
       sessionId,
-      pending?.model ?? STARTUP_MODELS[0]!.id,
+      previous?.thread.model ?? pending?.model ?? STARTUP_MODELS[0]!.id,
       [],
-      pending?.effort ?? "high",
+      previous?.thread.reasoningEffort ?? pending?.effort ?? "high",
     );
     pane.agent_session = {
       agent: "codex",
@@ -77,6 +98,17 @@ export function createPi(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
       kind: "id",
       value: sessionId,
     };
+  };
+
+  // 実 Codex は `/new` で画面だけを空にし、新しい会話 ID を Herdr へ報告するのは次のターン。
+  // ここでも、最初の発言まで旧 ID を返す（docs/adr/codex-integration.md）。
+  const startNewCodexSession = (paneId: string, text: string): boolean => {
+    const session = findPane(paneId)?.agent_session ?? null;
+    if (text.trim() !== "/new" || session?.agent !== "codex" || session.kind !== "id") return false;
+    restartedCodexSessions.add(paneId);
+    outputs.set(paneId, CODEX_START_SCREEN);
+    revisions.set(paneId, (revisions.get(paneId) ?? 0) + 1);
+    return true;
   };
 
   // BFF の編集契約を模す。対象メッセージの親へ戻したことにし、marker を追記する。
@@ -612,6 +644,7 @@ export function createPi(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
     activityEpochs,
     writePiSessionHeader,
     startCodexThread,
+    startNewCodexSession,
     appendRewindMarker,
     appendUserEntry,
     applyThinking,

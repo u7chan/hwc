@@ -10,7 +10,7 @@ const history = {
   context: { tokens: 100, window: 200 },
 };
 
-test.each(["agy", "opencode"] as const)(
+test.each(["agy", "codex", "opencode"] as const)(
   "%s keeps the conversation empty until the deferred session changes",
   (agent) => {
     let now = 0;
