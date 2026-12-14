@@ -5,8 +5,17 @@ import { type AppState, type ChatSource, findPane } from "./herdr/state";
 
 const FOLLOWUP_TIMEOUT_MS = 60_000;
 
-type DeferredSource = { agent: "agy" | "opencode"; sessionId: string };
+type DeferredSource = { agent: "agy" | "codex" | "opencode"; sessionId: string };
 type Reset = { source: DeferredSource; fallbackAt: number | null };
+
+// 会話 ID を最初のターンまで報告しない CLI。`/new` の後は、ID が変わるまで全端末へ
+// 空の会話を返す（docs/adr/agent-input.md）。
+function defersSession(source: ChatSource | null): source is DeferredSource {
+  return (
+    source !== null &&
+    (source.agent === "agy" || source.agent === "codex" || source.agent === "opencode")
+  );
+}
 
 export function sameChatSource(a: ChatSource | null, b: ChatSource | null): boolean {
   if (a === null || b === null || a.agent !== b.agent) return false;
@@ -49,7 +58,7 @@ export function createNewSessions(
   return {
     retain,
     sent(paneId: string, source: ChatSource | null, text: string, attachmentCount: number): void {
-      if (source?.agent !== "agy" && source?.agent !== "opencode") return;
+      if (!defersSession(source)) return;
       if (
         attachmentCount === 0 &&
         isNewSessionCommand(text) &&

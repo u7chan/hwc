@@ -15,7 +15,7 @@ Herdr は最後のタブの最後のペインを閉じると、スペースご�
 ## Decision
 
 - 入力欄の文字列は解釈せず、そのまま Herdr の送信で送る。hwc は各 CLI の TUI コマンドの一覧を持たない。例外は hwc が存在を知っている会話コマンド `/new` と `/compact` だけで、送る文字列は `src/shared/agent-commands.ts` の表に固定する。OpenCode は入力した `/` を候補メニューにするため、文字列を送った後に候補が開くのを待って Enter をもう 1 回送る。もう 1 つの例外はモデルと effort の切り替えで、BFF が候補にある値だけからコマンドを組み立てて、同じ送信で送る。Claude は `/model <alias>` と `/effort <level>`（[Claude](claude-integration.md)）、pi は `/thinking <level>`（effort だけ。[pi](pi-integration.md)）。OpenCode の effort は入力欄を使わず、サービスの API で書く（[OpenCode](opencode-integration.md)）
-- Antigravity と OpenCode は `/new` の後、最初の発言まで新しい会話 ID を Herdr に報告しない。BFF は `/new` の送信が通ったときだけ旧 ID を一時的に預かり、ID が変わるまで全端末へ空の会話を返す。CLI のコマンド実行自体は確認できないので、次の入力から 60 秒経っても ID が変わらなければ旧 ID の会話へ戻す。預かりは BFF のプロセス内だけに置き、ペインが消えるか別のエージェントに変われば捨てる（[Antigravity](antigravity-integration.md)、[OpenCode](opencode-integration.md)）
+- Antigravity・Codex・OpenCode は `/new` の後、最初の発言まで新しい会話 ID を Herdr に報告しない。BFF は `/new` の送信が通ったときだけ旧 ID を一時的に預かり、ID が変わるまで全端末へ空の会話を返す。CLI のコマンド実行自体は確認できないので、次の入力から 60 秒経っても ID が変わらなければ旧 ID の会話へ戻す。預かりは BFF のプロセス内だけに置き、ペインが消えるか別のエージェントに変われば捨てる（[Antigravity](antigravity-integration.md)、[Codex](codex-integration.md)、[OpenCode](opencode-integration.md)）
 - 任意のキーを送る機能は持たない。hwc が送るキーは次に限り、いずれも BFF が直前の状態を確かめてから送る
   - 停止: エージェントには Esc を、`agentStatus === "working"` のときだけ送る。OpenCode は 1 回目の Esc で「esc again to interrupt」の中断確認になるため、2 回送る。シェルには Ctrl+C を、前景プロセスがシェルと別のときだけ送る。条件を満たさない要求はキーを送らずに成功として返す
   - 終了の再送: `/quit` を送った後、`/quit` を送った相手（エージェントの種別）が状態から消えるのを上限まで待つ。同じペインで別のエージェントに入れ替わっていれば、消えたものとして扱い、何も送らない。消えず、`agentStatus` が `idle` か `done` のときだけ、Esc を 1 回送り、相手がまだ同じペインにいることを確かめ直してから `/quit` を 1 回だけ送り直し、もう一度待つ。`working` には `/quit` が待ち行列に入っただけの場合があり、Esc は作業を止めるので送らない。`blocked` と `unknown` は画面を判別できないので送らない
@@ -45,7 +45,7 @@ Herdr は最後のタブの最後のペインを閉じると、スペースご�
 - Claude の信頼確認は `down` と Enter の 2 回に分かれる。間に端末で操作されると、確かめた画面と Enter を受ける画面がずれ得る
 - 終了は、エージェントが消えるまで応答が返らない。`working` のまま残った終了は失敗として返るが、`/quit` が待ち行列に残っていれば、後から終わることがある
 - OpenCode のコマンド確定は候補メニューの描画を固定時間だけ待つ。TUI の描画が遅い環境ではメニューが開いたまま残り得る。そのときは端末で Enter を押す
-- Antigravity と OpenCode の `/new` の待ちは BFF の再起動で失われる。CLI がコマンドを無視した場合、次の入力から最大 60 秒は空の会話が出る
+- Antigravity・Codex・OpenCode の `/new` の待ちは BFF の再起動で失われる。CLI がコマンドを無視した場合、次の入力から最大 60 秒は空の会話が出る
 - 画面の文言や選択記号が変わると、信頼確認と承認には答えられなくなり、端末表示へ戻る。推測では送らない
 - 承認カードを出している間に端末幅を変えると、折り返しが変わり、その承認は端末表示に戻る。端末で答える
 - 引継ぎの照合で防げるのは、観測できた変化があるときの送信まで。同じ値に戻る遷移と、照合の後の TUI 操作は防げない

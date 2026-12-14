@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { chatState, createFakeStore, createTestApp, emptyChat } from "./app.test-helpers";
 import type { AppState } from "./herdr/state";
 
-function agentState(agent: "agy" | "opencode"): AppState {
+function agentState(agent: "agy" | "codex" | "opencode"): AppState {
   return {
     ...chatState,
     workspaces: chatState.workspaces.map((workspace) => ({
@@ -26,7 +26,7 @@ const newSnapshot = {
   messages: [{ id: "new:0", role: "user" as const, text: "new history", at: 2 }],
 };
 
-test.each(["agy", "opencode"] as const)(
+test.each(["agy", "codex", "opencode"] as const)(
   "%s shares the new view until the next session is reported",
   async (agent) => {
     const store = createFakeStore(agentState(agent));

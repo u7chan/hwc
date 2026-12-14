@@ -75,6 +75,7 @@ export function createHandle(
     editorScreen,
     isPiPane,
     startCodexThread,
+    startNewCodexSession,
     startPiActivity,
   } = pi;
   const { createTab } = paneLayouts;
@@ -385,7 +386,13 @@ export function createHandle(
           return;
         }
         // 実 Codex は最初のターンで thread を書く。ここでセッションが付き、次の取り直しで
-        // 会話ビューに切り替わる（docs/adr/codex-integration.md）。
+        // 会話ビューに切り替わる（docs/adr/codex-integration.md）。`/new` の後は、BFF の待ちが
+        // 解けるまで Herdr が旧 thread を返す（docs/adr/agent-input.md）。
+        if (startNewCodexSession(paneId, text)) {
+          send(socket, { id, result: { type: "ok" } });
+          broadcast("pane.updated", { pane_id: paneId });
+          return;
+        }
         await startCodexThread(paneId);
         await appendUserEntry(paneId, text);
         send(socket, { id, result: { type: "ok" } });

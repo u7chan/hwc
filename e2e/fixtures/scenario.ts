@@ -234,8 +234,9 @@ const CLAUDE_START_SCREEN = `
 ────────────────────────────────────────
   ⏵⏵ auto mode on (shift+tab to cycle)
 `;
-// 起動直後の Codex。起動アニメーション（点字）と入力欄の例が、端末出力としてそのまま出ることを確かめる。
-const CODEX_START_SCREEN = `
+// 起動直後と `/new` の直後の Codex。起動アニメーション（点字）と入力欄の例が、端末出力として
+// そのまま出ることを確かめる。
+export const CODEX_START_SCREEN = `
 ⠁⠂⠄⡀  ⠁⠂⠄⡀  ⠁⠂⠄⡀
 ⣿⣿⣿⡇  ⣿⣿⣿⡇  ⣿⣿⣿⡇
 ⠈⠙⠛⠃  ⠈⠙⠛⠃  ⠈⠙⠛⠃
