@@ -103,10 +103,10 @@ export function createPi(ctx: FakeContext, setAgentStatus: SetAgentStatus) {
   // 実 Codex は `/clear` で画面だけを空にし、新しい会話 ID を Herdr へ報告するのは次のターン。
   // ここでも、最初の発言まで旧 ID を返す（docs/adr/codex-integration.md）。
   const startNewCodexSession = (paneId: string, text: string): boolean => {
-    const session = findPane(paneId)?.agent_session ?? null;
-    if (text.trim() !== "/clear" || session?.agent !== "codex" || session.kind !== "id")
-      return false;
-    restartedCodexSessions.add(paneId);
+    const agent = ctx.snapshot.agents?.find((item) => item.pane_id === paneId)?.agent;
+    if (text.trim() !== "/clear" || agent !== "codex") return false;
+    // 会話 ID が付く前の `/clear` は、ターンを始めないので thread を作らない。
+    if (findPane(paneId)?.agent_session?.kind === "id") restartedCodexSessions.add(paneId);
     outputs.set(paneId, CODEX_START_SCREEN);
     revisions.set(paneId, (revisions.get(paneId) ?? 0) + 1);
     return true;
