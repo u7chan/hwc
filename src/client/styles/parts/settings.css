@@ -637,6 +637,16 @@ html:not([data-input-modality="pointer"])
   flex: 1;
 }
 
+/* キーの欄は、打っている値を出し入れするボタンを隣に置く。 */
+.hwc-endpoint-key {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.hwc-endpoint-key > .hwc-setting-input {
+  flex: 1;
+}
+
 /* スマホの幅で 5 段階を 1 行に収める。 */
 .hwc-endpoint-efforts {
   display: grid;

@@ -8,7 +8,7 @@ import {
 } from "../../shared/endpoints";
 import { Confirm } from "../Confirm";
 import { draftOf, endpointErrorText, needsKey, readDraft, toggleEffort } from "../endpoints";
-import { CloseIcon, PlusIcon } from "../icons";
+import { CloseIcon, EyeIcon, EyeOffIcon, PlusIcon } from "../icons";
 
 type EndpointFormProps = {
   // 追加では null。
@@ -24,6 +24,7 @@ type EndpointFormProps = {
 export function EndpointForm(props: EndpointFormProps) {
   const { endpoint, canEnterKey, busy } = props;
   const [draft, setDraft] = useState(() => draftOf(endpoint));
+  const [showKey, setShowKey] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const read = readDraft(draft, endpoint);
   // 開いた直後の空のフォームに、未入力の指摘を並べない。
@@ -91,18 +92,30 @@ export function EndpointForm(props: EndpointFormProps) {
               <label class="hwc-template-label hwc-role-label" for="hwc-endpoint-key">
                 キー
               </label>
-              <input
-                id="hwc-endpoint-key"
-                class="hwc-setting-input"
-                type="password"
-                autocomplete="off"
-                autocapitalize="off"
-                spellcheck={false}
-                placeholder={keyRequired ? "API キー" : "変えるときだけ入力"}
-                value={draft.key}
-                disabled={busy}
-                onInput={(event) => setDraft({ ...draft, key: event.currentTarget.value })}
-              />
+              <div class="hwc-endpoint-key">
+                {/* Preact の input の型は type の値ごとに分かれていて、切り替えの union を受けない。 */}
+                <input
+                  id="hwc-endpoint-key"
+                  class="hwc-setting-input"
+                  type={(showKey ? "text" : "password") as "password"}
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck={false}
+                  placeholder={keyRequired ? "API キー" : "変えるときだけ入力"}
+                  value={draft.key}
+                  disabled={busy}
+                  onInput={(event) => setDraft({ ...draft, key: event.currentTarget.value })}
+                />
+                <button
+                  type="button"
+                  class="hwc-icon-button"
+                  aria-label={showKey ? "キーを隠す" : "キーを表示"}
+                  disabled={busy}
+                  onClick={() => setShowKey(!showKey)}
+                >
+                  {showKey ? <EyeOffIcon /> : <EyeIcon />}
+                </button>
+              </div>
             </>
           ) : (
             <span class="hwc-template-label hwc-role-label">キー</span>
