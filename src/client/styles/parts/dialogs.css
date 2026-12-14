@@ -874,11 +874,13 @@
   outline-offset: 1px;
 }
 
+.hwc-create-endpoint,
 .hwc-create-model,
 .hwc-create-effort {
   margin-top: var(--space-4);
 }
 
+.hwc-create-endpoint .hwc-create-field,
 .hwc-create-model .hwc-create-field,
 .hwc-create-effort .hwc-create-field {
   margin-bottom: 0;

@@ -202,6 +202,8 @@ export type ChatSnapshot = {
   pending?: ChatPending;
   // pi 拡張が hwc-capabilities を残したペインだけ true。他のエージェントは未設定。
   canRewind?: boolean;
+  // 接続先へ向けて起動した Claude のセッション。モデルとエフォートの切り替えを出さない。
+  endpointSession?: true;
   // セッションに最後に追記されたエントリの id。表示に無いエントリも葉になる。
   // 編集できるかの判定に使う。他のエージェントは未設定。
   leafId?: string;

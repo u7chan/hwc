@@ -173,6 +173,7 @@ const CODEX_ROLE: DelegateRole = {
   name: "Codex調査",
   hint: "",
   provider: "codex",
+  endpoint: null,
   model: null,
   effort: null,
   prompt: "根拠を 3 行で返す。",

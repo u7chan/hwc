@@ -29,6 +29,7 @@ export type SettingsCategoryId =
   | "restart"
   | "mcp"
   | "roles"
+  | "endpoints"
   | "prompts"
   | AgentCategoryId
   | "connection"
@@ -59,6 +60,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   { id: "mcp", label: "HWC MCP", group: "settings" },
   { id: "roles", label: "委譲ロール", group: "settings" },
   { id: "prompts", label: "システムプロンプト", group: "settings" },
+  { id: "endpoints", label: "接続先", group: "settings" },
   ...AGENT_KINDS.filter(supportsModelSelection).map((agent): SettingsCategory => ({
     id: `agent-${agent}`,
     label: AGENT_LABELS[agent],
@@ -91,6 +93,7 @@ export type SettingsCategoryValues = {
   restart: boolean | null;
   mcp: McpSettings | null;
   delegateRoles: number | null;
+  endpoints: number | null;
   // 起動ダイアログに並ぶ（スイッチ ON の）数と、一覧の全体の数。
   systemPrompts: { enabled: number; total: number } | null;
   usage: UsageProviders | null;
@@ -149,6 +152,8 @@ export function settingsCategoryValue(
       return values.restart === null ? null : values.restart ? "設定済み" : "未設定";
     case "roles":
       return values.delegateRoles === null ? null : `${values.delegateRoles} 件`;
+    case "endpoints":
+      return values.endpoints === null ? null : `${values.endpoints} 件`;
     case "prompts":
       return values.systemPrompts === null
         ? null

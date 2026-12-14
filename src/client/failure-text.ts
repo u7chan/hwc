@@ -40,3 +40,11 @@ export function renameFailureNotice(status: number): string {
       return "名前を変更できませんでした。もう一度お試しください。";
   }
 }
+
+// 接続先を指定した起動を BFF が断った理由。タブの作成と起動の両方で返る。
+export const ENDPOINT_NOTICES = {
+  endpoint_not_found: "選んだ接続先は削除されています。選び直してください。",
+  endpoint_key_unavailable: "接続先のキーを読めません。設定でキーを入れ直してください。",
+  endpoint_model_unavailable:
+    "選んだモデルかエフォートは、この接続先に登録されていません。選び直してください。",
+} as const;

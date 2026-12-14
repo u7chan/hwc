@@ -24,6 +24,7 @@ export function recordLaunch(
     effort: intent.effort,
     autoReview: intent.autoReview,
     promptId: intent.promptId,
+    endpoint: intent.endpoint,
     request: "waiting",
     waitForShell: intent.waitForShell,
     handoffFrom: intent.handoffFrom,
@@ -107,6 +108,7 @@ function intentOf(launch: PaneLaunch): LaunchIntent {
     effort: launch.effort,
     autoReview: launch.autoReview,
     promptId: launch.promptId,
+    endpoint: launch.endpoint,
     waitForShell: launch.waitForShell,
     handoffFrom: launch.handoffFrom,
   };

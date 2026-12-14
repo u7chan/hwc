@@ -428,6 +428,7 @@ export function toChatSnapshot(value: unknown): ChatSnapshot | null {
     ...(snapshot.executionsTruncated === true ? { executionsTruncated: true } : {}),
     ...(cacheExpiresAt === undefined ? {} : { cacheExpiresAt }),
     ...(pending === undefined ? {} : { pending }),
+    ...(snapshot.endpointSession === true ? { endpointSession: true as const } : {}),
     canRewind: snapshot.canRewind === true,
     ...(typeof snapshot.leafId === "string" ? { leafId: snapshot.leafId } : {}),
   };

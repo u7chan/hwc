@@ -9,6 +9,8 @@ import {
 } from "../../codex-launch";
 import { createPane, startAgentInPane, type StartRequest } from "../../create-pane";
 import { findLaunchPrompt } from "../../../shared/system-prompts";
+import type { EndpointSelection } from "../../../shared/endpoints";
+import { resolveEndpointLaunch } from "../../endpoint-launch";
 import { trustedCheckoutOnLaunch } from "../../folder-trust";
 import type { AppState, WorkspaceState } from "../../herdr/state";
 import { HerdrError } from "../../herdr/socket";
@@ -28,6 +30,7 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
     codexReply,
     launchModels,
     modelAllowlist,
+    endpoints,
     piDefaults,
     systemPrompts,
     launchLog,
@@ -45,6 +48,21 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
     model: { provider: string; id: string } | null | undefined,
   ): boolean =>
     agent !== null && model != null && !isModelAllowed(modelAllowlist.allowed(agent), model);
+
+  // 接続先のモデルは CLI の候補に無いので、許可リストの対象にしない（docs/adr/model-endpoints.md）。
+  const resolveLaunchTarget = (request: {
+    agent: AgentKind | null;
+    model?: { provider: string; id: string } | null;
+    endpointSelection?: EndpointSelection;
+  }) => {
+    if (request.endpointSelection !== undefined) {
+      const resolved = resolveEndpointLaunch(endpoints.list(), request.endpointSelection);
+      return "error" in resolved ? { ...resolved, status: 409 as const } : resolved;
+    }
+    return modelNotAllowed(request.agent, request.model)
+      ? { error: "model_not_allowed" as const, status: 400 as const }
+      : { endpoint: null };
+  };
 
   // Codex・OpenCode は本文のまま、ほかはファイルで渡す（docs/adr/system-prompts.md）。起動引数に
   // 収まらないときは、シェルのペインが残るだけの段階で断る。
@@ -94,11 +112,11 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
       const paneId = c.req.param("id");
       const workspace = findPaneWorkspace(resolved.state, paneId);
       if (workspace === null) return c.json({ error: "pane_not_found" }, 404);
-      if (modelNotAllowed(request.value.agent, request.value.model))
-        return c.json({ error: "model_not_allowed" }, 400);
+      const target = resolveLaunchTarget(request.value);
+      if ("error" in target) return c.json({ error: target.error }, target.status);
 
       try {
-        const { deferStart, ...launch } = request.value;
+        const { deferStart, endpointSelection: _, ...launch } = request.value;
         const result = await createPane(
           panes,
           workspace.id,
@@ -106,7 +124,11 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
           // 済ませ、起動はしない（docs/adr/agent-launch.md）。
           deferStart === true
             ? { ...launch, agent: null, model: null, effort: null }
-            : { ...launch, trustedCheckout: trustedCheckoutOnLaunch(workspace) },
+            : {
+                ...launch,
+                endpoint: target.endpoint,
+                trustedCheckout: trustedCheckoutOnLaunch(workspace),
+              },
           models,
           piDefaults,
           claudeSettings,
@@ -148,11 +170,11 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
       const workspace = findPaneWorkspace(state, paneId);
       // 画面が古い・TUI から先に起動された場合の取りこぼしを、Herdr を呼ぶ前に止める。
       if (pane.agent !== null) return c.json({ error: "pane_not_shell" }, 409);
-      if (modelNotAllowed(request.value.agent, request.value.model))
-        return c.json({ error: "model_not_allowed" }, 400);
+      const target = resolveLaunchTarget(request.value);
+      if ("error" in target) return c.json({ error: target.error }, target.status);
 
       // 選んだ文面が消えた・無効になった後でも、黙って文面なしで起動しない。
-      const { promptId, ...start } = request.value;
+      const { promptId, endpointSelection: _, ...start } = request.value;
       const prompt = promptId === null ? null : findLaunchPrompt(systemPrompts.get(), promptId);
       if (promptId !== null && prompt === null) return c.json({ error: "prompt_unavailable" }, 409);
       const delivery = prompt === null ? {} : deliverPrompt(start, prompt.body);
@@ -174,6 +196,7 @@ export function createLaunchHandlers(ctx: AppContext, deps: PanesDeps) {
           {
             ...start,
             ...delivery,
+            endpoint: target.endpoint,
             trustedCheckout: workspace === null ? null : trustedCheckoutOnLaunch(workspace),
           },
           models,

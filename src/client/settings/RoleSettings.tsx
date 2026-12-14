@@ -1,12 +1,18 @@
 import { useEffect, useState } from "preact/hooks";
 import type { ModelLabels } from "../../shared/agents";
 import { type DelegateRole, isPresetRole, MAX_ROLES } from "../../shared/delegate-roles";
+import type { EndpointView } from "../../shared/endpoints";
 import type { LaunchDefaults } from "../../shared/launch-defaults";
 import type { McpSettings } from "../../shared/mcp";
 import { newRole, replaceRole, roleSummary } from "../delegate-roles";
 import { AgentGlyphIcon, PlusIcon } from "../icons";
 import { useAgentInstalls } from "../launch-candidates";
-import { fetchDelegateRoles, readLaunchDefaults, saveDelegateRoles } from "../requests/settings";
+import {
+  fetchDelegateRoles,
+  fetchEndpoints,
+  readLaunchDefaults,
+  saveDelegateRoles,
+} from "../requests/settings";
 import { OrderList } from "./OrderList";
 import { RoleForm } from "./RoleForm";
 import { RoleExport, RoleImport } from "./RoleTransfer";
@@ -28,6 +34,9 @@ export function RoleSettings(props: {
   const [view, setView] = useState<View | null>(null);
   const [failed, setFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  // 接続先は一覧と別に読む。読めなくても、ロールの本文は直せる。undefined は取得中、null は取得失敗。
+  const [endpoints, setEndpoints] = useState<EndpointView[] | null | undefined>(undefined);
+  const [endpointsAttempt, setEndpointsAttempt] = useState(0);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [transfer, setTransfer] = useState<Transfer | null>(null);
   const [busy, setBusy] = useState(false);
@@ -49,6 +58,15 @@ export function RoleSettings(props: {
     });
     return () => controller.abort();
   }, [reloadKey]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setEndpoints(undefined);
+    void fetchEndpoints(controller.signal).then((read) => {
+      if (!controller.signal.aborted) setEndpoints(read);
+    });
+    return () => controller.abort();
+  }, [endpointsAttempt]);
 
   const open = (next: Editing | null) => {
     setEditing(next);
@@ -152,6 +170,7 @@ export function RoleSettings(props: {
       <RoleImport
         current={roles}
         labels={props.labels}
+        endpoints={endpoints}
         busy={busy}
         failure={message}
         onImport={(next) => void importRoles(next)}
@@ -180,6 +199,8 @@ export function RoleSettings(props: {
           defaults={defaults}
           labels={props.labels}
           installs={installs}
+          endpoints={endpoints}
+          onReloadEndpoints={() => setEndpointsAttempt((attempt) => attempt + 1)}
           busy={busy}
           message={message}
           onSave={(role) => void save(replaceRole(roles, name, role))}
@@ -200,7 +221,7 @@ export function RoleSettings(props: {
         onOpen={(role) => open({ kind: "edit", name: role.name })}
         onReorder={reorder}
         renderRow={(role) => {
-          const summary = roleSummary(role, defaults, props.labels);
+          const summary = roleSummary(role, defaults, props.labels, endpoints);
           return (
             <>
               <span class="hwc-role-icon" data-agent={role.provider}>

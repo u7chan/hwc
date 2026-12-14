@@ -2,7 +2,7 @@ import type { PaneState } from "../server/herdr/state";
 import type { AgentKind, AgentModel } from "../shared/agents";
 import { reportsSessionOnStart } from "../shared/agents";
 import type { StartAgentFailure } from "./requests/panes-decode";
-import { INVALID_REQUEST_NOTICE, PANE_NOT_FOUND_NOTICE } from "./failure-text";
+import { ENDPOINT_NOTICES, INVALID_REQUEST_NOTICE, PANE_NOT_FOUND_NOTICE } from "./failure-text";
 
 // hwc が起動を頼んだペイン。ダイアログで選んだ内容だけを持ち、起動したかどうかの正は
 // スナップショット（pane.agent / pane.chat）に置く。at は要求が終わった時刻で、
@@ -17,6 +17,8 @@ export type PaneLaunch = {
   autoReview: boolean;
   // 起動に使うシステムプロンプトの指定。起動の指定としてのみ持ち、正は BFF の一覧。
   promptId: string | null;
+  // Claude を向ける接続先の id。指定なしは null。
+  endpoint: string | null;
   // waiting: 新しいペインがスナップショットに現れるのを待っている。started / failed: 応答済み。
   request: "waiting" | "started" | "failed";
   waitForShell: boolean;
@@ -34,6 +36,7 @@ export type LaunchIntent = {
   effort: string | null;
   autoReview: boolean;
   promptId: string | null;
+  endpoint: string | null;
   waitForShell: boolean;
   // 起動の後に引継ぎ文を送る元のペイン。送るのは BFF で、再試行しても同じ元から送る。
   handoffFrom: string | null;
@@ -101,6 +104,10 @@ export function launchFailureMessage(error: StartAgentFailure | null): string {
       return "選んだモデルは一覧から外されています。設定で許可するか、別のモデルを選んでください。";
     case "invalid_request":
       return INVALID_REQUEST_NOTICE;
+    case "endpoint_not_found":
+    case "endpoint_key_unavailable":
+    case "endpoint_model_unavailable":
+      return ENDPOINT_NOTICES[error];
     case "timeout":
       return "起動できたか確認できませんでした。ペインの状態を見てから、必要ならもう一度お試しください。";
     case "agent_start_failed":

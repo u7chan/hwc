@@ -1,15 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import { type DelegateRole, presetRole, presetRoles } from "../shared/delegate-roles";
+import type { EndpointView } from "../shared/endpoints";
 import {
   defaultEffortName,
   diffRoles,
   isDuplicateRoleName,
   isEffortSettled,
+  isEndpointSettled,
   isSameRole,
   newRole,
   providerChoiceNote,
   replaceRole,
   roleEffort,
+  roleEndpointError,
   roleNameError,
   rolesWithoutCandidateModels,
   roleSummary,
@@ -18,6 +21,14 @@ import {
 
 const OPUS = { provider: "claude", id: "opus" };
 const SONNET = { provider: "claude", id: "sonnet" };
+
+const ENDPOINT: EndpointView = {
+  id: "abc",
+  name: "テスト接続先",
+  url: "https://api.example.com",
+  keyHint: "…0001",
+  models: [{ id: "beam-code", efforts: ["low", "high"] }],
+};
 
 const REVIEW: DelegateRole = {
   ...presetRole("レビュー"),
@@ -29,7 +40,7 @@ const REVIEW: DelegateRole = {
 describe("一覧の 2 行目", () => {
   test("モデルが既定のときは、エージェント画面の既定を括弧で見せ、その effort を札にする", () => {
     const defaults = { claude: { model: SONNET, effort: "medium" } };
-    expect(roleSummary(presetRole("実装"), defaults, { "claude/sonnet": "Sonnet" })).toEqual({
+    expect(roleSummary(presetRole("実装"), defaults, { "claude/sonnet": "Sonnet" }, [])).toEqual({
       text: "Claude · 既定（Sonnet）",
       effort: "medium",
       hasPrompt: false,
@@ -38,7 +49,7 @@ describe("一覧の 2 行目", () => {
 
   test("エージェント画面に既定が無ければ、CLI の既定と出す", () => {
     const research: DelegateRole = { ...presetRole("実装"), name: "調査", provider: "pi" };
-    expect(roleSummary(research, {}, null)).toEqual({
+    expect(roleSummary(research, {}, null, [])).toEqual({
       text: "Pi · 既定（CLI の既定）",
       effort: null,
       hasPrompt: false,
@@ -46,11 +57,25 @@ describe("一覧の 2 行目", () => {
   });
 
   test("モデルを指定したロールは、そのモデルと effort を出し、プロンプトの有無を持つ", () => {
-    expect(roleSummary(REVIEW, {}, { "claude/opus": "Opus" })).toEqual({
+    expect(roleSummary(REVIEW, {}, { "claude/opus": "Opus" }, [])).toEqual({
       text: "Claude · Opus",
       effort: "high",
       hasPrompt: true,
     });
+  });
+
+  test("接続先を使うロールは接続先の名前を挟み、登録から消えていればそう出す", () => {
+    const role: DelegateRole = {
+      ...presetRole("実装"),
+      endpoint: "abc",
+      model: { provider: "claude", id: "beam-code" },
+    };
+    const text = (endpoints: Parameters<typeof roleSummary>[3]) =>
+      roleSummary(role, {}, null, endpoints).text;
+
+    expect(text([ENDPOINT])).toBe("Claude · テスト接続先 · beam-code");
+    expect(text([])).toBe("Claude · 登録に無い接続先 · beam-code");
+    expect(text(null)).toBe("Claude · 接続先 · beam-code");
   });
 
   test("effort に対応しない既定のモデルは、エフォートを「なし」と出す", () => {
@@ -200,5 +225,37 @@ describe("取り込み先のモデル候補", () => {
   test("候補を読めていないプロバイダーは、判定しない", () => {
     expect(rolesWithoutCandidateModels([REVIEW], { claude: null })).toEqual([]);
     expect(rolesWithoutCandidateModels([REVIEW], {})).toEqual([]);
+  });
+});
+
+describe("接続先の指定を保存してよいか", () => {
+  const fits: DelegateRole = {
+    ...presetRole("実装"),
+    endpoint: "abc",
+    model: { provider: "claude", id: "beam-code" },
+    effort: "high",
+  };
+  const unfit: DelegateRole = { ...fits, effort: "max" };
+
+  test("登録に合う指定は保存でき、合わない指定へは変えられない", () => {
+    expect(roleEndpointError([ENDPOINT], fits)).toBeNull();
+    expect(roleEndpointError([ENDPOINT], unfit)).toBe("endpoint_model_unavailable");
+    expect(isEndpointSettled([ENDPOINT], fits, presetRole("実装"))).toBe(true);
+    expect(isEndpointSettled([ENDPOINT], unfit, fits)).toBe(false);
+  });
+
+  test.each([
+    ["登録から外れた指定", [ENDPOINT]],
+    ["接続先を読めない間", null],
+  ])("%sでも、接続先の欄を変えなければ本文だけ直して保存できる", (_name, endpoints) => {
+    expect(isEndpointSettled(endpoints, { ...unfit }, unfit)).toBe(true);
+  });
+
+  test("指定なしのロールは、接続先の一覧を待たない", () => {
+    expect(isEndpointSettled(undefined, presetRole("実装"), fits)).toBe(true);
+  });
+
+  test("プロバイダーを切り替えると、接続先の指定は外れる", () => {
+    expect(withProvider(fits, "pi")).toMatchObject({ endpoint: null, model: null, effort: null });
   });
 });

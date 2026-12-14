@@ -31,6 +31,8 @@ import { createTemplatesStore, type TemplatesStore } from "../templates";
 import { createLaunchDefaultsStore, type LaunchDefaultsStore } from "../launch-defaults";
 import { createModelAllowlistStore, type ModelAllowlistStore } from "../model-allowlist";
 import { createDelegateRolesStore, type DelegateRolesStore } from "../delegate-roles";
+import { isEndpointSession } from "../chat/claude-endpoint";
+import { createEndpointsStore, type EndpointsStore } from "../endpoints";
 import { createSystemPromptsStore, type SystemPromptsStore } from "../system-prompts";
 import { createUsageService, type UsageService } from "../usage/service";
 import { DEFAULT_USAGE_PROVIDERS } from "../../shared/usage-providers";
@@ -104,6 +106,8 @@ export type CreateAppOptions = {
   // モデルの切り替えで hook と受け渡す置き場（docs/adr/claude-integration.md）。無い構成では
   // 切り替えない。
   claudeSwitchRoot?: string;
+  // 接続先へ向けて起動したセッションの印の置き場。無い構成では、切り替えを拒まない。
+  claudeEndpointRoot?: string;
   // pi の既定モデルは、チャット画面を開いたときに読む。
   loadPiDefaults?: PiDefaultsReader;
   // PR は gh の起動を伴うので、状態の取得経路には載せない。求めたときだけ引く。
@@ -132,6 +136,8 @@ export type CreateAppOptions = {
   // エージェントごとに、一覧へ出すモデル。省略すると絞らない。
   modelAllowlist?: ModelAllowlistStore;
   delegateRoles?: DelegateRolesStore;
+  // Claude Code を向ける接続先（docs/adr/model-endpoints.md）。
+  endpoints?: EndpointsStore;
   systemPrompts?: SystemPromptsStore;
   // 起動の記録の 1 行ずつ。省略すると何も出さない（docs/adr/system-prompts.md）。
   launchLog?: (line: string) => void;
@@ -176,6 +182,7 @@ export function createAppContext(options: CreateAppOptions) {
     codexMcp,
     replyShell = async () => null,
     claudeSwitchRoot,
+    claudeEndpointRoot,
     pullRequests,
     git,
     projects = createProjectLister(),
@@ -194,6 +201,10 @@ export function createAppContext(options: CreateAppOptions) {
     launchDefaults = createLaunchDefaultsStore({ read: () => null, write: () => {} }),
     modelAllowlist = createModelAllowlistStore({ read: () => null, write: () => {} }),
     delegateRoles = createDelegateRolesStore({ read: () => null, write: () => {} }),
+    endpoints = createEndpointsStore({
+      data: { read: () => null, write: () => {} },
+      secret: { read: () => null, write: () => {} },
+    }),
     systemPrompts = createSystemPromptsStore({ read: () => null, write: () => {} }),
     launchLog = () => {},
     rolePromptFile = () => {
@@ -329,6 +340,7 @@ export function createAppContext(options: CreateAppOptions) {
     launchDefaults,
     modelAllowlist,
     delegateRoles,
+    endpoints,
     systemPrompts,
     launchLog,
     rolePromptFile,
@@ -354,6 +366,8 @@ export function createAppContext(options: CreateAppOptions) {
     piDefaults,
     newSessions,
     modelSwitcher,
+    isEndpointSession: async (sessionId: string) =>
+      claudeEndpointRoot !== undefined && isEndpointSession(claudeEndpointRoot, sessionId),
     effortSwitcher,
     paneFailure,
     scheduleRestart,

@@ -13,8 +13,8 @@ hwc 自身が覚える必要のあるものは少ない。ワークスペース�
 ## Decision
 
 - hwc が書き出すものはすべて状態ディレクトリ `$HWC_STATE_DIR`（既定は `${XDG_STATE_HOME:-~/.local/state}/hwc`）の下に置く。絶対パスでない値は採らず、既定へ落とす。根の解決は `defaultStateRoot` に共通化する
-- 内容を丸ごと置き換えるファイル（ペイン時刻、通知・再起動・定型文・起動の既定・委譲ロール・システムプロンプトの設定、アクティブ一覧の並び、Claude の応答待ちの sidecar）は、同じディレクトリの tmp に書いてから rename で置き換える。利用者が画面から保存する設定は、並行した書き込みや前回の残骸とぶつからないよう一意な tmp 名を使う。読めない・壊れた値は項目ごとに既定へ落とし、起動を止めない
-- 資格情報を含むファイル（Discord の Webhook URL、PIN と Cookie の署名鍵を持つ `auth.json`）と、起動時に渡す設定・拡張ファイル（Claude の `--settings` と応答待ちの sidecar、pi の `-e` MCP 拡張、agy のプラグイン、委譲ロールのプロンプト、Herdr の最小のノートを連結したシステムプロンプト）は 0600 で書く
+- 内容を丸ごと置き換えるファイル（ペイン時刻、通知・再起動・定型文・起動の既定・委譲ロール・システムプロンプト・接続先の設定、アクティブ一覧の並び、Claude の応答待ちの sidecar）は、同じディレクトリの tmp に書いてから rename で置き換える。利用者が画面から保存する設定は、並行した書き込みや前回の残骸とぶつからないよう一意な tmp 名を使う。読めない・壊れた値は項目ごとに既定へ落とし、起動を止めない
+- 資格情報を含むファイル（Discord の Webhook URL、PIN と Cookie の署名鍵を持つ `auth.json`、[接続先](model-endpoints.md)の `endpoints.json` と `endpoints.key`）と、起動時に渡す設定・拡張ファイル（Claude の `--settings` と応答待ちの sidecar、pi の `-e` MCP 拡張、agy のプラグイン、委譲ロールのプロンプト、Herdr の最小のノートを連結したシステムプロンプト）は 0600 で書く
 - 全端末で共有する設定は BFF が状態ディレクトリに持つ。端末ごとの見え方の好みは client の `localStorage` に置き、BFF には送らない
 - 例外は pi の `ask_user` への回答 `<session path>.ask.answer.json`。pi 拡張への一時的な受け渡しで、パスはセッションパスからしか導けず、hwc が保持する状態ではない。BFF がペイン ID からパスを導き、client からは受け取らない。pending（`<session path>.ask.json`）は mypi が書くので、この ADR の対象外（[pi 連携](pi-integration.md)）
 - もう 1 つの例外が、MCP の呼び出しの記録（`mcp/calls.jsonl`）。呼び出しの事実は hwc しか目撃できず、ほかに正が無いので、写しではなく記録になる。追記専用で 1 行 1 件、0600、500 件を超えたら古い行から捨てる（[MCP](mcp-server.md)）。この 2 つ以外に例外を広げない

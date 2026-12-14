@@ -63,6 +63,7 @@ const launch = (overrides: Partial<PaneLaunch> = {}): PaneLaunch => ({
   request: "started",
   waitForShell: true,
   handoffFrom: null,
+  endpoint: null,
   error: null,
   ...overrides,
 });
@@ -83,6 +84,7 @@ test("a launch records the chosen agent and waits for the pane to appear", () =>
       promptId: "mine",
       waitForShell: true,
       handoffFrom: null,
+      endpoint: null,
     },
     AT,
   );
@@ -97,6 +99,7 @@ test("a launch records the chosen agent and waits for the pane to appear", () =>
     request: "waiting",
     waitForShell: true,
     handoffFrom: null,
+    endpoint: null,
     error: null,
   });
 });
@@ -164,6 +167,7 @@ test("a retry asks again with the same choices", () => {
     model: OPUS,
     effort: "high",
     promptId: "mine",
+    endpoint: "abc",
   });
   const next = recordRetry(recorded([failed]), "w1:p2", AT + 100);
   expect(next.get("w1:p2")).toEqual({
@@ -174,6 +178,7 @@ test("a retry asks again with the same choices", () => {
     effort: "high",
     autoReview: false,
     promptId: "mine",
+    endpoint: "abc",
     request: "waiting",
     waitForShell: true,
     handoffFrom: null,

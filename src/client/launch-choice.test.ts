@@ -1,11 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentInstalls } from "../shared/agents";
+import type { EndpointView } from "../shared/endpoints";
 import type { LaunchDefault } from "../shared/launch-defaults";
 import type { SystemPromptList } from "../shared/system-prompts";
 import {
   canLaunch,
   chooseAgent,
   chooseEffort,
+  chooseEndpoint,
+  endpointEfforts,
+  endpointModels,
   chooseModel,
   choosePrompt,
   groupAgents,
@@ -140,18 +144,22 @@ describe("the agent to launch", () => {
 });
 
 describe("the model and effort picked by the user", () => {
-  const picked = { agent: "claude" as const, model: sonnet, effort: "high" };
+  const picked = { agent: "claude" as const, endpoint: "abc", model: sonnet, effort: "high" };
 
   test("they are used for the agent they were picked for", () => {
-    expect(pickedFor("claude", picked)).toEqual({ model: sonnet, effort: "high" });
+    expect(pickedFor("claude", picked)).toEqual({
+      endpoint: "abc",
+      model: sonnet,
+      effort: "high",
+    });
   });
 
   test("they are not carried over when the agent changes underneath", () => {
-    expect(pickedFor("pi", picked)).toEqual({ model: null, effort: null });
+    expect(pickedFor("pi", picked)).toEqual({ endpoint: null, model: null, effort: null });
   });
 
   test("nothing is used before the user picks anything", () => {
-    expect(pickedFor("pi", null)).toEqual({ model: null, effort: null });
+    expect(pickedFor("pi", null)).toEqual({ endpoint: null, model: null, effort: null });
   });
 });
 
@@ -192,5 +200,45 @@ describe("the system prompt to launch with", () => {
 
   test("does not preselect a default that is switched off", () => {
     expect(choosePrompt({ ...list, defaultId: "off" }, undefined)).toBeNull();
+  });
+});
+
+describe("the endpoint of a launch", () => {
+  const endpoint = {
+    id: "abc",
+    name: "テスト接続先",
+    url: "https://api.example.com",
+    keyHint: "…0001",
+    models: [
+      { id: "with-effort", efforts: ["low" as const, "high" as const] },
+      { id: "without-effort", efforts: [] },
+    ],
+  };
+
+  test("only a Claude launch uses a registered endpoint with a readable key", () => {
+    expect(chooseEndpoint("claude", [endpoint], "abc")).toBe(endpoint);
+    expect(chooseEndpoint("pi", [endpoint], "abc")).toBeNull();
+    expect(chooseEndpoint("claude", [endpoint], null)).toBeNull();
+    expect(chooseEndpoint("claude", undefined, null)).toBeNull();
+  });
+
+  test("a chosen endpoint that cannot be used never turns into a launch without one", () => {
+    const deleted: EndpointView[] = [];
+    const unreadableKey = [{ ...endpoint, keyHint: null }];
+    for (const endpoints of [deleted, unreadableKey, undefined, null]) {
+      expect(chooseEndpoint("claude", endpoints, "abc")).toBe("unavailable");
+    }
+  });
+
+  test("the candidates are the registered models and their efforts", () => {
+    const models = endpointModels(endpoint);
+
+    expect(models).toEqual([
+      { provider: "claude", id: "with-effort" },
+      { provider: "claude", id: "without-effort" },
+    ]);
+    expect(endpointEfforts(endpoint, models[0]!)).toEqual(["low", "high"]);
+    expect(endpointEfforts(endpoint, models[1]!)).toEqual([]);
+    expect(endpointEfforts(endpoint, null)).toEqual([]);
   });
 });

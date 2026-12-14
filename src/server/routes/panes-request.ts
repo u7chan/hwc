@@ -1,5 +1,6 @@
 export { isOpencodeCommand } from "../../shared/agent-commands";
 import { isStoredAttachmentName, MAX_ATTACHMENTS } from "../../shared/attachments";
+import { isEndpointId } from "../../shared/endpoints";
 import {
   type AgentKind,
   type AgentModel,
@@ -11,6 +12,7 @@ import {
 import { isPromptId } from "../../shared/system-prompts";
 import { READ_SOURCES, type ReadOptions, type ReadSource } from "../herdr/panes";
 import type { CreateTabRequest, StartRequest } from "../create-pane";
+import type { EndpointSelection } from "../../shared/endpoints";
 
 // Herdr の `lines` は uint32。上限を超える値は Herdr 側で弾かれるので、こちらで 400 にする。
 const MAX_LINES = 4_294_967_295;
@@ -34,7 +36,10 @@ function parsePaneName(record: Record<string, unknown>): Parsed<string | null> {
   return { ok: true, value: name === "" ? null : name };
 }
 
-export function parseCreateTabBody(body: unknown): Parsed<CreateTabRequest> {
+// 接続先の指定は、ルートが保存されている接続先と突き合わせてから起動の指定にする。
+export function parseCreateTabBody(
+  body: unknown,
+): Parsed<CreateTabRequest & { endpointSelection?: EndpointSelection }> {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
     return { ok: false, status: 400, error: "body must be an object" };
   }
@@ -67,10 +72,13 @@ export function parseCreateTabBody(body: unknown): Parsed<CreateTabRequest> {
   if (!selection.ok) return selection;
   const autoReview = parseAutoReview(record, agent);
   if (!autoReview.ok) return autoReview;
+  const endpoint = parseEndpointSelection(record, agent, selection.value);
+  if (!endpoint.ok) return endpoint;
 
   return {
     ok: true,
     value: {
+      ...endpoint.value,
       name: name.value,
       agent,
       ...(rawDefer === true ? { deferStart: true } : {}),
@@ -124,9 +132,13 @@ export function parseCreateSpaceBody(body: unknown): Parsed<{ path: string; name
 
 // 既存のシェルペインで起動する要求。名前は付け直さないので受け取らない。
 // handoffFrom は引継ぎ元のペイン id。起動した後に、そのペインの会話を引継ぎ文にして送る。
-export function parseStartBody(
-  body: unknown,
-): Parsed<StartRequest & { handoffFrom: string | null; promptId: string | null }> {
+export function parseStartBody(body: unknown): Parsed<
+  StartRequest & {
+    handoffFrom: string | null;
+    promptId: string | null;
+    endpointSelection?: EndpointSelection;
+  }
+> {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
     return { ok: false, status: 400, error: "body must be an object" };
   }
@@ -165,9 +177,13 @@ export function parseStartBody(
     return { ok: false, status: 400, error: "promptId must be a system prompt id" };
   }
 
+  const endpoint = parseEndpointSelection(record, agent, selection.value);
+  if (!endpoint.ok) return endpoint;
+
   return {
     ok: true,
     value: {
+      ...endpoint.value,
       agent,
       ...selection.value,
       ...autoReview.value,
@@ -176,6 +192,22 @@ export function parseStartBody(
       promptId,
     },
   };
+}
+
+function parseEndpointSelection(
+  record: Record<string, unknown>,
+  agent: AgentKind | null,
+  { model, effort }: { model: AgentModel | null; effort: string | null },
+): Parsed<{ endpointSelection?: EndpointSelection }> {
+  const endpointId = record.endpoint ?? null;
+  if (endpointId === null) return { ok: true, value: {} };
+  if (agent !== "claude" || model === null || model.provider !== "claude") {
+    return { ok: false, status: 400, error: "endpoint requires a claude model" };
+  }
+  if (!isEndpointId(endpointId)) {
+    return { ok: false, status: 400, error: "endpoint must be an endpoint id" };
+  }
+  return { ok: true, value: { endpointSelection: { endpointId, model: model.id, effort } } };
 }
 
 // 承認を自動レビューに任せるか。Codex の --approve-for-me だけが持ち、サンドボックスは外さない。

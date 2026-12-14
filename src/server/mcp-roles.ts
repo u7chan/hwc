@@ -22,6 +22,8 @@ export function roleCatalog(roles: DelegateRole[]): RoleCatalog {
 
 export type ResolvedLaunch = {
   agent: DelegationAgent;
+  // 接続先の id。登録との突き合わせは起動する側がする。
+  endpoint: string | null;
   model: AgentModel | null;
   effort: string | null;
   // 起動時にシステムプロンプトの末尾へ足す。null なら足さない。
@@ -54,6 +56,7 @@ export function resolveRoleLaunch(
         : `「${requested}」というロールが無いので、${launched}使えるロール: ${roles.map(({ name }) => name).join("、")}`;
     return {
       agent: caller,
+      endpoint: null,
       model: saved?.model ?? null,
       effort: saved?.effort ?? null,
       systemPrompt: null,
@@ -64,6 +67,7 @@ export function resolveRoleLaunch(
   const saved = role.model === null ? defaults[role.provider] : undefined;
   return {
     agent: role.provider,
+    endpoint: role.endpoint,
     model: role.model ?? saved?.model ?? null,
     effort: role.model === null ? (saved?.effort ?? null) : role.effort,
     systemPrompt: role.prompt === "" ? null : role.prompt,

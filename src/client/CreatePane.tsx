@@ -9,9 +9,10 @@ import {
   type CreatePaneOutcome,
 } from "./requests/create";
 import { createWorktree } from "./requests/workspaces";
-import { fetchSystemPrompts, readLaunchDefaults } from "./requests/settings";
+import { fetchEndpoints, fetchSystemPrompts, readLaunchDefaults } from "./requests/settings";
 import { enabledPrompts, type SystemPromptList } from "../shared/system-prompts";
-import { INVALID_REQUEST_NOTICE, PANE_NOT_FOUND_NOTICE } from "./failure-text";
+import type { EndpointView } from "../shared/endpoints";
+import { ENDPOINT_NOTICES, INVALID_REQUEST_NOTICE, PANE_NOT_FOUND_NOTICE } from "./failure-text";
 import {
   useAgentInstalls,
   useEffortCandidates,
@@ -22,8 +23,11 @@ import {
   canLaunch,
   chooseAgent,
   chooseEffort,
+  chooseEndpoint,
   chooseModel,
   choosePrompt,
+  endpointEfforts,
+  endpointModels,
   groupAgents,
   isAgentInstalled,
   NOT_INSTALLED_LABEL,
@@ -38,6 +42,7 @@ import { DialogShell } from "./Dialog";
 import { AgentGlyphIcon, AgentIcon, DelegateIcon, TerminalIcon } from "./icons";
 import { CreatePaneModel } from "./CreatePaneModel";
 import { CreatePaneEffort } from "./CreatePaneEffort";
+import { CreatePaneEndpoint } from "./CreatePaneEndpoint";
 import { CreatePaneSelect } from "./CreatePaneSelect";
 import { Segmented } from "./Segmented";
 import type { LaunchIntent } from "./starting";
@@ -89,6 +94,10 @@ function failureMessage(error: CreatePaneFailure): string {
       return "選んだモデルは一覧から外されています。設定で許可するか、別のモデルを選んでください。";
     case "invalid_request":
       return INVALID_REQUEST_NOTICE;
+    case "endpoint_not_found":
+    case "endpoint_key_unavailable":
+    case "endpoint_model_unavailable":
+      return ENDPOINT_NOTICES[error];
     default:
       return "ペインを作成できませんでした。もう一度お試しください。";
   }
@@ -134,6 +143,9 @@ export function CreatePane(props: CreatePaneProps) {
   const [promptsAttempt, setPromptsAttempt] = useState(0);
   // 利用者が選んだ値だけを持つ。undefined は未操作で既定に従い、null は「なし」を選んだ。
   const [chosenPrompt, setChosenPrompt] = useState<string | null | undefined>(undefined);
+  // 接続先の一覧も開くたびに読む。undefined は取得中、null は取得失敗。
+  const [endpoints, setEndpoints] = useState<EndpointView[] | null | undefined>(undefined);
+  const [endpointsAttempt, setEndpointsAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(true);
   // 作成済みか結果不明で、再送できない状態。フィールドを閉じ、「閉じる」だけを出す。
@@ -157,18 +169,45 @@ export function CreatePane(props: CreatePaneProps) {
     return () => controller.abort();
   }, [promptsAttempt]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    setEndpoints(undefined);
+    void fetchEndpoints(controller.signal).then((read) => {
+      if (!controller.signal.aborted) setEndpoints(read);
+    });
+    return () => controller.abort();
+  }, [endpointsAttempt]);
+
   const installs = useAgentInstalls();
   const agentGroups = groupAgents();
   const agent = chooseAgent(installs, chosenAgent);
-  const { model: chosenModel, effort: chosenEffort } = pickedFor(agent, picked);
+  const {
+    endpoint: chosenEndpoint,
+    model: chosenModel,
+    effort: chosenEffort,
+  } = pickedFor(agent, picked);
   const agentInstalled = isAgentInstalled(installs, agent);
-  const saved = defaults[agent] ?? null;
+  const resolved = chooseEndpoint(agent, endpoints, chosenEndpoint);
+  const unavailable = resolved === "unavailable";
+  const endpoint = resolved === "unavailable" ? null : resolved;
+  // 既定のモデルは CLI の候補から選んだもので、接続先には持ち越さない。
+  const saved = resolved === null ? (defaults[agent] ?? null) : null;
   const models = useModelCandidates(props.paneId, agent);
   const labels = useModelLabels(agent === "claude");
-  const model = chooseModel(models.read, saved, chosenModel);
-  const efforts = useEffortCandidates(props.paneId, agent, model);
-  const effort = chooseEffort(efforts.read, model, saved, chosenEffort);
-  const launchable = mode === "shell" || (agentInstalled && canLaunch(model, efforts.read, effort));
+  // 使えない接続先を選んでいる間は、候補を持たせない。起動できるモデルが決まらない。
+  const candidates = unavailable
+    ? undefined
+    : endpoint === null
+      ? models.read
+      : endpointModels(endpoint);
+  const model = chooseModel(candidates, saved, chosenModel);
+  const efforts = useEffortCandidates(props.paneId, agent, endpoint === null ? model : null);
+  const effortCandidates = endpoint === null ? efforts.read : endpointEfforts(endpoint, model);
+  const effort = chooseEffort(effortCandidates, model, saved, chosenEffort);
+  // 接続先のモデルがエフォートを持たないときは、欄ごと出さない。
+  const effortless = endpoint !== null && model !== null && effortCandidates?.length === 0;
+  const launchable =
+    mode === "shell" || (agentInstalled && canLaunch(model, effortCandidates, effort));
   const promptId = choosePrompt(prompts, chosenPrompt);
   // 1 つも ON でなければ、選ぶものが無いので欄ごと出さない。
   const promptChoices = prompts === undefined || prompts === null ? [] : enabledPrompts(prompts);
@@ -189,6 +228,7 @@ export function CreatePane(props: CreatePaneProps) {
           // Codex 以外へは送らない。BFF も受け取らない。
           autoReview: agent === "codex" && autoReview,
           promptId,
+          endpoint: endpoint?.id ?? null,
           waitForShell,
           handoffFrom: target.kind === "handoff" ? props.paneId : null,
         }
@@ -215,6 +255,7 @@ export function CreatePane(props: CreatePaneProps) {
       model: mode === "agent" ? model : null,
       effort: mode === "agent" ? effort : null,
       ...(mode === "agent" ? { deferStart: true } : {}),
+      ...(mode === "agent" && endpoint !== null ? { endpoint: endpoint.id } : {}),
     };
 
     if (target.kind === "worktree" || target.kind === "space") {
@@ -242,6 +283,8 @@ export function CreatePane(props: CreatePaneProps) {
     }
     if (result.ok) return;
     setBusy(false);
+    // 一覧が古いままだと、消えた接続先を選び直せてしまう。
+    if (result.error in ENDPOINT_NOTICES) setEndpointsAttempt((attempt) => attempt + 1);
     const view = paneFailureView(result);
     setSettled(!view.retry);
     setError(view.message);
@@ -363,25 +406,52 @@ export function CreatePane(props: CreatePaneProps) {
           </div>
           {agentInstalled ? (
             <>
-              <CreatePaneModel
-                agent={agent}
-                candidates={models.read}
-                model={model}
-                labels={labels}
-                saved={saved}
-                disabled={busy || settled}
-                onChange={(selected) => setPicked({ agent, model: selected, effort: null })}
-                onRetry={models.reload}
-              />
-              <CreatePaneEffort
-                model={model}
-                candidates={efforts.read}
-                effort={effort}
-                savedEffort={savedEffortFor(model, saved)}
-                disabled={busy || settled}
-                onChange={(next) => setPicked({ agent, model: chosenModel, effort: next })}
-                onRetry={efforts.reload}
-              />
+              {agent === "claude" ? (
+                <CreatePaneEndpoint
+                  endpoints={endpoints}
+                  selected={chosenEndpoint}
+                  unavailable={unavailable}
+                  disabled={busy || settled}
+                  onChange={(next) =>
+                    setPicked({ agent, endpoint: next, model: null, effort: null })
+                  }
+                  onRetry={() => setEndpointsAttempt((attempt) => attempt + 1)}
+                />
+              ) : null}
+              {unavailable ? null : (
+                <>
+                  <CreatePaneModel
+                    agent={agent}
+                    candidates={candidates}
+                    model={model}
+                    labels={endpoint === null ? labels : null}
+                    saved={saved}
+                    disabled={busy || settled}
+                    onChange={(selected) =>
+                      setPicked({ agent, endpoint: chosenEndpoint, model: selected, effort: null })
+                    }
+                    onRetry={models.reload}
+                  />
+                  {effortless ? null : (
+                    <CreatePaneEffort
+                      model={model}
+                      candidates={effortCandidates}
+                      effort={effort}
+                      savedEffort={savedEffortFor(model, saved)}
+                      disabled={busy || settled}
+                      onChange={(next) =>
+                        setPicked({
+                          agent,
+                          endpoint: chosenEndpoint,
+                          model: chosenModel,
+                          effort: next,
+                        })
+                      }
+                      onRetry={efforts.reload}
+                    />
+                  )}
+                </>
+              )}
               {nothingToChoose ? null : (
                 <CreatePaneSelect
                   label="システムプロンプト（任意）"

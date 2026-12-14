@@ -100,3 +100,16 @@ test("role を持たない記録と、形の違う本文は読まない", () => 
   expect(parse({ sent: true })).toBeNull();
   expect(parseLaunchResult("The user doesn't want to proceed")).toBeNull();
 });
+
+test("接続先を使った起動は、接続先の名前も読む", () => {
+  expect(
+    parse({
+      launched: true,
+      agent: "claude",
+      role: "実装",
+      endpoint: "テスト接続先",
+      model: { provider: "claude", id: "beam-code" },
+      effort: null,
+    }),
+  ).toMatchObject({ endpoint: "テスト接続先" });
+});
