@@ -74,6 +74,10 @@ export function createChatHandlers(ctx: AppContext) {
     });
   };
 
+  // refresh=1 は、BFF が覚えている候補を使わずに取り直す。省くと、既存の呼び出しと同じ引数になる。
+  const refreshOf = (c: PlainContext): [] | [{ refresh: true }] =>
+    c.req.query("refresh") === "1" ? [{ refresh: true }] : [];
+
   const listModels = async (
     c: PlainContext,
     agent: ChatAgentKind,
@@ -81,7 +85,7 @@ export function createChatHandlers(ctx: AppContext) {
   ) => {
     try {
       if (!models) return c.json({ error: "models_unavailable" }, 502);
-      return c.json({ models: await models.list(agent, await directory()) });
+      return c.json({ models: await models.list(agent, await directory(), ...refreshOf(c)) });
     } catch (error) {
       if (agent === "opencode" && error instanceof OpencodeServiceNotRunningError)
         return c.json({ error: "opencode_not_running" }, 502);
@@ -97,7 +101,9 @@ export function createChatHandlers(ctx: AppContext) {
   ) => {
     try {
       if (!models) return c.json({ error: "efforts_unavailable" }, 502);
-      return c.json({ efforts: await models.efforts(agent, model, await directory()) });
+      return c.json({
+        efforts: await models.efforts(agent, model, await directory(), ...refreshOf(c)),
+      });
     } catch {
       return c.json({ error: "efforts_unavailable" }, 502);
     }

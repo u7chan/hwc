@@ -757,6 +757,7 @@ test("an explicit Codex effort is never silently replaced when the catalog chang
   const client = createAgentModelsClient({ codex: read });
   expect(await client.efforts("codex", model, "/project")).toEqual(["high"]);
   values = ["low"];
+  await client.efforts("codex", model, "/project", { refresh: true });
   await expect(client.startArgs("codex", model, "/project", "high")).rejects.toThrow("effort");
 });
 

@@ -85,10 +85,11 @@ export async function readAgentModels(
   paneId: string | null,
   agent: ChatAgentKind,
   signal: AbortSignal,
+  refresh = false,
 ): Promise<AgentModelsRead> {
   try {
     const init = { signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) };
-    const query = { query: { agent } };
+    const query = { query: { agent, ...(refresh ? { refresh: "1" } : {}) } };
     const response =
       paneId === null
         ? await client.api.models.$get(query, { init })
@@ -111,10 +112,18 @@ export async function readAgentEfforts(
   agent: ChatAgentKind,
   model: AgentModel,
   signal: AbortSignal,
+  refresh = false,
 ): Promise<string[] | null> {
   try {
     const init = { signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) };
-    const query = { query: { agent, provider: model.provider, model: model.id } };
+    const query = {
+      query: {
+        agent,
+        provider: model.provider,
+        model: model.id,
+        ...(refresh ? { refresh: "1" } : {}),
+      },
+    };
     const response =
       paneId === null
         ? await client.api.efforts.$get(query, { init })

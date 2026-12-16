@@ -1,0 +1,25 @@
+import { expect, test } from "bun:test";
+import { createLoadCache } from "./load-cache";
+
+test("a value is loaded once per key until its TTL passes", async () => {
+  let at = 0;
+  let calls = 0;
+  const cache = createLoadCache<number>({ ttlMs: 10, now: () => at });
+  const load = async () => ++calls;
+  expect(await cache.get("a", load)).toBe(1);
+  expect(await cache.get("a", load)).toBe(1);
+  expect(await cache.get("b", load)).toBe(2);
+  at = 10;
+  expect(await cache.get("a", load)).toBe(1);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(await cache.get("a", load)).toBe(3);
+});
+
+test("a loader that throws synchronously is a failure, not a kept value", async () => {
+  const cache = createLoadCache<number>({ ttlMs: 10 });
+  const broken = (() => {
+    throw new Error("broken");
+  }) as () => Promise<number>;
+  await expect(cache.get("a", broken)).rejects.toThrow("broken");
+  expect(await cache.get("a", async () => 1)).toBe(1);
+});
