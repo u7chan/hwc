@@ -523,34 +523,52 @@ test("層を 2 つ以上飛ばす辺と戻り辺は他のノードを通らな�
 });
 
 test("側路の折れ線は他の辺のラベルに重ならない", () => {
-  const value = layout(TARGET_FLOWCHART);
+  // 同じ層に幅の異なるノードがあると、ラベルは層間の中央からずれる。
+  const mixedWidth = `
+  A[これは非常に長いノードラベルで幅を広げるための文章です] --> C[中]
+  B[短] -->|とても長い説明ラベルその一| D[先]
+  A --> E[終]
+  C --> E
+  D --> E`;
+  const cases = [
+    TARGET_FLOWCHART,
+    `flowchart LR${mixedWidth}`,
+    `flowchart RL${mixedWidth}`,
+    `flowchart LR${mixedWidth}\n  D -->|戻る| B`,
+  ];
   // 文字の縁取り（4px）が折れ線に掛からない余白。
   const margin = 4;
-  let checked = 0;
-  for (const edge of value.edges) {
-    if (!edge.path.includes(" L ")) continue;
-    const points = [...edge.path.matchAll(/[ML] (-?[\d.]+) (-?[\d.]+)/g)].map((match) => ({
-      x: Number(match[1]),
-      y: Number(match[2]),
-    }));
-    for (const other of value.edges) {
-      if (other === edge || other.labelLines.length === 0) continue;
-      const box = labelBox(other);
-      for (let at = 0; at + 1 < points.length; at += 1) {
-        const a = points[at];
-        const b = points[at + 1];
-        const segment = {
-          left: Math.min(a.x, b.x) - margin,
-          right: Math.max(a.x, b.x) + margin,
-          top: Math.min(a.y, b.y) - margin,
-          bottom: Math.max(a.y, b.y) + margin,
-        };
-        assert.ok(!overlaps(segment, box), `${edge.from} -> ${edge.to} が ${other.label} に重なる`);
-        checked += 1;
+  for (const source of cases) {
+    const value = layout(source);
+    let checked = 0;
+    for (const edge of value.edges) {
+      if (!edge.path.includes(" L ")) continue;
+      const points = [...edge.path.matchAll(/[ML] (-?[\d.]+) (-?[\d.]+)/g)].map((match) => ({
+        x: Number(match[1]),
+        y: Number(match[2]),
+      }));
+      for (const other of value.edges) {
+        if (other === edge || other.labelLines.length === 0) continue;
+        const box = labelBox(other);
+        for (let at = 0; at + 1 < points.length; at += 1) {
+          const a = points[at];
+          const b = points[at + 1];
+          const segment = {
+            left: Math.min(a.x, b.x) - margin,
+            right: Math.max(a.x, b.x) + margin,
+            top: Math.min(a.y, b.y) - margin,
+            bottom: Math.max(a.y, b.y) + margin,
+          };
+          assert.ok(
+            !overlaps(segment, box),
+            `${edge.from} -> ${edge.to} が ${other.label} に重なる`,
+          );
+          checked += 1;
+        }
       }
     }
+    assert.ok(checked > 0, "側路が 1 本もない");
   }
-  assert.ok(checked > 0, "側路が 1 本もない");
 });
 
 test("近い辺ラベルは折り返しても互いに重ならない", () => {
