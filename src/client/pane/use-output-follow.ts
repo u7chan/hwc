@@ -1,8 +1,18 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Ref, RefObject, TargetedEvent } from "preact";
 import type { PaneOutputHandle } from "../commands";
+import { paneScrollStore } from "../pane-scroll-store";
 import { isLayoutShift, isNearBottom, isUserScrollDuringGrowth } from "../scroll";
 import type { CompactionEcho, CompactionRun } from "./use-compaction-echo";
+
+// loading="lazy" の画像は、画面外にあると再マウント後に高さ 0 のまま残る。
+// その間の scrollHeight は実際より短く、底かどうかの判定に使えない。
+const hasUnloadedImages = (element: HTMLElement): boolean => {
+  for (const image of element.querySelectorAll("img")) {
+    if (!image.complete) return true;
+  }
+  return false;
+};
 
 export type UseOutputFollow = {
   atBottom: boolean;
@@ -16,6 +26,11 @@ export type UseOutputFollow = {
 // 高さが変わっただけのスクロール（入力欄や添付が伸縮して底が詰まる）は利用者の操作ではない。
 export function useOutputFollow(options: {
   scroller: RefObject<HTMLDivElement | null>;
+  paneId: string;
+  // 会話の本文を出しているか。位置を覚えるのは会話だけで、端末出力は対象外。
+  conversation: boolean;
+  // 会話のスナップショットが届いたか。到着前の空表示で位置を決めない。
+  contentReady: boolean;
   // 選択ツールバーを出している間は止める。購読を張り直さずに読むので ref で受ける。
   quoting: RefObject<boolean>;
   outputRef: Ref<PaneOutputHandle>;
@@ -34,6 +49,9 @@ export function useOutputFollow(options: {
 }): UseOutputFollow {
   const {
     scroller,
+    paneId,
+    conversation,
+    contentReady,
     quoting,
     outputRef,
     requestOutputRefresh,
@@ -46,17 +64,32 @@ export function useOutputFollow(options: {
     compactionEcho,
     confirmation,
   } = options;
-  const [atBottom, setAtBottom] = useState(true);
+  const [initialScroll] = useState(() => paneScrollStore.get(paneId));
+  const [atBottom, setAtBottom] = useState(initialScroll?.pinned ?? true);
   // 追従するかは state が正。イベント購読からも読むので、同じ値を ref に写す
   // （chat.ts の statusRef と同じ扱い）。更新は setPinned の 1 経路だけ。
-  const pinned = useRef(true);
+  const pinned = useRef(initialScroll?.pinned ?? true);
+  // 追従中から戻ったときは位置を戻さない。非追従のときだけ一度戻す。
+  const restoreTop = useRef<number | null>(
+    initialScroll === null || initialScroll.pinned ? null : initialScroll.top,
+  );
+  // 未読み込みの画像がある間、復元位置付近を再び底と誤判定しないための印。
+  const fixedScrollTop = useRef<number | null>(null);
   // 直前の content 高・表示領域の高さ。高さの変化と利用者の操作を分けるために使う。
   const lastHeight = useRef(0);
   const lastClientHeight = useRef(0);
+  const lastTop = useRef(0);
+
+  const remember = (next: boolean, top: number) => {
+    if (!conversation || !contentReady) return;
+    paneScrollStore.set(paneId, { pinned: next, top: next ? 0 : top });
+  };
 
   const setPinned = (next: boolean) => {
     pinned.current = next;
+    fixedScrollTop.current = null;
     setAtBottom(next);
+    remember(next, scroller.current?.scrollTop ?? 0);
   };
 
   // 最新が見えている間だけ追従する。読み返しているときは勝手に動かさない。
@@ -103,6 +136,34 @@ export function useOutputFollow(options: {
     };
   }, [confirmation?.id]);
 
+  // 戻った会話は、スナップショットを描いた同じフレームで読んでいた位置へ戻す。
+  // 未読み込みの画像がある間は高さが確定しないので、底かどうかを決めずに非追従のままにする。
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    const top = restoreTop.current;
+    if (element === null || top === null || !conversation || !contentReady) return;
+    restoreTop.current = null;
+    lastHeight.current = element.scrollHeight;
+    lastClientHeight.current = element.clientHeight;
+    element.scrollTop = top;
+    lastTop.current = element.scrollTop;
+    if (hasUnloadedImages(element)) {
+      fixedScrollTop.current = element.scrollTop;
+      remember(false, top);
+      return;
+    }
+    const box = {
+      scrollTop: element.scrollTop,
+      clientHeight: element.clientHeight,
+      scrollHeight: element.scrollHeight,
+    };
+    if (isNearBottom(box)) {
+      setPinned(true);
+      return;
+    }
+    remember(false, box.scrollTop);
+  }, [conversation, contentReady, content]);
+
   const jumpToLatest = () => {
     setPinned(true);
     const element = scroller.current;
@@ -124,6 +185,20 @@ export function useOutputFollow(options: {
     };
     lastHeight.current = now.scrollHeight;
     lastClientHeight.current = now.clientHeight;
+    const previousTop = lastTop.current;
+    lastTop.current = element.scrollTop;
+    const fixed = fixedScrollTop.current;
+    if (
+      !pinned.current &&
+      fixed !== null &&
+      hasUnloadedImages(element) &&
+      element.scrollTop <= fixed + 0.5
+    ) {
+      if (Math.abs(element.scrollTop - previousTop) >= 0.5) {
+        remember(false, element.scrollTop);
+      }
+      return;
+    }
     // 高さが変わっただけなら、底を詰めた副作用で、読み返しの意思とはみなさない。縮んでブラウザが
     // 底へ寄せた場合に備え、追従の判断は今の位置で取り直す。ただし縦に伸びたときは、伸びる前の
     // 底から離れた位置なら利用者が動かしたとみなす。逐次表示は 150ms ごとに高さが変わるので、
@@ -134,7 +209,8 @@ export function useOutputFollow(options: {
         return;
       }
       if (pinned.current) element.scrollTop = element.scrollHeight;
-      if (isNearBottom(now)) setPinned(true);
+      if (!hasUnloadedImages(element) && isNearBottom(now)) setPinned(true);
+      else remember(pinned.current, element.scrollTop);
       return;
     }
     setPinned(isNearBottom(now));
