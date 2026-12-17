@@ -98,6 +98,10 @@ const LABEL_MAX_WIDTH = 180;
 const EDGE_LABEL_MAX_WIDTH = 140;
 // ラベルがノードや別のラベルに接しないよう、層・側路の間隔に足す余白。
 const LABEL_MARGIN = 20;
+// 側路の縦区間は層の縁からこの距離に置く。矢印（9px）が折れ曲がりに掛からない長さを残す。
+const SIDE_CHANNEL_INSET = 12;
+// 側路とラベルの間に空ける余白。文字の縁取り（4px）を含める。
+const SIDE_LABEL_CLEARANCE = 6;
 const LABEL_COLLISION_GAP = 4;
 const SIDE_LABEL_GAP = 10;
 const SIDE_GAP = 24;
@@ -576,7 +580,10 @@ function rankGapsFor(
     if (to !== from + 1 || from >= gaps.length) continue;
     const label = labels[index];
     if (label.lines.length === 0) continue;
-    const needed = (vertical ? label.height : label.width) + LABEL_MARGIN;
+    // 横長では、隙間の両縁の側路がラベルに掛からない幅まで広げる。
+    const needed = vertical
+      ? label.height + LABEL_MARGIN
+      : label.width + 2 * (SIDE_CHANNEL_INSET + SIDE_LABEL_CLEARANCE);
     gaps[from] = Math.max(gaps[from], needed);
   }
   return gaps;
@@ -764,6 +771,7 @@ function routeEdge(
     const routed = sideRoute(source, target, {
       vertical: options.vertical,
       sourceRank: fromRank,
+      targetRank: toRank,
       sideOffset: options.sideOffset,
       nodeBounds: options.nodeBounds,
       layerBounds: options.layerBounds,
@@ -892,6 +900,7 @@ function sideRoute(
   options: {
     vertical: boolean;
     sourceRank: number;
+    targetRank: number;
     sideOffset: number;
     nodeBounds: { left: number; right: number; top: number; bottom: number };
     layerBounds: Map<number, { left: number; right: number }>;
@@ -915,21 +924,26 @@ function sideRoute(
   }
   const toRight = target.x + target.width / 2 >= source.x + source.width / 2;
   const sourceLayer = options.layerBounds.get(options.sourceRank);
+  const targetLayer = options.layerBounds.get(options.targetRank);
   const gapX = toRight
-    ? (sourceLayer?.right ?? source.x + source.width) + 12
-    : (sourceLayer?.left ?? source.x) - 12;
+    ? (sourceLayer?.right ?? source.x + source.width) + SIDE_CHANNEL_INSET
+    : (sourceLayer?.left ?? source.x) - SIDE_CHANNEL_INSET;
+  // 図の外周まで回って targetY で戻ると、対象より外側の層のノードを貫く。
+  // 対象の層のソース側の隙間から入り、他の層を横切らない。
+  const entryX = toRight
+    ? (targetLayer?.left ?? target.x) - SIDE_CHANNEL_INSET
+    : (targetLayer?.right ?? target.x + target.width) + SIDE_CHANNEL_INSET;
   const crossChannel = options.nodeBounds.bottom + options.sideOffset;
-  const outer = toRight ? options.nodeBounds.right + 24 : options.nodeBounds.left - 24;
   const exitX = toRight ? source.x + source.width : source.x;
-  const enterX = toRight ? target.x + target.width : target.x;
+  const enterX = toRight ? target.x : target.x + target.width;
   const exitY = source.y + source.height / 2;
   const targetY = target.y + target.height / 2;
   const points = [
     { x: exitX, y: exitY },
     { x: gapX, y: exitY },
     { x: gapX, y: crossChannel },
-    { x: outer, y: crossChannel },
-    { x: outer, y: targetY },
+    { x: entryX, y: crossChannel },
+    { x: entryX, y: targetY },
     { x: enterX, y: targetY },
   ];
   const labelAt = {
