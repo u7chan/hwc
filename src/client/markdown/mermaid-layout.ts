@@ -64,6 +64,19 @@ type RawEdge = {
   cubic: boolean;
 };
 
+type EdgeLabelMetrics = {
+  lines: string[];
+  width: number;
+  height: number;
+};
+
+type Rect = {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+};
+
 export const MERMAID_NODE_FONT_SIZE = 13;
 export const MERMAID_NODE_LINE_HEIGHT = 18;
 export const MERMAID_EDGE_FONT_SIZE = 11;
@@ -83,6 +96,15 @@ const RANK_GAP = 52;
 const PADDING = 16;
 const LABEL_MAX_WIDTH = 180;
 const EDGE_LABEL_MAX_WIDTH = 140;
+// ラベルがノードや別のラベルに接しないよう、層・側路の間隔に足す余白。
+const LABEL_MARGIN = 20;
+// 側路の縦区間は層の縁からこの距離に置く。矢印（9px）が折れ曲がりに掛からない長さを残す。
+const SIDE_CHANNEL_INSET = 12;
+// 側路とラベルの間に空ける余白。文字の縁取り（4px）を含める。
+const SIDE_LABEL_CLEARANCE = 6;
+const LABEL_COLLISION_GAP = 4;
+const SIDE_LABEL_GAP = 10;
+const SIDE_GAP = 24;
 
 export function layoutFlowchart(chart: MermaidFlowchart): MermaidLayout {
   const sizes = new Map<string, NodeSize>();
@@ -91,7 +113,10 @@ export function layoutFlowchart(chart: MermaidFlowchart): MermaidLayout {
   const ranks = rankNodes(chart);
   const layers = orderLayers(chart, ranks);
   const vertical = chart.direction === "TD" || chart.direction === "BT";
-  const dimensions = layerDimensions(layers, sizes, vertical, chart.direction);
+  const labels = chart.edges.map((edge) => measureEdgeLabel(edge.label));
+  const layerMain = layerMainSizes(layers, sizes, vertical);
+  const rankGaps = rankGapsFor(chart, ranks, layerMain, sizes, vertical, labels);
+  const dimensions = layerDimensions(layers, sizes, vertical, chart.direction, layerMain, rankGaps);
 
   const positioned = new Map<string, MermaidNodeLayout>();
   for (let rank = 0; rank < layers.length; rank += 1) {
@@ -116,15 +141,25 @@ export function layoutFlowchart(chart: MermaidFlowchart): MermaidLayout {
   // rank を 2 つ以上飛ばす辺は、中間の層のノードの裏を通って見えなくなる。
   // 戻り辺と同じく図の外側へ回し、側路の位置を辺ごとにずらす。
   const side = new Map<number, number>();
-  let sideCount = 0;
+  let hasSide = false;
+  let sideCursor = SIDE_GAP;
+  let previousHalf = 0;
   for (let index = 0; index < chart.edges.length; index += 1) {
     const edge = chart.edges[index];
     if (edge.from === edge.to) continue;
     const delta = (ranks.get(edge.to) ?? 0) - (ranks.get(edge.from) ?? 0);
-    if (delta < 0 || delta > 1) side.set(index, sideCount++);
+    if (delta < 0 || delta > 1) {
+      const label = labels[index];
+      const half = vertical ? label.width / 2 : label.height / 2;
+      sideCursor += hasSide ? previousHalf + half + SIDE_LABEL_GAP : half;
+      side.set(index, sideCursor);
+      previousHalf = half;
+      hasSide = true;
+    }
   }
 
   const edgeBounds = nodeBounds(positioned);
+  const layerBounds = rankBounds(layers, positioned);
   const rawEdges: RawEdge[] = [];
   for (let index = 0; index < chart.edges.length; index += 1) {
     const edge = chart.edges[index];
@@ -137,12 +172,16 @@ export function layoutFlowchart(chart: MermaidFlowchart): MermaidLayout {
       vertical,
       ranks,
       offset,
-      sideIndex: side.get(index) ?? 0,
+      sideOffset: side.get(index) ?? SIDE_GAP,
       loopIndex: edge.from === edge.to ? pairInfo.index : 0,
       nodeBounds: edgeBounds,
+      layerBounds,
+      label: labels[index],
     });
     rawEdges.push(raw);
   }
+
+  resolveLabelOverlaps(rawEdges, positioned, vertical);
 
   const bounds = layoutBounds(positioned, rawEdges);
   const dx = PADDING - bounds.minX;
@@ -274,38 +313,52 @@ function orderLayers(chart: MermaidFlowchart, ranks: Map<string, number>): strin
   return layers;
 }
 
+function layerMainSizes(
+  layers: string[][],
+  sizes: Map<string, NodeSize>,
+  vertical: boolean,
+): number[] {
+  return layers.map((layer) => {
+    let max = 0;
+    for (const id of layer) {
+      const size = sizes.get(id);
+      if (size !== undefined) max = Math.max(max, vertical ? size.height : size.width);
+    }
+    return max;
+  });
+}
+
 function layerDimensions(
   layers: string[][],
   sizes: Map<string, NodeSize>,
   vertical: boolean,
   direction: MermaidDirection,
+  layerMain: number[],
+  rankGaps: number[],
 ): { slots: Map<string, MermaidPoint> } {
   const main = (size: NodeSize): number => (vertical ? size.height : size.width);
   const cross = (size: NodeSize): number => (vertical ? size.width : size.height);
-  const layerMain = layers.map((layer) => {
-    let max = 0;
-    for (const id of layer) {
-      const size = sizes.get(id);
-      if (size !== undefined) max = Math.max(max, main(size));
-    }
-    return max;
-  });
   const layerCross = layers.map((layer) => {
     let total = 0;
+    let count = 0;
     for (const id of layer) {
       const size = sizes.get(id);
-      if (size !== undefined) total += cross(size);
+      if (size === undefined) continue;
+      if (count > 0) total += NODE_GAP;
+      total += cross(size);
+      count += 1;
     }
-    return total + Math.max(0, layer.length - 1) * NODE_GAP;
+    return total;
   });
   const maxCross = Math.max(0, ...layerCross);
   const starts: number[] = [];
   let cursor = 0;
   for (let rank = 0; rank < layers.length; rank += 1) {
     starts.push(cursor);
-    cursor += layerMain[rank] + RANK_GAP;
+    cursor += layerMain[rank];
+    if (rank < layers.length - 1) cursor += rankGaps[rank] ?? RANK_GAP;
   }
-  const totalMain = Math.max(0, cursor - RANK_GAP);
+  const totalMain = Math.max(0, cursor);
 
   const slots = new Map<string, MermaidPoint>();
   for (let rank = 0; rank < layers.length; rank += 1) {
@@ -513,6 +566,161 @@ function pairIndexes(chart: MermaidFlowchart): Map<number, { index: number; tota
   return result;
 }
 
+function measureEdgeLabel(label: string | null): EdgeLabelMetrics {
+  if (label === null) return { lines: [], width: 0, height: 0 };
+  const lines = wrapText(label, EDGE_LABEL_MAX_WIDTH, EDGE_FONT_SIZE, 3);
+  const width = Math.max(0, ...lines.map((line) => measure(line, EDGE_FONT_SIZE)));
+  return { lines, width, height: lines.length * EDGE_LINE_HEIGHT };
+}
+
+function rankGapsFor(
+  chart: MermaidFlowchart,
+  ranks: Map<string, number>,
+  layerMain: number[],
+  sizes: Map<string, NodeSize>,
+  vertical: boolean,
+  labels: EdgeLabelMetrics[],
+): number[] {
+  const gaps = Array.from({ length: Math.max(0, layerMain.length - 1) }, () => RANK_GAP);
+  for (let index = 0; index < chart.edges.length; index += 1) {
+    const edge = chart.edges[index];
+    if (edge.from === edge.to) continue;
+    const from = ranks.get(edge.from) ?? 0;
+    const to = ranks.get(edge.to) ?? 0;
+    if (to !== from + 1 || from >= gaps.length) continue;
+    const label = labels[index];
+    if (label.lines.length === 0) continue;
+    // 横長では、隙間の両縁の側路がラベルに掛からない幅まで広げる。層内で中央寄せされた
+    // ノードが層の最大幅より細いと、ポート中点のラベルは隙間の中央から両端の差の半分ずれる。
+    let needed = label.height + LABEL_MARGIN;
+    if (!vertical) {
+      const source = sizes.get(edge.from);
+      const target = sizes.get(edge.to);
+      const shift =
+        source === undefined || target === undefined
+          ? 0
+          : Math.abs((layerMain[from] - source.width) / 2 - (layerMain[to] - target.width) / 2);
+      needed = label.width + 2 * (SIDE_CHANNEL_INSET + SIDE_LABEL_CLEARANCE) + shift;
+    }
+    gaps[from] = Math.max(gaps[from], needed);
+  }
+  return gaps;
+}
+
+function rankBounds(
+  layers: string[][],
+  nodes: Map<string, MermaidNodeLayout>,
+): Map<number, { left: number; right: number }> {
+  const result = new Map<number, { left: number; right: number }>();
+  for (let rank = 0; rank < layers.length; rank += 1) {
+    let left = Number.POSITIVE_INFINITY;
+    let right = Number.NEGATIVE_INFINITY;
+    for (const id of layers[rank]) {
+      const node = nodes.get(id);
+      if (node === undefined) continue;
+      left = Math.min(left, node.x);
+      right = Math.max(right, node.x + node.width);
+    }
+    if (Number.isFinite(left)) result.set(rank, { left, right });
+  }
+  return result;
+}
+
+function resolveLabelOverlaps(
+  edges: RawEdge[],
+  nodes: Map<string, MermaidNodeLayout>,
+  vertical: boolean,
+): void {
+  const nodeRects: Rect[] = [...nodes.values()].map((node) => ({
+    left: node.x,
+    top: node.y,
+    right: node.x + node.width,
+    bottom: node.y + node.height,
+  }));
+  const labels = edges
+    .filter((edge) => edge.labelAt !== null && edge.labelLines.length > 0)
+    .map((edge) => ({ edge, rect: edgeLabelRect(edge) }))
+    .sort((a, b) => {
+      const ac = vertical ? a.rect.left : a.rect.top;
+      const bc = vertical ? b.rect.left : b.rect.top;
+      return ac - bc || (vertical ? a.rect.top - b.rect.top : a.rect.left - b.rect.left);
+    });
+  const placed: Rect[] = [];
+  for (const { edge, rect } of labels) {
+    const mainStart = vertical ? rect.top : rect.left;
+    const mainEnd = vertical ? rect.bottom : rect.right;
+    const crossCenter = vertical ? (rect.left + rect.right) / 2 : (rect.top + rect.bottom) / 2;
+    const extent = vertical ? (rect.right - rect.left) / 2 : (rect.bottom - rect.top) / 2;
+    const intervals: { start: number; end: number }[] = [];
+    const collect = (other: Rect): void => {
+      const otherMainStart = vertical ? other.top : other.left;
+      const otherMainEnd = vertical ? other.bottom : other.right;
+      if (
+        otherMainEnd <= mainStart - LABEL_COLLISION_GAP ||
+        otherMainStart >= mainEnd + LABEL_COLLISION_GAP
+      ) {
+        return;
+      }
+      intervals.push({
+        start: vertical ? other.left : other.top,
+        end: vertical ? other.right : other.bottom,
+      });
+    };
+    for (const nodeRect of nodeRects) collect(nodeRect);
+    for (const placedRect of placed) collect(placedRect);
+    const best = nearestFreeCenter(crossCenter, extent, intervals);
+    const delta = best - crossCenter;
+    if (delta !== 0 && edge.labelAt !== null) {
+      edge.labelAt = vertical
+        ? { x: edge.labelAt.x + delta, y: edge.labelAt.y }
+        : { x: edge.labelAt.x, y: edge.labelAt.y + delta };
+    }
+    placed.push(edgeLabelRect(edge));
+  }
+}
+
+function edgeLabelRect(edge: RawEdge): Rect {
+  const labelAt = edge.labelAt;
+  if (labelAt === null) return { left: 0, top: 0, right: 0, bottom: 0 };
+  const width = Math.max(0, ...edge.labelLines.map((line) => measure(line, EDGE_FONT_SIZE)));
+  const height = edge.labelLines.length * EDGE_LINE_HEIGHT;
+  const left =
+    edge.labelAnchor === "start"
+      ? labelAt.x
+      : edge.labelAnchor === "end"
+        ? labelAt.x - width
+        : labelAt.x - width / 2;
+  return { left, top: labelAt.y - height / 2, right: left + width, bottom: labelAt.y + height / 2 };
+}
+
+function nearestFreeCenter(
+  center: number,
+  extent: number,
+  intervals: { start: number; end: number }[],
+): number {
+  if (intervals.length === 0) return center;
+  const forbidden = intervals
+    .map((interval) => ({
+      start: interval.start - LABEL_COLLISION_GAP - extent,
+      end: interval.end + LABEL_COLLISION_GAP + extent,
+    }))
+    .sort((a, b) => a.start - b.start);
+  const merged: { start: number; end: number }[] = [];
+  for (const interval of forbidden) {
+    const last = merged.at(-1);
+    if (last !== undefined && interval.start <= last.end)
+      last.end = Math.max(last.end, interval.end);
+    else merged.push({ ...interval });
+  }
+  for (const interval of merged) {
+    if (interval.start >= center) break;
+    if (center < interval.end) {
+      return center - interval.start <= interval.end - center ? interval.start : interval.end;
+    }
+  }
+  return center;
+}
+
 function nodeBounds(nodes: Map<string, MermaidNodeLayout>): {
   left: number;
   right: number;
@@ -541,18 +749,18 @@ function routeEdge(
     vertical: boolean;
     ranks: Map<string, number>;
     offset: number;
-    sideIndex: number;
+    sideOffset: number;
     loopIndex: number;
     nodeBounds: { left: number; right: number; top: number; bottom: number };
+    layerBounds: Map<number, { left: number; right: number }>;
+    label: EdgeLabelMetrics;
   },
 ): RawEdge {
-  const labelLines =
-    edge.label === null ? [] : wrapText(edge.label, EDGE_LABEL_MAX_WIDTH, EDGE_FONT_SIZE, 3);
   const base: RawEdge = {
     from: edge.from,
     to: edge.to,
     label: edge.label,
-    labelLines,
+    labelLines: options.label.lines,
     labelAt: null,
     labelAnchor: "middle",
     style: edge.style,
@@ -564,7 +772,7 @@ function routeEdge(
 
   if (edge.from === edge.to) {
     const points = selfLoop(source, options.loopIndex);
-    const labelHeight = labelLines.length * EDGE_LINE_HEIGHT;
+    const labelHeight = options.label.height;
     const gap = options.vertical ? Math.max(4, RANK_GAP - labelHeight - 2) : 12;
     return {
       ...base,
@@ -578,13 +786,18 @@ function routeEdge(
   const fromRank = options.ranks.get(edge.from) ?? 0;
   const toRank = options.ranks.get(edge.to) ?? 0;
   if (toRank < fromRank || toRank > fromRank + 1) {
-    const points = sideRoute(source, target, options);
-    const first = points[1];
-    const second = points[2];
+    const routed = sideRoute(source, target, {
+      vertical: options.vertical,
+      sourceRank: fromRank,
+      targetRank: toRank,
+      sideOffset: options.sideOffset,
+      nodeBounds: options.nodeBounds,
+      layerBounds: options.layerBounds,
+    });
     return {
       ...base,
-      points,
-      labelAt: { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 },
+      points: routed.points,
+      labelAt: routed.labelAt,
     };
   }
 
@@ -704,26 +917,58 @@ function sideRoute(
   target: MermaidNodeLayout,
   options: {
     vertical: boolean;
-    sideIndex: number;
+    sourceRank: number;
+    targetRank: number;
+    sideOffset: number;
     nodeBounds: { left: number; right: number; top: number; bottom: number };
+    layerBounds: Map<number, { left: number; right: number }>;
   },
-): MermaidPoint[] {
+): { points: MermaidPoint[]; labelAt: MermaidPoint } {
   if (options.vertical) {
-    const channel = options.nodeBounds.right + 24 + options.sideIndex * 12;
-    return [
+    const channel = options.nodeBounds.right + options.sideOffset;
+    const points = [
       { x: source.x + source.width, y: source.y + source.height / 2 },
       { x: channel, y: source.y + source.height / 2 },
       { x: channel, y: target.y + target.height / 2 },
       { x: target.x + target.width, y: target.y + target.height / 2 },
     ];
+    return {
+      points,
+      labelAt: {
+        x: (points[1].x + points[2].x) / 2,
+        y: (points[1].y + points[2].y) / 2,
+      },
+    };
   }
-  const channel = options.nodeBounds.bottom + 24 + options.sideIndex * 12;
-  return [
-    { x: source.x + source.width / 2, y: source.y + source.height },
-    { x: source.x + source.width / 2, y: channel },
-    { x: target.x + target.width / 2, y: channel },
-    { x: target.x + target.width / 2, y: target.y + target.height },
+  const toRight = target.x + target.width / 2 >= source.x + source.width / 2;
+  const sourceLayer = options.layerBounds.get(options.sourceRank);
+  const targetLayer = options.layerBounds.get(options.targetRank);
+  const gapX = toRight
+    ? (sourceLayer?.right ?? source.x + source.width) + SIDE_CHANNEL_INSET
+    : (sourceLayer?.left ?? source.x) - SIDE_CHANNEL_INSET;
+  // 図の外周まで回って targetY で戻ると、対象より外側の層のノードを貫く。
+  // 対象の層のソース側の隙間から入り、他の層を横切らない。
+  const entryX = toRight
+    ? (targetLayer?.left ?? target.x) - SIDE_CHANNEL_INSET
+    : (targetLayer?.right ?? target.x + target.width) + SIDE_CHANNEL_INSET;
+  const crossChannel = options.nodeBounds.bottom + options.sideOffset;
+  const exitX = toRight ? source.x + source.width : source.x;
+  const enterX = toRight ? target.x : target.x + target.width;
+  const exitY = source.y + source.height / 2;
+  const targetY = target.y + target.height / 2;
+  const points = [
+    { x: exitX, y: exitY },
+    { x: gapX, y: exitY },
+    { x: gapX, y: crossChannel },
+    { x: entryX, y: crossChannel },
+    { x: entryX, y: targetY },
+    { x: enterX, y: targetY },
   ];
+  const labelAt = {
+    x: (points[2].x + points[3].x) / 2,
+    y: (points[2].y + points[3].y) / 2,
+  };
+  return { points, labelAt };
 }
 
 function selfLoop(node: MermaidNodeLayout, index: number): MermaidPoint[] {

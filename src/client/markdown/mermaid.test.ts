@@ -8,7 +8,13 @@ import {
   parseMermaid,
   type MermaidFlowchart,
 } from "./mermaid";
-import { layoutFlowchart, MERMAID_EDGE_LINE_HEIGHT, type MermaidLayout } from "./mermaid-layout";
+import {
+  layoutFlowchart,
+  MERMAID_EDGE_FONT_SIZE,
+  MERMAID_EDGE_LINE_HEIGHT,
+  type MermaidEdgeLayout,
+  type MermaidLayout,
+} from "./mermaid-layout";
 
 function chart(source: string): MermaidFlowchart {
   const parsed = parseMermaid(source);
@@ -383,6 +389,205 @@ test("自己ループのラベルは上のノードにも重ならない", () =>
       if (other.id === "C" || other.y + other.height > current.y) continue;
       if (other.x + other.width <= labelLeft || other.x >= labelRight) continue;
       assert.ok(top >= other.y + other.height, `${other.id} と重なる`);
+    }
+  }
+});
+
+type Box = { left: number; top: number; right: number; bottom: number };
+
+const TARGET_FLOWCHART = `flowchart LR
+  H[ホスト]
+  G[ゲスト]
+  P[PeerJS公開クラウド<br/>WSSシグナリング]
+  T[TURNリレー<br/>未設定]
+
+  H <-->|ID登録・SDP/ICE交換| P
+  G <-->|ID解決・SDP/ICE交換| P
+  H <==>|WebRTC DataChannel<br/>UDP/DTLS・STUNで直接到達できる場合| G
+  H -.->|直接到達できない場合| T
+  G -.-> T`;
+
+function labelBox(edge: MermaidEdgeLayout): Box {
+  const width = Math.max(...edge.labelLines.map((line) => textWidth(line, MERMAID_EDGE_FONT_SIZE)));
+  const height = edge.labelLines.length * MERMAID_EDGE_LINE_HEIGHT;
+  const left =
+    edge.labelAnchor === "start"
+      ? edge.labelX
+      : edge.labelAnchor === "end"
+        ? edge.labelX - width
+        : edge.labelX - width / 2;
+  return {
+    left,
+    top: edge.labelY - height / 2,
+    right: left + width,
+    bottom: edge.labelY + height / 2,
+  };
+}
+
+function nodeBox(node: { x: number; y: number; width: number; height: number }): Box {
+  return { left: node.x, top: node.y, right: node.x + node.width, bottom: node.y + node.height };
+}
+
+function overlaps(a: Box, b: Box): boolean {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+function textWidth(line: string, fontSize: number): number {
+  let total = 0;
+  for (const char of line) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code === 0x20) total += fontSize * 0.32;
+    else if (
+      (code >= 0x1100 && code <= 0x115f) ||
+      (code >= 0x2e80 && code <= 0xa4cf) ||
+      (code >= 0xac00 && code <= 0xd7a3) ||
+      (code >= 0xf900 && code <= 0xfaff) ||
+      (code >= 0xfe30 && code <= 0xfe4f) ||
+      (code >= 0xff00 && code <= 0xff60) ||
+      (code >= 0xffe0 && code <= 0xffe6) ||
+      (code >= 0x1f300 && code <= 0x1faff) ||
+      (code >= 0x20000 && code <= 0x3fffd)
+    ) {
+      total += fontSize;
+    } else total += fontSize * 0.58;
+  }
+  return total;
+}
+
+test("横向きの図で辺ラベルがノードや別のラベルに重ならない", () => {
+  const value = layout(TARGET_FLOWCHART);
+  const nodes = value.nodes.map(nodeBox);
+  const labels = value.edges.filter((edge) => edge.labelLines.length > 0).map(labelBox);
+  assert.equal(labels.length, 4);
+  for (const [index, label] of labels.entries()) {
+    for (const other of nodes) assert.ok(!overlaps(label, other), `ノードと重なる: ${index}`);
+    for (const other of labels.slice(index + 1)) {
+      assert.ok(!overlaps(label, other), `ラベル同士が重なる: ${index}`);
+    }
+  }
+});
+
+test("層を 2 つ以上飛ばす辺と戻り辺は他のノードを通らない", () => {
+  const cases = [
+    TARGET_FLOWCHART,
+    // 対象より外側の層にノードがある
+    `flowchart LR
+  A --> B
+  B --> C
+  C --> D
+  A -->|飛ばす辺| C`,
+    // 戻り辺が、戻り先より外側の層のノードを通らない
+    `flowchart LR
+  A --> B
+  B --> C
+  C --> D
+  A -->|飛ばす辺| C
+  D -->|戻る| B`,
+    `flowchart RL
+  A --> B
+  B --> C
+  C --> D
+  A -->|飛ばす辺| C
+  D -->|戻る| B`,
+  ];
+  for (const source of cases) {
+    const value = layout(source);
+    for (const edge of value.edges) {
+      if (!edge.path.includes(" L ")) continue;
+      const points = [...edge.path.matchAll(/[ML] (-?[\d.]+) (-?[\d.]+)/g)].map((match) => ({
+        x: Number(match[1]),
+        y: Number(match[2]),
+      }));
+      for (const node of value.nodes) {
+        if (node.id === edge.from || node.id === edge.to) continue;
+        const box = nodeBox(node);
+        for (let at = 0; at + 1 < points.length; at += 1) {
+          const a = points[at];
+          const b = points[at + 1];
+          const crosses =
+            a.x === b.x
+              ? a.x > box.left &&
+                a.x < box.right &&
+                Math.max(a.y, b.y) > box.top &&
+                Math.min(a.y, b.y) < box.bottom
+              : a.y === b.y &&
+                a.y > box.top &&
+                a.y < box.bottom &&
+                Math.max(a.x, b.x) > box.left &&
+                Math.min(a.x, b.x) < box.right;
+          assert.ok(!crosses, `${edge.from} -> ${edge.to} が ${node.id} を通る`);
+        }
+      }
+    }
+  }
+});
+
+test("側路の折れ線は他の辺のラベルに重ならない", () => {
+  // 同じ層に幅の異なるノードがあると、ラベルは層間の中央からずれる。
+  const mixedWidth = `
+  A[これは非常に長いノードラベルで幅を広げるための文章です] --> C[中]
+  B[短] -->|とても長い説明ラベルその一| D[先]
+  A --> E[終]
+  C --> E
+  D --> E`;
+  const cases = [
+    TARGET_FLOWCHART,
+    `flowchart LR${mixedWidth}`,
+    `flowchart RL${mixedWidth}`,
+    `flowchart LR${mixedWidth}\n  D -->|戻る| B`,
+  ];
+  // 文字の縁取り（4px）が折れ線に掛からない余白。
+  const margin = 4;
+  for (const source of cases) {
+    const value = layout(source);
+    let checked = 0;
+    for (const edge of value.edges) {
+      if (!edge.path.includes(" L ")) continue;
+      const points = [...edge.path.matchAll(/[ML] (-?[\d.]+) (-?[\d.]+)/g)].map((match) => ({
+        x: Number(match[1]),
+        y: Number(match[2]),
+      }));
+      for (const other of value.edges) {
+        if (other === edge || other.labelLines.length === 0) continue;
+        const box = labelBox(other);
+        for (let at = 0; at + 1 < points.length; at += 1) {
+          const a = points[at];
+          const b = points[at + 1];
+          const segment = {
+            left: Math.min(a.x, b.x) - margin,
+            right: Math.max(a.x, b.x) + margin,
+            top: Math.min(a.y, b.y) - margin,
+            bottom: Math.max(a.y, b.y) + margin,
+          };
+          assert.ok(
+            !overlaps(segment, box),
+            `${edge.from} -> ${edge.to} が ${other.label} に重なる`,
+          );
+          checked += 1;
+        }
+      }
+    }
+    assert.ok(checked > 0, "側路が 1 本もない");
+  }
+});
+
+test("近い辺ラベルは折り返しても互いに重ならない", () => {
+  const cases = [
+    `flowchart LR
+  A[開始] -->|とても長い説明ラベルその一| B[完了]
+  A -->|とても長い説明ラベルその二| B`,
+    `flowchart TD
+  A[開始] -->|とても長い説明ラベルその一| B[完了]
+  A -->|とても長い説明ラベルその二| B`,
+  ];
+  for (const source of cases) {
+    const value = layout(source);
+    const nodes = value.nodes.map(nodeBox);
+    const labels = value.edges.filter((edge) => edge.labelLines.length > 0).map(labelBox);
+    assert.equal(labels.length, 2);
+    assert.ok(!overlaps(labels[0], labels[1]));
+    for (const label of labels) {
+      for (const node of nodes) assert.ok(!overlaps(label, node));
     }
   }
 });
