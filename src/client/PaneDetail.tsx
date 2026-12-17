@@ -145,6 +145,7 @@ export function PaneDetail(props: PaneDetailProps) {
   const output = useDetailOutput({
     pane,
     body: chat.body,
+    chatLoaded: chat.serverSnapshot !== null,
     pendingView: chat.pendingView,
     chatHidden: files.chatHidden,
     launching,

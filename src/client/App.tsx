@@ -6,6 +6,7 @@ import { attachmentStore } from "./attachment-store";
 import { codeFontSize } from "./code-font-size";
 import { fileTreeFontSize } from "./file-tree-display";
 import { fileTreeStore } from "./file-tree-store";
+import { paneScrollStore } from "./pane-scroll-store";
 import { PaneList } from "./PaneList";
 import { Settings } from "./settings/Settings";
 import type { CreatingPane, RenamingPane } from "./app/types";
@@ -223,6 +224,7 @@ export function App() {
     attachmentStore.prune((paneId) => findPane(state, paneId) !== null);
     // ツリーも同じ。閉じたペインの開閉と取得済みノードを残さない。
     fileTreeStore.prune((paneId) => findPane(state, paneId) !== null);
+    paneScrollStore.prune((paneId) => findPane(state, paneId)?.chat === true);
   }, [state]);
   // 確認の文言は状態を開いた時点で固定しない。ダイアログ中に変わればその値で読む。
   // スナップショットから消えたペインはもう無いので、確認は出さない。

@@ -21,6 +21,8 @@ type DetailOutputOptions = {
   pane: PaneState;
   // 会話か端末か。追従の契機と、生成中の本文を出すかの判断に使う。
   body: PaneBody;
+  // 会話のスナップショットが届いたか。届く前にスクロール位置を戻さない。
+  chatLoaded: boolean;
   pendingView: ChatPending | null;
   chatHidden: boolean;
   launching: boolean;
@@ -68,6 +70,7 @@ export function useDetailOutput(options: DetailOutputOptions): DetailOutput {
   const {
     pane,
     body,
+    chatLoaded,
     pendingView,
     chatHidden,
     launching,
@@ -109,6 +112,9 @@ export function useDetailOutput(options: DetailOutputOptions): DetailOutput {
 
   const { atBottom, setPinned, jumpToLatest, onScroll } = useOutputFollow({
     scroller,
+    paneId: pane.id,
+    conversation: body.kind === "chat",
+    contentReady: chatLoaded && body.kind === "chat",
     quoting,
     outputRef,
     requestOutputRefresh,
