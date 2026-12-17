@@ -158,11 +158,14 @@ export type EffortChoicesRead =
 export async function readEffortChoices(
   paneId: string,
   signal: AbortSignal,
+  refresh = false,
 ): Promise<EffortChoicesRead> {
   try {
-    const response = await client.api.panes[":id"]["effort-choices"].$get(paneParam(paneId), {
-      init: { signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) },
-    });
+    const query = { query: refresh ? { refresh: "1" } : {} };
+    const response = await client.api.panes[":id"]["effort-choices"].$get(
+      { ...paneParam(paneId), ...query },
+      { init: { signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) } },
+    );
     if (!response.ok) return { ok: false, status: response.status };
     const choices = toEffortChoices(await response.json());
     return choices === null ? { ok: false, status: 0 } : { ok: true, choices };

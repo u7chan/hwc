@@ -1,5 +1,8 @@
+import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
+import { resolve } from "node:path";
 import {
+  type AgentInstalls,
   type AgentModel,
   CLAUDE_MODEL_ALIASES,
   type ChatAgentKind,
@@ -14,15 +17,32 @@ import { OpencodeServiceNotRunningError, readServiceFile, requestJson } from "./
 import { childEnv } from "./child-process";
 import { type CodexReader, nextCursor, withCodex } from "./codex";
 import { codexModelArgs } from "./codex-launch";
+import { createLoadCache } from "./load-cache";
 import { loadPiEfforts } from "./pi-efforts";
+
+// 候補を読む操作の指定。refresh は保持している値を無視して取り直す。
+export type ModelReadOptions = { refresh?: boolean };
 
 export type AgentModelsClient = {
   // 一覧に出すモデル。許可リストで絞ったものと、絞る前の候補を分ける。設定画面は、隠した
   // モデルを戻せるよう後者を読む（docs/adr/agent-launch.md）。
-  list: (agent: ChatAgentKind, directory: string) => Promise<AgentModel[]>;
+  list: (
+    agent: ChatAgentKind,
+    directory: string,
+    options?: ModelReadOptions,
+  ) => Promise<AgentModel[]>;
   // 絞る前の候補。実装によっては持たないので、設定画面は list へ落として読む。
-  catalog?: (agent: ChatAgentKind, directory: string) => Promise<AgentModel[]>;
-  efforts: (agent: ChatAgentKind, model: AgentModel, directory: string) => Promise<string[]>;
+  catalog?: (
+    agent: ChatAgentKind,
+    directory: string,
+    options?: ModelReadOptions,
+  ) => Promise<AgentModel[]>;
+  efforts: (
+    agent: ChatAgentKind,
+    model: AgentModel,
+    directory: string,
+    options?: ModelReadOptions,
+  ) => Promise<string[]>;
   // instructions は OpenCode のセッションの指示エントリに置く本文で、委譲ロールの指示を含む。
   // 渡したときは、置けなければ失敗にする（指示の無いまま起動させない）。省くと、既定のノートを
   // 置けなくても起動は続ける。OpenCode 以外は使わない。
@@ -36,9 +56,16 @@ export type AgentModelsClient = {
   // モデルを指定しない OpenCode の起動用。instructions を省くと、セッションを作れなくても起動は
   // 続けるので、失敗では空の引数を返す。渡したときは、作れなければ失敗にする。
   openCodeSession?: (directory: string, instructions?: string) => Promise<string[]>;
+  // 候補をあらかじめ読んで保持する。失敗は捨てる（取れなかった分は、使うときに待って読む）。
+  prewarm?: (directories: readonly string[]) => Promise<void>;
 };
 
 export const MODEL_LIST_TIMEOUT_MS = 20_000;
+export const MODEL_CACHE_TTL_MS = 5 * 60_000;
+// 起動直後に CLI を一斉に起動しない。
+const PREWARM_CONCURRENCY = 2;
+// 候補を持つ CLI。Claude は静的な一覧なので読まない。
+const PREWARM_AGENTS = ["pi", "agy", "codex", "opencode"] as const;
 // セッションの指示エントリのキー。同じキーへの PUT は置き換わるので、重ねて足さない。
 const OPENCODE_INSTRUCTIONS_KEY = "hwc-herdr";
 // `opencode service start` は待ち受けを始めて service.json を書いてから終わる（2.3.2 で約 1 秒）。
@@ -189,6 +216,34 @@ async function startOpencodeService(): Promise<void> {
   if ((await child.exited) !== 0) throw new Error("OpenCode service did not start");
 }
 
+// 1 回の CLI 出力から取れる候補。取れない・使えないモデルは、黙って別の値に置き換えず投げる。
+// pi の effort は一覧に含まれず、モデルごとに別の取得になる。
+type Catalog = {
+  models: AgentModel[];
+  efforts: (model: AgentModel) => string[] | Promise<string[]>;
+};
+
+function claudeCatalog(): Catalog {
+  const models = claudeModels();
+  return {
+    models,
+    efforts: (model) => {
+      if (!models.some((candidate) => modelKey(candidate) === modelKey(model)))
+        throw new Error("Claude effort is unavailable");
+      return [...CLAUDE_EFFORTS];
+    },
+  };
+}
+
+// 同じディレクトリを指す別の綴り（シンボリックリンク・末尾の /）を 1 つの鍵にする。
+async function cacheDirectory(directory: string): Promise<string> {
+  try {
+    return await realpath(directory);
+  } catch {
+    return resolve(directory);
+  }
+}
+
 export function createAgentModelsClient(
   options: {
     servicePath?: string;
@@ -203,6 +258,10 @@ export function createAgentModelsClient(
     opencodeInstructions?: string;
     // エージェントごとの許可リスト。省略すると絞らない。
     allowlist?: () => ModelAllowlist;
+    // 先読みの対象にする CLI を絞る。省略すると、すべての CLI を試す。
+    installed?: () => AgentInstalls;
+    ttlMs?: number;
+    now?: () => number;
   } = {},
 ): AgentModelsClient {
   const piModels = options.piModels ?? listPiModels;
@@ -221,11 +280,12 @@ export function createAgentModelsClient(
     timeoutMs: number,
     body?: unknown,
     method?: "POST" | "PUT",
+    autoStart = true,
   ) => {
     try {
       return await request(await loadService(), path, timeoutMs, body, method);
     } catch (error) {
-      if (!(error instanceof OpencodeServiceNotRunningError)) throw error;
+      if (!autoStart || !(error instanceof OpencodeServiceNotRunningError)) throw error;
     }
     starting ??= startService().finally(() => {
       starting = null;
@@ -272,55 +332,107 @@ export function createAgentModelsClient(
     return ["--session", id];
   };
 
-  const catalog: AgentModelsClient["catalog"] = async (agent, directory) => {
-    if (agent === "claude") return claudeModels();
-    if (agent === "pi") return parsePiModels(await piModels(directory));
-    if (agent === "agy")
-      return parseAgyModels(await agyModels(directory)).map(({ model }) => model);
-    if (agent === "codex")
-      return (await listCodexModels(codex, directory)).map(({ provider, id }) => ({
-        provider,
-        id,
-      }));
+  // 許可リストは含めない。読み出しのたびに適用するので、変えても取り直さない。
+  const catalogs = createLoadCache<Catalog>({
+    ttlMs: options.ttlMs ?? MODEL_CACHE_TTL_MS,
+    now: options.now,
+  });
+  // pi の effort はモデルごとの RPC で、一覧の出力からは取れない。
+  const piEffortCache = createLoadCache<string[]>({
+    ttlMs: options.ttlMs ?? MODEL_CACHE_TTL_MS,
+    now: options.now,
+  });
+
+  const loadCatalog = async (
+    agent: ChatAgentKind,
+    directory: string,
+    autoStart = true,
+  ): Promise<Catalog> => {
+    if (agent === "pi")
+      return {
+        models: parsePiModels(await piModels(directory)),
+        efforts: (model) => piEffortsFor(model, directory),
+      };
+    if (agent === "agy") {
+      const parsed = parseAgyModels(await agyModels(directory));
+      return {
+        models: parsed.map(({ model }) => model),
+        efforts: (model) => findAgyModel(parsed, model).efforts,
+      };
+    }
+    if (agent === "codex") {
+      const available = await listCodexModels(codex, directory);
+      return {
+        models: available.map(({ provider, id }) => ({ provider, id })),
+        efforts: (model) => {
+          const selected = available.find((candidate) => modelKey(candidate) === modelKey(model));
+          const values = selected?.supportedReasoningEfforts;
+          if (!Array.isArray(values)) throw new Error("Codex effort is unavailable");
+          return effortValues(values.map((value) => asRecord(value)?.reasoningEffort));
+        },
+      };
+    }
     const query = new URLSearchParams({ "location[directory]": directory });
-    return parseOpencodeModels(await opencode(`/api/model?${query}`, 5_000));
+    const raw = await opencode(`/api/model?${query}`, 5_000, undefined, undefined, autoStart);
+    const models = parseOpencodeModels(raw);
+    // parseOpencodeModels が data の配列であることを確かめている。
+    const data = (raw as { data: unknown[] }).data;
+    return {
+      models,
+      efforts: (model) => {
+        const selected = data
+          .map(asRecord)
+          .find(
+            (candidate) =>
+              candidate?.enabled === true &&
+              candidate.providerID === model.provider &&
+              candidate.id === model.id,
+          );
+        if (!Array.isArray(selected?.variants))
+          throw new Error("OpenCode variants are unavailable");
+        return effortValues(selected.variants.map((value: unknown) => asRecord(value)?.id));
+      },
+    };
   };
 
-  const list: AgentModelsClient["list"] = async (agent, directory) => {
-    const models = await catalog(agent, directory);
+  const readCatalog = async (
+    agent: ChatAgentKind,
+    directory: string,
+    { refresh }: ModelReadOptions = {},
+  ): Promise<Catalog> => {
+    if (agent === "claude") return claudeCatalog();
+    return catalogs.get(await catalogKey(agent, directory), () => loadCatalog(agent, directory), {
+      refresh,
+    });
+  };
+
+  const catalogKey = async (agent: ChatAgentKind, directory: string) =>
+    `${agent}\n${await cacheDirectory(directory)}`;
+
+  const allowedOnly = (agent: ChatAgentKind, models: AgentModel[]): AgentModel[] => {
     const allowed = allowedModelsFor(options.allowlist?.() ?? {}, agent);
     return allowed === null ? models : models.filter((model) => isModelAllowed(allowed, model));
   };
 
-  const efforts: AgentModelsClient["efforts"] = async (agent, model, directory) => {
-    if (agent === "claude") {
-      const available = claudeModels();
-      if (!available.some((candidate) => modelKey(candidate) === modelKey(model)))
-        throw new Error("Claude effort is unavailable");
-      return [...CLAUDE_EFFORTS];
-    }
-    if (agent === "pi") return piEfforts(directory, model);
-    if (agent === "agy") return findAgyModel(await agyModels(directory), model).efforts;
-    if (agent === "codex") {
-      const available = await listCodexModels(codex, directory);
-      const selected = available.find((candidate) => modelKey(candidate) === modelKey(model));
-      const values = selected?.supportedReasoningEfforts;
-      if (!Array.isArray(values)) throw new Error("Codex effort is unavailable");
-      return effortValues(values.map((value) => asRecord(value)?.reasoningEffort));
-    }
-    const query = new URLSearchParams({ "location[directory]": directory });
-    const raw = asRecord(await opencode(`/api/model?${query}`, 5_000));
-    if (!Array.isArray(raw?.data)) throw new Error("OpenCode model list is not available");
-    const selected = raw.data
-      .map(asRecord)
-      .find(
-        (candidate) =>
-          candidate?.enabled === true &&
-          candidate.providerID === model.provider &&
-          candidate.id === model.id,
-      );
-    if (!Array.isArray(selected?.variants)) throw new Error("OpenCode variants are unavailable");
-    return effortValues(selected.variants.map((value: unknown) => asRecord(value)?.id));
+  const piEffortsFor = async (
+    model: AgentModel,
+    directory: string,
+    read?: ModelReadOptions,
+  ): Promise<string[]> => {
+    const key = `${await cacheDirectory(directory)}\n${modelKey(model)}`;
+    return piEffortCache.get(key, () => piEfforts(directory, model), read);
+  };
+
+  const catalog: AgentModelsClient["catalog"] = async (agent, directory, read) =>
+    (await readCatalog(agent, directory, read)).models;
+
+  const list: AgentModelsClient["list"] = async (agent, directory, read) =>
+    allowedOnly(agent, (await readCatalog(agent, directory, read)).models);
+
+  const efforts: AgentModelsClient["efforts"] = async (agent, model, directory, read) => {
+    // pi の effort は一覧の出力に含まれない。一覧を読まずにモデルごとに取る。
+    if (agent === "pi") return piEffortsFor(model, directory, read);
+    return (await readCatalog(agent, directory, read)).efforts(model);
   };
 
   return {
@@ -328,20 +440,25 @@ export function createAgentModelsClient(
     catalog,
     efforts,
     async startArgs(agent, model, directory, effort = null, instructions) {
-      // 一覧と段階を別々に取ると `agy models` を 2 回起動する（各 2〜3 秒）。1 回の出力で確かめる。
+      // 一覧と段階を別々に読むと、CLI の出力を 2 回取ることになる（agy は各 2〜3 秒）。
+      // 1 回読んだ一覧から、モデルの確認と段階の確認を済ませる。
+      const read = await readCatalog(agent, directory);
       if (agent === "agy") {
-        const selected = findAgyModel(await agyModels(directory), model);
-        if (effort === null && selected.efforts.length > 0)
+        const selected = await read.efforts(model);
+        if (effort === null && selected.length > 0)
           throw new Error("The selected model requires an effort");
-        if (effort !== null && !selected.efforts.includes(effort))
+        if (effort !== null && !selected.includes(effort))
           throw new Error("The selected effort is not available");
         return ["--model", joinAgyModelId(model.id, effort)];
       }
-      const available = await list(agent, directory);
-      if (!available.some((candidate) => modelKey(candidate) === modelKey(model))) {
+      if (
+        !allowedOnly(agent, read.models).some(
+          (candidate) => modelKey(candidate) === modelKey(model),
+        )
+      ) {
         throw new Error("The selected model is not available");
       }
-      if (effort !== null && !(await efforts(agent, model, directory)).includes(effort))
+      if (effort !== null && !(await read.efforts(model)).includes(effort))
         throw new Error("The selected effort is not available");
       if (agent === "claude")
         return ["--model", model.id, ...(effort === null ? [] : ["--effort", effort])];
@@ -357,13 +474,33 @@ export function createAgentModelsClient(
       const session = createOpencodeSession(directory, null, instructions);
       return instructions === undefined ? session.catch(() => []) : session;
     },
+    async prewarm(directories) {
+      const installed = options.installed?.();
+      const agents = PREWARM_AGENTS.filter((agent) => installed === undefined || installed[agent]);
+      const resolved = [...new Set(await Promise.all(directories.map(cacheDirectory)))];
+      const jobs = resolved.flatMap((directory) => agents.map((agent) => ({ agent, directory })));
+      // OpenCode のサービスは先読みで起こさない。service.json が残っていても止まっていることが
+      // あるので、事前の確認ではなく、起動しない読みの失敗で飛ばす。この読みは通常の読みと
+      // 取得中を共有しない（共有すると、通常の読みが起動を試みないまま失敗を引き継ぐ）。
+      const worker = async () => {
+        for (let job = jobs.shift(); job !== undefined; job = jobs.shift()) {
+          const { agent, directory } = job;
+          if (agent === "opencode") {
+            await catalogs
+              .warm(await catalogKey(agent, directory), () => loadCatalog(agent, directory, false))
+              .catch(() => {});
+          } else {
+            await readCatalog(agent, directory).catch(() => {});
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: PREWARM_CONCURRENCY }, worker));
+    },
   };
 }
 
-function findAgyModel(text: string, model: AgentModel): AgyModel {
-  const found = parseAgyModels(text).find(
-    (candidate) => modelKey(candidate.model) === modelKey(model),
-  );
+function findAgyModel(models: AgyModel[], model: AgentModel): AgyModel {
+  const found = models.find((candidate) => modelKey(candidate.model) === modelKey(model));
   if (found === undefined) throw new Error("The selected model is not available");
   return found;
 }

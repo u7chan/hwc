@@ -77,7 +77,8 @@ export function createEffortSwitcher(
 
   const inFlight = new Set<string>();
 
-  const choices = async (input: EffortInput): Promise<ChoicesOutcome> => {
+  // refresh は、BFF が覚えている候補を使わずに取り直す。
+  const choices = async (input: EffortInput & { refresh?: boolean }): Promise<ChoicesOutcome> => {
     const chat = clients.chats[input.agent];
     if (chat?.selection === undefined) return conflict("not_available");
     let selection: ChatSelection | null;
@@ -88,7 +89,12 @@ export function createEffortSwitcher(
     }
     if (selection === null) return conflict("model_unknown");
     try {
-      const efforts = await clients.models.efforts(input.agent, selection.model, input.directory);
+      const efforts = await clients.models.efforts(
+        input.agent,
+        selection.model,
+        input.directory,
+        ...(input.refresh === true ? [{ refresh: true }] : []),
+      );
       return { ok: true, choices: { ...selection, efforts } };
     } catch {
       return failure("efforts_unavailable");

@@ -275,3 +275,61 @@ test("GET /api/model-labels rejects agents that do not need a label lookup", asy
     expect(await response.json()).toEqual({ error: "invalid_request" });
   }
 });
+
+// refresh=1 は BFF が覚えている候補を使わせない指定。省いた読みは、これまでと同じ引数で呼ぶ。
+test.each([
+  ["/api/models?agent=pi", "/home/example"],
+  ["/api/panes/w1:p1/models?agent=pi", "/project"],
+])("%s passes refresh=1 to the candidate read, and only then", async (path, directory) => {
+  const seen: unknown[] = [];
+  const { app } = createTestApp({
+    homeDirectory: "/home/example",
+    models: {
+      efforts: async () => [],
+      list: async (...args) => {
+        seen.push(args);
+        return [];
+      },
+      startArgs: async () => {
+        throw new Error("Reading must not create a session");
+      },
+    },
+  });
+  await app.request(path);
+  await app.request(`${path}&refresh=1`);
+  await app.request(`${path}&refresh=0`);
+  expect(seen).toEqual([
+    ["pi", directory],
+    ["pi", directory, { refresh: true }],
+    ["pi", directory],
+  ]);
+});
+
+test.each([
+  ["/api/efforts", "/home/example"],
+  ["/api/panes/w1:p1/efforts", "/project"],
+])("%s passes refresh=1 to the effort read, and only then", async (route, directory) => {
+  const seen: unknown[] = [];
+  const { app } = createTestApp({
+    homeDirectory: "/home/example",
+    models: {
+      list: async () => [],
+      efforts: async (...args) => {
+        seen.push(args);
+        return ["eco"];
+      },
+      startArgs: async () => {
+        throw new Error("Reading must not create a session");
+      },
+    },
+  });
+  const query = new URLSearchParams({ agent: "pi", provider: "example", model: "beam" });
+  await app.request(`${route}?${query}`);
+  query.set("refresh", "1");
+  await app.request(`${route}?${query}`);
+  const beam = { provider: "example", id: "beam" };
+  expect(seen).toEqual([
+    ["pi", beam, directory],
+    ["pi", beam, directory, { refresh: true }],
+  ]);
+});

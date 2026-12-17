@@ -101,8 +101,10 @@ function setup(options: Setup = {}) {
       },
       chats: { [agent]: chat },
       models: {
-        efforts: async (kind, selected, directory) => {
-          log.push(`efforts:${kind}:${selected.provider}/${selected.id}:${directory}`);
+        efforts: async (kind, selected, directory, read) => {
+          log.push(
+            `efforts:${kind}:${selected.provider}/${selected.id}:${directory}${read?.refresh === true ? ":refresh" : ""}`,
+          );
           if (options.effortsTakeMs !== undefined) await sleep(options.effortsTakeMs);
           return efforts;
         },
@@ -138,6 +140,18 @@ describe("choices", () => {
       choices: { model: piModel, effort: "low", efforts: ["low", "high", "max"] },
     });
     expect(log).toEqual(["efforts:pi:example/model-a:/work"]);
+  });
+
+  test("reads the candidates again, ignoring what the BFF kept, when asked to refresh", async () => {
+    const { switcher, log } = setup();
+
+    await switcher.choices({ agent: "pi", sessionId: "s1", directory: "/work", refresh: true });
+    await switcher.choices({ agent: "pi", sessionId: "s1", directory: "/work", refresh: false });
+
+    expect(log).toEqual([
+      "efforts:pi:example/model-a:/work:refresh",
+      "efforts:pi:example/model-a:/work",
+    ]);
   });
 
   test("is unavailable for a chat that cannot say which model it uses", async () => {

@@ -1,5 +1,5 @@
 import { existsSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createChatClient } from "./server/chat/pi";
 import { createOpencodeChatClient } from "./server/chat/opencode";
@@ -25,6 +25,7 @@ import { loadSnapshot, startStateSync } from "./server/herdr/sync";
 import { createApp } from "./server/app";
 import { authPath, createAuth, createAuthFile } from "./server/auth";
 import { createAgentModelsClient } from "./server/agent-models";
+import { prewarmCandidates } from "./server/model-prewarm";
 import { createClaudeModelLabels } from "./server/claude-model-labels";
 import { createPullRequestReader } from "./server/pull-request";
 import {
@@ -56,6 +57,7 @@ import { createActiveOrderFile, createActiveOrderStore } from "./server/active-o
 import index from "../index.html";
 
 const stateRoot = defaultStateRoot();
+const installedAgents = createAgentInstallReader();
 const auth = createAuth({ file: createAuthFile(stateRoot) });
 const git = createGitClient();
 const panes = createPaneClient();
@@ -78,7 +80,7 @@ const usage = createUsageService({
     opencode: createOpencodeGoUsageReader(),
   },
   enabled: () => usageProviders.get(),
-  installed: createAgentInstallReader(),
+  installed: installedAgents,
   onChange: () => void store.republish(),
 });
 const store = createStateStore({
@@ -135,6 +137,14 @@ const revision = readRevision();
 let mcpEntrance: { url: string; port: number } | null = null;
 const enabledMcp = () => (mcpSettings.get().hwc ? mcpEntrance : null);
 
+const models = createAgentModelsClient({
+  servicePath: process.env.HWC_OPENCODE_SERVICE,
+  opencodeInstructions: herdrNoteText(null, false),
+  allowlist: () => modelAllowlist.get(),
+  installed: installedAgents,
+});
+const modelLabels = createClaudeModelLabels();
+
 const app = createApp({
   auth,
   stateRoot,
@@ -150,12 +160,8 @@ const app = createApp({
     pendingRoot: sidecarRoot(stateRoot),
     liveRoot: claudeLiveRoot(stateRoot),
   }),
-  models: createAgentModelsClient({
-    servicePath: process.env.HWC_OPENCODE_SERVICE,
-    opencodeInstructions: herdrNoteText(null, false),
-    allowlist: () => modelAllowlist.get(),
-  }),
-  modelLabels: createClaudeModelLabels(),
+  models,
+  modelLabels,
   claudeSettings: (endpoint) => ensureClaudeSettings(stateRoot, enabledMcp(), endpoint),
   piMcp: () => ensurePiMcpExtension(stateRoot, enabledMcp()),
   agyMcp: (rolePromptFile, systemPrompt, trustedWorkspace) =>
@@ -224,6 +230,13 @@ if (!auth.registered()) {
   );
 }
 openBrowserOnce(localUrl, port);
+
+void prewarmCandidates({
+  models,
+  store,
+  home: homedir(),
+  warmLabels: () => (installedAgents().claude ? modelLabels.read() : Promise.resolve()),
+});
 
 function openBrowserOnce(url: string, port: number): void {
   if (process.env.HWC_NO_OPEN === "1" || process.env.CI || !process.stdout.isTTY) return;

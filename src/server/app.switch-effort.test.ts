@@ -88,8 +88,10 @@ function fixture(
       : {}),
   };
   const models: AgentModelsClient = {
-    efforts: async (kind, model, directory) => {
-      calls.push(`efforts:${kind}:${model.provider}/${model.id}:${directory}`);
+    efforts: async (kind, model, directory, read) => {
+      calls.push(
+        `efforts:${kind}:${model.provider}/${model.id}:${directory}${read?.refresh === true ? ":refresh" : ""}`,
+      );
       options.whileReadingEfforts?.({ live, store });
       return ["low", "high", "max"];
     },
@@ -128,7 +130,8 @@ function fixture(
       headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),
     });
-  const choices = (id = target.id) => app.request(`/api/panes/${id}/effort-choices`);
+  const choices = (id = target.id, query = "") =>
+    app.request(`/api/panes/${id}/effort-choices${query}`);
   const input = (body: unknown, id = target.id) =>
     app.request(`/api/panes/${id}/input`, {
       method: "POST",
@@ -146,6 +149,20 @@ test("an idle pi pane is switched by sending /thinking, with no keys", async () 
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ ok: true });
   expect(calls).toEqual(["efforts:pi:example/model-a:/work", "send:true:/thinking high"]);
+});
+
+test("effort-choices passes refresh=1 to the candidate read, and only then", async () => {
+  const { choices, calls } = fixture();
+
+  await choices();
+  await choices(undefined, "?refresh=1");
+  await choices(undefined, "?refresh=0");
+
+  expect(calls).toEqual([
+    "efforts:pi:example/model-a:/work",
+    "efforts:pi:example/model-a:/work:refresh",
+    "efforts:pi:example/model-a:/work",
+  ]);
 });
 
 test("a done pi pane can be switched too", async () => {
