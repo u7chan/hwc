@@ -73,9 +73,12 @@ export function useOutputFollow(options: {
   const restoreTop = useRef<number | null>(
     initialScroll === null || initialScroll.pinned ? null : initialScroll.top,
   );
+  // 未読み込みの画像がある間、復元位置付近を再び底と誤判定しないための印。
+  const fixedScrollTop = useRef<number | null>(null);
   // 直前の content 高・表示領域の高さ。高さの変化と利用者の操作を分けるために使う。
   const lastHeight = useRef(0);
   const lastClientHeight = useRef(0);
+  const lastTop = useRef(0);
 
   const remember = (next: boolean, top: number) => {
     if (!conversation || !contentReady) return;
@@ -84,6 +87,7 @@ export function useOutputFollow(options: {
 
   const setPinned = (next: boolean) => {
     pinned.current = next;
+    fixedScrollTop.current = null;
     setAtBottom(next);
     remember(next, scroller.current?.scrollTop ?? 0);
   };
@@ -142,7 +146,9 @@ export function useOutputFollow(options: {
     lastHeight.current = element.scrollHeight;
     lastClientHeight.current = element.clientHeight;
     element.scrollTop = top;
+    lastTop.current = element.scrollTop;
     if (hasUnloadedImages(element)) {
+      fixedScrollTop.current = element.scrollTop;
       remember(false, top);
       return;
     }
@@ -179,6 +185,20 @@ export function useOutputFollow(options: {
     };
     lastHeight.current = now.scrollHeight;
     lastClientHeight.current = now.clientHeight;
+    const previousTop = lastTop.current;
+    lastTop.current = element.scrollTop;
+    const fixed = fixedScrollTop.current;
+    if (
+      !pinned.current &&
+      fixed !== null &&
+      hasUnloadedImages(element) &&
+      element.scrollTop <= fixed + 0.5
+    ) {
+      if (Math.abs(element.scrollTop - previousTop) >= 0.5) {
+        remember(false, element.scrollTop);
+      }
+      return;
+    }
     // 高さが変わっただけなら、底を詰めた副作用で、読み返しの意思とはみなさない。縮んでブラウザが
     // 底へ寄せた場合に備え、追従の判断は今の位置で取り直す。ただし縦に伸びたときは、伸びる前の
     // 底から離れた位置なら利用者が動かしたとみなす。逐次表示は 150ms ごとに高さが変わるので、
