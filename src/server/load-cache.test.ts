@@ -58,3 +58,24 @@ test("a refresh failure keeps the old value,", async () => {
   expect(await cache.get("a", load)).toBe(1);
   expect(calls).toBe(2);
 });
+
+test("warm keeps a value for the next get, and neither a failure nor a loading get is shared with it", async () => {
+  let calls = 0;
+  const cache = createLoadCache<number>({ ttlMs: 10 });
+  await expect(
+    cache.warm("a", async () => {
+      throw new Error("failed");
+    }),
+  ).rejects.toThrow("failed");
+  await cache.warm("a", async () => ++calls);
+  expect(await cache.get("a", async () => ++calls)).toBe(1);
+  await cache.warm("a", async () => ++calls);
+  expect(calls).toBe(1);
+
+  let finish!: (value: number) => void;
+  const getting = cache.get("b", () => new Promise<number>((done) => (finish = done)));
+  await cache.warm("b", async () => 99);
+  finish(2);
+  expect(await getting).toBe(2);
+  expect(await cache.get("b", async () => 3)).toBe(2);
+});

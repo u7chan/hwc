@@ -459,6 +459,54 @@ describe("prewarm", () => {
     expect(starts).toBe(1);
   });
 
+  // service.json は残っているが、サービスは止まっている（接続が拒まれる）状態。
+  function staleServiceFile() {
+    let running = false;
+    let starts = 0;
+    let reads = 0;
+    const client = createAgentModelsClient({
+      installed: () => ({ pi: false, agy: false, claude: false, codex: false, opencode: true }),
+      loadService: async () => service,
+      request: async () => {
+        if (!running) throw new OpencodeServiceNotRunningError();
+        reads += 1;
+        return { data: [{ providerID: "example", id: "beam", enabled: true }] };
+      },
+      startService: async () => {
+        starts += 1;
+        running = true;
+      },
+    });
+    return { client, starts: () => starts, reads: () => reads };
+  }
+
+  test("does not start the service even when its file is left behind by a stopped one", async () => {
+    const { client, starts } = staleServiceFile();
+    await client.prewarm!(["/project"]);
+    expect(starts()).toBe(0);
+  });
+
+  test("a read that comes with it still starts a stopped service whose file is left behind", async () => {
+    const { client, starts } = staleServiceFile();
+    const [, listed] = await Promise.all([
+      client.prewarm!(["/project"]),
+      client.list("opencode", "/project"),
+    ]);
+    expect(listed).toEqual([model]);
+    expect(starts()).toBe(1);
+  });
+
+  test("a running service's candidates are kept, so the next read does not ask again", async () => {
+    const { client, starts, reads } = staleServiceFile();
+    await client.list("opencode", "/other");
+    const before = reads();
+    await client.prewarm!(["/project"]);
+    expect(reads()).toBe(before + 1);
+    expect(await client.list("opencode", "/project")).toEqual([model]);
+    expect(reads()).toBe(before + 1);
+    expect(starts()).toBe(1);
+  });
+
   test("keeps the number of CLIs running at once small", async () => {
     let running = 0;
     let peak = 0;

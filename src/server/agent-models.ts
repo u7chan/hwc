@@ -280,11 +280,12 @@ export function createAgentModelsClient(
     timeoutMs: number,
     body?: unknown,
     method?: "POST" | "PUT",
+    autoStart = true,
   ) => {
     try {
       return await request(await loadService(), path, timeoutMs, body, method);
     } catch (error) {
-      if (!(error instanceof OpencodeServiceNotRunningError)) throw error;
+      if (!autoStart || !(error instanceof OpencodeServiceNotRunningError)) throw error;
     }
     starting ??= startService().finally(() => {
       starting = null;
@@ -342,7 +343,11 @@ export function createAgentModelsClient(
     now: options.now,
   });
 
-  const loadCatalog = async (agent: ChatAgentKind, directory: string): Promise<Catalog> => {
+  const loadCatalog = async (
+    agent: ChatAgentKind,
+    directory: string,
+    autoStart = true,
+  ): Promise<Catalog> => {
     if (agent === "pi")
       return {
         models: parsePiModels(await piModels(directory)),
@@ -368,7 +373,7 @@ export function createAgentModelsClient(
       };
     }
     const query = new URLSearchParams({ "location[directory]": directory });
-    const raw = await opencode(`/api/model?${query}`, 5_000);
+    const raw = await opencode(`/api/model?${query}`, 5_000, undefined, undefined, autoStart);
     const models = parseOpencodeModels(raw);
     // parseOpencodeModels が data の配列であることを確かめている。
     const data = (raw as { data: unknown[] }).data;
@@ -396,9 +401,13 @@ export function createAgentModelsClient(
     { refresh }: ModelReadOptions = {},
   ): Promise<Catalog> => {
     if (agent === "claude") return claudeCatalog();
-    const key = `${agent}\n${await cacheDirectory(directory)}`;
-    return catalogs.get(key, () => loadCatalog(agent, directory), { refresh });
+    return catalogs.get(await catalogKey(agent, directory), () => loadCatalog(agent, directory), {
+      refresh,
+    });
   };
+
+  const catalogKey = async (agent: ChatAgentKind, directory: string) =>
+    `${agent}\n${await cacheDirectory(directory)}`;
 
   const allowedOnly = (agent: ChatAgentKind, models: AgentModel[]): AgentModel[] => {
     const allowed = allowedModelsFor(options.allowlist?.() ?? {}, agent);
@@ -470,19 +479,19 @@ export function createAgentModelsClient(
       const agents = PREWARM_AGENTS.filter((agent) => installed === undefined || installed[agent]);
       const resolved = [...new Set(await Promise.all(directories.map(cacheDirectory)))];
       const jobs = resolved.flatMap((directory) => agents.map((agent) => ({ agent, directory })));
-      // 先読みで OpenCode のサービスを起こさない。起動済みと確かめられたときだけ読む。読みに
-      // 起動しない印を付けると、同じキーの通常の読みが先読みの失敗を引き継ぎ、起動を試みない。
+      // OpenCode のサービスは先読みで起こさない。service.json が残っていても止まっていることが
+      // あるので、事前の確認ではなく、起動しない読みの失敗で飛ばす。この読みは通常の読みと
+      // 取得中を共有しない（共有すると、通常の読みが起動を試みないまま失敗を引き継ぐ）。
       const worker = async () => {
         for (let job = jobs.shift(); job !== undefined; job = jobs.shift()) {
-          if (
-            job.agent === "opencode" &&
-            !(await loadService().then(
-              () => true,
-              () => false,
-            ))
-          )
-            continue;
-          await readCatalog(job.agent, job.directory).catch(() => {});
+          const { agent, directory } = job;
+          if (agent === "opencode") {
+            await catalogs
+              .warm(await catalogKey(agent, directory), () => loadCatalog(agent, directory, false))
+              .catch(() => {});
+          } else {
+            await readCatalog(agent, directory).catch(() => {});
+          }
         }
       };
       await Promise.all(Array.from({ length: PREWARM_CONCURRENCY }, worker));
