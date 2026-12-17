@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { AgentInstalls, AgentModel, ChatAgentKind, ModelLabels } from "../shared/agents";
 import { type EffortChoicesRead, readEffortChoices } from "./requests/chat";
 import {
@@ -19,16 +19,18 @@ function useCandidates<T>(
   load: (signal: AbortSignal, refresh: boolean) => Promise<T>,
 ): Candidates<T | undefined> {
   const [attempt, setAttempt] = useState(0);
-  // 再取得で進めた読みだけ、BFF が覚えている候補を使わない。モデルやエージェントを変えた読みは
-  // 条件が変わって一致しなくなるので、覚えている候補を使う。
-  const [forced, setForced] = useState<string | null>(null);
+  // 再取得で進めた読みを 1 度だけ、BFF が覚えている候補なしで読む。条件を変えて戻った読みは
+  // 覚えている候補を使う。
+  const forced = useRef<string | null>(null);
   const [result, setResult] = useState<{ key: string; read: T }>();
   const current = key === null ? null : JSON.stringify([...key, attempt]);
 
   useEffect(() => {
     if (current === null) return;
     const controller = new AbortController();
-    void load(controller.signal, current === forced).then((read) => {
+    const refresh = forced.current === current;
+    if (refresh) forced.current = null;
+    void load(controller.signal, refresh).then((read) => {
       if (!controller.signal.aborted) setResult({ key: current, read });
     });
     return () => controller.abort();
@@ -39,7 +41,7 @@ function useCandidates<T>(
   return {
     read: result !== undefined && result.key === current ? result.read : undefined,
     reload: () => {
-      if (key !== null) setForced(JSON.stringify([...key, attempt + 1]));
+      if (key !== null) forced.current = JSON.stringify([...key, attempt + 1]);
       setAttempt((value) => value + 1);
     },
   };
@@ -126,5 +128,7 @@ export function useEffortCandidates(
 
 // pi と OpenCode のペインで、いまのモデルと選べる effort。取得中は undefined。
 export function useEffortChoices(paneId: string): Candidates<EffortChoicesRead | undefined> {
-  return useCandidates<EffortChoicesRead>([paneId], (signal) => readEffortChoices(paneId, signal));
+  return useCandidates<EffortChoicesRead>([paneId], (signal, refresh) =>
+    readEffortChoices(paneId, signal, refresh),
+  );
 }

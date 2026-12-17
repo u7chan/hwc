@@ -389,7 +389,12 @@ export function createChatHandlers(ctx: AppContext) {
       if (!target.ok) return target.response;
       c.header("cache-control", "no-store");
       const { agent, sessionId, directory } = target;
-      const outcome = await target.switcher.choices({ agent, sessionId, directory });
+      const outcome = await target.switcher.choices({
+        agent,
+        sessionId,
+        directory,
+        refresh: c.req.query("refresh") === "1",
+      });
       return outcome.ok
         ? c.json(outcome.choices)
         : c.json({ error: outcome.error }, outcome.status);

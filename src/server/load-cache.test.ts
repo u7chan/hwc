@@ -23,3 +23,38 @@ test("a loader that throws synchronously is a failure, not a kept value", async 
   await expect(cache.get("a", broken)).rejects.toThrow("broken");
   expect(await cache.get("a", async () => 1)).toBe(1);
 });
+
+test("concurrent reads share one load, and one failure, but the next read after it loads again", async () => {
+  let calls = 0;
+  let fail!: (error: Error) => void;
+  const cache = createLoadCache<number>({ ttlMs: 10 });
+  const load = () => {
+    calls += 1;
+    return calls === 1
+      ? new Promise<number>((_resolve, reject) => {
+          fail = reject;
+        })
+      : Promise.resolve(calls);
+  };
+  const reads = Promise.allSettled([cache.get("a", load), cache.get("a", load)]);
+  fail(new Error("failed"));
+  expect((await reads).map(({ status }) => status)).toEqual(["rejected", "rejected"]);
+  expect(calls).toBe(1);
+  expect(await cache.get("a", load)).toBe(2);
+});
+
+test("a refresh failure keeps the old value,", async () => {
+  let calls = 0;
+  let fail = false;
+  const cache = createLoadCache<number>({ ttlMs: 10 });
+  const load = async () => {
+    calls += 1;
+    if (fail) throw new Error("failed");
+    return calls;
+  };
+  expect(await cache.get("a", load)).toBe(1);
+  fail = true;
+  await expect(cache.get("a", load, { refresh: true })).rejects.toThrow("failed");
+  expect(await cache.get("a", load)).toBe(1);
+  expect(calls).toBe(2);
+});

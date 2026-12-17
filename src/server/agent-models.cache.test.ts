@@ -14,8 +14,6 @@ const agyOutput = "gemini-4-neon-low\tNeon low\ngemini-4-neon-high\tNeon high\n"
 const neon = { provider: "agy", id: "gemini-4-neon" };
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-// 読みが取得中になるまで待つ（ディレクトリの正規化が非同期なので、すぐには重ならない）。
-const started = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 function clock() {
   let at = 0;
@@ -47,12 +45,14 @@ describe("candidates are read once and shared", () => {
     expect(calls).toBe(1);
   });
 
-  test("concurrent reads share one run", async () => {
+  test("concurrent reads run the CLI once", async () => {
     let calls = 0;
     const gate = deferred<string>();
+    const begun = deferred<void>();
     const client = createAgentModelsClient({
       piModels: async () => {
         calls += 1;
+        begun.resolve();
         return gate.promise;
       },
     });
@@ -61,7 +61,7 @@ describe("candidates are read once and shared", () => {
       client.list("pi", "/project"),
       client.catalog!("pi", "/project"),
     ]);
-    await started();
+    await begun.promise;
     gate.resolve(table);
     const [first, second] = await reads;
     expect(first).toEqual([model, other]);
@@ -306,27 +306,6 @@ describe("a failure is not kept", () => {
     expect(calls).toBe(2);
   });
 
-  test("concurrent reads share one failure, and a read after it tries again", async () => {
-    let calls = 0;
-    const gate = deferred<string>();
-    const client = createAgentModelsClient({
-      piModels: async () => {
-        calls += 1;
-        return calls === 1 ? gate.promise : table;
-      },
-    });
-    const reads = Promise.allSettled([
-      client.list("pi", "/project"),
-      client.list("pi", "/project"),
-    ]);
-    await started();
-    gate.reject(new Error("Pi model list failed"));
-    expect((await reads).map(({ status }) => status)).toEqual(["rejected", "rejected"]);
-    expect(calls).toBe(1);
-    expect(await client.list("pi", "/project")).toEqual([model, other]);
-    expect(calls).toBe(2);
-  });
-
   test("a stopped OpenCode service is still reported as not running, and nothing is kept", async () => {
     let running = false;
     let reads = 0;
@@ -426,6 +405,7 @@ describe("prewarm", () => {
   test("a failure is dropped and left for the read that needs it", async () => {
     let calls = 0;
     const client = createAgentModelsClient({
+      installed: () => ({ pi: true, agy: false, claude: false, codex: false, opencode: false }),
       piModels: async () => {
         calls += 1;
         if (calls === 1) throw new Error("Pi model list failed");
@@ -453,6 +433,29 @@ describe("prewarm", () => {
     await expect(client.list("opencode", "/project")).rejects.toBeInstanceOf(
       OpencodeServiceNotRunningError,
     );
+    expect(starts).toBe(1);
+  });
+
+  test("a read that comes while it runs still starts the stopped service", async () => {
+    let running = false;
+    let starts = 0;
+    const client = createAgentModelsClient({
+      installed: () => ({ pi: false, agy: false, claude: false, codex: false, opencode: true }),
+      loadService: async () => {
+        if (!running) throw new OpencodeServiceNotRunningError();
+        return service;
+      },
+      request: async () => ({ data: [{ providerID: "example", id: "beam", enabled: true }] }),
+      startService: async () => {
+        starts += 1;
+        running = true;
+      },
+    });
+    const [, listed] = await Promise.all([
+      client.prewarm!(["/project"]),
+      client.list("opencode", "/project"),
+    ]);
+    expect(listed).toEqual([model]);
     expect(starts).toBe(1);
   });
 
