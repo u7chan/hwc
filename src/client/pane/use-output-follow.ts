@@ -5,6 +5,15 @@ import { paneScrollStore } from "../pane-scroll-store";
 import { isLayoutShift, isNearBottom, isUserScrollDuringGrowth } from "../scroll";
 import type { CompactionEcho, CompactionRun } from "./use-compaction-echo";
 
+// loading="lazy" の画像は、画面外にあると再マウント後に高さ 0 のまま残る。
+// その間の scrollHeight は実際より短く、底かどうかの判定に使えない。
+const hasUnloadedImages = (element: HTMLElement): boolean => {
+  for (const image of element.querySelectorAll("img")) {
+    if (!image.complete) return true;
+  }
+  return false;
+};
+
 export type UseOutputFollow = {
   atBottom: boolean;
   // 追従するかは state が正。イベント購読からも読むので、同じ値を ref に写す。
@@ -124,7 +133,7 @@ export function useOutputFollow(options: {
   }, [confirmation?.id]);
 
   // 戻った会話は、スナップショットを描いた同じフレームで読んでいた位置へ戻す。
-  // 内容が短くなって底に収まったなら、そのまま追従へ戻す。
+  // 未読み込みの画像がある間は高さが確定しないので、底かどうかを決めずに非追従のままにする。
   useLayoutEffect(() => {
     const element = scroller.current;
     const top = restoreTop.current;
@@ -133,6 +142,10 @@ export function useOutputFollow(options: {
     lastHeight.current = element.scrollHeight;
     lastClientHeight.current = element.clientHeight;
     element.scrollTop = top;
+    if (hasUnloadedImages(element)) {
+      remember(false, top);
+      return;
+    }
     const box = {
       scrollTop: element.scrollTop,
       clientHeight: element.clientHeight,
@@ -176,7 +189,7 @@ export function useOutputFollow(options: {
         return;
       }
       if (pinned.current) element.scrollTop = element.scrollHeight;
-      if (isNearBottom(now)) setPinned(true);
+      if (!hasUnloadedImages(element) && isNearBottom(now)) setPinned(true);
       else remember(pinned.current, element.scrollTop);
       return;
     }
