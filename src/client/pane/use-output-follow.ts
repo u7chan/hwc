@@ -192,6 +192,7 @@ export function useOutputFollow(options: {
       !pinned.current &&
       fixed !== null &&
       hasUnloadedImages(element) &&
+      isNearBottom(now) &&
       element.scrollTop <= fixed + 0.5
     ) {
       if (Math.abs(element.scrollTop - previousTop) >= 0.5) {
